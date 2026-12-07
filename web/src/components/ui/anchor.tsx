@@ -1,10 +1,25 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type MouseEvent, useCallback } from "react";
+import {
+  type ComponentProps,
+  type MouseEvent,
+  useCallback,
+  useMemo,
+} from "react";
 import { linkOf } from "../../lib/links";
+import { appFor, type SlackWorkspace, useOpenLinks } from "../../lib/open-with";
+import { useZero } from "../../lib/zero";
+
+const none: SlackWorkspace[] = [];
+/** The connected Slack workspaces, whose links the Slack app opens by their ids. */
+export function useSlackWorkspaces() {
+  const slack = useZero((s) => s.integrations?.slack);
+  return useMemo(() => slack?.map((w) => w.team) ?? none, [slack]);
+}
 
 // Every link whose address comes from data: where it opens is lib/links' to say, never the caller's. Another site in
-// a new tab; one of Zero's pages here, by the router (a ⌘-click, the browser's own); an address that is neither, its
-// words alone.
+// a new tab, or its app when the user chose it for that service (lib/open-with: the app's address in this tab, so the
+// browser asks once to open the app; the https link kept in data-web for the link's menu); one of Zero's pages here,
+// by the router (a ⌘-click, the browser's own); an address that is neither, its words alone.
 export function Anchor({
   href,
   onClick,
@@ -14,6 +29,9 @@ export function Anchor({
 }: ComponentProps<"a">) {
   const navigate = useNavigate();
   const link = linkOf(href, location.origin);
+  const slack = useSlackWorkspaces();
+  useOpenLinks();
+  const app = link?.place === "tab" ? appFor(link.href, slack) : null;
   const to = link?.place === "page" ? link.to : null;
   const open = useCallback(
     (e: MouseEvent<HTMLAnchorElement>) => {
@@ -35,6 +53,9 @@ export function Anchor({
   );
   if (!link) {
     return <span {...(rest as ComponentProps<"span">)} />;
+  }
+  if (app && link.place === "tab") {
+    return <a {...rest} data-web={link.href} href={app} onClick={onClick} />;
   }
   if (link.place === "tab") {
     return (

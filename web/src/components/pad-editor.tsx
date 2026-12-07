@@ -25,6 +25,7 @@ import {
   useRef,
 } from "react";
 import { linkOf, openTab } from "../lib/links";
+import { appFor } from "../lib/open-with";
 import { docOf, PadImage, padNodes, textOf } from "../lib/pad-doc";
 import { address, mention, slugOf } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
@@ -258,7 +259,15 @@ export default function PadEditor(props: PadEditorProps) {
           if (link?.place === "page") {
             go.current({ href: link.to });
           } else if (link?.place === "tab") {
-            openTab(link.href);
+            const app = appFor(
+              link.href,
+              zero.state.integrations?.slack?.map((w) => w.team)
+            );
+            if (app) {
+              location.assign(app);
+            } else {
+              openTab(link.href);
+            }
           }
           return true;
         },
