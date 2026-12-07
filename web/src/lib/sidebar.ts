@@ -80,6 +80,10 @@ export function workerState(
   if (task?.status === "working" || task?.status === "starting") {
     return "working";
   }
+  // Failed: in trouble, as the Mac's TaskRow.state(of:) has it.
+  if (task?.status === "failed") {
+    return "trouble";
+  }
   return task?.status === "offline" ? "offline" : "idle";
 }
 

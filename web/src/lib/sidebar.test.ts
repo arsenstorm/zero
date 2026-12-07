@@ -126,6 +126,7 @@ test("a worker's state: its own, Offline with a lead that isn't running, its tas
   ).toBe("waiting");
   expect(workerState(lead, undefined, { status: "starting" })).toBe("working");
   expect(workerState(lead, undefined, { status: "idle" })).toBe("idle");
+  expect(workerState(lead, undefined, { status: "failed" })).toBe("trouble");
   expect(why(lead, { session: "w", state: "working" })).toBe("Offline");
 });
 
