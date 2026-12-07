@@ -109,6 +109,12 @@ import WebKit
             Notes.show(id: body["id"] as? String ?? "", title: body["title"] as? String ?? "Zero", body: body["body"] as? String ?? "")
         case "unnotify": Notes.remove(id: body["id"] as? String ?? "")
         case "notifyPermission": Task { permission(await Notes.ask()) }
+        // The page on this Mac isn't paired yet: zerod gives the app (by its signature) a one-use code, which the page
+        // pairs with as it would with a typed one. Never on the console's page.
+        case "needPair" where home.host == "zero.localhost":
+            Task {
+                if let code = await Self.browserCode() { tell(["type": "pair", "code": code]) }
+            }
         default: break
         }
     }
@@ -133,6 +139,16 @@ import WebKit
         view.evaluateJavaScript("window.__zeroNotes?.click(\(Self.quoted(id))) === true") { done, _ in
             if done as? Bool != true { Shell.shared.tell(["type": "open", "session": id]) }
         }
+    }
+
+    /// A fresh code from zerod's `browserCode` (its socket, ~/.zero/zerod.sock), or nil.
+    private static func browserCode() async -> String? {
+        let path = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".zero/zerod.sock").path
+        return await Task.detached {
+            guard let answer = ZerodSocket.ask(path, ["id": 1, "op": "browserCode"]), answer["ok"] as? Bool == true
+            else { return nil }
+            return (answer["result"] as? [String: Any])?["code"] as? String
+        }.value
     }
 
     private static func quoted(_ text: String) -> String {
