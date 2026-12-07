@@ -435,6 +435,8 @@ interface State {
   // `loopsSeen` counts so an open loop reads itself again.
   loops?: Loop[];
   loopsSeen?: number;
+  // The name of the machine this page is linked to (hello's `name`, as other machines see it). An older zerod: none.
+  machine?: string;
   // Pairings with another Mac waiting on this page's user (`tunnel`), read while Settings › Devices shows.
   macPairings?: MacPairing[];
   // Each other Mac's workspaces as it said them (`workspaces` made there), by its key: its tasks' groups.
@@ -1840,6 +1842,7 @@ class Zero {
         events?: string[];
         sandbox?: string;
         integrations?: LinkHints;
+        name?: string;
       } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
@@ -1856,6 +1859,7 @@ class Zero {
       onRelay: hello?.relay,
       sandbox: hello?.sandbox,
       linkHints: hello?.integrations,
+      machine: hello?.name,
       rows,
       tasks: (tasks as Summary[] | undefined) ?? [],
       ...this.spaces(workspaces),

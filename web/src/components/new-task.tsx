@@ -384,6 +384,10 @@ function useMachine(workspace: string | undefined) {
   const theirSpace = theirSpaces?.find(
     (w) => w.name.toLowerCase() === workspace?.toLowerCase()
   )?.id;
+  // The machine this page reaches: by its name; through the relay (the page on another computer) never "This machine".
+  const here = useZero(
+    (s) => s.machine ?? (s.relayed ? "Zero's machine" : "This machine")
+  );
   const [picks, setPicks] = useState(0);
   const pickMachine = useCallback((key: string) => {
     const other = key === HERE ? null : key;
@@ -399,7 +403,7 @@ function useMachine(workspace: string | undefined) {
           icon: "monitor",
           value: on ?? HERE,
           options: [
-            [HERE, "This machine"],
+            [HERE, here],
             ...machineList.map((m): [string, string] => [m.key, m.name]),
           ],
           off: Object.fromEntries(
