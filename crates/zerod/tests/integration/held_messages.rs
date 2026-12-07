@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::common::temp_dir;
 use crate::endings::{listening, turn};
 use zerod::daemon::{Daemon, Options};
-use zerod::model::{Change, Provider, Status};
+use zerod::model::{Change, Item, ItemKind, ItemStatus, Provider, Status};
 
 struct Team {
     daemon: Arc<Daemon>,
@@ -269,19 +269,52 @@ async fn a_worker_waiting_on_its_lead_isnt_woken_by_its_turns() {
 
 #[tokio::test]
 async fn a_leads_words_reach_a_worker_stopped_at_a_usage_limit() {
-    // The worker hit its limit, then its CLI failed; the user raised their plan. Nothing tells Zero the limit is gone
-    // until a turn runs: its lead's word is that turn, not words resumed for and never given (seen 2026-12-07). A limit
-    // still there ends the turn again, and the lead hears so.
+    // The worker's turn ended at its limit; the user raised their plan. Nothing tells Zero the limit is gone until a
+    // turn runs: its lead's word is that turn, not words a resume was for and never given (seen 2026-12-07). A limit
+    // still there ends the turn again, and the lead hears so, though it heard the same before.
     let t = team("held-limited").await;
     let fixing = t.daemon.session(&t.fixer).unwrap();
-    let limit = zerod::model::Usage { limited: true, resets_at: Some(zerod::now() + 86_400), ..Default::default() };
-    fixing.change(Change::Usage { usage: limit });
-    fixing.change(Change::Failed { failure: Some(zerod::model::Failure::of("Codex had a system error")) });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let limit = "You've hit your usage limit. Try again at Dec 12th, 2026 10:20 PM.";
+    let at_the_limit = |n: usize, said: String| {
+        let fixing = fixing.clone();
+        async move {
+            fixing.change(Change::Status { status: Status::Working, turn: Some(format!("l{n}")), error: None });
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let user = ItemKind::User { text: said, images: vec![], sent: None, delivery: None };
+            fixing.change(Change::Item { item: Item { at: None, id: format!("lu{n}"), turn: None, kind: user, status: ItemStatus::Done } });
+            fixing.change(Change::Failed { failure: Some(zerod::model::Failure::of(limit)) });
+            fixing.change(Change::Status { status: Status::Idle, turn: None, error: None });
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    };
+    at_the_limit(1, "go on".into()).await;
+    assert_eq!(said(&t).matches("hit a usage limit").count(), 1, "its lead heard: {}", said(&t));
     t.daemon.tell_from_zero(&t.fixer, "A pull request you follow changed");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!said(&t).contains("A pull request you follow changed"), "Zero's own events wait out the limit: {}", said(&t));
     assert_eq!(t.daemon.notify_from(&t.fixer, &t.lead, "The plan is raised: carry on").unwrap(), None, "not held");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(said(&t).contains("The plan is raised: carry on"), "given to the worker: {}", said(&t));
+    let given = format!(
+        "{}\n\n{}",
+        zerod::model::from_line("zero", "A pull request you follow changed"),
+        zerod::model::from_line(&t.lead, "The plan is raised: carry on")
+    );
+    at_the_limit(2, given).await;
+    assert_eq!(said(&t).matches("hit a usage limit").count(), 2, "its lead hears the limit is still there: {}", said(&t));
+}
+
+#[tokio::test]
+async fn words_for_a_worker_at_a_usage_limit_with_a_reset_say_why_they_wait() {
+    // Its CLI gave the limit with when it resets: words wait for the reset (which tells it to carry on), and the task
+    // that wrote is told so, rather than the worker resumed for words it can't take.
+    let t = team("held-until-reset").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    let limit = zerod::model::Usage { limited: true, resets_at: Some(zerod::now() + 3_600), ..Default::default() };
+    fixing.change(Change::Usage { usage: limit });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let held = t.daemon.notify_from(&t.fixer, &t.lead, "Are you there?").unwrap();
+    assert!(held.as_deref().is_some_and(|why| why.contains("usage limit") && why.contains("resets")), "{held:?}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!said(&t).contains("Are you there?"), "{}", said(&t));
 }

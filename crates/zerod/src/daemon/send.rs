@@ -481,15 +481,12 @@ impl Daemon {
         if unarchived && session.summary().parent.as_deref() == Some(from) {
             self.hold(id, false);
         }
-        // A task's word to one stopped at its usage limit is a try: the limit may be gone (a plan raised, a reset no one
-        // said), and only a turn finds out. Held for it, the words resumed it and never went (2026-12-07). A limit
-        // still there ends the turn again, and its lead hears so. Its old failure goes with it, as the limit's own news.
+        // A task's word to one whose turn failed at its usage limit is a try: the limit may be gone (a plan raised), and
+        // only a turn finds out. Held for it, the words resumed it and never went (2026-12-07). A limit still there
+        // ends the turn again, and its lead hears so. One its CLI gave with a reset waits for it (Holding::limit).
         let now = session.summary();
-        if from != "zero" && now.attention() == Attention::Limited {
+        if from != "zero" && now.failure.as_ref().is_some_and(|f| f.kind == crate::model::FailureKind::Limit) {
             session.change(Change::Failed { failure: None });
-            if let Some(usage) = now.usage.filter(|u| u.limited) {
-                session.change(Change::Usage { usage: crate::model::Usage { limited: false, resets_at: None, ..usage } });
-            }
         }
         self.tell_as(id, crate::model::from_line(from, text), urgent);
         Ok(self.holding(&session.summary()).reason(Some(from)))
@@ -500,7 +497,17 @@ impl Daemon {
     pub(super) fn holding(&self, conversation: &Conversation) -> Holding {
         let id = conversation.id.as_str();
         let everyone = self.held_signed_out(conversation).then_some("is signed out: it hears this once its account works again");
-        Holding { paused: self.is_paused(id), stopped: self.held.lock().unwrap().contains(id), everyone, asking: self.blocked_by_ask(id) }
+        let limit = conversation.usage.as_ref().filter(|u| u.limited).map(|u| match u.resets_at {
+            Some(at) => format!("is at its usage limit, which resets at {}: it hears this then", crate::ask::Time(at).iso()),
+            None => "is at its usage limit: it hears this once the limit resets".into(),
+        });
+        Holding {
+            paused: self.is_paused(id),
+            stopped: self.held.lock().unwrap().contains(id),
+            everyone,
+            asking: self.blocked_by_ask(id),
+            limit,
+        }
     }
 
     /// Whether a hold of the user's own keeps other tasks' words from `id` now: paused, its queue held since they stopped
@@ -936,6 +943,8 @@ pub(super) struct Holding {
     everyone: Option<&'static str>,
     /// Blocked on its own ask: as `everyone`, but urgent words go (Queued::urgent).
     asking: bool,
+    /// At its usage limit, which its CLI said: as `everyone`, until the reset tells it to carry on.
+    limit: Option<String>,
 }
 
 impl Holding {
@@ -954,6 +963,9 @@ impl Holding {
         from?;
         if let Some(why) = self.everyone {
             return Some(why.into());
+        }
+        if let Some(why) = &self.limit {
+            return Some(why.clone());
         }
         if self.asking && !urgent {
             return Some("waits on the user's answer to its blocking ask".into());

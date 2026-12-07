@@ -532,7 +532,13 @@ impl Daemon {
             }
             // Nothing changed since its last report (still on the same ask; woken by its background commands, a
             // restart's resume): no news for its lead.
-            if !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
+            // Unless its lead's own words started this turn: it asked, and hears back, the same news or not (a limit
+            // still there after it said the plan was raised).
+            let asked = conversation.items.iter().rev().find_map(|i| match &i.kind {
+                ItemKind::User { text, .. } => Some(text.contains(&crate::model::from_line(lead, ""))),
+                _ => None,
+            });
+            if asked == Some(true) || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));
             }
         }
@@ -929,11 +935,11 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
     format!("Worker {name} {what}\n\n{}", reply_to(worker))
 }
 
-/// What a lead is told of a worker whose turn went with the zerod under it (killed, crashed, the Mac restarted), with
+/// What a lead is told of a worker whose turn went with the zerod under it (killed, crashed, the machine restarted), with
 /// nothing to pause or hand it over: the next zerod finds it so (Daemon::report_cut_short).
 pub fn cut_short(worker: &Conversation) -> String {
     format!(
-        "Worker {} stopped mid-turn: Zero went down under it (zerod or the Mac restarted, with nothing to carry its turn \
+        "Worker {} stopped mid-turn: Zero went down under it (zerod or the machine stopped, with nothing to carry its turn \
          on), and its turn went with it.{} Nothing of it runs now: `zero send` it to carry on.\n\n{}",
         named(worker),
         last_known(worker),
