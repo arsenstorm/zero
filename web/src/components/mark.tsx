@@ -1,5 +1,5 @@
-import claudeMark from "../assets/claude.png";
-import openaiMark from "../assets/openai.png";
+import claudeMark from "../assets/claude.webp";
+import openaiMark from "../assets/openai.webp";
 import type { Provider } from "../lib/zero";
 
 // The agent's mark, as the Mac's chips show it: Claude's in its colour, OpenAI's knot and OpenCode's block in the text's.
