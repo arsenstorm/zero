@@ -2,6 +2,7 @@
 // approval's (each file in a box that scrolls, so the card's question and choices stay in view).
 import { createContext, useCallback, useContext, useState } from "react";
 import { Icon } from "../components/ui/icon";
+import { Spinner } from "../components/ui/spinner";
 import { Diff } from "./diff";
 import { Guarded } from "./guarded";
 import { type Change, counts, diffInput } from "./patch";
@@ -24,9 +25,7 @@ export function StatusMark({
   icon?: "brain" | "graduation-cap";
 }) {
   if (status === "running") {
-    return (
-      <Icon className="size-3 animate-spin" label="Running" name="loader" />
-    );
+    return <Spinner label="Running" />;
   }
   if (status === "failed") {
     return (

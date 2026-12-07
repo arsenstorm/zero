@@ -56,6 +56,7 @@ import {
   textAction,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
+import { Spinner } from "./ui/spinner";
 import { AccountUsage, UsageTiles } from "./usage";
 
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
@@ -600,10 +601,7 @@ function AccountLine({
               >
                 {signin.pending ? (
                   <>
-                    <Icon
-                      className="size-3 shrink-0 animate-spin"
-                      name="loader"
-                    />
+                    <Spinner />
                     Signing in…
                   </>
                 ) : (
@@ -1388,7 +1386,7 @@ function FlowState({
   }
   return (
     <p className="text-muted flex items-center gap-2 text-sm" role="status">
-      <Icon className="size-4 animate-spin" name="loader" />
+      <Spinner size={16} />
       Starting {claude ? "Claude Code" : "Codex"}…
     </p>
   );
@@ -1686,7 +1684,7 @@ function OnItsPage({
         className="text-muted flex flex-wrap items-center gap-x-2"
         role="status"
       >
-        <Icon className="size-3.5 animate-spin" name="loader" />
+        <Spinner size={14} />
         Finish signing in on ChatGPT's page.
         <Anchor className={propertyLink} href={page}>
           Open it again
@@ -1811,7 +1809,7 @@ function CodeToType({
         </button>
       </div>
       <span className="text-muted flex items-center gap-2" role="status">
-        <Icon className="size-3.5 animate-spin" name="loader" />
+        <Spinner size={14} />
         Waiting for you to sign in…
       </span>
     </li>
@@ -1880,7 +1878,7 @@ function CodeToPaste({
         ) : null}
         {(sent || flow === "login") && (
           <span className="text-muted flex items-center gap-2" role="status">
-            <Icon className="size-3.5 animate-spin" name="loader" />
+            <Spinner size={14} />
             {sent
               ? `Checking the ${flow === "chatgpt" ? "address" : "code"}…`
               : "Waiting for you to sign in…"}

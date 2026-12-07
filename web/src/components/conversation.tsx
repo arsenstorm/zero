@@ -105,6 +105,7 @@ import { StatePill } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon, type IconName } from "./ui/icon";
 import { hit } from "./ui/look";
+import { Spinner } from "./ui/spinner";
 
 const SLUG = /^[\w-]+$/u;
 const TRAILING_COLON = /:$/u;
@@ -1454,7 +1455,7 @@ function Earlier({
     >
       {loading ? (
         <>
-          <Icon className="size-3 animate-spin" name="loader" />
+          <Spinner />
           Loading earlier…
         </>
       ) : null}
@@ -2443,10 +2444,13 @@ function Notice({ text, running }: { text: string; running?: boolean }) {
       className="text-muted flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere"
       data-given
     >
-      <Icon
-        className={`mt-px size-3.5 shrink-0 ${running ? "animate-spin" : ""}`}
-        name={running ? "loader" : "circle-info"}
-      />
+      {running ? (
+        <span className="mt-px flex size-3.5 shrink-0 items-center justify-center">
+          <Spinner />
+        </span>
+      ) : (
+        <Icon className="mt-px size-3.5 shrink-0" name="circle-info" />
+      )}
       <span className="min-w-0">
         <Linked text={text} />
       </span>

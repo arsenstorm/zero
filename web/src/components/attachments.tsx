@@ -8,6 +8,7 @@ import {
 import { kindOf, LARGEST, nameOf, takes, typeOf } from "../lib/tokens";
 import { FileTile, PlayMark } from "./file-tile";
 import { Icon } from "./ui/icon";
+import { Spinner } from "./ui/spinner";
 
 // What attaches files to words, wherever they are written: the composer, and an ask's box for words. One look.
 
@@ -180,11 +181,7 @@ function AttachedItem({
       </button>
       {!(a.path || a.error) && (
         <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-          <Icon
-            className="size-4 animate-spin text-white"
-            label="Uploading"
-            name="loader"
-          />
+          <Spinner className="text-white" label="Uploading" size={16} />
         </span>
       )}
       {a.error ? (

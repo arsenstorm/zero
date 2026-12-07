@@ -32,6 +32,7 @@ import {
 import { LinearChange, LinearTitle } from "./linear-write";
 import { Linked, RefsFor } from "./prose";
 import { Icon } from "./ui/icon";
+import { Spinner } from "./ui/spinner";
 
 const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
 const TRAILING_NEWLINE = /\n$/u;
@@ -1050,7 +1051,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
 function RunPill({ ask }: { ask: Ask }) {
   return (
     <span className="bg-selected text-muted inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium">
-      <Icon className="size-3 animate-spin" name="loader" />
+      <Spinner />
       {ask.state === "running" ? "Running" : "Starting"}
     </span>
   );

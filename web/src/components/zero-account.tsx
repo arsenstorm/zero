@@ -89,6 +89,7 @@ import {
   primary,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
+import { Spinner } from "./ui/spinner";
 
 const LEADING_HASH = /^#/u;
 
@@ -2263,10 +2264,7 @@ function Adding({ cancel }: { cancel: () => void }) {
       <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="flex items-center gap-2">
-            <Icon
-              className="text-muted size-4 shrink-0 animate-spin"
-              name="loader"
-            />
+            <Spinner className="text-muted" size={16} />
             Adding a passkey
           </DialogTitle>
           <DialogDescription>
