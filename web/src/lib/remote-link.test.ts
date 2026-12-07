@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { must } from "./must";
 import {
   canKeep,
+  closeWords,
   committed,
   keep,
   keepsPlain,
@@ -433,4 +434,12 @@ test("removed, only the machine in use goes; the others stay kept, none in use",
   await pairings.put(paired("c", { code: "1" }));
   await pairings.remove();
   expect(macs(await pairings.all())).toEqual(["a"]);
+});
+
+test("a close's words fit the 123 bytes a close carries, cut by whole characters", () => {
+  expect(closeWords("short")).toBe("short");
+  const long = "é".repeat(100);
+  const cut = closeWords(long);
+  expect(new TextEncoder().encode(cut).length).toBeLessThanOrEqual(123);
+  expect(cut).toBe("é".repeat(61));
 });

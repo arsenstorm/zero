@@ -11,6 +11,33 @@ const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
 const THROUGH_THE_RELAY_ARE = /through the relay are used: .* after 00:00 UTC/u;
 const WSS_BETA_RELAY_WITHZERO = /^wss:\/\/beta-relay\.withzero\.dev\b/u;
 
+// The page's own closes, each with its code and words (4000-4099, the words under the 123 bytes a close carries), so
+// zerod's log says who let a link go and why: a bare close (1005) can't be told from a reload.
+export const CLOSE = {
+  start: 4000,
+  third: 4001,
+  frame: 4002,
+  seal: 4003,
+  forgotten: 4004,
+  limit: 4005,
+  down: 4010,
+  lastTab: 4011,
+  dropped: 4012,
+} as const;
+const encoder = new TextEncoder();
+export function closeWords(reason: string) {
+  let words = reason;
+  while (encoder.encode(words).length > 123) {
+    words = words.slice(0, -1);
+  }
+  return words;
+}
+const shut = (
+  socket: WebSocket | null | undefined,
+  code: number,
+  reason: string
+) => socket?.close(code, closeWords(reason));
+
 // A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zerod's relay, id and key (pinned), this
 // browser's X25519 key (its private half wrapped, `wrap`; one kept before the wrap is a plain non-extractable
 // `privateKey`, still read as it is: the wasm is given only its public half and one DH), and the pairing code until
@@ -43,7 +70,7 @@ export type ToLink =
   | { type: "line"; text: string }
   | { type: "close" }
   | { type: "ping" }
-  | { type: "drop" };
+  | { type: "drop"; why?: string };
 // `limited`: the relay's own words, refusing this Mac's link for the rest of the day (relayLimit). `forgot`: the Mac
 // id of a machine that forgot this browser, another kept machine's pairing in use now (the link comes back on it).
 export type FromLink =
@@ -590,7 +617,11 @@ class Link {
         this.noise.noise_start(publicKey, ephemeral, pinned)
       );
       if (!first) {
-        return socket.close();
+        return shut(
+          socket,
+          CLOSE.start,
+          "The Noise handshake's first message failed"
+        );
       }
       socket.send(first);
     };
@@ -630,7 +661,11 @@ class Link {
           this.noise.noise_third(this.put(se)[0], ...this.put(hello))
         );
         if (!third) {
-          return socket.close();
+          return shut(
+            socket,
+            CLOSE.third,
+            "The Noise handshake's last message failed"
+          );
         }
         socket.send(third);
         // Paired once zerod answers: it closes a link it won't serve without a word.
@@ -646,7 +681,7 @@ class Link {
       }
       const line = this.out(n);
       if (!line) {
-        return socket.close();
+        return shut(socket, CLOSE.frame, "A frame from Zero didn't open");
       }
       this.heard(new TextDecoder().decode(line), kept);
     };
@@ -729,7 +764,7 @@ class Link {
       )
     );
     if (!all) {
-      return this.socket?.close();
+      return shut(this.socket, CLOSE.seal, "A request couldn't be sealed");
     }
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
@@ -759,9 +794,9 @@ class Link {
     this.say({ ...request, id });
   }
 
-  // Dropped by a tab: down for every tab, each opens a new link.
-  drop() {
-    this.down();
+  // Dropped by a tab (its why, for zerod's log), or let go with the last tab: down for every tab, each opens anew.
+  drop(why = "Dropped by a tab", code: number = CLOSE.dropped) {
+    this.down(undefined, undefined, undefined, [code, why]);
   }
 
   private ended?: boolean;
@@ -786,7 +821,11 @@ class Link {
       return;
     }
     this.ended = true;
-    this.socket?.close();
+    shut(
+      this.socket,
+      CLOSE.forgotten,
+      "Zero doesn't know this browser any more"
+    );
     nextAfter(kept).then((next) =>
       this.tell(
         next
@@ -802,19 +841,25 @@ class Link {
       return;
     }
     this.ended = true;
-    this.socket?.close();
+    shut(this.socket, CLOSE.limit, `The relay's limit: ${said}`);
     this.tell({ type: "down", limited: said });
   }
 
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
   // comes back later. A refused code takes back only that code's pairing, giving back the one before it (refused).
-  private down(refused?: string, kept?: Pairing, why?: string) {
+  private down(
+    refused?: string,
+    kept?: Pairing,
+    why?: string,
+    // The close's code and words, for zerod's log (relay a1454ece): who let the link go and why.
+    close: [number, string] = [CLOSE.down, refused ?? why ?? "The link ended"]
+  ) {
     if (this.ended) {
       return;
     }
     this.ended = true;
     const final = !!refused && !this.up && (!kept || !!kept.code);
-    this.socket?.close();
+    shut(this.socket, ...close);
     const told = () =>
       this.tell({
         type: "down",
@@ -874,7 +919,7 @@ async function refusedCode(kept: Pairing) {
 // What serve needs of a link: made with how it tells the tabs, opened, asked, dropped, and whether it is up.
 export interface Linking {
   ask: (port: MessagePort, text: string) => void;
-  drop: () => void;
+  drop: (why?: string, code?: number) => void;
   open: () => void;
   readonly up?: boolean;
 }
@@ -932,10 +977,10 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
     link?.up ? link.ask(port, text) : unanswered(port, text);
   // Given up on by a tab: gone here first, every tab told, then the link let go. A link stuck inside its open (a read
   // or a socket that never answers) never says down itself, and would be the one every later open waited on.
-  const dropped = () => {
+  const dropped = (why?: string) => {
     const was = link;
     link = null;
-    was?.drop();
+    was?.drop(why);
     for (const port of ports) {
       port.postMessage({ type: "down" } satisfies FromLink);
     }
@@ -960,10 +1005,13 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
         if (!ports.size && link) {
           const was = link;
           link = null;
-          was.drop();
+          was.drop(
+            "The last tab went (closed, reloaded or updated)",
+            CLOSE.lastTab
+          );
         }
       } else if (message.type === "drop") {
-        dropped();
+        dropped(message.why);
       } else if (message.type === "ping") {
         ping(port);
       } else if (message.type === "line") {

@@ -219,8 +219,8 @@ export class RemoteSocket {
 
   // The link given up on, not only this tab's use of it: a link that stopped answering would otherwise be the one
   // every Retry got back.
-  drop() {
-    this.post({ type: "drop" });
+  drop(why?: string) {
+    this.post({ type: "drop", why });
     this.ended();
   }
 

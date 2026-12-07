@@ -1752,7 +1752,9 @@ class Zero {
       () =>
         this.socket === socket &&
         !this.proved &&
-        (socket instanceof RemoteSocket ? socket.drop() : socket.close()),
+        (socket instanceof RemoteSocket
+          ? socket.drop("The link never came up in 20 s")
+          : socket.close()),
       WAIT.link
     );
     return new Promise<void>((resolve, reject) => {
@@ -1783,7 +1785,9 @@ class Zero {
         this.retries = Math.max(this.retries, 3);
       }
       // Over the relay, the link itself goes too (remote.ts drop), so Retry makes a new one.
-      return socket instanceof RemoteSocket ? socket.drop() : socket.close();
+      return socket instanceof RemoteSocket
+        ? socket.drop("The first reads never came")
+        : socket.close();
     }
     // Once more on the same link, after the first try ran out.
     return this.loaded(socket, false);
@@ -1992,7 +1996,7 @@ class Zero {
   private unanswered() {
     const { socket } = this;
     if (socket instanceof RemoteSocket) {
-      socket.drop();
+      socket.drop("A read and then a hello went unanswered");
     } else {
       socket?.close();
     }
@@ -2001,7 +2005,7 @@ class Zero {
   /** The relay link let go for every tab, after another machine's pairing was put in use: each opens that one. */
   dropLink() {
     if (this.socket instanceof RemoteSocket) {
-      this.socket.drop();
+      this.socket.drop("Another machine's pairing was put in use");
     }
   }
 
