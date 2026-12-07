@@ -266,3 +266,22 @@ async fn a_worker_waiting_on_its_lead_isnt_woken_by_its_turns() {
     turn(&leading, 1, "go on", "Looked at the worker's question.\n\n[zero: waiting]").await;
     assert!(!said(&t).contains("which you wait on"), "{}", said(&t));
 }
+
+#[tokio::test]
+async fn a_leads_words_reach_a_worker_stopped_at_a_usage_limit() {
+    // The worker hit its limit, then its CLI failed; the user raised their plan. Nothing tells Zero the limit is gone
+    // until a turn runs: its lead's word is that turn, not words resumed for and never given (seen 2026-12-07). A limit
+    // still there ends the turn again, and the lead hears so.
+    let t = team("held-limited").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    let limit = zerod::model::Usage { limited: true, resets_at: Some(zerod::now() + 86_400), ..Default::default() };
+    fixing.change(Change::Usage { usage: limit });
+    fixing.change(Change::Failed { failure: Some(zerod::model::Failure::of("Codex had a system error")) });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    t.daemon.tell_from_zero(&t.fixer, "A pull request you follow changed");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!said(&t).contains("A pull request you follow changed"), "Zero's own events wait out the limit: {}", said(&t));
+    assert_eq!(t.daemon.notify_from(&t.fixer, &t.lead, "The plan is raised: carry on").unwrap(), None, "not held");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(said(&t).contains("The plan is raised: carry on"), "given to the worker: {}", said(&t));
+}
