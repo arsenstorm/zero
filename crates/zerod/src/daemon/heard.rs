@@ -947,6 +947,29 @@ pub fn cut_short(worker: &Conversation) -> String {
     )
 }
 
+/// What a lead is told of a worker between turns whose run in the background (which would have woken it) went with
+/// the zerod under it: its lead was told it carries on when the run finishes, and nothing will wake it now.
+pub fn run_cut_short(worker: &Conversation) -> String {
+    let runs: Vec<String> = worker
+        .items
+        .iter()
+        .rev()
+        .take(50)
+        .filter(|i| i.status == crate::model::ItemStatus::Running)
+        .filter_map(|i| match &i.kind {
+            ItemKind::Command { command, .. } => command.lines().next().map(|line| format!("`{line}`")),
+            _ => None,
+        })
+        .collect();
+    let running = if runs.is_empty() { String::new() } else { format!(" (running: {})", runs.join("; ")) };
+    format!(
+        "Worker {}'s background run was cut short{running}: Zero went down under it (zerod or the machine stopped) while it \
+         waited on the run between turns, so nothing will wake it. `zero send` it to start the run again.\n\n{}",
+        named(worker),
+        reply_to(worker)
+    )
+}
+
 /// What's known of a turn that ended under a worker: what it said last, and the command it had running.
 fn last_known(worker: &Conversation) -> String {
     let turn = this_turn(worker);

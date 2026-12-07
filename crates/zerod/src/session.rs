@@ -90,8 +90,16 @@ struct Inner {
     init: Option<u64>,
     /// The streamed pieces of the message under way, not in the transcript yet (process.rs `keep_pieces`).
     pieces: Vec<Value>,
-    /// Loaded mid-turn: the zerod before went down under it (killed, crashed, the Mac restarted), its turn gone with it.
-    cut: bool,
+    /// What the zerod before cut short going down under it (killed, crashed, the machine restarted), found as it loads.
+    cut: Option<Cut>,
+}
+
+/// What a zerod going down cut short of a session: its turn, or between turns a run it left going in the background
+/// (to wake it when done).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Cut {
+    Turn,
+    Background,
 }
 
 /// A session not in memory, as parked.json keeps it: enough for the board, a list and a snapshot's latest items.
@@ -185,7 +193,7 @@ impl Session {
                 commands: Default::default(),
                 init: None,
                 pieces: vec![],
-                cut: false,
+                cut: None,
             })));
             return Ok(session);
         }
@@ -252,9 +260,9 @@ impl Session {
         true
     }
 
-    /// Whether it was loaded mid-turn (cut short by the zerod before going down), once.
-    pub fn take_cut(&self) -> bool {
-        std::mem::take(&mut self.lock().cut)
+    /// What the zerod before cut short of it going down, once.
+    pub fn take_cut(&self) -> Option<Cut> {
+        self.lock().cut.take()
     }
 
     /// Offline, how long since its conversation was last wanted.
@@ -296,7 +304,7 @@ impl Session {
             commands: Default::default(),
             init: None,
             pieces: vec![],
-            cut: false,
+            cut: None,
         })))
     }
 
@@ -681,8 +689,8 @@ const AHEAD: u64 = 1024;
 /// With the numbers it kept ahead (Inner::reserve): zerod started again, it numbers on from there (`Core::number_from`),
 /// never below a number the live session gave. A session woken in the same zerod numbers on from where it was parked
 /// instead, which it knows exactly.
-/// And whether its transcript ends mid-turn, with no end of its process: cut short by a zerod that went down under it.
-fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, bool)> {
+/// And what its transcript, ending with no end of its process, says a zerod that went down under it cut short.
+fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, Option<Cut>)> {
     let meta: Meta = serde_json::from_slice(&std::fs::read(dir.join("meta.json"))?)?;
     let mut conversation = Conversation::new(&meta.id, meta.provider, &meta.cwd);
     conversation.thread = meta.thread;
@@ -705,7 +713,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, bool)> {
             ended = entry.get("offline").is_some();
         }
     }
-    let cut = !ended && matches!(core.conversation().status, Status::Working | Status::Waiting | Status::Starting);
+    let cut = if ended { None } else { cut(core.conversation()) };
     if !running {
         // Said again of a session whose last record was its end, it changes nothing a client hasn't seen: not counted.
         let seq = core.conversation().seq;
@@ -715,6 +723,24 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, bool)> {
         }
     }
     Ok((core, lines, reserved, cut))
+}
+
+/// What stopping `conversation`'s process now cuts short: its turn, or a command it left running in the background.
+pub fn cut(conversation: &Conversation) -> Option<Cut> {
+    match conversation.status {
+        Status::Working | Status::Waiting | Status::Starting => Some(Cut::Turn),
+        Status::Idle
+            if conversation
+                .items
+                .iter()
+                .rev()
+                .take(50)
+                .any(|i| matches!(i.kind, ItemKind::Command { .. }) && i.status == ItemStatus::Running) =>
+        {
+            Some(Cut::Background)
+        }
+        _ => None,
+    }
 }
 
 /// One record of a transcript, read back into its session.

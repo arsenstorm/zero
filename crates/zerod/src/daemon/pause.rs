@@ -70,11 +70,11 @@ impl Daemon {
         self.begin_restart();
         // The turns it cuts short, for the next zerod to tell their leads (report_cut_short): whether their ends reach
         // the transcripts before this one is gone is a race.
-        let cut: Vec<String> = self
+        let cut: Vec<(String, crate::session::Cut)> = self
             .sessions()
             .iter()
-            .filter(|s| s.is_attached() && matches!(s.summary().status, Status::Working | Status::Waiting | Status::Starting))
-            .map(|s| s.id())
+            .filter(|s| s.is_attached())
+            .filter_map(|s| Some((s.id(), crate::session::cut(&s.snapshot())?)))
             .collect();
         let _ = std::fs::write(self.home.join(STOPPED), serde_json::to_vec(&cut).unwrap_or_default());
         for session in self.sessions() {
@@ -207,20 +207,22 @@ impl Daemon {
         resumed
     }
 
-    /// Once zerod is up after one that went down mid-turn (killed, crashed, the Mac restarted: nothing paused or
-    /// handed over): each worker whose turn went with it is reported to its lead at once, with what's known, rather
-    /// than found when the user asks (2026-12-07). Not one taken over, or told to carry on (a restart's pause, a
+    /// Once zerod is up after one that went down mid-turn (killed, crashed, the machine restarted: nothing paused or
+    /// handed over): each worker whose turn went with it, or the run it waited on between turns, is reported to its
+    /// lead at once, with what's known, rather than found when the user asks (2026-12-07). Not one taken over, or told to carry on (a restart's pause, a
     /// handover that failed). Gives the workers reported.
     pub fn report_cut_short(&self) -> Vec<String> {
         let file = self.home.join(STOPPED);
-        let stopped: Vec<String> = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        let stopped: Vec<(String, crate::session::Cut)> =
+            std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let _ = std::fs::remove_file(&file);
         let mut reported = vec![];
         for session in self.sessions() {
             let id = session.id();
             // Both read, so neither is left for a later start.
-            let cut = session.take_cut() | stopped.contains(&id);
-            if !cut || session.is_attached() {
+            let found = session.take_cut();
+            let Some(cut) = found.or_else(|| stopped.iter().find(|(s, _)| *s == id).map(|(_, cut)| *cut)) else { continue };
+            if session.is_attached() {
                 continue;
             }
             let carried = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
@@ -229,7 +231,11 @@ impl Daemon {
             if carried || self.is_paused(&id) || worker.terminal.is_some() {
                 continue;
             }
-            self.tell(&lead, crate::model::from_line(&id, &super::heard::cut_short(&worker)));
+            let said = match cut {
+                crate::session::Cut::Turn => super::heard::cut_short(&worker),
+                crate::session::Cut::Background => super::heard::run_cut_short(&worker),
+            };
+            self.tell(&lead, crate::model::from_line(&id, &said));
             reported.push(id)
         }
         reported
