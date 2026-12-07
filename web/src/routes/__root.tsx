@@ -31,6 +31,7 @@ import { TapReason } from "../components/tap-reason";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
 import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
+import { skeletonsIn } from "../components/ui/skeleton";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
 import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
@@ -184,6 +185,7 @@ function toPage() {
 function App() {
   const status = useZero((s) => s.status);
   // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
+  // And once Skullet is in (ui/skeleton.tsx), under the splash, which waits for it too; zerod's link comes up meanwhile.
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
   useNotifications();
@@ -207,8 +209,12 @@ function App() {
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
   const stacked = useStacked();
   useEffect(() => {
-    setMounted(true);
     zero.connect();
+    let gone = false;
+    skeletonsIn.then(() => !gone && setMounted(true));
+    return () => {
+      gone = true;
+    };
   }, []);
   // Every page's code once the first screen is in and the page is idle, so no click waits for a file: zerod serves
   // them uncached, and over the relay one is a round trip with the old page held. Not in the first load's budget.

@@ -8,6 +8,7 @@ import {
 import { inMac, PAIR_STEP } from "../lib/app-shell";
 import { useZero, zero } from "../lib/zero";
 import { markParts } from "./logo";
+import { skeletonsIn } from "./ui/skeleton";
 
 // Zero's mark traced while the first data comes (dqnamo's logo trace loader, drawn here): its outline faint, a dash
 // running round each of its four shapes, then the mark filled as the page fades in. In the prerendered shell, so it is
@@ -37,6 +38,11 @@ export function Splash() {
   // What the page showed last time, kept in this browser (lib/shown.ts): drawn at once while the link comes up.
   const shown = useZero((s) => s.rows.length > 0);
   const [refused, setRefused] = useState(false);
+  // The page under it draws once Skullet is in (__root.tsx): held till then, so it never fades to an empty page.
+  const [bones, setBones] = useState(false);
+  useEffect(() => {
+    skeletonsIn.then(() => setBones(true));
+  }, []);
   // Zero for Mac pairing its page (components/pairing.tsx): held until paired or a pairing step shows.
   const [stepShown, setStepShown] = useState(!inMac);
   const since = useRef(Date.now());
@@ -56,7 +62,7 @@ export function Splash() {
       const gone = setTimeout(() => setPhase("gone"), 250);
       return () => clearTimeout(gone);
     }
-    if (phase !== "on" || (status === "pairing" && !stepShown)) {
+    if (phase !== "on" || !bones || (status === "pairing" && !stepShown)) {
       return;
     }
     // The account's page needs no zerod; pairing and offline have pages of their own.
@@ -73,7 +79,7 @@ export function Splash() {
       longest - (Date.now() - since.current)
     );
     return () => clearTimeout(late);
-  }, [status, phase, held, refused, shown, stepShown]);
+  }, [status, phase, held, refused, shown, stepShown, bones]);
   const faded = useCallback(
     (e: TransitionEvent) => e.target === e.currentTarget && setPhase("gone"),
     []

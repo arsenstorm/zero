@@ -1,16 +1,34 @@
-import { forgetShapes } from "skullet";
-import { Skeleton as Skullet } from "skullet/react";
+import type { SkeletonBox as Box, Skeleton as Skullet } from "skullet/react";
+import { must } from "../../lib/must";
 import { useZero } from "../../lib/zero";
 import { pill } from "./look";
+
+// Skullet is out of the first load: asked for as the page's script starts. The app mounts once it is in, under the
+// splash, which waits for it too (__root.tsx, splash.tsx): no skeleton draws before it.
+let skullet: [typeof import("skullet"), typeof import("skullet/react")] | null =
+  null;
+export const skeletonsIn = Promise.all([
+  import("skullet"),
+  import("skullet/react"),
+]).then((both) => {
+  skullet = both;
+});
+const loaded = () => must(skullet, "Skullet");
 
 // Skullet's Skeleton, the one way in. Skullet keeps each shape it drew (in localStorage, by page) and redraws it next
 // time from saved HTML with style attributes, which the console's CSP (style-src 'self') refuses; the sample draws the
 // first skeleton instead.
 // ponytail: forgets every shape before each mount, as 0.0.3 has no switch; use remember={false} once Skullet ships it.
 export const Skeleton = ((props) => {
+  const [{ forgetShapes }, { Skeleton: Drawn }] = loaded();
   forgetShapes();
-  return <Skullet {...props} />;
+  return <Drawn {...props} />;
 }) as typeof Skullet;
+
+export const SkeletonBox = ((props) => {
+  const [, { SkeletonBox: Drawn }] = loaded();
+  return <Drawn {...props} />;
+}) as typeof Box;
 
 // Whether zerod's first read is in, since the page opened: after it, what was read stays (an empty list says so), not
 // a placeholder again while offline or reconnecting.

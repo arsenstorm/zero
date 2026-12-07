@@ -1,7 +1,7 @@
-import { SkeletonBox } from "skullet/react";
 import type { Workspace } from "../lib/zero";
 import { Logo } from "./logo";
 import { Icon, isIcon } from "./ui/icon";
+import { SkeletonBox } from "./ui/skeleton";
 
 const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 
