@@ -82,7 +82,7 @@ pub fn dev_relay(home: &std::path::Path, integrations: &crate::integrations::Int
     }
 }
 
-/// A link up this long was a good one: the next dial is at the next round.
+/// A link up this long was a good one: it's dialed again at once.
 const STAYED_UP: Duration = Duration::from_secs(30);
 pub const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
@@ -161,7 +161,7 @@ async fn say_where(zerod: &Zerod, node: &Shared) {
 }
 
 /// A link by `dial` to each member whose signing key is higher than this machine's, where it says it's reached: one
-/// that ends is dialed again, at the next round if it was up STAYED_UP, else after a wait doubled each time.
+/// that ends is dialed again, at once if it was up STAYED_UP, else after a wait doubled each time.
 pub async fn dialing<D, F>(node: Shared, dial: D)
 where
     D: Fn(Shared, Reach) -> F,
@@ -169,8 +169,13 @@ where
 {
     let mut links: HashMap<[u8; 32], Dialed> = HashMap::new();
     let mut tick = tokio::time::interval(ROUND);
+    // A link's end wakes the loop, so one that was up is dialed again at once, not at the next round.
+    let ended = Arc::new(tokio::sync::Notify::new());
     loop {
-        tick.tick().await;
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = ended.notified() => {}
+        }
         let me = node.lock().unwrap().identity();
         let members: Vec<([u8; 32], Option<Reach>)> = {
             let node = node.lock().unwrap();
@@ -186,10 +191,15 @@ where
                     links.insert(member, Dialed::Up(link, wait));
                     continue;
                 }
+                // Up a while: dialed again now, and backing off from the start if that one ends soon.
                 Some(Dialed::Up(link, wait)) => {
-                    let next = if link.await.unwrap_or_default() >= STAYED_UP { ROUND } else { (wait * 2).min(LONGEST_WAIT) };
-                    links.insert(member, Dialed::Waiting(Instant::now() + next, next));
-                    continue;
+                    if link.await.unwrap_or_default() >= STAYED_UP {
+                        ROUND
+                    } else {
+                        let next = (wait * 2).min(LONGEST_WAIT);
+                        links.insert(member, Dialed::Waiting(Instant::now() + next, next));
+                        continue;
+                    }
                 }
                 Some(Dialed::Waiting(until, wait)) if Instant::now() < until => {
                     links.insert(member, Dialed::Waiting(until, wait));
@@ -200,9 +210,11 @@ where
             };
             let Some(reach) = reach else { continue };
             let linked = dial(node.clone(), reach);
+            let ended = ended.clone();
             let link = tokio::spawn(async move {
                 let started = Instant::now();
                 linked.await;
+                ended.notify_one();
                 started.elapsed()
             });
             links.insert(member, Dialed::Up(link, wait));

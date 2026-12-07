@@ -287,7 +287,7 @@ async fn each_pair_is_dialed_by_its_lower_key_alone() {
 }
 
 /// A link that ends at once is dialed again later each time, up to LONGEST_WAIT apart; one that stayed up a while is
-/// dialed again at the next round.
+/// dialed again at once (the relay drops a Mac's socket every few hours: the other Mac's tasks come back with it).
 #[tokio::test(start_paused = true)]
 async fn a_link_that_ends_is_dialed_again_sooner_the_longer_it_was_up() {
     let dials = keepers("keep-again", 2, |_, _, made| if made == 6 { Duration::from_secs(40) } else { Duration::ZERO });
@@ -297,6 +297,6 @@ async fn a_link_that_ends_is_dialed_again_sooner_the_longer_it_was_up() {
     assert!(gaps.len() > 7, "{gaps:?}");
     assert!(gaps[..6].is_sorted() && gaps[0] <= ROUND * 3 && gaps[5] >= LONGEST_WAIT, "backing off: {gaps:?}");
     assert!(gaps[..6].iter().all(|gap| *gap <= LONGEST_WAIT + ROUND * 2), "at most LONGEST_WAIT apart: {gaps:?}");
-    assert!(gaps[6] <= Duration::from_secs(40) + ROUND * 2, "up 40 s, dialed again at once: {gaps:?}");
+    assert!(gaps[6] < Duration::from_secs(41), "up 40 s, dialed again at once: {gaps:?}");
     assert!(gaps[7] <= ROUND * 3, "and backing off from the start: {gaps:?}");
 }
