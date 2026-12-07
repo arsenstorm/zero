@@ -3613,6 +3613,8 @@ class Zero {
       .page;
   // Accounts: each account's usage read again now (a signins event follows), and its turns by the hour.
   readUsage = () => this.call("readUsage");
+  // The Claude logins the user refused zerod in macOS's Keychain question, asked for again (once a minute at most).
+  readClaudeLogins = () => this.call("readClaudeLogins");
   accountActivity = async () =>
     (await this.call("accountActivity")) as ActivityAnswer;
   // zerod starts again on the same port; this page's connection closes and connects again.

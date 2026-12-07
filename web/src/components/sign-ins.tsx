@@ -53,6 +53,7 @@ import {
   primary,
   propertyLink,
   radio,
+  textAction,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 import { AccountUsage, UsageTiles } from "./usage";
@@ -227,6 +228,10 @@ export function Accounts() {
                       <Mark className="size-4" provider={cli} />
                       {title}
                     </h2>
+                    {cli === "claude" &&
+                    mine.some((s) => s.kind === "claudeHome") ? (
+                      <AskKeychain onError={setError} />
+                    ) : null}
                   </div>
                   <ul aria-label={`${title} accounts`} className={rows}>
                     {mine.map((signin) => (
@@ -1205,6 +1210,31 @@ function FormDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// After a Deny in macOS's Keychain question, Claude's logins stay on this Mac only: this asks macOS again (zerod
+// refuses a second ask within a minute, in words said on the page).
+function AskKeychain({ onError }: { onError: (e: string | null) => void }) {
+  const [asking, setAsking] = useState(false);
+  const ask = useCallback(() => {
+    setAsking(true);
+    onError(null);
+    zero
+      .readClaudeLogins()
+      .catch((e) => onError(errorText(e)))
+      .finally(() => setAsking(false));
+  }, [onError]);
+  return (
+    <button
+      className={`${textAction} ml-auto text-[13px]`}
+      disabled={asking}
+      onClick={ask}
+      title="Deny keeps your Claude logins on this Mac only. This asks macOS for them again."
+      type="button"
+    >
+      Ask macOS again
+    </button>
   );
 }
 

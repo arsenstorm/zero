@@ -3561,6 +3561,7 @@ interface MockPairing {
   shares: string[];
 }
 let pairings: MockPairing[] = [];
+let askedKeychain = 0;
 const joined: {
   key: string;
   name: string;
@@ -4506,6 +4507,17 @@ export const ops: Record<
   gitTokenStatus: () => ({ configured: false }),
   // Each account's usage read again (signins.rs read_now), then a signins event.
   readUsage: () => {
+    setTimeout(signins, 30);
+    return null;
+  },
+  // macOS asked again for the Claude logins refused in the Keychain question (signins.rs); once a minute at most.
+  readClaudeLogins: () => {
+    if (Date.now() - askedKeychain < 60_000) {
+      throw new Error(
+        "Zero asked macOS a moment ago: answer its question, or ask again in a minute"
+      );
+    }
+    askedKeychain = Date.now();
     setTimeout(signins, 30);
     return null;
   },
