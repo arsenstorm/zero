@@ -14,7 +14,8 @@ const TRAILING_FENCE = /```\n(?<code>[\s\S]*?)\n?```\s*$/u;
 const IT_FAILED_WITH_EXIT = /It FAILED with exit (?<code>-?\d+)/u;
 const LEADING_PUNCTUATION = /^[\s:,.]+/u;
 const LEADING_COLON = /^: /u;
-const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
+const ZERO_RUN_ASK_APPROVE =
+  /\bzero (?<command>run|ask|approve|linear|slack)\b/u;
 const ASK_ID_IN_TEXT = /ask (?<ask>[a-z0-9]{6})/u;
 const CD_PREFIX = /^cd\s+\S+\s*&&\s*/u;
 const HTTPS_PULL_ISSUES =

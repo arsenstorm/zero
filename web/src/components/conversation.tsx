@@ -24,6 +24,7 @@ import { readAhead } from "../files/diff";
 import { startable } from "../lib/agents";
 import { stagedNotice } from "../lib/answers";
 import { keys, pressed } from "../lib/keys";
+import { askTitle } from "../lib/linear-write";
 import {
   delivered,
   held,
@@ -108,7 +109,8 @@ import { hit } from "./ui/look";
 const SLUG = /^[\w-]+$/u;
 const TRAILING_COLON = /:$/u;
 const TRAILING_NEWLINES = /\n+$/u;
-const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
+const ZERO_RUN_ASK_APPROVE =
+  /\bzero (?<command>run|ask|approve|linear|slack)\b/u;
 const TRAILING_NEWLINE = /\n$/u;
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
@@ -2900,7 +2902,7 @@ const did = {
 function AskedStep({ asked }: { asked: Ask }) {
   const state = askState(asked);
   const run = asked.kind === "run";
-  const what = run ? (asked.command ?? asked.title) : asked.title;
+  const what = run ? (asked.command ?? asked.title) : askTitle(asked);
   return (
     <p className="text-muted flex items-center gap-2 text-[12px] leading-4">
       <Icon

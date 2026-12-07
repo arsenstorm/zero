@@ -112,6 +112,16 @@ test("a step that asked through Zero is found by its ask's id, else by its comma
     ])
   ).toMatchObject({ id: "new222" });
   expect(askOf(step("make test"), [ask("abc123")])).toBeNull();
+  // A write through Zero's connection asks too: its approval in the step's place.
+  expect(
+    askOf(
+      step(
+        "zero linear 'mutation { issueUpdate }'",
+        "It's a mutation, so it needs the user's approval: asked them (ask lin123)."
+      ),
+      [ask("lin123", { kind: "approve" })]
+    )
+  ).toMatchObject({ id: "lin123" });
   expect(askState(ask("a", { exitCode: 2 }))).toEqual({
     words: "ran, exited 2",
     tone: "red",
