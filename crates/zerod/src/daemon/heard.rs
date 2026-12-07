@@ -532,13 +532,13 @@ impl Daemon {
             }
             // Nothing changed since its last report (still on the same ask; woken by its background commands, a
             // restart's resume): no news for its lead.
-            // Unless its lead's own words started this turn: it asked, and hears back, the same news or not (a limit
-            // still there after it said the plan was raised).
-            let asked = conversation.items.iter().rev().find_map(|i| match &i.kind {
-                ItemKind::User { text, .. } => Some(text.contains(&crate::model::from_line(lead, ""))),
-                _ => None,
-            });
-            if asked == Some(true) || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
+            // Unless the turn failed (at a limit still there, say) on its lead's own words: it tried, and hears it didn't
+            // go, the same news or not.
+            let tried = matches!(now, Attention::Limited | Attention::Failed)
+                && this_turn(&conversation)
+                    .first()
+                    .is_some_and(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains(&crate::model::from_line(lead, ""))));
+            if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));
             }
         }

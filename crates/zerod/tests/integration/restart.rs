@@ -177,6 +177,7 @@ async fn after_a_restart_only_what_it_paused_carries_on() {
 
     let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
     assert_eq!(again.carry_on(), std::slice::from_ref(&paused), "the paused turn, not the parked task with words waiting");
+    assert!(again.report_cut_short().is_empty(), "paused to carry on: no turn was cut short");
     assert!(again.carry_on().is_empty(), "once");
 }
 
@@ -270,6 +271,10 @@ async fn a_worker_paused_for_a_restart_isnt_reported_to_its_lead_as_stopped() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
     assert!(!waiting.contains("Worker"), "a turn paused to carry on isn't a worker stopping: {waiting}");
+    drop(daemon);
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    again.carry_on();
+    assert!(again.report_cut_short().is_empty(), "nor at the start after: {waiting}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -383,6 +388,7 @@ async fn a_restart_hands_the_agents_running_process_to_the_new_zerod_mid_turn() 
 
     let new = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
     assert_eq!(new.take_over(), vec![id.clone()]);
+    assert!(new.report_cut_short().is_empty(), "taken over: no turn was cut short");
     assert!(!home.join("zerod/handoff.json").exists(), "taken once");
     assert_eq!(new.get(&id).unwrap().status, Status::Working, "mid-turn, as it was");
     says(&new, &id, "split").await;

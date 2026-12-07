@@ -318,3 +318,17 @@ async fn words_for_a_worker_at_a_usage_limit_with_a_reset_say_why_they_wait() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!said(&t).contains("Are you there?"), "{}", said(&t));
 }
+
+#[tokio::test]
+async fn a_worker_woken_again_after_its_leads_words_isnt_reported_twice() {
+    // Its lead's words were the last it was given; a later wake (a background run of its own) ends the same way: no
+    // news for the lead. Only a turn that failed on the lead's words is said again.
+    let t = team("held-no-repeat").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    turn(&fixing, 1, &zerod::model::from_line(&t.lead, "go on"), "Still on it.\n\n[zero: waiting]").await;
+    fixing.change(Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    fixing.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(said(&t).matches("is waiting: Still on it.").count(), 1, "{}", said(&t));
+}
