@@ -29,7 +29,7 @@ private func shutDown(_ socket: String, _ home: URL) {
 }
 
 private func launch(_ name: String) async throws -> (socket: String, home: URL) {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("zerod-swift-\(name)-\(getpid())")
+    let home = TestTemp.root.appendingPathComponent("swift-\(name)")
     try? FileManager.default.removeItem(at: home)
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     let socket = home.appendingPathComponent("z.sock").path
@@ -65,7 +65,7 @@ private func launch(_ name: String) async throws -> (socket: String, home: URL) 
 
 @Test func aSubscriberGetsEverySessionAsASnapshotWithItsHistory() async throws {
     // A session kept from before, as zerod finds it after a restart: a recorded Claude transcript. Nothing is started.
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("zerod-swift-subscribe-\(getpid())")
+    let home = TestTemp.root.appendingPathComponent("swift-subscribe")
     try? FileManager.default.removeItem(at: home)
     let kept = home.appendingPathComponent("data/sessions/01a1000000000000")
     try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)

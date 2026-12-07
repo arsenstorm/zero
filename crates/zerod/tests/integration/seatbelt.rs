@@ -8,6 +8,8 @@ use std::process::Command;
 use zerod::model::Permissions;
 use zerod::seatbelt::{Places, profile, wrapped};
 
+use crate::common::temp::Outside;
+
 struct World {
     home: PathBuf,
     beside: PathBuf,
@@ -995,6 +997,7 @@ fn a_task_reaches_no_opencode_service() {
         // The terminals' service listens in /tmp/opencode-pty-<uid>: a made-up uid, never the user's own.
         let folder = PathBuf::from(format!("/tmp/opencode-pty-9{}", std::process::id()));
         let elsewhere = PathBuf::from(format!("/tmp/opencode-other-9{}", std::process::id()));
+        let _gone = (Outside(folder.clone()), Outside(elsewhere.clone()));
         let _ = std::fs::remove_dir_all(&folder);
         let made = format!("mkdir '{}'", folder.display());
         assert!(!runs(&w, &made) && !folder.exists(), "{name}: a task made the terminals' service folder");
@@ -1027,6 +1030,7 @@ fn a_task_reaches_no_opencode_service() {
 fn a_task_reaches_no_opencode_socket_from_its_folder() {
     let w = world_as("or", Permissions::Unrestricted);
     let folder = PathBuf::from(format!("/tmp/opencode-pty-8{}", std::process::id()));
+    let _gone = Outside(folder.clone());
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let listener = std::os::unix::net::UnixListener::bind(folder.join("s.sock")).unwrap();
@@ -1102,6 +1106,7 @@ fn a_task_reaches_no_codex_sign_in_or_socket() {
         let ipc = codex.join("ipc");
         std::fs::create_dir_all(&ipc).unwrap();
         let short = PathBuf::from(format!("/tmp/zcx-{name}-{}", std::process::id()));
+        let _gone = Outside(short.clone());
         let _ = std::fs::remove_file(&short);
         std::os::unix::fs::symlink(&ipc, &short).unwrap();
         let listener = std::os::unix::net::UnixListener::bind(short.join("s.sock")).unwrap();
@@ -1113,6 +1118,7 @@ fn a_task_reaches_no_codex_sign_in_or_socket() {
         let browser = PathBuf::from("/tmp/codex-browser-use");
         if std::fs::create_dir_all(&browser).is_ok() {
             let socket = browser.join(format!("zero-test-{name}-{}.sock", std::process::id()));
+            let _gone = Outside(socket.clone());
             let _ = std::fs::remove_file(&socket);
             if let Ok(listener) = std::os::unix::net::UnixListener::bind(&socket) {
                 std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
@@ -1470,6 +1476,7 @@ fn an_opencode_task_has_its_own_folder_and_no_keychain() {
     let terminals = folder.join("u/opencode-pty-501");
     std::fs::create_dir_all(&terminals).unwrap();
     let short = PathBuf::from(format!("/tmp/zoc-{}", std::process::id()));
+    let _gone = Outside(short.clone());
     let _ = std::fs::remove_file(&short);
     std::os::unix::fs::symlink(&terminals, &short).unwrap();
     let listener = std::os::unix::net::UnixListener::bind(short.join("s.sock")).unwrap();
@@ -1484,6 +1491,7 @@ fn an_opencode_task_has_its_own_folder_and_no_keychain() {
     let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
     // Its own terminals' socket it reaches: the refusal below is the profile's, not a connect that can't work.
     let own = PathBuf::from(format!("/tmp/zoa-{}", std::process::id()));
+    let _own_gone = Outside(own.clone());
     let _ = std::fs::remove_file(&own);
     std::fs::create_dir_all(folder.join("a/opencode-pty-501")).unwrap();
     std::os::unix::fs::symlink(folder.join("a/opencode-pty-501"), &own).unwrap();

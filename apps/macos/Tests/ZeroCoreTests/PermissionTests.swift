@@ -3,7 +3,7 @@ import Testing
 @testable import ZeroCore
 
 @Test func permissionRequestsBecomeAsksWithTheAgentsReason() throws {
-    let transcript = FileManager.default.temporaryDirectory.appendingPathComponent("permission-\(UUID()).jsonl")
+    let transcript = TestTemp.root.appendingPathComponent("permission-\(UUID()).jsonl")
     let lines = [
         #"{"type":"assistant","message":{"content":[{"type":"text","text":"Old words."}]}}"#,
         #"{"type":"user","message":{"content":"go"}}"#,

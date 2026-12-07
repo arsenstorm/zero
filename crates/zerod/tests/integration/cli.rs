@@ -13,7 +13,7 @@ use zerod::ask::AskState;
 use zerod::inbox::Inbox;
 
 async fn serve(name: &str) -> (Arc<Inbox>, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("zerod-cli-{name}-{}", std::process::id()));
+    let dir = crate::common::temp::root().join(format!("cli-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let socket = dir.join("zero.sock");
@@ -232,7 +232,7 @@ async fn the_cli_socket_answers_no_ask() {
 /// The CLI's socket with a peer the test names: the task its peer runs inside (none: the user's own process), and
 /// whether a peer inside no task is refused (the socket profiled agents get).
 async fn serve_for(name: &str, tasks_only: bool) -> (Arc<Inbox>, PathBuf, Arc<std::sync::Mutex<Option<String>>>) {
-    let dir = std::env::temp_dir().join(format!("zerod-cli-{name}-{}", std::process::id()));
+    let dir = crate::common::temp::root().join(format!("cli-{name}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let socket = dir.join("zero.sock");

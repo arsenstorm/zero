@@ -219,6 +219,8 @@ mod switching;
 #[cfg(unix)]
 mod tables;
 #[cfg(unix)]
+mod temp_folders;
+#[cfg(unix)]
 mod terminals;
 #[cfg(unix)]
 mod timing;

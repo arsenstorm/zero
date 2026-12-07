@@ -9,6 +9,11 @@ macro_rules! eprintln {
     ($($arg:tt)*) => { ::std::eprintln!("{} {}", $crate::ask::Time::now().iso(), ::std::format_args!($($arg)*)) };
 }
 
+/// The unit tests' temporary files, in a folder of the test program's own (the integration tests' `temp.rs`).
+#[cfg(test)]
+#[path = "../tests/integration/common/temp.rs"]
+mod test_temp;
+
 pub mod about;
 pub mod account;
 pub mod acp;

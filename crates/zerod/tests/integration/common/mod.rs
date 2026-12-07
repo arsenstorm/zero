@@ -4,6 +4,8 @@
 //! same Claude message type), so the session under test has to speak the protocol in the recorded order.
 #![allow(dead_code)]
 
+pub mod temp;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -279,9 +281,9 @@ impl Drop for Tree {
     }
 }
 
-/// A folder of its own under the system's temporary folder, empty.
+/// A folder of its own in the test program's temporary folder (`temp.rs`: removed as the program exits), empty.
 pub fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("zerod-test-{name}-{}", std::process::id()));
+    let dir = temp::root().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -293,7 +295,7 @@ pub const FAKE_TOKEN: &str = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEF
 /// The folders the `claude auth logout` stand-in signed out, one a line.
 pub fn signed_out() -> String {
     stand_ins();
-    let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
+    let dir = temp::root().join("sign-in-clis");
     std::fs::read_to_string(dir.join("logout.done")).unwrap_or_default()
 }
 
@@ -302,7 +304,7 @@ pub fn signed_out() -> String {
 pub fn stand_ins() {
     static WRITTEN: std::sync::Once = std::sync::Once::new();
     WRITTEN.call_once(|| {
-        let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
+        let dir = temp::root().join("sign-in-clis");
         std::fs::create_dir_all(&dir).unwrap();
         let script = |name: &str, body: String| {
             let path = dir.join(name);

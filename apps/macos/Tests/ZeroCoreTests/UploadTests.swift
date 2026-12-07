@@ -45,7 +45,7 @@ private final class Mac: LineConnection, @unchecked Sendable {
 }
 
 private func scratch() -> URL {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("upload-\(UUID().uuidString)")
+    let folder = TestTemp.root.appendingPathComponent("upload-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder
 }

@@ -125,7 +125,7 @@ final class HealthTests: XCTestCase {
     }
 
     func testReportsAreZerosOwnOnly() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("health-\(UUID())")
+        let dir = TestTemp.root.appendingPathComponent("health-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let mac = #"{"app_name":"Zero"}\n{ "procPath" : "\/Applications\/Zero.app\/Contents\/MacOS\/Zero" }"#
         let simulator =

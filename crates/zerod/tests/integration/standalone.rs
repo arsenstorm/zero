@@ -4060,7 +4060,7 @@ async fn a_machine_with_no_sandbox_says_so_and_starts_tasks_at_full_access_only(
 #[tokio::test]
 async fn a_browser_sets_a_tasks_permissions_and_an_agents_zero_never_does() {
     let (port, zerod) = served_with("web-permissions", Arc::new(zerod::integrations::Commands::default())).await;
-    let home = std::env::temp_dir().join(format!("zerod-test-web-permissions-{}", std::process::id()));
+    let home = crate::common::temp::root().join("web-permissions");
     let mut socket = paired(port).await;
     assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
     let started = socket.call("start", json!({"provider": "claude", "prompt": "hello there", "workspace": "zero"})).await;

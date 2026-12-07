@@ -119,7 +119,7 @@ async fn an_accounts_models_are_asked_of_claude_code_without_a_turn() {
 /// signed out for good (the old token no longer works).
 #[tokio::test]
 async fn claude_code_that_has_answered_finishes_on_its_own() {
-    let finished = std::env::temp_dir().join(format!("zerod-claude-finished-{}", std::process::id()));
+    let finished = crate::common::temp::root().join("claude-finished");
     let _ = std::fs::remove_file(&finished);
     let answer = r#"{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[]}}}"#;
     let script = format!("read request; echo '{answer}'; while read more; do :; done; sleep 0.3; touch '{}'", finished.display());

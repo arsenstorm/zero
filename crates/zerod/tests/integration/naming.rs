@@ -30,7 +30,7 @@ fn a_models_reply_becomes_a_short_name_or_none() {
 
 #[test]
 fn a_task_started_with_a_loop_is_named_from_the_users_words_not_the_loops() {
-    let dir = std::env::temp_dir().join(format!("zerod-naming-loops-{}", std::process::id()));
+    let dir = crate::common::temp::root().join("naming-loops");
     let loops = zerod::loops::Loops::open(&dir);
     loops.save("issue", "One issue, end to end", "You lead one issue. You never write code.").unwrap();
     let (expanded, _) = loops.expand("@issue U-6376. we're designing this via the Paper MCP");
@@ -44,7 +44,7 @@ fn a_task_started_with_a_loop_is_named_from_the_users_words_not_the_loops() {
 
 #[test]
 fn a_task_started_with_only_ids_is_named_by_them_as_given() {
-    let dir = std::env::temp_dir().join(format!("zerod-naming-ids-{}", std::process::id()));
+    let dir = crate::common::temp::root().join("naming-ids");
     let loops = zerod::loops::Loops::open(&dir);
     loops.save("issue", "One issue, end to end", "You lead one issue. You never write code.").unwrap();
     let (expanded, _) = loops.expand("@issue T-22490");

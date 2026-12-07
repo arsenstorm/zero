@@ -5,6 +5,9 @@
 #![cfg(unix)]
 //! Unix only for now: the test Zero listens on Unix sockets (plan-windows.md, (a2) brings it over).
 
+#[path = "../../zerod/tests/integration/common/temp.rs"]
+mod temp;
+
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -24,7 +27,7 @@ struct Zero {
 
 impl Zero {
     fn new(name: &str, answer: impl Fn(&str, &Value) -> Vec<Value> + Send + Sync + 'static) -> Zero {
-        let dir = std::env::temp_dir().join(format!("zero-cli-{name}-{}", std::process::id()));
+        let dir = temp::root().join(format!("cli-{name}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home")).unwrap();
         std::fs::create_dir_all(dir.join("cwd")).unwrap();
@@ -854,7 +857,7 @@ fn a_real_zerod_takes_what_zero_sends() {
         eprintln!("not run against a real zerod: none in the folders above {} (cargo build -p zerod)", exe.display());
         return;
     };
-    let dir = std::env::temp_dir().join(format!("zero-cli-real-{}", std::process::id()));
+    let dir = temp::root().join("cli-real");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("home")).unwrap();
     /// Stopped however the test ends, so no zerod of a test outlives it.
@@ -930,7 +933,7 @@ fn the_rest_of_the_commands_against_zerod() {
         unsafe { libc::localtime_r(&(at as libc::time_t), &mut tm) };
         format!("{}:{:02}", tm.tm_hour, tm.tm_min)
     };
-    let home = std::env::temp_dir().join(format!("zero-cli-rest-{}", std::process::id())).join("home");
+    let home = temp::root().join("cli-rest").join("home");
     let task = json!({"id": "01a2000000000002", "provider": "claude", "cwd": format!("{}/code/app", home.display()), "status": "idle",
         "items": [], "permissions": "auto", "approvals": [], "questions": [], "seq": 1, "label": "Login"});
     let item = json!({"id": "l1", "note": "The plan", "link": "zero://later/l1", "version": 3, "done": true, "task": "Login", "from": "w1",

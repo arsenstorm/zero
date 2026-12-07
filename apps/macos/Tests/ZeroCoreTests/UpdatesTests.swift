@@ -29,7 +29,7 @@ final class UpdatesTests: XCTestCase {
     /// The installed Zero's Chromium goes into a slim app, and only into one that has a place for it and none of its own.
     func testTheInstalledChromiumGoesIntoASlimApp() throws {
         let files = FileManager.default
-        let root = files.temporaryDirectory.appendingPathComponent("graft-\(UUID().uuidString)")
+        let root = TestTemp.root.appendingPathComponent("graft-\(UUID().uuidString)")
         defer { try? files.removeItem(at: root) }
         let (installed, slim) = (root.appendingPathComponent("Installed.app"), root.appendingPathComponent("Slim.app"))
         let chromium = installed.appendingPathComponent(Updates.chromium)

@@ -17,7 +17,7 @@ fn a_verbatim_path_is_shown_plain() {
 #[cfg(windows)]
 #[test]
 fn claudes_folder_for_a_windows_path_is_claudes_own_name() {
-    let folder = std::env::temp_dir().join(format!("zerod-claude-folder-{}", std::process::id()));
+    let folder = crate::common::temp::root().join("claude-folder");
     std::fs::create_dir_all(&folder).unwrap();
     let named = zerod::handoff::claude_folder(std::path::Path::new(r"C:\home"), &folder.to_string_lossy());
     let name = named.file_name().unwrap().to_string_lossy().into_owned();
@@ -39,7 +39,7 @@ fn a_process_descends_from_the_one_that_started_it() {
 #[cfg(windows)]
 #[tokio::test]
 async fn a_pipes_peer_is_its_clients_pid() {
-    let socket = std::env::temp_dir().join(format!("zerod-peer-{}", std::process::id())).join("zerod.sock");
+    let socket = crate::common::temp::root().join("peer").join("zerod.sock");
     let mut listener = zerod::ipc::Listener::bind(&socket).await.unwrap();
     let accepted = tokio::spawn(async move { listener.accept().await.unwrap().1 });
     let _client = zerod::ipc::connect(&socket).await.unwrap();
@@ -114,7 +114,7 @@ async fn ended(runs: &zerod::runs::Runs, handle: &str) -> (String, String) {
 #[cfg(windows)]
 #[tokio::test]
 async fn a_runs_output_and_exit_code_come_back() {
-    let dir = std::env::temp_dir().join(format!("zerod-runs-{}", std::process::id()));
+    let dir = crate::common::temp::root().join("runs");
     let runs = zerod::runs::Runs::new(dir);
     let printed = runs.start("printed", "Write-Output \"hello $env:ZERO_ASK_ID\"; cmd /c echo there", None).await.unwrap();
     let (code, out) = ended(&runs, &printed).await;
@@ -133,7 +133,7 @@ async fn a_runs_output_and_exit_code_come_back() {
 /// A run whose command started a child: the run's handle, its folder, and the child's pid.
 #[cfg(windows)]
 async fn a_run_with_a_child(name: &str) -> (zerod::runs::Runs, String, std::path::PathBuf, u32) {
-    let dir = std::env::temp_dir().join(format!("zerod-runs-{name}-{}", std::process::id()));
+    let dir = crate::common::temp::root().join(format!("runs-{name}"));
     let _ = std::fs::create_dir_all(&dir);
     let child = dir.join("child.pid");
     let command = format!(

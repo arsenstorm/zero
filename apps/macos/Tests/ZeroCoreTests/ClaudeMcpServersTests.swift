@@ -3,7 +3,7 @@ import Testing
 @testable import ZeroCore
 
 @Test func claudeCodesOwnServersAreReadFromItsConfigWithTheirSignInState() throws {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("claude-mcp-\(UUID().uuidString)")
+    let home = TestTemp.root.appendingPathComponent("claude-mcp-\(UUID().uuidString)")
     let config = home.appendingPathComponent(".claude")
     try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
     let state: [String: Any] = [
@@ -27,7 +27,7 @@ import Testing
 /// Manage in Zero: one of Claude Code's own servers as Zero's form starts it, under the same name (so the sign-in
 /// Claude Code keeps for it is still its own), its values kept apart for the Keychain rather than in Zero's file.
 @Test func aClaudeServerBecomesOneOfZerosWithItsValuesForTheKeychain() throws {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("claude-mcp-\(UUID().uuidString)")
+    let home = TestTemp.root.appendingPathComponent("claude-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     let state: [String: Any] = [
         "mcpServers": [

@@ -210,7 +210,7 @@ async fn a_run_withdrawn_while_it_runs_is_stopped() {
     // The agent took it back (it was taking too long): nothing else would stop it, and with its ask closed the user
     // had no way to. It stops, and its ask stays withdrawn when it ends, not answered.
     let s = inbox();
-    let marker = std::env::temp_dir().join(format!("zero-withdrawn-run-{}", std::process::id()));
+    let marker = crate::common::temp::root().join("withdrawn-run");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
     // Slow enough that stopping it is sure to beat it, on a busy CI runner too (a second wasn't).
@@ -232,7 +232,7 @@ async fn a_run_the_user_stops_ends_stopped_and_its_agent_is_told_so() {
     // The user's Stop on a running command: it ends, and reads as stopped by the user, never as lost by Zero (which
     // tells the agent its outcome is unknown); what it printed stays.
     let s = inbox();
-    let marker = std::env::temp_dir().join(format!("zero-stopped-run-{}", std::process::id()));
+    let marker = crate::common::temp::root().join("stopped-run");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
     run.command = Some(format!("echo started; sleep 3; touch {}", marker.display()));
@@ -361,7 +361,7 @@ fn agents_that_did_not_wait_are_told_what_happened() {
 
 #[tokio::test]
 async fn open_asks_survive_a_relaunch() {
-    let log = std::env::temp_dir().join(format!("zerod-inbox-{}.jsonl", std::process::id()));
+    let log = crate::common::temp::root().join("inbox.jsonl");
     let _ = std::fs::remove_file(&log);
     let first = Inbox::open(Some(log.clone()), vec![]);
     first.configure(Duration::from_secs(60), 3600);
@@ -443,7 +443,7 @@ async fn identical_runs_share_one_card_and_its_outcome() {
 #[tokio::test]
 async fn a_kind_of_run_is_asked_each_time() {
     let s = inbox();
-    let dir = std::env::temp_dir().join(format!("allow-{}", std::process::id()));
+    let dir = crate::common::temp::root().join("allow");
     std::fs::create_dir_all(&dir).unwrap();
     let prefix = format!("cd {} && cat <", dir.display());
     std::fs::write(dir.join("q1.rb"), "one").unwrap();
@@ -498,7 +498,7 @@ fn the_log_reads_and_writes_as_the_app_wrote_it() {
 async fn a_run_outlives_zerod_and_ends_with_its_real_outcome() {
     // The user's command (a production deploy, say) runs where zerod's restart can't reach it: the zerod after picks
     // up its output and its exit code, never a guess.
-    let log = std::env::temp_dir().join(format!("zerod-inbox-runs-{}.jsonl", std::process::id()));
+    let log = crate::common::temp::root().join("inbox-runs.jsonl");
     let _ = std::fs::remove_file(&log);
     let first = Inbox::open(Some(log.clone()), vec![]);
     first.configure(Duration::from_millis(10), 3600);
@@ -519,7 +519,7 @@ async fn a_run_outlives_zerod_and_ends_with_its_real_outcome() {
 #[test]
 fn a_run_zero_lost_track_of_says_so_never_success_or_expiry() {
     // Cut off with nothing to tell how it ended: the agent must check before running it again, not read "it never ran".
-    let log = std::env::temp_dir().join(format!("zerod-inbox-lost-{}.jsonl", std::process::id()));
+    let log = crate::common::temp::root().join("inbox-lost.jsonl");
     let mut run = ask(AskKind::Run, "Deploy", &["Run", "Reject"]);
     run.command = Some("bin/deploy production".into());
     run.state = AskState::Running;
@@ -581,7 +581,7 @@ async fn a_workers_done_is_for_its_lead_not_the_user() {
 async fn a_closed_agent_from_days_ago_is_not_kept_but_another_agents_latest_is() {
     // An archived task's "Closed" note is the latest it ever said, so it was kept for good: hundreds of them, a third
     // of what every client is sent. Closed long ago, there's no dot to bring back.
-    let log = std::env::temp_dir().join(format!("zerod-inbox-closed-{}.jsonl", std::process::id()));
+    let log = crate::common::temp::root().join("inbox-closed.jsonl");
     let days_ago = Time(Time::now().0 - 3 * 86400);
     let old = |name: &str, title: &str, status: Option<&str>| {
         let mut note = Ask::new(AskKind::Note, title, agent(name), 3600);
@@ -658,7 +658,7 @@ async fn many_asks_leaving_the_window_at_once_are_one_event_not_one_each() {
 async fn a_waiting_ask_after_a_relaunch_is_delivered_unless_its_cli_waits_again() {
     // The zerod before held the waiting `zero ask` connections: none is on the line now. A CLI still alive waits
     // again (Inbox::on_the_line); the rest get the answer as --async asks do.
-    let log = std::env::temp_dir().join(format!("zerod-inbox-unwaited-{}.jsonl", std::process::id()));
+    let log = crate::common::temp::root().join("inbox-unwaited.jsonl");
     let _ = std::fs::remove_file(&log);
     let first = Inbox::open(Some(log.clone()), vec![]);
     first.configure(Duration::from_millis(50), 3600);
@@ -675,7 +675,7 @@ async fn a_waiting_ask_after_a_relaunch_is_delivered_unless_its_cli_waits_again(
 /// kept. The mark is zerod's alone: a client's ask that claims it is still not kept.
 #[tokio::test]
 async fn an_mcp_ask_zerod_made_is_kept_when_approved_after_zerod_restarts() {
-    let dir = std::env::temp_dir().join(format!("zerod-mcp-restart-{}", std::process::id()));
+    let dir = crate::common::temp::root().join("mcp-restart");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("asks.jsonl");
@@ -847,7 +847,7 @@ async fn an_approved_run_runs_once_as_it_was_shown() {
 async fn a_run_past_its_time_is_stopped_and_its_agent_is_told_so() {
     let s = inbox();
     s.limit_runs(Duration::from_millis(1500));
-    let marker = std::env::temp_dir().join(format!("zero-timed-run-{}", std::process::id()));
+    let marker = crate::common::temp::root().join("timed-run");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
     (run.command, run.cwd) = (Some(format!("echo started; sleep 5; touch {}", marker.display())), Some("/tmp".into()));
@@ -867,7 +867,7 @@ async fn a_run_past_its_time_is_stopped_and_its_agent_is_told_so() {
 #[tokio::test]
 async fn a_stopped_run_takes_what_it_started_with_it() {
     let s = inbox();
-    let marker = std::env::temp_dir().join(format!("zero-stopped-children-{}", std::process::id()));
+    let marker = crate::common::temp::root().join("stopped-children");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
     run.command = Some(format!("/bin/sh -c '(sleep 2; touch {}) &'; echo started; sleep 20", marker.display()));
@@ -904,7 +904,7 @@ async fn a_run_is_in_a_session_of_its_own_whatever_terminal_zerod_has() {
 #[tokio::test]
 async fn a_run_whose_folder_is_gone_does_not_start() {
     let s = inbox();
-    let marker = std::env::temp_dir().join(format!("zero-run-no-folder-{}", std::process::id()));
+    let marker = crate::common::temp::root().join("run-no-folder");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
     (run.command, run.cwd) = (Some(format!("touch {}", marker.display())), Some("/nowhere/at/all".into()));

@@ -31,7 +31,7 @@ private func searchList() -> String {
 /// of `security -i` isn't kept (the one before stays). Run in a keychain of the test's own, never the user's: nothing
 /// in it asks anyone anything.
 @Test func valuesAreKeptThroughSecuritysInputAsTheyAre() throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("zero-keychain-\(UUID().uuidString)")
+    let folder = TestTemp.root.appendingPathComponent("zero-keychain-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let keychain = folder.appendingPathComponent("test.keychain-db").path
     let before = searchList()

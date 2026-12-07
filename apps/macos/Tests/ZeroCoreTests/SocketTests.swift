@@ -5,7 +5,7 @@ import Testing
 /// A long conversation's earlier items come as one line of megabytes: read in one pass, not searched again from its
 /// start with every chunk (that took tens of seconds and froze the conversation).
 @Test func aLineOfMegabytesIsReadInOnePassAndTheLinesAroundItStayWhole() throws {
-    let path = FileManager.default.temporaryDirectory.appendingPathComponent("zero-socket-\(getpid()).sock").path
+    let path = TestTemp.root.appendingPathComponent("zero-socket-\(getpid()).sock").path
     unlink(path)
     let server = try UnixSocket.listen(path: path)
     defer { server.close(); unlink(path) }
