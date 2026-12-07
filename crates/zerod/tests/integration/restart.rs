@@ -792,3 +792,27 @@ async fn a_worker_cut_short_by_a_crash_is_reported_to_its_lead_at_the_next_start
     third.take_over();
     assert!(third.report_cut_short().is_empty(), "nor again at the start after");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_worker_whose_turn_zerod_stopped_as_it_ended_is_reported_at_the_next_start() {
+    // zerod told to end (the Mac shutting down, a stop): its agents end with it, the end of their turns recorded or
+    // not before it's gone. Either way the next zerod tells the lead.
+    let home = temp_dir("restart-stopped");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let cwd = home.to_str().unwrap();
+    let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
+    crate::common::attached(&daemon, &worker).await;
+    daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
+    daemon.session(&worker).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    daemon.stop_agents();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drop(daemon);
+
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    again.take_over();
+    again.carry_on();
+    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker));
+    assert!(again.report_cut_short().is_empty(), "once");
+}

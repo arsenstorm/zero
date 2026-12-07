@@ -68,6 +68,15 @@ impl Daemon {
     /// turn, and a build goes on writing, with no zerod to see them. Nothing is reported, resumed or started for it.
     pub fn stop_agents(&self) {
         self.begin_restart();
+        // The turns it cuts short, for the next zerod to tell their leads (report_cut_short): whether their ends reach
+        // the transcripts before this one is gone is a race.
+        let cut: Vec<String> = self
+            .sessions()
+            .iter()
+            .filter(|s| s.is_attached() && matches!(s.summary().status, Status::Working | Status::Waiting | Status::Starting))
+            .map(|s| s.id())
+            .collect();
+        let _ = std::fs::write(self.home.join(STOPPED), serde_json::to_vec(&cut).unwrap_or_default());
         for session in self.sessions() {
             if session.is_attached() {
                 if let Some(pid) = session.pid() {
@@ -203,12 +212,17 @@ impl Daemon {
     /// than found when the user asks (2026-12-07). Not one taken over, or told to carry on (a restart's pause, a
     /// handover that failed). Gives the workers reported.
     pub fn report_cut_short(&self) -> Vec<String> {
+        let file = self.home.join(STOPPED);
+        let stopped: Vec<String> = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        let _ = std::fs::remove_file(&file);
         let mut reported = vec![];
         for session in self.sessions() {
-            if !session.take_cut() || session.is_attached() {
+            let id = session.id();
+            // Both read, so neither is left for a later start.
+            let cut = session.take_cut() | stopped.contains(&id);
+            if !cut || session.is_attached() {
                 continue;
             }
-            let id = session.id();
             let carried = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
             let worker = session.snapshot();
             let Some(lead) = worker.parent.clone() else { continue };
@@ -395,6 +409,9 @@ impl Daemon {
         let _ = std::fs::write(self.home.join(PAUSED), serde_json::to_vec(&paused).unwrap_or_default());
     }
 }
+
+/// The turns a zerod that ended (not a restart) stopped under way.
+const STOPPED: &str = "stopped.json";
 
 /// A turn paused for an update says so: in place of the pause's "Interrupted" (or the line saying it's paused, once
 /// it's carried on), else on a line of its own (the old zerod may have gone before the interrupt was recorded).
