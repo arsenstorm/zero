@@ -397,21 +397,96 @@ impl Decider {
     }
 }
 
-/// Where the app last said the user is: in Zero at the Mac (`present`), and when they last touched it (ms).
+/// Where the app last said the user is: in Zero at the Mac (`present`), and when they last touched it (ms). Or, with
+/// no app, where the Mac's own input says (`sampled`).
 #[derive(Clone, Copy)]
 pub struct Presence {
     present: bool,
     input: i64,
     at: i64,
+    sampled: bool,
 }
 
-/// The decider, read from zerod's home the first time, what of it was written last, and the app's presence (none: no
-/// app, or one that pushes for itself).
-#[derive(Default)]
+/// The Mac's input, as `sample` reads it: how long since the user last touched it (ms), and whether its screen is locked.
+#[derive(Clone, Copy)]
+pub struct Idle {
+    pub ms: i64,
+    pub locked: bool,
+}
+
+/// Where `sample` reads the Mac's input: this Mac's own (`mac_idle`), or a test's. None: it can't say.
+pub type IdleSource = fn() -> Option<Idle>;
+
+/// The decider, read from zerod's home the first time, what of it was written last, and the presence (none: no app or
+/// input to say, or an app that pushes for itself).
 pub struct Alerting {
     decider: Option<Decider>,
     saved: String,
     pub(crate) presence: Option<Presence>,
+    idle: IdleSource,
+}
+
+impl Default for Alerting {
+    fn default() -> Alerting {
+        Alerting { decider: None, saved: String::new(), presence: None, idle: mac_idle }
+    }
+}
+
+/// Where the Mac's input is read from, from now on.
+pub fn idle_from(zerod: &Zerod, source: IdleSource) {
+    zerod.integrations.tunnel.alerting.lock().unwrap().idle = source;
+}
+
+/// Touched this recently, and not locked, the user is at the Mac: the app's rule (Notifications.swift).
+const AT_THE_MAC: i64 = 120 * 1000;
+
+/// With no app to say where the user is, the Mac's own input does, every half minute (off the decider's path: the read
+/// asks the window server). Nothing where the Mac can't say: the user counts as away, as before.
+async fn sample(zerod: Zerod) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+    loop {
+        tick.tick().await;
+        let tunnel = &zerod.integrations.tunnel;
+        if tunnel.app_open() {
+            continue;
+        }
+        let source = tunnel.alerting.lock().unwrap().idle;
+        let Some(idle) = tokio::task::spawn_blocking(source).await.ok().flatten() else { continue };
+        let now = crate::now_ms();
+        let presence = Presence { present: !idle.locked && idle.ms < AT_THE_MAC, input: now - idle.ms, at: now, sampled: true };
+        tunnel.alerting.lock().unwrap().presence = Some(presence);
+    }
+}
+
+/// This Mac's input: CoreGraphics' time since any input event, and its session's lock. None outside a window server's
+/// session (over ssh, a background session): nothing to say.
+#[cfg(target_os = "macos")]
+fn mac_idle() -> Option<Idle> {
+    use crate::vault::{CFDictionaryGetValue, Cf, string};
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
+        fn CGSessionCopyCurrentDictionary() -> crate::vault::CFTypeRef;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFBooleanTrue: crate::vault::CFTypeRef;
+    }
+    // kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType.
+    const COMBINED: i32 = 0;
+    const ANY_INPUT: u32 = u32::MAX;
+    let session = Cf(unsafe { CGSessionCopyCurrentDictionary() });
+    if session.0.is_null() {
+        return None;
+    }
+    let locked = unsafe { CFDictionaryGetValue(session.0, string("CGSSessionScreenIsLocked").0) } == unsafe { kCFBooleanTrue };
+    let seconds = unsafe { CGEventSourceSecondsSinceLastEventType(COMBINED, ANY_INPUT) };
+    Some(Idle { ms: (seconds * 1000.0) as i64, locked })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mac_idle() -> Option<Idle> {
+    None
 }
 
 /// An app that says nothing for this long has gone (asleep, hung): the user isn't at it.
@@ -421,7 +496,7 @@ const PRESENT_FOR: i64 = 90 * 1000;
 pub fn presence(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let present = args["present"].as_bool().ok_or("Present or not?")?;
     let at = crate::now_ms();
-    let presence = Presence { present, input: args["input"].as_i64().unwrap_or(at), at };
+    let presence = Presence { present, input: args["input"].as_i64().unwrap_or(at), at, sampled: false };
     zerod.integrations.tunnel.alerting.lock().unwrap().presence = Some(presence);
     Ok(Value::Null)
 }
@@ -443,9 +518,10 @@ fn with(zerod: &Zerod, change: impl FnOnce(&mut Decider, &At) -> Out) -> Out {
     let tunnel = &zerod.integrations.tunnel;
     let (app, now) = (tunnel.app_open(), crate::now_ms());
     let mut alerting = tunnel.alerting.lock().unwrap();
-    let presence = alerting.presence;
+    // What zerod sampled stands only while no app is open: an app says where the user is, or pushes for itself.
+    let presence = alerting.presence.filter(|p| !(app && p.sampled));
     let away = presence.is_none_or(|p| !p.present || now - p.at > PRESENT_FOR || tunnel.phone_heard() > p.input);
-    let at = At { deciding: !app || presence.is_some(), away: !app || away, input: presence.map_or(0, |p| p.input) };
+    let at = At { deciding: !app || presence.is_some(), away, input: presence.map_or(0, |p| p.input) };
     let decider = alerting
         .decider
         .get_or_insert_with(|| std::fs::read(file(zerod)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default());
@@ -464,6 +540,7 @@ fn with(zerod: &Zerod, change: impl FnOnce(&mut Decider, &At) -> Out) -> Out {
 /// The board, as it changes, and every half minute what was held: told to the phones while zerod decides. With an
 /// app that pushes for itself, the board is still followed (what's announced), and nothing is pushed.
 pub async fn run(zerod: Zerod) {
+    tokio::spawn(sample(zerod.clone()));
     use tokio::sync::broadcast::error::RecvError;
     let (mut sessions, mut asks) = (zerod.daemon.subscribe(), zerod.inbox.subscribe());
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));

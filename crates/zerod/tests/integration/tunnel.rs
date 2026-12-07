@@ -29,7 +29,7 @@ pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
 pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod::server::Zerod {
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let integrations = zerod::integrations::Integrations::open(home, commands());
-    zerod::server::Zerod {
+    let zerod = zerod::server::Zerod {
         daemon: zerod::daemon::Daemon::open(home, runtime).unwrap(),
         inbox: zerod::inbox::Inbox::open(None, vec![]),
         integrations: integrations.clone(),
@@ -43,7 +43,10 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
         notices: tokio::sync::broadcast::channel(64).0,
         peers: Arc::new(|_| true),
         mesh: Default::default(),
-    }
+    };
+    // Never the user's own input on this Mac: with no app, a test's user is away unless it says otherwise.
+    zerod::alerts::idle_from(&zerod, || None);
+    zerod
 }
 
 /// A zerod on its own home, the app's ops allowed, and its socket.
@@ -97,7 +100,7 @@ pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zer
     host_with(home, zerod_in(home), relay, mac).await
 }
 
-async fn host_with(home: &Path, zerod: zerod::server::Zerod, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
+pub(crate) async fn host_with(home: &Path, zerod: zerod::server::Zerod, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
     let (socket, zerod) = served(home, zerod).await;
     let key = Key::random();
     let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});

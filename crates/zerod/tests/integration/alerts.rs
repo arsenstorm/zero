@@ -395,16 +395,16 @@ async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
     relay.pushes.lock().unwrap().clone()
 }
 
-/// The iPhone app's page, a browser on this Mac's relay: a task that needs the user is pushed to it, sealed for its
-/// note key, through this Mac's own relay registration. In both builds: the standalone runs alerts too (Zero Dev alone
-/// doesn't).
-#[tokio::test]
-async fn a_task_that_needs_the_user_is_pushed_to_the_iphone_apps_page() {
-    let (dir, relay) = (temp_dir("alerts-page"), relay().await);
-    let (socket, zerod, mac) = host(&dir, &relay, "alerts-page").await;
+/// A Mac whose one device is the iPhone app's page, holding a token and the note key it gives (returned), and an idle
+/// task on it (its id); the user's input on the Mac as `idle` says.
+async fn mac_with_a_page(name: &str, idle: zerod::alerts::IdleSource) -> (zerod::server::Zerod, Key, Relay, Key, String) {
+    let (dir, relay) = (temp_dir(name), relay().await);
+    let zerod = crate::tunnel::zerod_in(&dir);
+    zerod::alerts::idle_from(&zerod, idle);
+    let (socket, zerod, mac) = crate::tunnel::host_with(&dir, zerod, &relay, name).await;
     let invite = crate::remote::browser_code(&socket).await;
     let hello = crate::remote::hello(Some(&invite.code));
-    let mut page = phone(&relay, "alerts-page", mac.public(), &Key::random(), hello).await.unwrap();
+    let mut page = phone(&relay, name, mac.public(), &Key::random(), hello).await.unwrap();
     let notify = Key::random();
     let note = zerod::images::base64(&notify.public());
     page.call(json!({"op": "pushToken", "token": "apns-page", "note": note})).await.unwrap();
@@ -414,6 +414,15 @@ async fn a_task_that_needs_the_user_is_pushed_to_the_iphone_apps_page() {
     let idle = zerod::model::Change::Status { status: zerod::model::Status::Idle, turn: None, error: None };
     zerod.daemon.session(&id).unwrap().change(idle);
     tokio::time::sleep(Duration::from_millis(600)).await;
+    (zerod, mac, relay, notify, id)
+}
+
+/// The iPhone app's page, a browser on this Mac's relay: a task that needs the user is pushed to it, sealed for its
+/// note key, through this Mac's own relay registration. In both builds: the standalone runs alerts too (Zero Dev alone
+/// doesn't).
+#[tokio::test]
+async fn a_task_that_needs_the_user_is_pushed_to_the_iphone_apps_page() {
+    let (zerod, mac, relay, notify, id) = mac_with_a_page("alerts-page", || None).await;
     ask(&zerod, &id, "Merge it?");
     let pushes = pushes_when(&relay, |pushes| !pushes.is_empty()).await;
     let push = pushes.iter().find(|p| p["token"] == "apns-page").expect("a push to the page");
@@ -421,6 +430,25 @@ async fn a_task_that_needs_the_user_is_pushed_to_the_iphone_apps_page() {
     let sealed = open_note(&unbase64(push["payload"]["zero"].as_str().unwrap()).unwrap(), &notify, &mac.public()).unwrap();
     let said: serde_json::Value = serde_json::from_slice(&sealed).unwrap();
     assert_eq!((said["title"].as_str(), said["body"].as_str()), (Some("Ship it"), Some("Merge it?")));
+}
+
+/// With no app saying where the user is, the Mac's own input does (the app's rule): touched in the last two minutes
+/// and not locked, they're at the Mac and the phone stays quiet; away or locked, it's pushed.
+#[tokio::test]
+async fn with_no_app_the_macs_idle_time_says_whether_the_user_is_away() {
+    use zerod::alerts::{Idle, IdleSource};
+    let at_the_mac: IdleSource = || Some(Idle { ms: 10_000, locked: false });
+    let away: IdleSource = || Some(Idle { ms: 300_000, locked: false });
+    let locked: IdleSource = || Some(Idle { ms: 10_000, locked: true });
+    for (name, idle, pushed) in [("alerts-at-mac", at_the_mac, false), ("alerts-away", away, true), ("alerts-locked", locked, true)] {
+        let (zerod, _, relay, _, id) = mac_with_a_page(name, idle).await;
+        ask(&zerod, &id, "Merge it?");
+        let pushes = match pushed {
+            true => pushes_when(&relay, |pushes| !pushes.is_empty()).await,
+            false => pushes_after(&relay, Duration::from_secs(3)).await,
+        };
+        assert_eq!(!pushes.is_empty(), pushed, "{name}: {pushes:?}");
+    }
 }
 
 // Pushes to phones: the standalone serves no phone.
