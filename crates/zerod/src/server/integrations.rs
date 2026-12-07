@@ -12,7 +12,11 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
     let state = || state_of(integrations);
     match request.op.as_str() {
         "integrations" => {
-            integrations.github_account().await;
+            // The repositories gh can see, asked for again in the background now and then: never waited on here.
+            if integrations.github_account().await.is_some() {
+                let integrations = integrations.clone();
+                tokio::spawn(async move { integrations.refresh_github_repos(crate::now().max(0) as u64).await });
+            }
             Ok(state())
         }
         "linearTeams" => {
@@ -275,8 +279,15 @@ fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Resul
     ))
 }
 
-/// What the app shows of the integrations: who each is connected as, and Linear's team keys for linking issue ids.
+/// What the app shows of the integrations: who each is connected as, and Linear's team keys and GitHub's repositories
+/// for linking ids.
 fn state_of(integrations: &crate::integrations::Integrations) -> Value {
     json!({"linear": integrations.linear_workspace(), "linearTeams": integrations.linear_teams(), "github": integrations.github_known(),
-        "slack": integrations.slack_state()})
+        "githubRepos": integrations.github_repos(), "slack": integrations.slack_state()})
+}
+
+/// hello's `integrations`: what links ids at first paint (Linear's team keys to their workspace, GitHub's repositories
+/// by name), from what zerod keeps, asking neither.
+pub(super) fn links(integrations: &crate::integrations::Integrations) -> Value {
+    json!({"linearTeams": integrations.linear_teams(), "githubRepos": integrations.github_repos()})
 }

@@ -105,6 +105,36 @@ async fn githubs_account_is_whoever_gh_is_signed_in_as() {
     assert!(fetcher.asked.lock().unwrap()[1].0.ends_with(&["gh".to_string(), "api".into(), "user".into(), "--jq".into(), ".login".into()]));
 }
 
+/// The repositories gh can see, by name alone ("owner/repo"), so a task's "web#20" links with no address in its words:
+/// asked rarely (a day after the last answer, an hour after a failure), kept on disk, the last answer kept through a
+/// failure. Only names: anything else gh prints is dropped.
+#[tokio::test]
+async fn githubs_repositories_are_kept_by_name_and_asked_for_rarely() {
+    const DAY: u64 = 86_400;
+    let home = temp_dir("integrations-gh-repos");
+    let fetcher = Arc::new(Canned {
+        answers: Mutex::new(vec![Ok("acme/web\nacme/api\nnot a repo\nacme/web\n../x\n".into()), Err("HTTP 502".into())]),
+        ..Default::default()
+    });
+    let integrations = Integrations::open(&home, fetcher.clone());
+    assert!(integrations.github_repos().is_empty(), "none known until gh is asked");
+    integrations.refresh_github_repos(1_000).await;
+    assert_eq!(integrations.github_repos(), ["acme/api", "acme/web"]);
+    let asked = fetcher.asked.lock().unwrap()[0].0.clone();
+    assert!(
+        asked.ends_with(&["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"].map(String::from)),
+        "{asked:?}"
+    );
+    integrations.refresh_github_repos(1_000 + DAY - 1).await;
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 1, "not again within a day");
+    assert_eq!(Integrations::open(&home, canned(vec![])).github_repos(), ["acme/api", "acme/web"], "kept on disk");
+    integrations.refresh_github_repos(1_000 + DAY).await;
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 2, "asked again a day on");
+    assert_eq!(integrations.github_repos(), ["acme/api", "acme/web"], "kept through a failure");
+    integrations.refresh_github_repos(1_000 + DAY + 3_599).await;
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 2, "not again within an hour of a failure");
+}
+
 #[tokio::test]
 async fn connecting_linear_again_while_one_waits_starts_over_on_the_same_listener() {
     let fetcher = canned(vec![
@@ -1039,4 +1069,20 @@ async fn damaged_secrets_are_told_once_and_make_no_tunnel() {
     assert!(crate::tunnel::call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.is_err());
     assert!(zerod.integrations.tunnel.keys().is_none(), "no key kept in memory either");
     assert_eq!(std::fs::read(&file).unwrap(), b"{\"devices\": [", "kept as it was");
+}
+
+/// hello carries what links ids at first paint: Linear's team keys (to their workspace's URL key, as `integrations`
+/// says them) and the repositories gh can see, by name. From what zerod keeps: hello asks neither Linear nor gh.
+#[tokio::test]
+async fn hello_says_linears_teams_and_githubs_repositories() {
+    let home = temp_dir("integrations-hello");
+    std::fs::write(home.join("linear.json"), r#"{"name":"Acme","url_key":"acme","expires":9999999999,"teams":["ENG"]}"#).unwrap();
+    std::fs::write(home.join("github-repos.json"), r#"{"at":1000,"names":["acme/web"]}"#).unwrap();
+    let (socket, _zerod) = crate::tunnel::zerod_at(&home).await;
+    let hello = crate::tunnel::call(&socket, json!({"op": "hello"})).await.unwrap();
+    assert_eq!(hello["integrations"], json!({"linearTeams": {"ENG": "acme"}, "githubRepos": ["acme/web"]}));
+    // Nothing connected: both empty, never missing.
+    let (socket, _zerod) = crate::tunnel::zerod_at(&temp_dir("integrations-hello-none")).await;
+    let hello = crate::tunnel::call(&socket, json!({"op": "hello"})).await.unwrap();
+    assert_eq!(hello["integrations"], json!({"linearTeams": {}, "githubRepos": []}));
 }

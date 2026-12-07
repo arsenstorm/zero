@@ -76,6 +76,16 @@ const SPENT: &str = "spent-approvals.json";
 /// Zero's Linear OAuth app (authorization code with PKCE: a public client id and no secret).
 const LINEAR_CLIENT: &str = "6a5057347cad54818f0b528ee7763622";
 const LINEAR_GRAPHQL: &str = "https://api.linear.app/graphql";
+/// Where the repositories gh can see are kept (Integrations::github_repos): names only, no token.
+const REPOS: &str = "github-repos.json";
+
+/// The repositories gh can see, and when it said them (seconds).
+#[derive(Serialize, Deserialize, Default, Clone)]
+struct Repos {
+    at: u64,
+    names: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Account {
     name: String,
@@ -166,6 +176,8 @@ pub struct Integrations {
     signing_in: Mutex<(Option<(String, String)>, bool)>,
     /// Who gh is signed in as, once it has said.
     github: Mutex<Option<String>>,
+    /// The repositories gh can see, by name (REPOS), and when it was last asked for them and failed.
+    github_repos: Mutex<(Repos, u64)>,
     mcp: Mutex<BTreeMap<String, McpToken>>,
     /// The servers whose last refresh failed without a refusal (mcp_oauth.rs): said once per outage.
     mcp_failing: Mutex<std::collections::HashSet<String>>,
@@ -234,6 +246,10 @@ impl Integrations {
             port: Mutex::new(47615),
             signing_in: Mutex::new((None, false)),
             github: Mutex::new(None),
+            github_repos: Mutex::new((
+                std::fs::read(home.join(REPOS)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default(),
+                0,
+            )),
             mcp: Mutex::new(secrets.mcp),
             mcp_failing: Mutex::default(),
             // A vault with devices already is past the app's phones being taken in.
@@ -416,6 +432,46 @@ impl Integrations {
         let login = self.fetcher.run(argv, None).await.ok().map(|out| out.trim().to_string()).filter(|login| !login.is_empty())?;
         *self.github.lock().unwrap() = Some(login.clone());
         Some(login)
+    }
+
+    /// The repositories gh can see, "owner/repo", as last asked (`refresh_github_repos`): what links a task's
+    /// "repo#20" with no address in its words. Names alone, sorted.
+    pub fn github_repos(&self) -> Vec<String> {
+        self.github_repos.lock().unwrap().0.names.clone()
+    }
+
+    /// Asks gh again for the repositories it can see, at `now` (seconds): a day after its last answer, an hour after a
+    /// failure, else not at all. A failure keeps the last answer.
+    /// ponytail: one account's own and its organizations' repositories, the first 2000 by name; a team past that
+    /// links its ids by address only.
+    pub async fn refresh_github_repos(&self, now: u64) {
+        {
+            let mut kept = self.github_repos.lock().unwrap();
+            // 0: never asked.
+            let recent = |at: u64, every: u64| at != 0 && now < at + every;
+            if recent(kept.0.at, 86_400) || recent(kept.1, 3_600) {
+                return;
+            }
+            kept.1 = now;
+        }
+        let argv = crate::adapter::on_login_path(&["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"]);
+        let Ok(printed) = self.fetcher.run(argv, None).await else { return };
+        let name = |line: &&str| {
+            let mut parts = line.split('/');
+            let part = |p: Option<&str>| {
+                p.is_some_and(|p| {
+                    !p.is_empty() && p != "." && p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+                })
+            };
+            part(parts.next()) && part(parts.next()) && parts.next().is_none()
+        };
+        let mut names: Vec<String> = printed.lines().map(str::trim).filter(name).map(String::from).collect();
+        names.sort();
+        names.dedup();
+        names.truncate(2000);
+        let repos = Repos { at: now, names };
+        let _ = write_private(&self.home.join(REPOS), &serde_json::to_vec(&repos).unwrap_or_default());
+        self.github_repos.lock().unwrap().0 = repos;
     }
 
     /// The account gh was last found signed in as, without asking.

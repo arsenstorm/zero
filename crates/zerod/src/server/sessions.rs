@@ -266,7 +266,10 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
     match request.op.as_str() {
         "hello" => {
             let sandbox = crate::seatbelt::sandbox(daemon.no_sandbox());
-            Ok(json!({"version": VERSION, "pid": std::process::id(), "events": super::EVENTS, "sandbox": sandbox}))
+            let integrations = super::integrations::links(&zerod.integrations);
+            Ok(
+                json!({"version": VERSION, "pid": std::process::id(), "events": super::EVENTS, "sandbox": sandbox, "integrations": integrations}),
+            )
         }
         "selfCheck" => Ok(crate::self_check::report(daemon.home())),
         "list" => {
