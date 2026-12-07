@@ -1892,6 +1892,34 @@ async function streamTurn(s: Session, pace: number, t = 0): Promise<void> {
   return streamTurn(s, pace, t + 1);
 }
 
+// The lead's steps while mockSteps streams: each with a listing's output, as `zero tasks` gives one.
+let stepsPace = 0;
+const listing = Array.from(
+  { length: 30 },
+  (_, n) => `task-${n}  working  Carry on with part ${n} of the plan`
+).join("\n");
+async function streamSteps(s: Session, n = 0): Promise<void> {
+  if (!stepsPace) {
+    return;
+  }
+  const step = command(`stl${n}`, `zero tasks --mine # live ${n}`, now());
+  change(s, {
+    type: "item",
+    item:
+      step.kind.type === "command"
+        ? { ...step, kind: { ...step.kind, output: listing } }
+        : step,
+  });
+  if (n % 150 === 149) {
+    change(s, {
+      type: "item",
+      item: agent(`stl${n}a`, `Workers checked ${n + 1} times.`, now()),
+    });
+  }
+  await sleep(stepsPace);
+  return streamSteps(s, n + 1);
+}
+
 // Turn after turn into the huge task while its stream is on: a message, its command's output by line, its answer by word.
 async function streamHuge(s: Session) {
   if (hugeLoop) {
@@ -4258,6 +4286,13 @@ export const ops: Record<
           ];
         }).flat()
       );
+    }
+    // `stream: true, pace: <ms>`: a step every pace ms and an answer every 150, never a message of the user's, as a
+    // lead woken all night by its workers; `stream: false` stops it.
+    const was = stepsPace;
+    stepsPace = r.stream === true ? Number(r.pace ?? 1000) : 0;
+    if (stepsPace && !was) {
+      streamSteps(task("s-steps"));
     }
     board();
     return { items: task("s-steps").items.length };
