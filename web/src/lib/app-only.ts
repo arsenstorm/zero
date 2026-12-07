@@ -6,7 +6,7 @@ import { answered, replied } from "./shell-answers";
 import { hush, parentOf, phone, settle, slide } from "./stack";
 import { zero } from "./zero";
 
-// Zero for iPhone's own code, loaded only in the app (lib/app-shell's useAppShell, ui/dialog's sheets): no browser
+// Zero for iPhone's own code, loaded only in the app (lib/app-shell's useAppShell, ui/dialog-parts.tsx's sheets): no browser
 // downloads it with the first load.
 
 let told = false;
