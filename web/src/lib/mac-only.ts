@@ -1,15 +1,20 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { openGoTo, openTarget, post } from "./app-shell";
+import { answered, replied } from "./shell-answers";
 import { follow, step } from "./steps";
 
 // Zero for Mac's own code, loaded only in its window (lib/app-shell's useAppShell): no browser downloads it.
 
 // What the app tells the page ('zero-shell'): a native menu's item, a zero:// link's page, a notification clicked after
-// a reload, the window in or out of full screen, the window key or in the back.
+// a reload, the window in or out of full screen, the window key or in the back, an ask answered or a task replied to
+// from a notification (lib/shell-answers.ts).
 interface Shell {
+  ask?: unknown;
   item?: unknown;
   on?: unknown;
+  option?: unknown;
   session?: unknown;
+  text?: unknown;
   to?: unknown;
   type?: string;
 }
@@ -72,6 +77,12 @@ export function shell(
     if (detail?.type === "open") {
       const task = openTarget(detail.session);
       return task && navigate(task);
+    }
+    if (detail?.type === "answer") {
+      return answered(detail);
+    }
+    if (detail?.type === "reply") {
+      return replied(detail);
     }
     const to = whereTo(detail);
     if (to === "find") {

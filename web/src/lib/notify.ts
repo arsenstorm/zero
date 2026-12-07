@@ -7,8 +7,10 @@ import {
   askAlert,
   changes,
   needingYou,
+  noteData,
   ownAsk,
 } from "./alerts";
+import { inMac } from "./app-shell";
 import { type BoardRow, useZero, zero } from "./zero";
 
 const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
@@ -91,7 +93,8 @@ export function useNotifications() {
   const told = useRef<Set<string> | null>(null);
 
   // Called from the watches below only.
-  const show = useEffectEvent((alert: Alert, to: string) => {
+  // In Zero for Mac, `data` gives its notification an ask's options as buttons and a Reply (lib/mac-only.ts answers).
+  const show = useEffectEvent((alert: Alert, to: string, data: object) => {
     if (permission() !== "on" || looking()) {
       return;
     }
@@ -102,6 +105,7 @@ export function useNotifications() {
       note = new Notification(alert.title || "Zero", {
         body: alert.body,
         tag: alert.session,
+        data: inMac ? data : undefined,
       });
     } catch {
       return;
@@ -138,7 +142,7 @@ export function useNotifications() {
         row && (row.own ?? row.state) !== "needsYou"
           ? row.team?.find((m) => m.asks?.length)
           : undefined;
-      show(alert, `/t/${worker?.session ?? alert.session}`);
+      show(alert, `/t/${worker?.session ?? alert.session}`, noteData(alert));
     }
   }, [rows, ready]);
 
@@ -159,7 +163,8 @@ export function useNotifications() {
     for (const ask of open) {
       if (!told.current.has(ask.id)) {
         told.current.add(ask.id);
-        show(askAlert(ask), "/inbox");
+        const alert = askAlert(ask);
+        show(alert, "/inbox", noteData(alert, ask));
       }
     }
     for (const id of told.current) {

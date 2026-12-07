@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { announced, brief, changes, needingYou, ownAsk } from "./alerts";
+import {
+  announced,
+  askAlert,
+  brief,
+  changes,
+  needingYou,
+  noteData,
+  ownAsk,
+} from "./alerts";
 import type { Ask, BoardRow } from "./zero";
 
 const row = (
@@ -88,4 +96,26 @@ test("an ask is told as its own only when no Zero task asked it, and never a not
   ).toBe(false);
   expect(ownAsk(ask("terminal-1", { kind: "note" }), tasks)).toBe(false);
   expect(ownAsk(ask("terminal-1", { state: "answered" }), tasks)).toBe(false);
+});
+
+test("Zero for Mac's notification carries an ask's id and options, else the task's id", () => {
+  const ask = {
+    id: "q1",
+    kind: "choice",
+    title: "Ship it?",
+    body: "",
+    options: ["Ship", "Wait"],
+    state: "waiting",
+    agent: { name: "terminal-1" },
+  } as Ask;
+  expect(noteData(askAlert(ask), ask)).toEqual({
+    ask: "q1",
+    options: ["Ship", "Wait"],
+  });
+  const [alert] = changes(
+    [row("a", "working")],
+    [row("a", "needsYou", { asks: [{ id: "q2", title: "Go?" }] })],
+    new Map()
+  ).alerts;
+  expect(alert && noteData(alert)).toEqual({ session: "a" });
 });

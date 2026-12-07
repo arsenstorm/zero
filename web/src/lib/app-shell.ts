@@ -123,6 +123,7 @@ if (
 
 // The mock's stand-in for Zero for Mac (`?mac=1`, kept for the tab): the same console bridge, and the app's events
 // fired from the console: zeroMac.menu("find"), zeroMac.menu("back"), zeroMac.go("/later"), zeroMac.open("s1"),
+// zeroMac.answer("a1", 0), zeroMac.answer("a1", undefined, "Later"), zeroMac.reply("s1", "Go on") (a notification's),
 // zeroMac.fullscreen(true), zeroMac.key(false) (the window in the back), zeroMac.pair() (within 3 s of the page's
 // needPair; zeroMac.pair("000000") for a code refused). Behind the page, a picture of a desktop as the window's
 // sidebar material blurs it, so the page's see-through places show.
@@ -179,6 +180,10 @@ if (
       key: (on: boolean) => tell({ type: "key", on }),
       // The mock's code, as the app reads it from zerod after the page's needPair.
       pair: (code = "483920") => tell({ type: "pair", code }),
+      answer: (ask: string, option?: number, text?: string) =>
+        tell({ type: "answer", ask, option, text }),
+      reply: (session: string, text: string) =>
+        tell({ type: "reply", session, text }),
     },
   });
 }

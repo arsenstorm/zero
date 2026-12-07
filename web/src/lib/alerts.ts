@@ -244,9 +244,15 @@ export function askAlert(ask: Ask): Alert {
   };
 }
 
-// The tasks waiting on the user, a worker's ask counted as its lead's: the tab title's count.
-export const needingYou = (rows: BoardRow[]) =>
-  rows.filter((r) => standing(r)?.state === "needsYou").length;
+/** What Zero for Mac's notification carries (its `data`): an ask's id and options, for its buttons and its Reply; else
+ *  the task's id, for its Reply. */
+export const noteData = (alert: Alert, ask?: Ask) =>
+  ask ? { ask: ask.id, options: ask.options } : { session: alert.session };
+
+// A task waiting on the user, a worker's ask counted as its lead's.
+export const needsYou = (row: BoardRow) => standing(row)?.state === "needsYou";
+// The tab title's count.
+export const needingYou = (rows: BoardRow[]) => rows.filter(needsYou).length;
 
 // Markdown as a notification shows it: its words without the marks, its lines run together, and short.
 export function brief(text: string, limit = 200) {
