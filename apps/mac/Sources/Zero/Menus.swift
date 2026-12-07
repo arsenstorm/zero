@@ -34,6 +34,14 @@ import AppKit
             key(NSMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "v"), [.command, .option, .shift]),
             NSMenuItem(title: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: ""),
             NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+            .separator(),
+            // The web view's own find bar, through AppKit's text finder actions (each item's tag says which).
+            sub("Find", [
+                find("Find", .showFindInterface, "f"),
+                find("Find Next", .nextMatch, "g"),
+                key(find("Find Previous", .previousMatch, "g"), [.command, .shift]),
+                find("Use Selection for Find", .setSearchString, "e"),
+            ]),
         ]))
         bar.addItem(sub("View", [
             page("Go To", "find", "k"),
@@ -60,6 +68,12 @@ import AppKit
         let menu = NSMenu(title: title)
         items.forEach(menu.addItem)
         item.submenu = menu
+        return item
+    }
+
+    private static func find(_ title: String, _ action: NSTextFinder.Action, _ key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: key)
+        item.tag = action.rawValue
         return item
     }
 
