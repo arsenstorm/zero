@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::adapter::{Adapter, Answers, Effects};
-use crate::model::{Change, Conversation, Delivery, Failure, ItemKind, Status};
+use crate::model::{Change, Conversation, Delivery, Failure, ItemKind, ItemStatus, Status};
 
 pub struct Core {
     conversation: Conversation,
@@ -259,6 +259,15 @@ impl Core {
         self.echoes = false;
         changes.extend(self.conversation.approvals.iter().map(|a| Change::Resolved { approval: a.id.clone() }));
         changes.extend(self.conversation.questions.iter().map(|q| Change::Answered { question: q.id.clone() }));
+        // What it left running (a command in the background, a subagent) went with it, or runs on unseen: nothing will
+        // say it ended, so it isn't said to be running, or waited on.
+        changes.extend(
+            self.conversation
+                .items
+                .iter()
+                .filter(|i| i.status == ItemStatus::Running && matches!(i.kind, ItemKind::Command { .. } | ItemKind::Tool { .. }))
+                .map(|i| Change::Item { item: crate::model::Item { status: ItemStatus::Failed, ..i.clone() } }),
+        );
         changes.push(Change::Status { status: Status::Offline, turn: None, error: self.conversation.error.clone() });
         if self.conversation.stalled.is_some() {
             changes.push(Change::Stalled { reason: None, command: None })

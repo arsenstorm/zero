@@ -96,10 +96,12 @@ struct Inner {
 
 /// What a zerod going down cut short of a session: its turn, or between turns a run it left going in the background
 /// (to wake it when done).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Cut {
-    Turn,
-    Background,
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Cut {
+    /// Its turn; else, between turns, its runs in the background.
+    pub turn: bool,
+    /// The commands it had running, each's first line: read before its process's end marks them ended (Core::offline).
+    pub runs: Vec<String>,
 }
 
 /// A session not in memory, as parked.json keeps it: enough for the board, a list and a snapshot's latest items.
@@ -727,18 +729,20 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, Option<Cut>)
 
 /// What stopping `conversation`'s process now cuts short: its turn, or a command it left running in the background.
 pub fn cut(conversation: &Conversation) -> Option<Cut> {
+    let runs: Vec<String> = conversation
+        .items
+        .iter()
+        .rev()
+        .take(200)
+        .filter(|i| i.status == ItemStatus::Running)
+        .filter_map(|i| match &i.kind {
+            ItemKind::Command { command, .. } => command.lines().next().map(String::from),
+            _ => None,
+        })
+        .collect();
     match conversation.status {
-        Status::Working | Status::Waiting | Status::Starting => Some(Cut::Turn),
-        Status::Idle
-            if conversation
-                .items
-                .iter()
-                .rev()
-                .take(50)
-                .any(|i| matches!(i.kind, ItemKind::Command { .. }) && i.status == ItemStatus::Running) =>
-        {
-            Some(Cut::Background)
-        }
+        Status::Working | Status::Waiting | Status::Starting => Some(Cut { turn: true, runs }),
+        Status::Idle if !runs.is_empty() => Some(Cut { turn: false, runs }),
         _ => None,
     }
 }

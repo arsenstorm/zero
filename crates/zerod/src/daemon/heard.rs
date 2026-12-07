@@ -934,7 +934,7 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
             let said = Some(crate::board::without_ending(answer)).filter(|s| !s.trim().is_empty()).unwrap_or("no reason given");
             if crate::board::says_blocked(answer) { format!("is blocked: {said}") } else { format!("is waiting: {said}") }
         }
-        Attention::Offline => format!("stopped: its process ended mid-turn.{}", last_known(worker)),
+        Attention::Offline => format!("stopped: its process ended mid-turn.{}", last_known(worker, &[])),
         _ => "stopped without an answer".into(),
     };
     format!("Worker {name} {what}\n\n{}", reply_to(worker))
@@ -942,30 +942,20 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
 
 /// What a lead is told of a worker whose turn went with the zerod under it (killed, crashed, the machine restarted), with
 /// nothing to pause or hand it over: the next zerod finds it so (Daemon::report_cut_short).
-pub fn cut_short(worker: &Conversation) -> String {
+pub fn cut_short(worker: &Conversation, runs: &[String]) -> String {
     format!(
         "Worker {} stopped mid-turn: Zero went down under it (zerod or the machine stopped, with nothing to carry its turn \
          on), and its turn went with it.{} Nothing of it runs now: `zero send` it to carry on.\n\n{}",
         named(worker),
-        last_known(worker),
+        last_known(worker, runs),
         reply_to(worker)
     )
 }
 
 /// What a lead is told of a worker between turns whose run in the background (which would have woken it) went with
 /// the zerod under it: its lead was told it carries on when the run finishes, and nothing will wake it now.
-pub fn run_cut_short(worker: &Conversation) -> String {
-    let runs: Vec<String> = worker
-        .items
-        .iter()
-        .rev()
-        .take(50)
-        .filter(|i| i.status == crate::model::ItemStatus::Running)
-        .filter_map(|i| match &i.kind {
-            ItemKind::Command { command, .. } => command.lines().next().map(|line| format!("`{line}`")),
-            _ => None,
-        })
-        .collect();
+pub fn run_cut_short(worker: &Conversation, runs: &[String]) -> String {
+    let runs: Vec<String> = runs.iter().map(|run| format!("`{run}`")).collect();
     let running = if runs.is_empty() { String::new() } else { format!(" (running: {})", runs.join("; ")) };
     format!(
         "Worker {}'s background run was cut short{running}: Zero went down under it (zerod or the machine stopped) while it \
@@ -975,18 +965,26 @@ pub fn run_cut_short(worker: &Conversation) -> String {
     )
 }
 
-/// What's known of a turn that ended under a worker: what it said last, and the command it had running.
-fn last_known(worker: &Conversation) -> String {
+/// What's known of a turn that ended under a worker: what it said last, and the commands it had running (`runs`, as
+/// read before its end), else its turn's last command (its end marks what ran ended, Core::offline).
+fn last_known(worker: &Conversation, runs: &[String]) -> String {
     let turn = this_turn(worker);
     let said = turn.iter().rev().find_map(|i| match &i.kind {
         ItemKind::Agent { text, .. } if !text.trim().is_empty() => Some(format!(" It last said: {}", clipped(text))),
         _ => None,
     });
-    let running = turn.iter().rev().find_map(|i| match (&i.kind, i.status) {
-        (ItemKind::Command { command, .. }, crate::model::ItemStatus::Running) => Some(format!(" It was running `{command}`.")),
-        _ => None,
-    });
-    said.unwrap_or_default() + &running.unwrap_or_default()
+    let commands = if runs.is_empty() {
+        turn.iter()
+            .rev()
+            .find_map(|i| match &i.kind {
+                ItemKind::Command { command, .. } => Some(format!(" Its last command was `{command}`.")),
+                _ => None,
+            })
+            .unwrap_or_default()
+    } else {
+        format!(" It was running {}.", runs.iter().map(|run| format!("`{run}`")).collect::<Vec<_>>().join("; "))
+    };
+    said.unwrap_or_default() + &commands
 }
 
 /// How long a row set by its lead still stands for the issue, whatever reports come.

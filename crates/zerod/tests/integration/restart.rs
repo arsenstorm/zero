@@ -873,3 +873,43 @@ async fn a_workers_background_run_zerod_stopped_as_it_ended_is_reported_to_its_l
     assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker));
     assert!(told(&home, &lead).contains("background run was cut short"), "{}", told(&home, &lead));
 }
+
+#[tokio::test(start_paused = true)]
+async fn runs_whose_process_ended_are_no_longer_running() {
+    // A command its agent left in the background goes with the agent's process (a restart, a crash, an account
+    // switch): nothing will say it ended, so it isn't said to be waited on after (seen 2026-12-07: a run from before a
+    // restart listed beside the real one).
+    let home = temp_dir("restart-runs-end");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let cwd = home.to_str().unwrap();
+    let id = daemon.start(Provider::Claude, "work", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    crate::common::attached(&daemon, &id).await;
+    let session = daemon.session(&id).unwrap();
+    session.change(command(ItemStatus::Running));
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let running = |daemon: &Daemon| {
+        daemon.get(&id).unwrap().items.iter().any(|i| matches!(i.kind, ItemKind::Command { .. }) && i.status == ItemStatus::Running)
+    };
+    assert!(running(&daemon));
+    std::mem::forget(daemon);
+
+    // Crashed under it: the next zerod finds it so.
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    assert!(!running(&again), "gone with the zerod before");
+    again.resume(&id).await.unwrap();
+    crate::common::attached(&again, &id).await;
+    assert!(!running(&again), "and not back once it's resumed");
+    let session = again.session(&id).unwrap();
+    session.change(command(ItemStatus::Running));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Its process stopped while zerod runs.
+    session.stop();
+    for _ in 0..50 {
+        if session.summary().status == Status::Offline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!running(&again), "gone with its process");
+}

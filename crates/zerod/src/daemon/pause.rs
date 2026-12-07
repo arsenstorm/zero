@@ -221,7 +221,7 @@ impl Daemon {
             let id = session.id();
             // Both read, so neither is left for a later start.
             let found = session.take_cut();
-            let Some(cut) = found.or_else(|| stopped.iter().find(|(s, _)| *s == id).map(|(_, cut)| *cut)) else { continue };
+            let Some(cut) = found.or_else(|| stopped.iter().find(|(s, _)| *s == id).map(|(_, cut)| cut.clone())) else { continue };
             if session.is_attached() {
                 continue;
             }
@@ -231,10 +231,7 @@ impl Daemon {
             if carried || self.is_paused(&id) || worker.terminal.is_some() {
                 continue;
             }
-            let said = match cut {
-                crate::session::Cut::Turn => super::heard::cut_short(&worker),
-                crate::session::Cut::Background => super::heard::run_cut_short(&worker),
-            };
+            let said = if cut.turn { super::heard::cut_short(&worker, &cut.runs) } else { super::heard::run_cut_short(&worker, &cut.runs) };
             self.tell(&lead, crate::model::from_line(&id, &said));
             reported.push(id)
         }
