@@ -14,10 +14,11 @@ final class ShareViewController: UIViewController {
                 $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
                     || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
             }
-        // No pairing of the phone's own (the console is its device): handed to the app, for the page. (The Simulator
-        // keeps its sample tasks, below.)
+        // Handed to the app, for the page (the console is the phone's device: a standalone zerod takes no phone pairing,
+        // so an old one here no longer reaches a Mac). The old way below only without the shared folder. (The
+        // Simulator keeps its sample tasks, below.)
         #if !(DEBUG && targetEnvironment(simulator))
-            if Pairing.load() == nil, let root = Shares.root {
+            if let root = Shares.root {
                 return show(HandoffController(providers: providers, root: root))
             }
         #endif
