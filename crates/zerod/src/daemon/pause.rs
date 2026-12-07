@@ -198,6 +198,29 @@ impl Daemon {
         resumed
     }
 
+    /// Once zerod is up after one that went down mid-turn (killed, crashed, the Mac restarted: nothing paused or
+    /// handed over): each worker whose turn went with it is reported to its lead at once, with what's known, rather
+    /// than found when the user asks (2026-12-07). Not one taken over, or told to carry on (a restart's pause, a
+    /// handover that failed). Gives the workers reported.
+    pub fn report_cut_short(&self) -> Vec<String> {
+        let mut reported = vec![];
+        for session in self.sessions() {
+            if !session.take_cut() || session.is_attached() {
+                continue;
+            }
+            let id = session.id();
+            let carried = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
+            let worker = session.snapshot();
+            let Some(lead) = worker.parent.clone() else { continue };
+            if carried || self.is_paused(&id) || worker.terminal.is_some() {
+                continue;
+            }
+            self.tell(&lead, crate::model::from_line(&id, &super::heard::cut_short(&worker)));
+            reported.push(id)
+        }
+        reported
+    }
+
     /// Whether a restart is under way, and the turns it's waiting on: each one's task and the command it lets finish
     /// (at most COMMAND_WAIT), for the app to say what Zero is waiting for.
     pub fn restart_status(&self) -> serde_json::Value {

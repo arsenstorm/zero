@@ -747,3 +747,48 @@ async fn a_pid_another_process_has_since_is_never_ended() {
     unsafe { libc::kill(-agent, libc::SIGKILL) };
     unsafe { libc::kill(command, libc::SIGKILL) };
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_worker_cut_short_by_a_crash_is_reported_to_its_lead_at_the_next_start() {
+    // zerod (or the Mac) went down mid-turn, with no restart to pause or hand it over: the next zerod finds its turn
+    // gone, and its lead hears so at once, with what's known, rather than when the user asks (2026-12-07).
+    let home = temp_dir("restart-cut-short");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let cwd = home.to_str().unwrap();
+    let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    let alone = daemon.start(Provider::Claude, "alone", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
+    crate::common::attached(&daemon, &worker).await;
+    for id in [&lead, &alone] {
+        daemon.session(id).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
+    }
+    daemon.session(&alone).unwrap().change(Change::Status { status: Status::Working, turn: Some("a1".into()), error: None });
+    let session = daemon.session(&worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    session.change(Change::Item {
+        item: Item {
+            id: "a1".into(),
+            turn: None,
+            kind: ItemKind::Agent { text: "Regression starting now (about 5-8 min).".into(), final_answer: false },
+            status: ItemStatus::Done,
+            at: None,
+        },
+    });
+    session.change(command(ItemStatus::Running));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    std::mem::forget(daemon);
+
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    again.take_over();
+    again.carry_on();
+    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker), "the worker, not a task with no lead");
+    let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
+    assert!(waiting.contains("stopped mid-turn"), "{waiting}");
+    assert!(waiting.contains("Regression starting now"), "its last words: {waiting}");
+    assert!(waiting.contains("make test"), "the command it was running: {waiting}");
+    assert!(again.report_cut_short().is_empty(), "once");
+    std::mem::forget(again);
+    let third = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    third.take_over();
+    assert!(third.report_cut_short().is_empty(), "nor again at the start after");
+}

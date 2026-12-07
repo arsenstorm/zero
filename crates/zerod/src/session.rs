@@ -22,7 +22,7 @@ use tokio::process::Child;
 use tokio::sync::{broadcast, mpsc, oneshot};
 
 use crate::core::Core;
-use crate::model::{Change, ChoiceKind, Conversation, Event, Item, ItemKind, ItemStatus, Permissions, Provider};
+use crate::model::{Change, ChoiceKind, Conversation, Event, Item, ItemKind, ItemStatus, Permissions, Provider, Status};
 use crate::{acp, claude, codex, now_ms};
 
 use pages::turn_start;
@@ -90,6 +90,8 @@ struct Inner {
     init: Option<u64>,
     /// The streamed pieces of the message under way, not in the transcript yet (process.rs `keep_pieces`).
     pieces: Vec<Value>,
+    /// Loaded mid-turn: the zerod before went down under it (killed, crashed, the Mac restarted), its turn gone with it.
+    cut: bool,
 }
 
 /// A session not in memory, as parked.json keeps it: enough for the board, a list and a snapshot's latest items.
@@ -183,16 +185,18 @@ impl Session {
                 commands: Default::default(),
                 init: None,
                 pieces: vec![],
+                cut: false,
             })));
             return Ok(session);
         }
-        let (mut core, lines, reserved) = replay(dir, false)?;
+        let (mut core, lines, reserved, cut) = replay(dir, false)?;
         core.number_from(reserved);
         let session = Session::with(core, None, events, lines + 1);
         {
             let mut inner = session.lock();
             inner.dir = Some(dir.into());
             inner.lines = lines;
+            inner.cut = cut;
         }
         session.unload();
         Ok(session)
@@ -202,7 +206,7 @@ impl Session {
     /// mid-turn and all (not offline, as a load leaves it), and the process attached where the other zerod left off.
     pub fn adopt(&self, handoff: Handoff) -> io::Result<()> {
         let dir = self.lock().dir.clone().ok_or_else(|| io::Error::other("a session kept nowhere has nothing to take over"))?;
-        let (mut core, lines, reserved) = replay(&dir, true)?;
+        let (mut core, lines, reserved, _) = replay(&dir, true)?;
         core.number_from(reserved);
         let transport = Transport::adopt(handoff)?;
         {
@@ -248,6 +252,11 @@ impl Session {
         true
     }
 
+    /// Whether it was loaded mid-turn (cut short by the zerod before going down), once.
+    pub fn take_cut(&self) -> bool {
+        std::mem::take(&mut self.lock().cut)
+    }
+
     /// Offline, how long since its conversation was last wanted.
     pub fn unwanted_for(&self) -> Option<Duration> {
         let inner = self.lock();
@@ -287,6 +296,7 @@ impl Session {
             commands: Default::default(),
             init: None,
             pieces: vec![],
+            cut: false,
         })))
     }
 
@@ -671,7 +681,8 @@ const AHEAD: u64 = 1024;
 /// With the numbers it kept ahead (Inner::reserve): zerod started again, it numbers on from there (`Core::number_from`),
 /// never below a number the live session gave. A session woken in the same zerod numbers on from where it was parked
 /// instead, which it knows exactly.
-fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64)> {
+/// And whether its transcript ends mid-turn, with no end of its process: cut short by a zerod that went down under it.
+fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, bool)> {
     let meta: Meta = serde_json::from_slice(&std::fs::read(dir.join("meta.json"))?)?;
     let mut conversation = Conversation::new(&meta.id, meta.provider, &meta.cwd);
     conversation.thread = meta.thread;
@@ -694,6 +705,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64)> {
             ended = entry.get("offline").is_some();
         }
     }
+    let cut = !ended && matches!(core.conversation().status, Status::Working | Status::Waiting | Status::Starting);
     if !running {
         // Said again of a session whose last record was its end, it changes nothing a client hasn't seen: not counted.
         let seq = core.conversation().seq;
@@ -702,7 +714,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64)> {
             core.number_at(seq)
         }
     }
-    Ok((core, lines, reserved))
+    Ok((core, lines, reserved, cut))
 }
 
 /// One record of a transcript, read back into its session.

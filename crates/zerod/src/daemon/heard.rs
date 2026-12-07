@@ -923,10 +923,36 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
             let said = Some(crate::board::without_ending(answer)).filter(|s| !s.trim().is_empty()).unwrap_or("no reason given");
             if crate::board::says_blocked(answer) { format!("is blocked: {said}") } else { format!("is waiting: {said}") }
         }
-        Attention::Offline => "stopped: its process ended".into(),
+        Attention::Offline => format!("stopped: its process ended mid-turn.{}", last_known(worker)),
         _ => "stopped without an answer".into(),
     };
     format!("Worker {name} {what}\n\n{}", reply_to(worker))
+}
+
+/// What a lead is told of a worker whose turn went with the zerod under it (killed, crashed, the Mac restarted), with
+/// nothing to pause or hand it over: the next zerod finds it so (Daemon::report_cut_short).
+pub fn cut_short(worker: &Conversation) -> String {
+    format!(
+        "Worker {} stopped mid-turn: Zero went down under it (zerod or the Mac restarted, with nothing to carry its turn \
+         on), and its turn went with it.{} Nothing of it runs now: `zero send` it to carry on.\n\n{}",
+        named(worker),
+        last_known(worker),
+        reply_to(worker)
+    )
+}
+
+/// What's known of a turn that ended under a worker: what it said last, and the command it had running.
+fn last_known(worker: &Conversation) -> String {
+    let turn = this_turn(worker);
+    let said = turn.iter().rev().find_map(|i| match &i.kind {
+        ItemKind::Agent { text, .. } if !text.trim().is_empty() => Some(format!(" It last said: {}", clipped(text))),
+        _ => None,
+    });
+    let running = turn.iter().rev().find_map(|i| match (&i.kind, i.status) {
+        (ItemKind::Command { command, .. }, crate::model::ItemStatus::Running) => Some(format!(" It was running `{command}`.")),
+        _ => None,
+    });
+    said.unwrap_or_default() + &running.unwrap_or_default()
 }
 
 /// How long a row set by its lead still stands for the issue, whatever reports come.

@@ -178,8 +178,10 @@ async fn main() {
     let zerod = zerod_for(&args, &daemon, inbox, own);
     // Started only now Zero's MCP sign-ins are read (zerod_for): a task started before was given its servers without
     // their tokens. After a restart, the turns it paused carry on; and parked tasks with words that may go, which
-    // nothing woke for them before (a hold that went with that zerod).
+    // nothing woke for them before (a hold that went with that zerod). Workers a zerod that went down cut short mid-turn:
+    // their leads told.
     daemon.carry_on();
+    daemon.report_cut_short();
     daemon.deliver_stranded();
     tokio::spawn(zerod::server::archive_completed(zerod.clone()));
     tokio::spawn(zerod::uses::follow(daemon.clone()));
