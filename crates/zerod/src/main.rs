@@ -52,7 +52,7 @@ async fn main() {
         more_descriptors();
     }
     // An isolated zerod's Keychain calls fail rather than show the user a dialog (it keeps no items; this is for any
-    // missed).
+    // missed). The one read that asks: the standalone's of a Claude login (vault::with_prompts).
     if zerod::own::isolated() {
         zerod::vault::no_prompts();
     }

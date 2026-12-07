@@ -601,3 +601,16 @@ async fn a_new_login_in_a_held_folder_is_read_at_the_next_round() {
     }
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "signed in anew: read at the next round");
 }
+
+/// The standalone keeps the Keychain from asking anything (main.rs `no_prompts`), but its one read of a Claude login
+/// must be able to ask: Claude Code's items trust `security` alone, so with questions off macOS refuses zerod at once
+/// (-25293, taken for the user's Deny) and the login never reaches a linked machine (2026-12-07). The read asks; the
+/// rest of the process stays as it was.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_claude_login_read_may_ask_though_the_process_asks_nothing_else() {
+    zerod::vault::no_prompts();
+    assert!(!zerod::vault::prompts_allowed());
+    assert!(zerod::vault::with_prompts(zerod::vault::prompts_allowed), "the read may ask");
+    assert!(!zerod::vault::prompts_allowed(), "and nothing after it");
+}

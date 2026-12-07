@@ -78,6 +78,27 @@ pub fn no_prompts() {
     };
 }
 
+/// Whether the Keychain may ask the user, for this process (`no_prompts`).
+#[cfg(target_os = "macos")]
+pub fn prompts_allowed() -> bool {
+    let mut allowed = 0u8;
+    unsafe { SecKeychainGetUserInteractionAllowed(&mut allowed) };
+    allowed != 0
+}
+
+/// `read`, with the Keychain allowed to ask the user, then as it was: the standalone's read of a Claude login
+/// (`claude_item`), which macOS refuses at once with its questions off, as Claude Code's items trust `security` alone.
+/// ponytail: the switch is the process's, so another thread's Keychain call during the read may ask too; the standalone
+/// makes none on purpose (`no_prompts` is for any missed).
+#[cfg(target_os = "macos")]
+pub fn with_prompts<T>(read: impl FnOnce() -> T) -> T {
+    let was = prompts_allowed();
+    unsafe { SecKeychainSetUserInteractionAllowed(1) };
+    let value = read();
+    unsafe { SecKeychainSetUserInteractionAllowed(was as u8) };
+    value
+}
+
 /// Whether this system has a Keychain: only macOS does. Elsewhere the user's own zerod keeps its secrets in files, as
 /// any other zerod does.
 pub const KEYCHAIN: bool = cfg!(target_os = "macos");
@@ -224,6 +245,7 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
     if cfg!(feature = "dev") || !claude_folder_item(service) {
         return Ok(None);
     }
+    let (name, user) = (service, account);
     let (service, account) = (string(service), string(account));
     let query = unsafe {
         dictionary(&[
@@ -234,9 +256,9 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
         ])
     };
     let mut found = std::ptr::null();
-    let status = unsafe { SecItemCopyMatching(query.0, &mut found) };
+    let status = with_prompts(|| unsafe { SecItemCopyMatching(query.0, &mut found) });
     let found = Cf(found);
-    match status {
+    let read = match status {
         NOT_FOUND => Ok(None),
         0 if !found.0.is_null() => {
             let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
@@ -245,7 +267,12 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
         // errSecAuthFailed, errSecUserCanceled: the user's Deny. Anything else (no one to ask, locked): not now.
         -25293 | -128 => Err(crate::signins::Unread::Denied),
         _ => Err(crate::signins::Unread::NotNow),
+    };
+    // A read that brought no login leaves one line: the item's name and the Keychain's status, never a value.
+    if let Ok(None) | Err(_) = read {
+        eprintln!("zerod: Keychain item {name:?} of account {user:?} not read: status {status} ({read:?})");
     }
+    read
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -333,4 +360,5 @@ unsafe extern "C" {
     fn SecItemAdd(attributes: CFTypeRef, result: *mut CFTypeRef) -> i32;
     fn SecKeychainOpen(path: *const std::ffi::c_char, keychain: *mut CFTypeRef) -> i32;
     fn SecKeychainSetUserInteractionAllowed(allowed: u8) -> i32;
+    fn SecKeychainGetUserInteractionAllowed(allowed: *mut u8) -> i32;
 }
