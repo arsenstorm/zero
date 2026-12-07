@@ -20,7 +20,7 @@ struct WebShell: View {
 }
 
 /// Between the page and the app: `zero` messages in (main frame, the console's origin only), `zero-shell` events out.
-@MainActor final class Shell: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+@MainActor final class Shell: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKURLSchemeHandler {
     static let shared = Shell()
     static let home = URL(string: "https://console.withzero.dev")!
     weak var view: WKWebView?
@@ -31,6 +31,8 @@ struct WebShell: View {
     private(set) var hasParent = false
     /// The back swipe waiting for the page to show the task again after a cancel.
     var shown: (() -> Void)?
+    /// The share sheet's hand-overs told to this page (since it last loaded), so each is told once.
+    private var toldShares: Set<String> = []
 
     /// Apple's push token, as the app delegate last had it: the page registers it, with the note key, with every Mac.
     private var pushToken: String?
@@ -63,14 +65,60 @@ struct WebShell: View {
             queued = []
             waiting.forEach(tell)
             tellPush()
+            offerShares()
         case "parent": hasParent = body["has"] as? Bool == true
         // The Macs the page links to (their public keys): whose sealed pushes the Notify extension opens.
         case "macs": NoteKey.macs = (body["keys"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
         case "shown": shown?(); shown = nil
         case "haptic": Self.haptic(body["style"] as? String)
+        // The page has a share's files: its folder goes, and with it the files' addresses.
+        case "shared":
+            if let id = body["id"] as? String, let folder = Shares.folder(id) {
+                try? FileManager.default.removeItem(at: folder)
+                toldShares.remove(id)
+            }
         default: break
         }
     }
+
+    /// The share sheet's hand-overs still open, told to the page (their files' names, types and sizes; the page fetches
+    /// them from `zero-share://`). One a day old is deleted instead: the page never took it.
+    func offerShares() {
+        guard let root = Shares.root, let ids = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return }
+        for id in ids {
+            guard let folder = Shares.folder(id) else { continue }
+            let made = (try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
+            if made < Date(timeIntervalSinceNow: -86_400) {
+                try? FileManager.default.removeItem(at: folder)
+                continue
+            }
+            guard !toldShares.contains(id), let manifest = Shares.manifest(id) else { continue }
+            toldShares.insert(id)
+            tell(["type": "share", "id": id, "items": manifest.items.map { ["name": $0.name, "type": $0.type, "size": $0.size] }])
+        }
+    }
+
+    // `zero-share://<id>/<name>`: a share's file for the page, its bytes as they are (a video can be large: not base64
+    // over the bridge). Only the names its list holds, only while its folder is there.
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let id = url.host ?? ""
+        var headers = ["Access-Control-Allow-Origin": Self.home.absoluteString]
+        guard let folder = Shares.folder(id), let item = Shares.manifest(id)?.items.first(where: { "/" + $0.name == url.path }),
+            let data = try? Data(contentsOf: folder.appendingPathComponent(item.name), options: .mappedIfSafe)
+        else {
+            task.didReceive(HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: headers)!)
+            return task.didFinish()
+        }
+        headers["Content-Type"] = item.type
+        headers["Content-Length"] = String(data.count)
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    // Answered at once in `start`: nothing left to stop.
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
 
     private static func haptic(_ style: String?) {
         switch style {
@@ -95,6 +143,7 @@ struct WebShell: View {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         ready = false
         hasParent = false
+        toldShares = []
     }
 
     // target=_blank: the console's in place, the rest outside.
@@ -118,6 +167,7 @@ private struct ShellView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.add(shell, name: "zero")
+        configuration.setURLSchemeHandler(shell, forURLScheme: "zero-share")
         configuration.allowsInlineMediaPlayback = true
         // The page's sign it runs in the app, before any script (the bridge, `zero`, is there from the start too).
         configuration.applicationNameForUserAgent = "Mobile/15E148 ZeroApp/1"

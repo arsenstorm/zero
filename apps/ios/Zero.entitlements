@@ -13,5 +13,8 @@
 	<!-- The pairing, read by the app and its extensions alike. -->
 	<key>keychain-access-groups</key>
 	<array><string>$(AppIdentifierPrefix)com.arsen.zero.shared</string></array>
+	<!-- The share sheet's hand-overs to the app (Shared/<id>/), where the phone has no pairing of its own. -->
+	<key>com.apple.security.application-groups</key>
+	<array><string>group.com.arsen.zero</string></array>
 </dict>
 </plist>

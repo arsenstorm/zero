@@ -14,15 +14,26 @@ final class ShareViewController: UIViewController {
                 $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
                     || $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
             }
+        // No pairing of the phone's own (the console is its device): handed to the app, for the page. (The Simulator
+        // keeps its sample tasks, below.)
+        #if !(DEBUG && targetEnvironment(simulator))
+            if Pairing.load() == nil, let root = Shares.root {
+                return show(HandoffController(providers: providers, root: root))
+            }
+        #endif
         let view = ShareView(providers: providers) { [weak self] in self?.extensionContext?.completeRequest(returningItems: nil) }
         let host = UIHostingController(rootView: view.tint(Theme.knob))
         // Zero's ink for the caret and selection too, as the app's (its AccentColor), not the system blue.
         host.view.tintColor = UIColor(Theme.knob)
-        addChild(host)
-        host.view.frame = self.view.bounds
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        self.view.addSubview(host.view)
-        host.didMove(toParent: self)
+        show(host)
+    }
+
+    private func show(_ child: UIViewController) {
+        addChild(child)
+        child.view.frame = view.bounds
+        child.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(child.view)
+        child.didMove(toParent: self)
     }
 }
 

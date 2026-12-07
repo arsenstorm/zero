@@ -411,7 +411,9 @@
 			}; name = Release; };
 		E81F29EA7C14F19A0CD2543E /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Share.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				PROVISIONING_PROFILE_SPECIFIER = "Zero iOS share dev";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -427,7 +429,9 @@
 			}; name = Debug; };
 		C44A1F93937FB44252794674 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Share.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				PROVISIONING_PROFILE_SPECIFIER = "Zero iOS share dev";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -466,7 +470,7 @@
 				VALIDATE_PRODUCT = YES;
 			}; name = Release; };
 		70AF31014D2C43F29A465145 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Share.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Ask.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;
@@ -483,7 +487,7 @@
 				SKIP_INSTALL = YES;
 			}; name = Debug; };
 		63B8BCE000CB359B8600AF92 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Share.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Ask.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;

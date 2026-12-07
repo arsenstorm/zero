@@ -48,6 +48,32 @@ enum NoteKey {
     }
 }
 
+/// What the share sheet hands the app when the phone has no pairing of its own (the page is its device): the files, in
+/// the App Group's `Shared/<id>/`, named by the extension (`1.jpg`, `2.mov`), with `share.json` listing them. Open
+/// while its folder is there: the app serves them to the page (`zero-share://<id>/<name>`) and deletes the folder once
+/// the page says it has them, or after a day.
+enum Shares {
+    struct Item: Codable { var name: String; var type: String; var size: Int }
+    struct Manifest: Codable { var items: [Item] }
+
+    /// Nil where the target has no App Group (Ask Zero): there, nothing is handed over.
+    static var root: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.arsen.zero")?
+            .appendingPathComponent("Shared", isDirectory: true)
+    }
+
+    /// The folder of a share: only for an id that is a UUID (lowercased, as made), so a link can't name another path.
+    static func folder(_ id: String) -> URL? {
+        guard let root, UUID(uuidString: id) != nil, id == id.lowercased() else { return nil }
+        return root.appendingPathComponent(id, isDirectory: true)
+    }
+
+    static func manifest(_ id: String) -> Manifest? {
+        folder(id).flatMap { try? Data(contentsOf: $0.appendingPathComponent("share.json")) }
+            .flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
+    }
+}
+
 enum Keychain {
     static let service = "dev.zero.phone"
     // Written to the first of the targets' keychain-access-groups, shared by the app and its extensions.

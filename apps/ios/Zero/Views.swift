@@ -30,6 +30,8 @@ struct ZeroPhone: App {
             }
             // Back in front: connected again if the connection dropped while away.
             .onChange(of: phase) { if phase == .active { Task { await model.wake() } } }
+            // In front: the share sheet's hand-overs to the page (one it couldn't open the app for, too).
+            .onChange(of: phase, initial: true) { if phase == .active { Shell.shared.offerShares() } }
             // In front: the system's appearance, held while the app is away (Appearance).
             .onChange(of: phase, initial: true) { if phase == .active { Appearance.hold() } }
             // Dropped: tried again while the app is in front, at once (the Mac's app restarting is back in a moment),
@@ -42,7 +44,11 @@ struct ZeroPhone: App {
             }
             .onAppear { AppDelegate.model = model }
             // A pairing link, from the Camera or anywhere: paired with that Mac (again, if it's a new code).
-            .onOpenURL { url in if url.host == "pair" { model.unpair(); _ = model.pair(url.absoluteString) } }
+            .onOpenURL { url in
+                if url.host == "pair" { model.unpair(); _ = model.pair(url.absoluteString) }
+                // `zero://share/<id>`, from the share sheet: its folder is told to the page with any other still open.
+                if url.host == "share" { Shell.shared.offerShares() }
+            }
         }
     }
 }
