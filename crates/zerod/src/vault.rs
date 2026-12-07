@@ -73,10 +73,15 @@ impl Vault {
 /// user a dialog).
 pub fn no_prompts() {
     #[cfg(target_os = "macos")]
-    unsafe {
-        SecKeychainSetUserInteractionAllowed(0)
-    };
+    {
+        let _switch = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe { SecKeychainSetUserInteractionAllowed(0) };
+    }
 }
+
+/// The process's Keychain switch, held while it's turned (`no_prompts`, `with_prompts`): never turned back mid-read.
+#[cfg(target_os = "macos")]
+static SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Whether the Keychain may ask the user, for this process (`no_prompts`).
 #[cfg(target_os = "macos")]
@@ -92,6 +97,7 @@ pub fn prompts_allowed() -> bool {
 /// makes none on purpose (`no_prompts` is for any missed).
 #[cfg(target_os = "macos")]
 pub fn with_prompts<T>(read: impl FnOnce() -> T) -> T {
+    let _switch = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
     let was = prompts_allowed();
     unsafe { SecKeychainSetUserInteractionAllowed(1) };
     let value = read();
@@ -245,7 +251,7 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
     if cfg!(feature = "dev") || !claude_folder_item(service) {
         return Ok(None);
     }
-    let (name, user) = (service, account);
+    let name = service;
     let (service, account) = (string(service), string(account));
     let query = unsafe {
         dictionary(&[
@@ -270,7 +276,7 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
     };
     // A read that brought no login leaves one line: the item's name and the Keychain's status, never a value.
     if let Ok(None) | Err(_) = read {
-        eprintln!("zerod: Keychain item {name:?} of account {user:?} not read: status {status} ({read:?})");
+        eprintln!("zerod: Keychain item {name:?} not read: status {status} ({read:?})");
     }
     read
 }
