@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   away,
+  awayLine,
   deviceRows,
+  homeOf,
   machineName,
   machines,
   macNames,
@@ -73,11 +75,17 @@ test("through the relay, a Mac named by its mirrored records; the devices list f
   );
 });
 
-test("each Mac by name, its tasks under its own workspaces in its order, this Mac's own rows left out", () => {
+test("each Mac by name, its tasks in this machine's workspace of the same name, else Zero's; this Mac's left out", () => {
   const rows = [
     row("here", "zero"),
     row("b@k1", "site", "k1"),
     row("a@k1", "zero", "k1"),
+    row("c@k1", "lab", "k1"),
+    row("d@k1", "w9", "k1"),
+  ];
+  const here = [
+    { id: "zero", name: "Zero" },
+    { id: "w2", name: "website" },
   ];
   const got = machines(
     rows,
@@ -87,16 +95,21 @@ test("each Mac by name, its tasks under its own workspaces in its order, this Ma
       k1: [
         { id: "zero", name: "Zero" },
         { id: "site", name: "Website" },
+        { id: "lab", name: "Lab" },
       ],
-    }
+    },
+    here
   );
   expect(got.map((m) => m.name)).toEqual(["Mac mini"]);
-  expect(
-    got[0].places.map((p) => [p.name, p.leads.map((l) => l.session)])
-  ).toEqual([
-    ["Zero", ["a@k1"]],
-    ["Website", ["b@k1"]],
+  // Website there is website here (letter case aside); Lab has none here, and w9 no name: both in Zero.
+  expect(got[0].leads.map((l) => [l.session, l.workspace])).toEqual([
+    ["b@k1", "w2"],
+    ["a@k1", "zero"],
+    ["c@k1", "zero"],
+    ["d@k1", "zero"],
   ]);
+  expect(homeOf("site", undefined, here)).toBe("zero");
+  expect(homeOf(null, [{ id: "zero", name: "WEBSITE" }], here)).toBe("w2");
 });
 
 test("an away Mac: its leads from the list, offline, since its last seen; its workers left under them", () => {
@@ -115,10 +128,10 @@ test("an away Mac: its leads from the list, offline, since its last seen; its wo
     since: 100,
     limitedUntil: null,
   });
-  expect(studio.places[0].leads.map((l) => [l.session, l.state])).toEqual([
-    ["x@k2", "offline"],
+  expect(studio.leads.map((l) => [l.session, l.state, l.online])).toEqual([
+    ["x@k2", "offline", false],
   ]);
-  expect(studio.places[0].name).toBe(null);
+  expect(awayLine(studio)).toStartWith("Offline since ");
 });
 
 test("away is the Mac's, never a task offline on its own Mac; a Mac linked but not yet seen is away", () => {
@@ -132,7 +145,7 @@ test("away is the Mac's, never a task offline on its own Mac; a Mac linked but n
   expect(mini.away).toBe(false);
 });
 
-test("a Mac over its day's budget says until when; before it names its workspaces, its tasks flat with no label", () => {
+test("a Mac over its day's budget says until when; before it names its workspaces, its tasks in Zero's", () => {
   const [mini] = machines(
     [row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")],
     [task("a@k1", "docs", "k1", { limitedUntil: 500 })]
@@ -142,7 +155,8 @@ test("a Mac over its day's budget says until when; before it names its workspace
     away: false,
     limitedUntil: 500,
   });
-  expect(mini.places.map((p) => [p.name, p.leads.length])).toEqual([[null, 2]]);
+  expect(mini.leads.map((l) => l.workspace)).toEqual(["zero", "zero"]);
+  expect(awayLine(mini)).toStartWith("Paused until ");
 });
 
 test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, then the browsers, this one first", () => {

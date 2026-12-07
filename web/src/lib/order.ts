@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import type { Machine } from "./network";
 import {
   type BoardRow,
   type BoardState,
@@ -116,16 +115,25 @@ export function heldAt<T extends { session: string }>(
 }
 // The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.
 let held: Held = null;
-/** This machine's leads in the workspace shown, sorted, the open task's lead held in place. */
+/** Whether a lead runs on the machine the list is narrowed to: "here" this one, else another's key; null, any. */
+export const onMachine = (row: BoardRow, machine: string | null) =>
+  !machine || (machine === "here" ? !row.device : row.device === machine);
+/**
+ * Every machine's leads in the workspace shown (useLeads: another machine's in its workspace here), on the machine
+ * picked, sorted as one list, the open task's lead held in place.
+ */
 export function leadsHere(
   rows: BoardRow[],
   workspace: string,
   sort: Sort,
   lead: string | null | undefined,
-  order: string[] = []
+  order: string[] = [],
+  machine: string | null = null
 ): BoardRow[] {
   const here = rows
-    .filter((r) => !r.device && (r.workspace ?? "zero") === workspace)
+    .filter(
+      (r) => (r.workspace ?? "zero") === workspace && onMachine(r, machine)
+    )
     .sort(byOrder(sort, order));
   held = holdOf(
     held,
@@ -135,13 +143,12 @@ export function leadsHere(
   return heldAt(here, held);
 }
 
-// The rows top to bottom, with the rail (a wider screen): this machine's leads in the workspace shown, then each other
-// machine's, place by place; a lead's workers under it when opened, or, folded, only the one holding the open task. A folded machine's
-// rows are out. A worker's worker has no row (its holder shows it), so it isn't in the list.
+// The rows top to bottom, with the rail (a wider screen): every machine's leads in the workspace shown (useLeads), as
+// the sidebar lists them; a lead's workers under it when opened, or, folded, only the one holding the open task. A
+// worker's worker has no row (its holder shows it), so it isn't in the list.
 export function taskOrder(o: {
   rows: BoardRow[];
   tasks: Summary[];
-  others: Machine[];
   workspace: string;
   view: View;
   // The open task's lead, and its worker the open task is under: folded, that one worker still shows.
@@ -152,8 +159,6 @@ export function taskOrder(o: {
   // The workspace's leads as dragged (its `tasks`), for the Manual sort.
   order?: string[];
 }): string[] {
-  // Another machine's leads were never dragged here: newest first under Manual.
-  const by = byOrder(o.view.sort);
   const ids: string[] = [];
   const add = (row: BoardRow) => {
     ids.push(row.session);
@@ -166,30 +171,29 @@ export function taskOrder(o: {
       }
     }
   };
-  if (!(o.others.length && o.view.folded.has("here"))) {
-    leadsHere(o.rows, o.workspace, o.view.sort, o.lead, o.order).forEach(add);
-  }
-  for (const mac of o.others) {
-    if (!o.view.folded.has(mac.key)) {
-      for (const place of mac.places) {
-        [...place.leads].sort(by).forEach(add);
-      }
-    }
-  }
+  leadsHere(
+    o.rows,
+    o.workspace,
+    o.view.sort,
+    o.lead,
+    o.order,
+    o.view.machine
+  ).forEach(add);
   return ids;
 }
 
 // The view itself: one copy for the page, read from this browser once, written back on each change.
 export interface View {
-  folded: Set<string>;
+  // The machine the list is narrowed to ("here" this one, else another's key); null, every machine.
+  machine: string | null;
   opened: Set<string>;
   sort: Sort;
 }
 const SORT = "zero.sort";
 // Leads whose workers the user opened; the rest stay folded, new ones included.
 const OPENED = "zero.opened";
-// The machines whose tasks the user folded away ("here" for this one).
-const FOLDED = "zero.folded";
+// The machine picked in the Tasks menu. ("zero.folded", the machines once folded away, is no longer read.)
+const MACHINE = "zero.machine";
 const stored = typeof localStorage !== "undefined";
 const readSet = (key: string) => {
   try {
@@ -204,7 +208,7 @@ const sorts: Sort[] = ["state", "name", "manual"];
 const none: View = {
   sort: "state",
   opened: new Set(),
-  folded: new Set(),
+  machine: null,
 };
 let view: View | null = null;
 const listeners = new Set<() => void>();
@@ -213,7 +217,7 @@ const current = () => {
     ? {
         sort: sorts.find((s) => s === localStorage.getItem(SORT)) ?? "state",
         opened: readSet(OPENED),
-        folded: readSet(FOLDED),
+        machine: localStorage.getItem(MACHINE),
       }
     : none;
   return view;
@@ -258,8 +262,24 @@ export const arrange = (workspace: string, sessions: string[]) => {
 };
 export const toggleOpened = (lead: string) =>
   change({ ...current(), opened: flip(current().opened, lead, OPENED) });
-export const toggleFolded = (key: string) =>
-  change({ ...current(), folded: flip(current().folded, key, FOLDED) });
+export const setMachine = (machine: string | null) => {
+  if (machine) {
+    localStorage.setItem(MACHINE, machine);
+  } else {
+    localStorage.removeItem(MACHINE);
+  }
+  return change({ ...current(), machine });
+};
+
+// A drag with the list narrowed to one machine arranges the leads shown: they take, in their new order, the places
+// they held among all the workspace's leads, so the others keep theirs.
+export function arranged(all: string[], shown: string[]): string[] {
+  const moved = [...shown];
+  const out = all.map((id) =>
+    shown.includes(id) ? (moved.shift() ?? id) : id
+  );
+  return [...out, ...moved];
+}
 
 // Stepping through the list (⌥↓ and ⌥↑, the top bar's arrows): the order as it stood when the task open was opened. A
 // task opened is marked seen and its row moves in the live list (Replied, read, ranks under Replied, unread); going on

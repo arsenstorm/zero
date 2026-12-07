@@ -34,11 +34,10 @@ export function placeLine(row: BoardRow) {
 export const workersLine = (row: BoardRow) =>
   row.workers ? workerCount(row.workers) : "";
 
-// The workspace's own tasks (not another Mac's), split as the page shows them; `places` when more than one folder.
+// The workspace's tasks, every machine's (useLeads places another's here), split as the page shows them; `places` when
+// more than one folder.
 export function sections(rows: BoardRow[], workspace: string) {
-  const here = rows.filter(
-    (r) => !r.device && (r.workspace ?? "zero") === workspace
-  );
+  const here = rows.filter((r) => (r.workspace ?? "zero") === workspace);
   return {
     running: here.filter((r) => r.online !== false),
     offline: here.filter((r) => r.online === false),

@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { pageKey } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
-import { machines, useMacNames } from "../lib/network";
+import { useLeads } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
 import { placeOf, useZero } from "../lib/zero";
@@ -101,21 +101,18 @@ function Name({ text, heading }: { text: string; heading?: boolean }) {
 let walk: Walk = null;
 
 export function useTaskSteps(id: string) {
-  const rows = useZero((s) => s.rows);
+  const { leads: rows } = useLeads();
   const tasks = useZero((s) => s.tasks);
   const workspace = useZero((s) => s.workspace);
   const order = useZero(
     (s) => s.workspaces.find((w) => w.id === s.workspace)?.tasks
   );
-  const spaces = useZero((s) => s.macSpaces);
-  const devices = useMacNames();
   const view = useView();
   const navigate = useNavigate();
   // The order as it stood when this task opened: opened, it is marked seen and moves in the live list.
   const live = taskOrder({
     rows,
     tasks,
-    others: machines(rows, tasks, devices, spaces),
     workspace,
     view,
     holding: placeOf(tasks, id)?.lead,

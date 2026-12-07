@@ -3548,7 +3548,8 @@ const macs = [
     online: true,
     workspaces: [
       { id: "zero", name: "Zero" },
-      { id: "site", name: "Website" },
+      // Acme Web here, by its name in another letter case: its tasks are listed there (lib/network.ts homeOf).
+      { id: "site", name: "acme web" },
     ],
   },
   {

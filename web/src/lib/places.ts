@@ -4,7 +4,15 @@
 // as they are, and keep nothing.
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useRef } from "react";
-import { type BoardRow, placeOf, type Summary, useZero, zero } from "./zero";
+import { homeOf } from "./network";
+import {
+  type BoardRow,
+  placeOf,
+  type Summary,
+  useZero,
+  type Workspace,
+  zero,
+} from "./zero";
 
 const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
@@ -17,19 +25,26 @@ declare module "@tanstack/react-router" {
 
 export type Kept = Record<string, string>;
 interface Lists {
+  macSpaces?: Record<string, Workspace[]>;
   rows: BoardRow[];
   tasks: Summary[];
+  workspaces?: Workspace[];
 }
 
-// A task's workspace: its lead's row's. None for another machine's task (its workspaces aren't this one's), nor for
-// one not on the board (archived, saved for later, not read yet).
-export function spaceOf(id: string, { tasks, rows }: Lists): string | null {
+// A task's workspace: its lead's row's; another machine's, the one it is listed in here (lib/network.ts homeOf). None
+// for one not on the board (archived, saved for later, not read yet, or its machine away).
+export function spaceOf(
+  id: string,
+  { tasks, rows, workspaces = [], macSpaces = {} }: Lists
+): string | null {
   const lead = placeOf(tasks, id)?.lead ?? id;
   const row = rows.find((r) => r.session === lead);
-  if (!row || row.device || lead.includes("@")) {
+  if (!row) {
     return null;
   }
-  return row.workspace ?? "zero";
+  return row.device
+    ? homeOf(row.workspace, macSpaces[row.device], workspaces)
+    : (row.workspace ?? "zero");
 }
 
 const task = (path: string) => path.match(TASK_ID_PATH)?.[1];

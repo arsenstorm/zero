@@ -1,6 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  type ComponentProps,
   type FocusEvent,
   lazy,
   memo,
@@ -23,15 +22,16 @@ import {
   memoryTip,
 } from "../lib/details";
 import { glide } from "../lib/marquee";
-import { machines, useMacNames } from "../lib/network";
+import { awayLine, type Machine, useLeads } from "../lib/network";
 import {
   arrange,
+  arranged,
   byOrder,
   dropAt,
   leadsHere,
   makeWay,
+  setMachine,
   setSort,
-  toggleFolded,
   toggleOpened,
   useView,
 } from "../lib/order";
@@ -46,7 +46,6 @@ import {
   workerState,
   workersCalling,
 } from "../lib/sidebar";
-import { stamp } from "../lib/words";
 import {
   type BoardRow,
   joinAgain,
@@ -164,23 +163,34 @@ function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
   return null;
 }
 
+// The workspace shown has no task, on the machine picked if one is.
+function noneIn(workspace: string, machine: string | null, others: Machine[]) {
+  if (!machine) {
+    return `No tasks in ${workspace} yet.`;
+  }
+  const on =
+    machine === "here"
+      ? "this machine"
+      : (others.find((m) => m.key === machine)?.name ?? "that machine");
+  return `No tasks on ${on} in ${workspace} yet.`;
+}
+
 // What a row says under its name on a phone: what it handed the user, else where it is, else its state. A lead in
 // trouble says what went wrong first (a phone has no hover for the icon's tip).
 const said = (seen: Seen | null) =>
   seen?.needs || seen?.now || (seen ? stateTitle(seen.state) : "");
 
 export function Sidebar() {
-  const rows = useZero((s) => s.rows);
+  // Every machine's leads, one list: another machine's in its workspace here (lib/network.ts).
+  const { leads: rows, others } = useLeads();
   const tasks = useZero((s) => s.tasks);
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const read = useRead();
   const asks = useInboxCount();
-  const devices = useMacNames();
-  const spaces = useZero((s) => s.macSpaces);
-  // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick; what's folded or opened.
-  // Shared with a task's top bar, which steps through the same list (lib/order.ts).
-  const { sort, opened, folded } = useView();
+  // By state (the most urgent first, the newest within one), or by name, and on which machine: the Tasks menu's picks;
+  // what's opened. Shared with a task's top bar, which steps through the same list (lib/order.ts).
+  const { sort, opened, machine } = useView();
   const byUrgency = byOrder(sort);
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({
@@ -188,18 +198,33 @@ export function Sidebar() {
   });
   const at = open ? placeOf(tasks, open) : null;
   const shownSpace = workspaces.find((w) => w.id === current);
-  // This Mac's tasks: the workspace shown first, the open task's row held where it was when it opened (lib/order.ts);
-  // then each other Mac's, under its own workspaces (lib/network.ts).
-  const sorted = [
-    ...leadsHere(rows, current, sort, at?.lead ?? open, shownSpace?.tasks),
-    ...rows
-      .filter((row) => !row.device && (row.workspace ?? "zero") !== current)
-      .sort(byUrgency),
-  ];
-  const others = machines(rows, tasks, devices, spaces);
+  const order = shownSpace?.tasks;
+  const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
+  // The workspace shown first, the open task's row held where it was when it opened (lib/order.ts); then the others'.
+  const shownLeads = leadsHere(
+    rows,
+    current,
+    sort,
+    at?.lead ?? open,
+    order,
+    machine
+  );
+  const sorted = [...shownLeads, ...rows.filter(elsewhere).sort(byUrgency)];
+  // A drag arranges the leads shown; narrowed to one machine, among all the workspace's as sorted (lib/order.ts
+  // arranged).
+  const allHere = useRef<string[]>([]);
+  allHere.current = rows
+    .filter((row) => !elsewhere(row))
+    .sort(byOrder(sort, order))
+    .map((r) => r.session);
+  const drop = useCallback(
+    (ids: string[]) => arrange(current, arranged(allHere.current, ids)),
+    [current]
+  );
+  // Another machine's tasks: muted while it is away, and since or until when on their state's tip.
+  const machineOf = new Map(others.map((m) => [m.key, m]));
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
   const name = shownSpace?.name ?? "Zero";
-  const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
   const nameBone = useShape(
     "workspace",
@@ -209,14 +234,6 @@ export function Sidebar() {
   const bones = Number(
     useShape(`tasks:${current}`, read || rows.length ? here : null, "4")
   );
-  const awayLine = (mac: (typeof others)[number]) => {
-    if (mac.away) {
-      return mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline";
-    }
-    return mac.limitedUntil
-      ? `Paused until ${stamp(mac.limitedUntil * 1000)}`
-      : null;
-  };
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
   const navigate = useNavigate();
@@ -276,8 +293,7 @@ export function Sidebar() {
   // are).
   const openRow = at?.holder ?? open;
   const openLead = rows.find((r) => r.session === (at?.lead ?? open));
-  const rowShown =
-    read && !!openRow && !(openLead && !openLead.device && elsewhere(openLead));
+  const rowShown = read && !!openRow && !(openLead && elsewhere(openLead));
   useEffect(() => {
     if (openRow && rowShown) {
       document
@@ -301,19 +317,10 @@ export function Sidebar() {
       navigate({ to: "/t/$id", params: { id: peekId } });
     }
   }, [press, navigate, peekId]);
-  const leadRow = (
-    row: BoardRow,
-    isElsewhere: boolean,
-    hide = false,
-    away = false,
-    // This machine's lead in the workspace shown: dragged into place.
-    movable = false
-  ) => (
+  const leadRow = (row: BoardRow, isElsewhere: boolean) => (
     <Lead
-      arrangeIn={movable ? current : undefined}
-      away={away}
+      arrange={isElsewhere ? undefined : drop}
       elsewhere={isElsewhere}
-      hide={hide}
       holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
@@ -321,6 +328,7 @@ export function Sidebar() {
       keep={at?.lead === row.session ? at.holder : null}
       key={row.session}
       lead={row}
+      mac={machineOf.get(row.device ?? "")}
       seen={seen}
       shown={opened.has(row.session)}
       tasks={tasks}
@@ -507,7 +515,10 @@ export function Sidebar() {
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu
             className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md"
-            rows={sorted.filter((row) => !elsewhere(row))}
+            machine={machine}
+            machines={others}
+            rows={shownLeads.filter((row) => !row.device)}
+            setMachine={setMachine}
             setSort={setSort}
             sort={sort}
           />
@@ -526,90 +537,17 @@ export function Sidebar() {
                   className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]"
                   ref={glided}
                 >
-                  {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
-                  {others.length > 0 && (
-                    <li className="icons:hidden">
-                      <MachineLabel
-                        folded={folded.has("here")}
-                        foldKey="here"
-                        label="This machine"
-                      />
-                    </li>
-                  )}
-                  {list.map((lead) =>
-                    leadRow(
-                      lead,
-                      elsewhere(lead),
-                      others.length > 0 && folded.has("here"),
-                      false,
-                      !elsewhere(lead)
-                    )
-                  )}
-                  {read && !rows.length && !others.length && (
+                  {list.map((lead) => leadRow(lead, elsewhere(lead)))}
+                  {read && !rows.length && (
                     <li className="text-muted icons:hidden flex h-11 items-center px-2.5 text-[15px] md:h-[30px] md:text-[13px]">
                       No tasks yet
                     </li>
                   )}
-                  {read &&
-                    sorted.length > 0 &&
-                    !here &&
-                    !folded.has("here") && (
-                      <li className="text-muted icons:hidden px-2.5 py-2 text-sm">
-                        No tasks in {name} yet.
-                      </li>
-                    )}
-                  {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
-                  {others.map((mac) => (
-                    <li key={mac.key}>
-                      <MachineLabel
-                        folded={folded.has(mac.key)}
-                        foldKey={mac.key}
-                        label={mac.name}
-                        state={awayLine(mac)}
-                      />
-                      <SidebarMenu
-                        aria-label={mac.name}
-                        className={
-                          folded.has(mac.key) ? "icons:flex hidden" : undefined
-                        }
-                      >
-                        {mac.places.map((place) =>
-                          place.name ? (
-                            <li key={place.workspace}>
-                              <SidebarGroupLabel
-                                className="icons:hidden h-7 gap-1.5 pl-5 text-xs"
-                                render={placeHeading}
-                              >
-                                {place.space?.glyph ? (
-                                  <WorkspaceGlyph
-                                    className="size-3.5"
-                                    fill="outline"
-                                    glyph={place.space.glyph}
-                                  />
-                                ) : null}
-                                {place.name}
-                              </SidebarGroupLabel>
-                              <SidebarMenu
-                                aria-label={`${mac.name} › ${place.name}`}
-                              >
-                                {[...place.leads]
-                                  .sort(byUrgency)
-                                  .map((row) =>
-                                    leadRow(row, false, false, mac.away)
-                                  )}
-                              </SidebarMenu>
-                            </li>
-                          ) : (
-                            [...place.leads]
-                              .sort(byUrgency)
-                              .map((row) =>
-                                leadRow(row, false, false, mac.away)
-                              )
-                          )
-                        )}
-                      </SidebarMenu>
+                  {read && sorted.length > 0 && !here && (
+                    <li className="text-muted icons:hidden px-2.5 py-2 text-sm">
+                      {noneIn(name, machine, others)}
                     </li>
-                  ))}
+                  )}
                 </SidebarMenu>
               )}
             </Gliding>
@@ -767,7 +705,7 @@ let dropped: { id: string; top: number } | null = null;
 // A press on a lead that moves 4 px drags it with its workers; the other leads make way by its height, and let go it
 // takes the slot it is over: the workspace's order is then as arranged, and the sort Manual (the Mac's `reorder`). The
 // task still opens on the press, as the Mac's. A mouse or a pen only: a finger scrolls the list.
-function dragLead(e: PointerEvent<HTMLElement>, workspace: string) {
+function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
   const row = e.currentTarget.closest<HTMLElement>("li[data-lead]");
   const list = row?.parentElement;
   if (
@@ -853,7 +791,7 @@ function dragLead(e: PointerEvent<HTMLElement>, workspace: string) {
     const ids = leads.map((l) => l.dataset.lead ?? "");
     ids.splice(to, 0, ...ids.splice(was, 1));
     dropped = { id: ids[to], top };
-    arrange(workspace, ids);
+    drop(ids);
   };
   // On the window: a release anywhere ends it, before the 4 px as after.
   addEventListener("pointermove", move);
@@ -931,7 +869,6 @@ function retry() {
 }
 
 // Another Mac's workspace, as a heading over its tasks.
-const placeHeading = (props: ComponentProps<"h3">) => <h3 {...props} />;
 
 export function LinkLine() {
   const word = useZero(linkWord);
@@ -995,11 +932,10 @@ interface Hover {
 
 // Memoized: the list's rows draw again only when their own props change (not as a card comes and goes).
 const Lead = memo(function LeadRow({
-  arrangeIn,
+  arrange: drop,
   lead,
   elsewhere,
-  hide,
-  away,
+  mac,
   tasks,
   shown,
   keep,
@@ -1010,14 +946,12 @@ const Lead = memo(function LeadRow({
   hover,
   seen,
 }: {
-  // The workspace its drag arranges: this machine's leads in the workspace shown alone.
-  arrangeIn?: string;
+  // A drag let go: the leads shown, as now arranged. The leads in the workspace shown alone.
+  arrange?: (ids: string[]) => void;
   lead: BoardRow;
   elsewhere: boolean;
-  // Its machine folded: hidden, but with the sidebar's icons (no labels to unfold), shown.
-  hide: boolean;
-  // Its Mac is away: muted, as last seen.
-  away: boolean;
+  // Another machine's: muted while it is away, as last seen; away or paused, since or until when on its state's tip.
+  mac?: Machine;
   tasks: Summary[];
   // Its workers unfolded: the user's own choice, never forced by a worker being open.
   shown: boolean;
@@ -1033,6 +967,8 @@ const Lead = memo(function LeadRow({
   seen: (id: string) => Seen | null;
 }) {
   const navigate = useNavigate();
+  const away = !!mac?.away;
+  const offline = mac ? awayLine(mac) : null;
   const workers = workersOf(tasks, lead.session);
   const listed = shown ? workers : workers.filter((w) => w.id === keep);
   // A card waiting under it, at any depth: the row needs the user, and opens that card (the oldest) directly.
@@ -1044,8 +980,8 @@ const Lead = memo(function LeadRow({
     onPointerLeave: hover.leave,
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       hover.press();
-      if (arrangeIn && id === session) {
-        dragLead(e, arrangeIn);
+      if (drop && id === session) {
+        dragLead(e, drop);
       }
       // A task opens as the mouse's button goes down, as the Mac's row (on its release, the switch waits out the
       // click). The link still opens it for the keyboard, a finger, and a click with a key held (a new tab).
@@ -1063,11 +999,9 @@ const Lead = memo(function LeadRow({
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
     onBlur: hover.leave,
   });
-  // A hidden row still shows while the sidebar is collapsed to its icons.
-  const hidden = hide ? "icons:block hidden" : undefined;
   return (
     <SidebarMenuItem
-      className={`${elsewhere ? "hidden" : (hidden ?? "")} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px`}
+      className={`${elsewhere ? "hidden" : ""} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px`}
       data-lead={lead.session}
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
@@ -1083,6 +1017,7 @@ const Lead = memo(function LeadRow({
               name={lead.task}
               said={
                 called?.words ||
+                offline ||
                 ((lead.own ?? lead.state) === "trouble" && lead.trouble) ||
                 said(seen(lead.session))
               }
@@ -1095,7 +1030,7 @@ const Lead = memo(function LeadRow({
             )}
             <StateIcon
               state={called ? "needsYou" : shownState(lead)}
-              why={called ? called.words : plain(why(lead))}
+              why={called ? called.words : (offline ?? plain(why(lead)))}
             />
             {placeChevron}
           </SidebarMenuButton>
@@ -1161,38 +1096,6 @@ const Lead = memo(function LeadRow({
     </SidebarMenuItem>
   );
 });
-
-// A machine's label folds its tasks: its name first and whole, its state beside it cut to the room left (the whole
-// on hover). With the sidebar's icons, the short line alone.
-function MachineLabel({
-  foldKey,
-  label,
-  state,
-  folded,
-}: {
-  foldKey: string;
-  label: string;
-  state?: string | null;
-  folded: boolean;
-}) {
-  const fold = useCallback(() => toggleFolded(foldKey), [foldKey]);
-  return (
-    <SidebarGroupLabel
-      className="text-ink hover:bg-hover icons:pointer-events-none mt-3 h-11 w-full gap-1.5 rounded-md font-medium transition-colors duration-150 md:h-8"
-      render={<button aria-expanded={!folded} onClick={fold} type="button" />}
-      title={state ? `${label} · ${state}` : undefined}
-    >
-      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{label}</span>
-      {state ? (
-        <span className="text-muted min-w-0 truncate font-normal">{state}</span>
-      ) : null}
-      <Icon
-        className={`text-muted icons:hidden ml-auto size-3 shrink-0 transition-transform duration-150 ${folded ? "-rotate-90" : ""}`}
-        name="chevron-down"
-      />
-    </SidebarGroupLabel>
-  );
-}
 
 // A workspace in the phone's picker at the list's head: a tap shows it.
 function WorkspaceItem({

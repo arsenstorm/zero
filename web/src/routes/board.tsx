@@ -10,17 +10,18 @@ import {
   shownState,
   workersLine,
 } from "../lib/board";
+import { useLeads } from "../lib/network";
 import { firstLine, plain } from "../lib/plain";
 import { leadOpens } from "../lib/sidebar";
 import { type BoardRow, useZero } from "../lib/zero";
 
 export const Route = createFileRoute("/board")({ component: Board });
 
-// Every task of the workspace at once, as the Mac's BoardView: Running, then Not running, each a table on a card (its
+// Every task of the workspace at once, every machine's (lib/network.ts useLeads), as the Mac's BoardView: Running, then Not running, each a table on a card (its
 // columns headed once, on the first card); a row opens its task, its ⋯ is the task's menu.
 function Board() {
   const status = useZero((s) => s.status);
-  const rows = useZero((s) => s.rows);
+  const { leads: rows } = useLeads();
   const workspace = useZero((s) => s.workspace);
   const { running, offline, places } = sections(rows, workspace);
   const ready = status === "ready" || rows.length > 0;

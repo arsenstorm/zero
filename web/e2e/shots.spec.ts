@@ -33,8 +33,6 @@ const SUGGESTED_BY_AGENTS = /Suggested by agents/u;
 const WS_PATH = /\/ws$/u;
 const AN_UNUSUALLY_LONG_MODEL = /an-unusually-long-model-name.* details/u;
 const BUILD_THE_RELEASE_CANDIDATE = /Build the release candidate/u;
-const OFFLINE_SINCE = /^Offline since/u;
-const MAC_MINI = /^Mac mini/u;
 const RENDER_THE_LAUNCH_VIDEO = /Render the launch video/u;
 const STUDIO_IS_OFFLINE_SINCE = /^Studio is offline since \d\d:\d\d$/u;
 const ZERO_PAIR = /^zero:\/\/pair\?/u;
@@ -965,8 +963,9 @@ test("pads loading", async ({ page }) => {
   await shot(page, "pads-loading");
 });
 
-// The whole network: this Mac's tasks, then each other Mac's under its own workspaces. The mock links two (off
-// otherwise): Mac mini streams here, Studio is away. Then a task of each, and Mac mini's ask in the Inbox.
+// The whole network in one list: every machine's tasks, another's in the workspace of its own's name here (else Zero).
+// The mock links two (off otherwise): Mac mini streams here, Studio is away. Then a task of each, and Mac mini's ask
+// in the Inbox.
 test("network", async ({ page, isMobile }) => {
   const macs = (on: boolean) =>
     fetch(`${mock}/op`, {
@@ -982,32 +981,15 @@ test("network", async ({ page, isMobile }) => {
   try {
     await macs(true);
     const tasks = page.getByRole("navigation", { name: "Tasks" });
-    const mini = tasks.getByRole("list", { name: "Mac mini", exact: true });
+    // No machine headings: Mac mini's and Studio's tasks among this one's, in Zero.
     await expect(
-      mini.getByRole("link", { name: BUILD_THE_RELEASE_CANDIDATE })
+      tasks.getByRole("link", { name: BUILD_THE_RELEASE_CANDIDATE })
     ).toBeVisible();
     await expect(
-      tasks.getByRole("list", { name: "Mac mini › Website" }).getByRole("link")
-    ).toHaveCount(2);
-    await expect(tasks.getByText(OFFLINE_SINCE)).toBeVisible();
-    // Studio, away, names no workspaces: its tasks flat under its name, no label.
-    await expect(
-      tasks
-        .getByRole("list", { name: "Studio", exact: true })
-        .getByRole("heading")
-    ).toHaveCount(0);
+      tasks.getByRole("link", { name: RENDER_THE_LAUNCH_VIDEO })
+    ).toBeVisible();
+    await expect(tasks.getByRole("button", { name: "Studio" })).toHaveCount(0);
     await shot(page, "network");
-    // A machine's label folds its tasks, kept across a reload.
-    await tasks.getByRole("button", { name: MAC_MINI }).click();
-    await expect(mini).toBeHidden();
-    await page.reload();
-    await expect(tasks.getByRole("button", { name: MAC_MINI })).toHaveAttribute(
-      "aria-expanded",
-      "false"
-    );
-    await shot(page, "network-folded");
-    await tasks.getByRole("button", { name: MAC_MINI }).click();
-    await expect(mini).toBeVisible();
     if (!isMobile) {
       const edge = page.getByRole("separator", { name: "Sidebar width" });
       await edge.press("Enter");
@@ -1016,7 +998,9 @@ test("network", async ({ page, isMobile }) => {
       await edge.press("Enter");
       await edge.blur();
     }
-    await mini.getByRole("link", { name: BUILD_THE_RELEASE_CANDIDATE }).click();
+    await tasks
+      .getByRole("link", { name: BUILD_THE_RELEASE_CANDIDATE })
+      .click();
     await expect(
       page.getByText("Building now; the smoke checks run after.")
     ).toBeVisible();
@@ -1037,10 +1021,7 @@ test("network", async ({ page, isMobile }) => {
     if (isMobile) {
       await page.goBack();
     }
-    await tasks
-      .getByRole("list", { name: "Studio", exact: true })
-      .getByRole("link", { name: RENDER_THE_LAUNCH_VIDEO })
-      .click();
+    await tasks.getByRole("link", { name: RENDER_THE_LAUNCH_VIDEO }).click();
     await expect(
       page.getByRole("heading", { name: "Studio is offline" })
     ).toBeVisible();
@@ -1174,7 +1155,6 @@ test("network", async ({ page, isMobile }) => {
     await expect(
       tasks.getByRole("link", { name: BUILD_THE_RELEASE_CANDIDATE })
     ).toHaveCount(0);
-    await expect(mini).toHaveCount(0);
   } finally {
     await macs(false);
   }

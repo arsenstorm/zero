@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
-import type { Machine } from "./network";
 import {
+  arranged,
   begun,
   byOrder,
   dropAt,
   heldAt,
   holdOf,
   makeWay,
+  onMachine,
   taskOrder,
   type View,
   walked,
@@ -28,7 +29,7 @@ const task = (id: string, parent?: string) => ({
 const view = (more: Partial<View> = {}): View => ({
   sort: "state",
   opened: new Set(),
-  folded: new Set(),
+  machine: null,
   ...more,
 });
 
@@ -45,19 +46,13 @@ const tasks = [
   task("w-a", "needs"),
   task("deep", "w-a"),
 ];
-const mini: Machine = {
-  key: "mini",
-  name: "Mini",
-  away: false,
-  since: null,
-  limitedUntil: null,
-  places: [{ workspace: "", name: null, leads: [rows[4]] }],
-};
-
-test("this workspace's leads by urgency, newest first within one; other workspaces out", () => {
-  expect(
-    taskOrder({ rows, tasks, others: [], workspace: "zero", view: view() })
-  ).toEqual(["needs", "idle-new", "idle-old"]);
+test("this workspace's leads by urgency, newest first within one, every machine's; other workspaces out", () => {
+  expect(taskOrder({ rows, tasks, workspace: "zero", view: view() })).toEqual([
+    "needs",
+    "theirs",
+    "idle-new",
+    "idle-old",
+  ]);
 });
 
 test("by name when sorted so", () => {
@@ -65,57 +60,73 @@ test("by name when sorted so", () => {
     taskOrder({
       rows,
       tasks,
-      others: [],
       workspace: "zero",
       view: view({ sort: "name" }),
     })
-  ).toEqual(["idle-new", "idle-old", "needs"]);
+  ).toEqual(["idle-new", "idle-old", "needs", "theirs"]);
 });
 
 test("a lead's workers under it when opened; folded, only the one holding the open task; a worker's worker never", () => {
   const opened = taskOrder({
     rows,
     tasks,
-    others: [],
     workspace: "zero",
     view: view({ opened: new Set(["needs"]) }),
   });
-  expect(opened).toEqual(["needs", "w-a", "w-b", "idle-new", "idle-old"]);
+  expect(opened).toEqual([
+    "needs",
+    "w-a",
+    "w-b",
+    "theirs",
+    "idle-new",
+    "idle-old",
+  ]);
   expect(
     taskOrder({
       rows,
       tasks,
-      others: [],
       workspace: "zero",
       view: view(),
       holding: "needs",
       keep: "w-b",
     })
-  ).toEqual(["needs", "w-b", "idle-new", "idle-old"]);
+  ).toEqual(["needs", "w-b", "theirs", "idle-new", "idle-old"]);
 });
 
-test("another machine's after this one's; a folded machine's out", () => {
-  expect(
-    taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view() })
-  ).toEqual(["needs", "idle-new", "idle-old", "theirs"]);
+test('one machine picked: its leads alone; this one\'s as "here"', () => {
   expect(
     taskOrder({
       rows,
       tasks,
-      others: [mini],
       workspace: "zero",
-      view: view({ folded: new Set(["here"]) }),
+      view: view({ machine: "mini" }),
     })
   ).toEqual(["theirs"]);
   expect(
     taskOrder({
       rows,
       tasks,
-      others: [mini],
       workspace: "zero",
-      view: view({ folded: new Set(["mini"]) }),
+      view: view({ machine: "here" }),
     })
   ).toEqual(["needs", "idle-new", "idle-old"]);
+  expect(onMachine(rows[4], null)).toBe(true);
+  expect(onMachine(rows[4], "here")).toBe(false);
+  expect(onMachine(rows[0], "mini")).toBe(false);
+});
+
+test("a drag narrowed to one machine keeps the others' places", () => {
+  // a, X, b, Y: this machine's X and Y swapped, a and b stay where they were.
+  expect(arranged(["a", "X", "b", "Y"], ["Y", "X"])).toEqual([
+    "a",
+    "Y",
+    "b",
+    "X",
+  ]);
+  // Not narrowed: the leads shown are all of them.
+  expect(arranged(["a", "b"], ["b", "a"])).toEqual(["b", "a"]);
+  // One the full list hadn't yet (just come): at the end.
+  expect(arranged(["a"], ["n", "a"])).toEqual(["n", "a"]);
 });
 
 test("stepping goes through the order as it stood when the task opened, not the one opening it changed", () => {
@@ -209,7 +220,6 @@ test("the steps list the held row where the sidebar shows it", () => {
     taskOrder({
       rows: two,
       tasks: [],
-      others: [],
       workspace: "zero",
       view: view(),
       lead: "second",
@@ -224,7 +234,6 @@ test("the steps list the held row where the sidebar shows it", () => {
     taskOrder({
       rows: read,
       tasks: [],
-      others: [],
       workspace: "zero",
       view: view(),
       lead: "second",
@@ -234,7 +243,6 @@ test("the steps list the held row where the sidebar shows it", () => {
     taskOrder({
       rows: read,
       tasks: [],
-      others: [],
       workspace: "zero",
       view: view(),
       lead: "third",
@@ -256,7 +264,6 @@ test("Manual: as dragged, those never dragged on top and newest first, whatever 
     taskOrder({
       rows: all,
       tasks: [],
-      others: [],
       workspace: "zero",
       view: view({ sort: "manual" }),
       order: ["01b", "01a"],

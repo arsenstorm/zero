@@ -56,7 +56,8 @@ test("its place and workers, and the page's sections", () => {
   const all = [
     row({ session: "a", place: "x" }),
     row({ session: "b", online: false, place: "y" }),
-    row({ session: "c", device: "mac" }),
+    // Another machine's, placed in this machine's Zero (useLeads): listed with this machine's.
+    row({ session: "c@m", device: "mac" }),
     row({ session: "d", workspace: "site" }),
   ];
   const s = sections(all, "zero");
@@ -64,7 +65,7 @@ test("its place and workers, and the page's sections", () => {
     s.running.map((r) => r.session),
     s.offline.map((r) => r.session),
     s.places,
-  ]).toEqual([["a"], ["b"], true]);
+  ]).toEqual([["a", "c@m"], ["b"], true]);
 });
 
 test("putting a task away leaves the page open unless it is that task's or its worker's", () => {

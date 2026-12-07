@@ -31,16 +31,24 @@ const lists = {
     row("a2", "alpha"),
     row("b1", "beta"),
     row("z1"),
-    row("far@mac", "alpha", "mac"),
+    row("far@mac", "theirs", "mac"),
+    row("near@mac", "elsewhere", "mac"),
   ],
+  workspaces: [
+    { id: "alpha", name: "Alpha" },
+    { id: "beta", name: "Beta" },
+  ],
+  // Its workspaces by their names there: "theirs" is called alpha, as one here.
+  macSpaces: { mac: [{ id: "theirs", name: "alpha" }] },
 };
 const at = (workspace: string, path: string) => ({ workspace, path });
 
-test("a task's workspace: its lead's; none for another machine's or one off the board", () => {
+test("a task's workspace: its lead's; another machine's by its workspace's name; none off the board", () => {
   expect(spaceOf("a1", lists)).toBe("alpha");
   expect(spaceOf("w1", lists)).toBe("beta");
   expect(spaceOf("z1", lists)).toBe("zero");
-  expect(spaceOf("far@mac", lists)).toBeNull();
+  expect(spaceOf("far@mac", lists)).toBe("alpha");
+  expect(spaceOf("near@mac", lists)).toBe("zero");
   expect(spaceOf("archived", lists)).toBeNull();
 });
 
@@ -92,9 +100,12 @@ test("the workspace shown: nowhere from its own task or New task; from a page of
   expect(whereTo("alpha", at("alpha", "/settings/general"), {}, lists)).toBe(
     "new"
   );
-  // Another machine's task is no workspace's here: the rail's pick leaves it.
+  // Another machine's task is in the workspace of its own's name here: nowhere from it; from one in Zero's, the kept.
   expect(
     whereTo("alpha", at("alpha", "/t/far@mac"), { alpha: "a1" }, lists)
+  ).toBeNull();
+  expect(
+    whereTo("alpha", at("alpha", "/t/near@mac"), { alpha: "a1" }, lists)
   ).toEqual({ task: "a1" });
 });
 

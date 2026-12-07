@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useDraft } from "../lib/draft";
 import { mac, workspaceDigit } from "../lib/keys";
+import { useLeads } from "../lib/network";
 import { usePick } from "../lib/places";
 import {
   byCli,
@@ -74,7 +75,8 @@ export function Rail() {
   const status = useZero((s) => s.status);
   const bones = Number(useShape("workspaces", workspaces.length, "3"));
   const current = useZero((s) => s.workspace);
-  const rows = useZero((s) => s.rows);
+  // Every machine's leads: another machine's task needing the user dots its workspace here (lib/network.ts).
+  const { leads: rows } = useLeads();
   const asks = useInboxCount() > 0;
   // A tile's right-click: Open, and Edit workspace… as Settings has it; a refusal said in a dialog, as the rail has no
   // line for it.

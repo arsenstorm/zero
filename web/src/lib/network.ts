@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { Device, MacPairing } from "./settings";
+import { stamp } from "./words";
 import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
 
 // The other Macs' tasks, as zerod's federation mirrors them to a client that asks with `macs: true` (federation.rs):
@@ -23,19 +24,13 @@ export const away = (t: Mirrored | undefined) =>
 /** Whether a task or ask is another Mac's: its id ends "@<that Mac>". */
 export const mirrored = (id: string) => id.includes("@");
 
-// A workspace of that Mac's, named by it; `name` null for its tasks before it names them (or one it doesn't list).
-export interface Place {
-  leads: BoardRow[];
-  name: string | null;
-  space?: Workspace;
-  workspace: string;
-}
 export interface Machine {
   away: boolean;
   key: string;
+  // Its leads, each in this machine's workspace of the same name (homeOf).
+  leads: BoardRow[];
   limitedUntil: number | null;
   name: string;
-  places: Place[];
   since: number | null;
 }
 
@@ -83,14 +78,34 @@ export const onMac = (
 ) => (key ? `${name} · ${machineName(key, devices)}` : name);
 
 /**
- * Each other Mac with its tasks under its own workspaces (a workspace there isn't one here), by name. Its board rows
- * while it streams here; away, its leads as last listed, "offline". Workspaces in that Mac's order, as it names them.
+ * Where another machine's task is listed here: this machine's workspace of the same name as its own there (letter case
+ * aside), else Zero's own. Its workspaces unnamed yet (or it is away and never named them): Zero's own.
+ */
+export function homeOf(
+  workspace: string | null | undefined,
+  theirs: Workspace[] | undefined,
+  here: Workspace[]
+): string {
+  const name = theirs
+    ?.find((w) => w.id === (workspace ?? "zero"))
+    ?.name.toLowerCase();
+  return (
+    (name !== undefined &&
+      here.find((w) => w.name.toLowerCase() === name)?.id) ||
+    "zero"
+  );
+}
+
+/**
+ * Each other Mac with its leads, each in this machine's workspace of the same name (homeOf). Its board rows while it
+ * streams here; away, its leads as last listed, "offline".
  */
 export function machines(
   rows: BoardRow[],
   tasks: (Summary & Mirrored)[],
   devices: Named[] = [],
-  spaces: Record<string, Workspace[]> = {}
+  spaces: Record<string, Workspace[]> = {},
+  here: Workspace[] = []
 ): Machine[] {
   const keys = new Set(
     [...rows, ...tasks].map((t) => t.device).filter((k): k is string => !!k)
@@ -109,6 +124,7 @@ export function machines(
               workspace: t.workspace ?? "zero",
               provider: t.provider,
               state: "offline",
+              online: false,
               asks: [],
               device: key,
             }));
@@ -116,38 +132,51 @@ export function machines(
       const since = Math.max(0, ...own.map((t) => t.since ?? 0)) || null;
       const limitedUntil =
         own.find((t) => t.limitedUntil)?.limitedUntil ?? null;
-      // Its workspaces by the names that Mac gives (`workspaces {device}`); until it does, its tasks flat, no label.
-      const listed = spaces[key];
-      const ids = listed
-        ? [...new Set(leads.map((l) => l.workspace ?? "zero"))]
-        : [""];
-      const order = (id: string) => {
-        const at = listed?.findIndex((w) => w.id === id) ?? -1;
-        return at < 0 ? Number.MAX_SAFE_INTEGER : at;
-      };
-      const places = ids
-        .sort((a, b) => order(a) - order(b))
-        .map((workspace) => {
-          const space = listed?.find((w) => w.id === workspace);
-          return {
-            workspace,
-            name: space?.name ?? null,
-            space,
-            leads: listed
-              ? leads.filter((l) => (l.workspace ?? "zero") === workspace)
-              : leads,
-          };
-        });
       return {
         key,
         name: machineName(key, devices),
         away: gone,
         since: gone ? since : null,
         limitedUntil: gone ? null : limitedUntil,
-        places,
+        leads: leads.map((l) => ({
+          ...l,
+          workspace: homeOf(l.workspace, spaces[key], here),
+        })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What an away or paused machine's tasks say on hover: since when it is offline, or until when it is paused. */
+export function awayLine(mac: Machine) {
+  if (mac.away) {
+    return mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline";
+  }
+  return mac.limitedUntil
+    ? `Paused until ${stamp(mac.limitedUntil * 1000)}`
+    : null;
+}
+
+/**
+ * Every machine's leads in one list: this machine's board rows, then each other machine's in its workspace here. One
+ * list wherever tasks are listed (the sidebar, All tasks, the keyboard's walk, the rail's dots).
+ */
+export function useLeads() {
+  const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const workspaces = useZero((s) => s.workspaces);
+  const spaces = useZero((s) => s.macSpaces);
+  const devices = useMacNames();
+  return useMemo(() => {
+    const others = machines(rows, tasks, devices, spaces, workspaces);
+    return {
+      others,
+      leads: [
+        ...rows.filter((r) => !r.device),
+        ...others.flatMap((m) => m.leads),
+      ],
+    };
+  }, [rows, tasks, devices, spaces, workspaces]);
 }
 
 // Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac (on its own page, once another Mac is in the

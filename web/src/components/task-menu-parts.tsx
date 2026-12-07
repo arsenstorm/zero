@@ -14,6 +14,13 @@ import { copy, copyLater, titleLink } from "../lib/copy";
 import { bytes } from "../lib/details";
 import { capital } from "../lib/models";
 import {
+  awayLine,
+  type Mirrored,
+  machineName,
+  machines,
+  useMacNames,
+} from "../lib/network";
+import {
   lastOpenIn,
   type OpenTarget,
   openIcon,
@@ -31,6 +38,7 @@ import {
   nameOf,
   type Project,
   placeOf,
+  type Summary,
   teamOf,
   useZero,
   zero,
@@ -157,6 +165,7 @@ export function TaskItems({
   // "Open in": the apps on zerod's machine its folder opens in, never for another Mac's task (as Continue in Terminal).
   // A window opens there: through the relay, it says so. Read before the items draw (lib/open-in.ts).
   const away = useZero((s) => s.relayed) ?? false;
+
   const places = openOrder(useTargets(id, !!row?.device), lastOpenIn());
   const path = conversation?.cwd ?? own?.cwd;
 
@@ -273,6 +282,7 @@ export function TaskItems({
 
   return (
     <>
+      <RunsOn device={row?.device ?? (own as Mirrored | undefined)?.device} />
       <DropdownMenuItem onClick={rename}>
         <Icon name="pen" />
         Rename task
@@ -442,6 +452,37 @@ export function TaskItems({
         <Icon name="archive" />
         Archive
       </DropdownMenuItem>
+    </>
+  );
+}
+
+// Where a task runs, atop its menu once another machine is linked (the list has no machine headings): its machine by
+// name, away or paused said after it; this one's "this machine" (through the relay, Zero's).
+function RunsOn({ device }: { device?: string | null }) {
+  const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const relayed = useZero((s) => s.relayed) ?? false;
+  const names = useMacNames();
+  const mac = device
+    ? machines(rows, tasks, names).find((m) => m.key === device)
+    : undefined;
+  const offline = mac ? awayLine(mac) : null;
+  let where: string | null = null;
+  if (device) {
+    where = machineName(device, names);
+  } else if (tasks.some((t) => (t as Summary & Mirrored).device)) {
+    where = relayed ? "Zero's machine" : "this machine";
+  }
+  if (!where) {
+    return null;
+  }
+  return (
+    <>
+      <p className="text-muted truncate px-2 pt-1 pb-1.5 text-xs font-medium">
+        Runs on {where}
+        {offline ? ` · ${offline}` : ""}
+      </p>
+      <DropdownMenuSeparator />
     </>
   );
 }

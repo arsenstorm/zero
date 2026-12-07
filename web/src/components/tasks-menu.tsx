@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import type { Machine } from "../lib/network";
 import type { Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import {
@@ -12,36 +13,56 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
 
-// As the Mac's: by state, by name, or as dragged (a lead's row dragged picks it too).
-const sorts = [
-  ["state", "State", "circle-check"],
-  ["name", "Name", "sort-alpha-ascending"],
-  ["manual", "Manual (drag to arrange)", "ordered-list"],
-] as const;
+// The items (tasks-menu-items.tsx) are out of the first load, read once the page is idle and as the pointer or the
+// focus comes to the ⋯, so the menu draws them with its surface. Once in, drawn straight from it: lazy() would wait a
+// tick on its first draw.
+type ItemsModule = typeof import("./tasks-menu-items");
+let loaded: ItemsModule | null = null;
+const items = () =>
+  import("./tasks-menu-items").then((m) => {
+    loaded = m;
+    return m;
+  });
+const ahead = () => {
+  items();
+};
+const Items = lazy(() => items().then((m) => ({ default: m.TasksItems })));
+if (typeof window !== "undefined") {
+  (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
+    ahead
+  );
+}
 
 // Its own chunk: the sidebar is on every page's first load.
 const LeftRunning = lazy(() => import("./left-running"));
 const ArchivedDialog = lazy(() => import("./archived"));
 
-// The Tasks heading's menu, as the Mac's (TasksSidebar `taskMenuRows`): how they're sorted, pausing the tasks shown
+// The Tasks heading's menu, as the Mac's (TasksSidebar `taskMenuRows`): how they're sorted, which machine's are listed
+// (with another machine linked; every machine's by default), pausing the tasks shown
 // (for the night, or while the user is away) or resuming them, what settled tasks left running, and the archive.
 // `className`: its button's place and look, the heading's action's (Sidebar's SidebarGroupAction).
 export function TasksMenu({
   rows,
   sort,
   setSort,
+  machine,
+  machines,
+  setMachine,
   className,
 }: {
+  // This machine's leads shown: the ones paused or resumed.
   rows: BoardRow[];
   sort: Sort;
   setSort: (sort: Sort) => void;
+  // "here", another machine's key, or null for every machine (lib/order.ts View).
+  machine: string | null;
+  machines: Machine[];
+  setMachine: (machine: string | null) => void;
   className: string;
 }) {
   const left = useZero((s) => s.left) ?? {};
@@ -60,7 +81,6 @@ export function TasksMenu({
   const things = settled.reduce((n, [, l]) => n + l.things.length, 0);
   const act = (op: string, sessions: string[]) => () =>
     zero.call(op, { sessions }).catch((e) => setFailed(errorText(e)));
-  const pick = (to: Sort) => () => setSort(to);
   const showLeft = useCallback(() => setShowing(true), []);
   const hideLeft = useCallback(() => setShowing(false), []);
   // One item: over the page, as the Mac's; a phone has no room for it, and opens the page.
@@ -73,6 +93,19 @@ export function TasksMenu({
   );
   const hideArchive = useCallback(() => setArchive(false), []);
   const failedChange = useCallback((o: boolean) => !o && setFailed(null), []);
+  const itemProps = {
+    sort,
+    setSort,
+    machine,
+    machines,
+    setMachine,
+    running,
+    paused,
+    act,
+    things,
+    showLeft,
+    showArchive,
+  };
 
   return (
     <>
@@ -80,52 +113,21 @@ export function TasksMenu({
         <DropdownMenuTrigger
           aria-label="Sort, pause or unarchive tasks"
           className={className}
+          onFocus={ahead}
+          onPointerEnter={ahead}
           ref={trigger}
           title="Sort, pause or unarchive tasks"
         >
           <Icon className="size-[13px]" name="sliders" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {sorts.map(([s, title, icon]) => (
-            <DropdownMenuItem
-              data-current={sort === s || undefined}
-              key={s}
-              onClick={pick(s)}
-            >
-              <Icon name={icon} />
-              {title}
-              {sort === s && <Icon className="ml-auto" name="check" />}
-            </DropdownMenuItem>
-          ))}
-          {(running.length > 0 || paused.length > 0) && (
-            <DropdownMenuSeparator />
+          {loaded ? (
+            <loaded.TasksItems {...itemProps} />
+          ) : (
+            <Suspense fallback={null}>
+              <Items {...itemProps} />
+            </Suspense>
           )}
-          {running.length > 0 && (
-            <DropdownMenuItem onClick={act("pause", running)}>
-              <Icon name="circle-pause" />
-              Pause all tasks
-            </DropdownMenuItem>
-          )}
-          {paused.length > 0 && (
-            <DropdownMenuItem onClick={act("unpause", paused)}>
-              <Icon name="media-play" />
-              Resume paused tasks
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          {things > 0 && (
-            <DropdownMenuItem onClick={showLeft}>
-              <Icon name="server" />
-              Left running
-              <span className="text-muted ml-auto pl-4 tabular-nums">
-                {things}
-              </span>
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={showArchive}>
-            <Icon name="layers" />
-            Archived tasks
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog onOpenChange={failedChange} open={!!failed}>
