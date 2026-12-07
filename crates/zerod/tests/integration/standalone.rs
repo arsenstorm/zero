@@ -106,6 +106,14 @@ async fn a_minted_code_admits_once_within_a_minute() {
     assert_eq!(codes.admit("123 456", &*start), Ok(()), "the start code still admits");
 }
 
+/// A zerod signed by no team (this test's, or a standalone installed with no ZERO_SIGN) has no Zero for Mac: the
+/// identifier alone is anyone's to sign with, so no peer mints a code.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_unsigned_zerod_knows_no_zero_for_mac() {
+    assert_eq!(zerod::peer::mac_app_requirement(), None);
+}
+
 /// The local page's pairing takes a code Zero for Mac minted, once, and the start code as ever.
 #[tokio::test]
 async fn zero_for_macs_code_pairs_its_page_once() {

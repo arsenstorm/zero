@@ -42,8 +42,16 @@ const MAC_APP: &str = "dev.withzero.mac";
 #[cfg(target_os = "macos")]
 /// Whether the process with this audit token is Zero for Mac: as is_zero_app, by its own identifier.
 pub fn is_mac_app(token: Option<[u32; 8]>) -> bool {
-    static REQUIREMENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    is_signed_peer(token, REQUIREMENT.get_or_init(|| requirement(MAC_APP)))
+    mac_app_requirement().is_some_and(|requirement| is_signed_peer(token, requirement))
+}
+
+#[cfg(target_os = "macos")]
+/// What Zero for Mac's signature must meet: Apple's chain to zerod's own team and its identifier. None when zerod is
+/// signed by no team (a standalone installed with no ZERO_SIGN): the identifier alone is anyone's to sign with, and
+/// a code it mints admits a browser.
+pub fn mac_app_requirement() -> Option<&'static str> {
+    static REQUIREMENT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    REQUIREMENT.get_or_init(|| own_team().map(|_| requirement(MAC_APP))).as_deref()
 }
 
 #[cfg(target_os = "macos")]
