@@ -15,6 +15,8 @@ import WebKit
     private var localPort: Int?
     private var view: WebView?
     private var queued: [[String: Any]] = []
+    /// The tasks that need the user, as the page last said (`needs`): the Dock menu's.
+    private(set) var needs: [(id: String, title: String)] = []
     private var ready = false
     private var hasParent = false
     private var saving: [ObjectIdentifier: URL] = [:]
@@ -118,6 +120,11 @@ import WebKit
             queued = []
             waiting.forEach(tell)
         case "parent": hasParent = body["has"] as? Bool == true
+        case "needs":
+            needs = (body["tasks"] as? [[String: Any]] ?? []).prefix(10).compactMap { task in
+                guard let id = task["id"] as? String, !id.isEmpty else { return nil }
+                return (id, task["title"] as? String ?? "Task")
+            }
         case "drag":
             // The page's answer comes after the mouse-down was handled: the window follows from it while the button is
             // still held.

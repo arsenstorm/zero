@@ -49,6 +49,31 @@ import UserNotifications
         return false
     }
 
+    // The Dock's menu: New Task, then the tasks that need the user (as the page lists them), each opening its task.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "New Task", action: #selector(newTask(_:)), keyEquivalent: "").target = self
+        let needs = Shell.shared.needs
+        if !needs.isEmpty { menu.addItem(.separator()) }
+        for task in needs {
+            let item = menu.addItem(withTitle: task.title, action: #selector(openTask(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = task.id
+        }
+        return menu
+    }
+
+    @objc private func newTask(_ item: NSMenuItem) {
+        show()
+        Shell.shared.tell(["type": "menu", "item": "new"])
+    }
+
+    @objc private func openTask(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        show()
+        Shell.shared.tell(["type": "open", "session": id])
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func show() {
