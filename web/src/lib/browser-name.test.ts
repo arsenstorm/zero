@@ -37,3 +37,11 @@ test("a browser's name is its browser and system, nothing more", () => {
     expect(browserName(agent)).toBe(name);
   }
 });
+
+test("Zero for Mac's web view is named as the app", () => {
+  expect(
+    browserName(
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ZeroMac/1"
+    )
+  ).toBe("Zero for Mac");
+});

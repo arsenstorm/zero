@@ -4,7 +4,8 @@ import { ASK } from "./alerts";
 import { parentOf } from "./stack";
 
 // Zero for iPhone shows this page in a web view: its user agent ends `ZeroApp/1` and its bridge,
-// window.webkit.messageHandlers.zero, is there from the first script. Outside it, every call here does nothing.
+// window.webkit.messageHandlers.zero, is there from the first script. Zero for Mac does too, with `ZeroMac/1` and the
+// same bridge (lib/mac-only.ts). Outside them, every call here does nothing.
 
 export type Haptic = "selection" | "light" | "medium" | "success" | "error";
 type Message =
@@ -17,7 +18,9 @@ type Message =
   // The Macs this browser is paired with (their static keys, base64): whose sealed notifications the app opens.
   | { type: "macs"; keys: string[] }
   // A share's files are in hand, or the user dropped it: the app deletes its copy.
-  | { type: "shared"; id: string };
+  | { type: "shared"; id: string }
+  // Zero for Mac: this page isn't paired yet; the app answers with zerod's code (`pair`, components/pairing.tsx).
+  | { type: "needPair" };
 interface Bridge {
   postMessage: (message: Message) => void;
 }
@@ -117,28 +120,96 @@ if (
   });
 }
 
+// The mock's stand-in for Zero for Mac (`?mac=1`, kept for the tab): the same console bridge, and the app's events
+// fired from the console: zeroMac.menu("find"), zeroMac.go("/later"), zeroMac.open("s1"), zeroMac.fullscreen(true),
+// zeroMac.pair() (within 3 s of the page's needPair; zeroMac.pair("000000") for a code refused).
+if (
+  import.meta.env.DEV &&
+  typeof window !== "undefined" &&
+  (new URLSearchParams(location.search).has("mac") ||
+    sessionStorage.getItem("zero.fakeMac"))
+) {
+  sessionStorage.setItem("zero.fakeMac", "1");
+  (window as WithBridge).webkit = {
+    messageHandlers: {
+      zero: {
+        postMessage: (m) => console.info("zero mac ←", JSON.stringify(m)),
+      },
+    },
+  };
+  const tell = (detail: Record<string, unknown>) =>
+    dispatchEvent(new CustomEvent("zero-shell", { detail }));
+  // The window's traffic lights, painted where the app's sit (centred 26 px down, 20 to 72 px in), gone in full screen.
+  const lights = document.createElement("div");
+  lights.style.cssText =
+    "position:fixed;left:20px;top:20px;z-index:9999;display:flex;gap:8px;pointer-events:none";
+  for (const colour of ["#ff5f57", "#febc2e", "#28c840"]) {
+    const light = document.createElement("span");
+    light.style.cssText = `width:12px;height:12px;border-radius:50%;background:${colour}`;
+    lights.append(light);
+  }
+  if (document.readyState === "complete") {
+    document.body.append(lights);
+  } else {
+    addEventListener("load", () => document.body.append(lights));
+  }
+  addEventListener("zero-shell", (e) => {
+    const { detail } = e as CustomEvent<{ type?: string; on?: boolean }>;
+    if (detail?.type === "fullscreen") {
+      lights.hidden = !!detail.on;
+    }
+  });
+  Object.assign(window, {
+    zeroMac: {
+      menu: (item: string) => tell({ type: "menu", item }),
+      go: (to: string) => tell({ type: "go", to }),
+      open: (session: string) => tell({ type: "open", session }),
+      fullscreen: (on: boolean) => tell({ type: "fullscreen", on }),
+      // The mock's code, as the app reads it from zerod after the page's needPair.
+      pair: (code = "483920") => tell({ type: "pair", code }),
+    },
+  });
+}
+
 export const isApp = (agent: string, handler: unknown) =>
   agent.includes("ZeroApp/") && !!handler;
+export const isMac = (agent: string, handler: unknown) =>
+  agent.includes("ZeroMac/") && !!handler;
 
 const bridge = () =>
   typeof window === "undefined"
     ? undefined
     : (window as WithBridge).webkit?.messageHandlers?.zero;
 
-export const inApp =
-  typeof navigator !== "undefined" &&
-  isApp(
-    import.meta.env.DEV && bridge()
-      ? `${navigator.userAgent} ZeroApp/1`
-      : navigator.userAgent,
-    bridge()
-  );
+// The mock's stand-ins say which app they are by the token the real one's user agent ends with.
+function userAgent() {
+  if (typeof navigator === "undefined") {
+    return "";
+  }
+  if (!(import.meta.env.DEV && bridge())) {
+    return navigator.userAgent;
+  }
+  const mac = sessionStorage.getItem("zero.fakeMac");
+  return `${navigator.userAgent} ${mac ? "ZeroMac/1" : "ZeroApp/1"}`;
+}
+
+// The iPhone app alone: its look (data-app, sheets, iOS sizes, touch, the back swipe) never on the Mac.
+export const inApp = isApp(userAgent(), bridge());
+export const inMac = isMac(userAgent(), bridge());
 
 export function post(message: Message) {
-  if (inApp) {
+  if (inApp || inMac) {
     bridge()?.postMessage(message);
   }
 }
+
+// Zero for Mac pairs its own page (components/pairing.tsx's MacPair): the splash holds while it does, until the page is
+// paired or a pairing step shows (this event).
+export const PAIR_STEP = "zero-pair-step";
+
+// The Go to palette (components/go-to.tsx, mounted by the root): opened by ⌘K and by Zero for Mac's View › Go To.
+export const GO_TO = "zero-go-to";
+export const openGoTo = () => dispatchEvent(new Event(GO_TO));
 
 // A native app's tick, at the few places one ticks: an answer sent, a message sent, a task started, a switch, a refusal.
 export const haptic = (style: Haptic) => post({ type: "haptic", style });
@@ -158,20 +229,20 @@ export function openTarget(
     : { to: "/t/$id", params: { id: session } };
 }
 
-// Mounted once, under the router: the app's `open` and `back` heard, then `ready` told (once a load), so the app sends
-// what it held; then, on each page, whether it has a parent.
+// Mounted once, under the router: the app's events heard, then `ready` told (once a load), so the app sends what it
+// held; then, on each page, whether it has a parent.
 export function useAppShell() {
   const navigate = useNavigate();
   const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
-    if (!inApp) {
+    if (!(inApp || inMac)) {
       return;
     }
-    // The app's own code, loaded only here (lib/app-only.ts).
+    // The app's own code, loaded only there (lib/app-only.ts, lib/mac-only.ts).
     let off: (() => void) | undefined;
     let gone = false;
-    import("./app-only").then((app) => {
+    (inApp ? import("./app-only") : import("./mac-only")).then((app) => {
       if (!gone) {
         off = app.shell(navigate, router);
       }

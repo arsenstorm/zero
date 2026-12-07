@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { haptic, inApp, isApp, openTarget } from "./app-shell";
+import { haptic, inApp, isApp, isMac, openTarget } from "./app-shell";
 
 const ua =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ZeroApp/1";
@@ -23,4 +23,13 @@ test("an ask's id opens the Inbox on it, any other a task", () => {
   expect(openTarget("s-1")).toEqual({ to: "/t/$id", params: { id: "s-1" } });
   expect(openTarget("")).toBeNull();
   expect(openTarget(7)).toBeNull();
+});
+
+test("Zero for Mac is its own app, never the iPhone's", () => {
+  const mac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ZeroMac/1";
+  expect(isMac(mac, {})).toBe(true);
+  expect(isMac(mac, undefined)).toBe(false);
+  expect(isApp(mac, {})).toBe(false);
+  expect(isMac(ua, {})).toBe(false);
 });

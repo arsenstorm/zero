@@ -30,7 +30,11 @@ const named = (list: [RegExp, string][], agent: string) =>
 
 // What this browser is called in zerod's Devices: "Browser on System", from the user agent. No version and no other
 // detail, so the name says what it is and nothing that tells one person's browser from another's.
+// Zero for Mac's window around the page (lib/app-shell's inMac) is named as the app.
 export function browserName(agent: string): string {
+  if (agent.includes("ZeroMac/")) {
+    return "Zero for Mac";
+  }
   const browser = named(BROWSERS, agent) ?? "Browser";
   const system = named(SYSTEMS, agent);
   return system ? `${browser} on ${system}` : browser;

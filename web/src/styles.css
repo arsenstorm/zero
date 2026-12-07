@@ -701,14 +701,14 @@ html[data-app] body {
   overscroll-behavior: none;
 }
 
-/* In the app, the chrome is an app's: a long press never selects a bar's or a row's words nor offers a callout. The
-   words someone may copy stay selectable: messages and answers, code, pads, notes and fields. The app is WebKit, which
-   reads the prefixed property. */
-html[data-app] body {
+/* In the apps (the iPhone's data-app, the Mac's data-mac), the chrome is an app's: a long press or a drag never
+   selects a bar's or a row's words nor offers a callout. The words someone may copy stay selectable: messages and
+   answers, code, pads, notes and fields. The apps are WebKit, which reads the prefixed property. */
+html:is([data-app], [data-mac]) body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
 }
-html[data-app]
+html:is([data-app], [data-mac])
   :is(
     .prose-zero,
     pre,
@@ -721,6 +721,14 @@ html[data-app]
   -webkit-touch-callout: default;
   -webkit-user-select: text;
 }
+/* Zero for Mac (lib/mac-only.ts): its traffic lights sit in a 52 px band at the window's top-left (a unified
+   toolbar's), over where the rail and the card's corner are. As the Mac app had it (WorkspaceView: the rail and the
+   card under the window's buttons), the band is the window's own grey: the rail and the card start under it, and the
+   app moves the window from its empty places. Full screen has no lights, and no band. */
+html[data-mac]:not([data-fullscreen]) [data-slot="sidebar-wrapper"] {
+  padding-top: 48px;
+}
+
 /* A finger on a control darkens it at once (app-shell.ts's touchstart listener lets iOS show :active), over its own
    fill, so a selected row or a filled button shows it too. */
 html[data-app]
