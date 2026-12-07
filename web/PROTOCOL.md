@@ -291,6 +291,7 @@ list or error.
 | `inbox` | | `null`; then `asks`, `ask`, `removed`, `output` events |
 | `choose` | `ask`, `option` (index into `options`) | `null` |
 | `cancelRun` | `ask` (a `run` ask that is `running`) | `null`: stops the command; the ask then ends as `stopped` (below). A device needs Work |
+| `runPassword` | `ask` (a `run` ask with `askpass`), `text` (the password; none cancels) | `null`: the password goes to the run's `sudo` alone, never kept or logged. A device needs Work |
 | `answerAsk` | `ask`, `option`, `text` | `null`: an option that takes words |
 | `reply` | `ask`, `text` | `null`: a question's free answer |
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
@@ -486,7 +487,9 @@ An `Ask` (ask.rs): `id`, `kind` (`question`, `choice`, `approve`, `run`, `note`,
 `zerod-` in `agent.name`. An open ask is `waiting`. A `run` ask also has `command`, `cwd`, `output` (so far; `output`
 events add to it) and, once it has ended, `exitCode`. One whose end Zero doesn't know has `status: "lost"`, no
 `exitCode` and an empty `output`. One the user stopped (`cancelRun`) ends `answered` with `status: "stopped"`, its
-output kept and no `exitCode` (or the signal's), and its agent is told the user stopped it.
+output kept and no `exitCode` (or the signal's), and its agent is told the user stopped it. While its `sudo` waits for
+the user's password (a Mac's zerod only), a running `run` ask has `askpass`: what to say over a password field, in
+zerod's own words (`runPassword`).
 
 An ask that copies a conversation's request (bridge.rs) also has `request`: on a `permission` ask, the id of the
 approval in `conversation.approvals` it copies; on a provider question's ask, `<question id>#<field id>`. Other asks

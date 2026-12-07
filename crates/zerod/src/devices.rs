@@ -527,6 +527,10 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("withdraw", Work),
     ("dismiss", Work),
     ("cancelRun", Work),
+    // A run's sudo password, typed on its card.
+    ("runPassword", Work),
+    // A run's own helper asks it, by its token, on this machine's socket: never a device.
+    ("askpass", Never),
     ("deliver", Work),
     ("message", Work),
     ("close", Work),

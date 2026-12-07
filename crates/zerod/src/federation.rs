@@ -65,6 +65,7 @@ pub const FORWARD: &[&str] = &[
     "takeBack",
     "dismiss",
     "cancelRun",
+    "runPassword",
     "image",
     "downloadPart",
     "upload",

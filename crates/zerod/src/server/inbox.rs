@@ -7,7 +7,7 @@ use super::{Request, Settings, Zerod, unknown};
 use crate::ask::{AgentIdentity, Ask, AskKind};
 use crate::model::Conversation;
 
-pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
+pub(super) async fn handle(zerod: &Zerod, mut request: Request) -> Result<Value, String> {
     let inbox = &zerod.inbox;
     match request.op.as_str() {
         "agentAsk" => agent_ask(zerod, &request),
@@ -46,6 +46,20 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         "cancelRun" => {
             inbox.cancel_run(&request.ask()?);
             Ok(Value::Null)
+        }
+        // A run's sudo asking for the user's password (`zerod askpass`) with its run's token, from sudo's helper alone
+        // (its peer, connection.rs): answered once the user gives it on the run's card.
+        "askpass" => {
+            let args = request.args.take().unwrap_or_default();
+            let token = args["token"].as_str().ok_or("Which run? Its askpass token")?;
+            let password = inbox.askpass(token, request.peer).await?;
+            // ponytail: the answer's JSON and the socket's line buffers are freed, not wiped; zerod's own copies are.
+            Ok(json!({"answer": password.as_str()}))
+        }
+        // The user's password for a run's sudo, from its card: to its helper alone, never kept. No text cancels.
+        "runPassword" => {
+            let password = request.text.take().map(zeroize::Zeroizing::new);
+            inbox.give_password(&request.ask()?, password).map(|_| Value::Null)
         }
         "deliver" => {
             inbox.deliver_answer(&request.ask()?);

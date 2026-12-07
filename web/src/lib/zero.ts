@@ -317,6 +317,8 @@ export interface Ask {
   answer?: string | null;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
+  // A running run's sudo waiting for the user's password: zerod's words over a password field (runPassword).
+  askpass?: string | null;
   body: string;
   choice?: number | null;
   // What a `run` ask runs, or the command (or files) a `permission` ask's approval would; a run's output as it comes.
@@ -3203,6 +3205,9 @@ class Zero {
     return true;
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
+  // The password for a run's sudo, to it alone; none cancels, and sudo fails.
+  runPassword = (ask: string, text?: string) =>
+    this.call("runPassword", text === undefined ? { ask } : { ask, text });
   private keepRun(ask: string) {
     if (!this.truth.ran.includes(ask)) {
       this.set({ ran: [...this.truth.ran, ask] });

@@ -275,6 +275,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 continue;
             }
         };
+        // Who asks, by the kernel's word: `askpass` gives a password to sudo's helper alone (Runs::sudos_helper).
+        request.peer = token;
         let was_first = std::mem::replace(&mut first, false);
         // The agents' socket (serve_agents): its task's own tools, as that task; a session named is only a claim.
         if let Some(task) = &task

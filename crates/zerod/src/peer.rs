@@ -127,7 +127,18 @@ pub fn descends_from(pid: i32, ancestor: i32) -> bool {
 
 #[cfg(target_os = "macos")]
 /// The parent of the process `pid`, as the kernel says.
-fn parent(pid: i32) -> Option<i32> {
+pub(crate) fn parent(pid: i32) -> Option<i32> {
+    short_info(pid).map(|info| info.pbsi_ppid as i32)
+}
+
+#[cfg(target_os = "macos")]
+/// The user the process `pid` acts as (its effective uid: root for sudo, whoever ran it).
+pub(crate) fn acts_as(pid: i32) -> Option<u32> {
+    short_info(pid).map(|info| info.pbsi_uid)
+}
+
+#[cfg(target_os = "macos")]
+fn short_info(pid: i32) -> Option<libc::proc_bsdshortinfo> {
     // The short form: the kernel gives it of any user's process, the full one (bsd_info) of the caller's own only. A
     // chain through root's `login` (a terminal's) or `sudo` stopped there, and a real descendant read as none.
     let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
@@ -135,7 +146,63 @@ fn parent(pid: i32) -> Option<i32> {
     // Safety: the buffer is a proc_bsdshortinfo of the size said, filled whole when that size comes back.
     let read =
         unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, (&mut info as *mut libc::proc_bsdshortinfo).cast(), size) };
-    (read == size).then_some(info.pbsi_ppid as i32)
+    (read == size).then_some(info)
+}
+
+#[cfg(target_os = "macos")]
+/// The program the process `pid` runs, as the kernel says.
+pub(crate) fn program_of(pid: i32) -> Option<std::path::PathBuf> {
+    let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // Safety: the buffer is as long as said; the kernel writes the path's length back.
+    let length = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
+    (length > 0).then(|| {
+        path.truncate(length as usize);
+        std::path::PathBuf::from(<std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(path))
+    })
+}
+
+#[cfg(target_os = "macos")]
+/// What a running process must meet to be the program at `path` (its designated requirement: its identifier and
+/// team where it's signed by one, else its exact code), and whether that program has the hardened runtime, which keeps
+/// another process of the user's from injecting code into it or reading its memory. Read once, at start.
+pub fn requirement_of(path: &std::path::Path) -> Option<(String, bool)> {
+    // <Security/CSCommon.h>: kSecCSSigningInformation, and the hardened runtime's flag (kSecCodeSignatureRuntime).
+    const SIGNING_INFORMATION: u32 = 1 << 1;
+    const RUNTIME: i64 = 0x10000;
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let url = Cf(unsafe { CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 0) });
+    let mut code = std::ptr::null();
+    if url.0.is_null() || unsafe { SecStaticCodeCreateWithPath(url.0, 0, &mut code) } != 0 {
+        return None;
+    }
+    let code = Cf(code);
+    let mut designated = std::ptr::null();
+    if unsafe { SecCodeCopyDesignatedRequirement(code.0, 0, &mut designated) } != 0 {
+        return None;
+    }
+    let designated = Cf(designated);
+    let mut said = std::ptr::null();
+    if unsafe { SecRequirementCopyString(designated.0, 0, &mut said) } != 0 {
+        return None;
+    }
+    let said = Cf(said);
+    let requirement = text(said.0)?;
+    let mut info = std::ptr::null();
+    let mut flags: i64 = 0;
+    if unsafe { SecCodeCopySigningInformation(code.0, SIGNING_INFORMATION, &mut info) } == 0 {
+        let info = Cf(info);
+        let number = unsafe { CFDictionaryGetValue(info.0, kSecCodeInfoFlags) };
+        if !number.is_null() {
+            unsafe { CFNumberGetValue(number, K_CF_NUMBER_SINT64, (&mut flags as *mut i64).cast()) };
+        }
+    }
+    Some((requirement, flags & RUNTIME != 0))
+}
+
+#[cfg(target_os = "macos")]
+/// Whether the running process the audit token names has valid code that meets `requirement`.
+pub(crate) fn peer_meets(token: [u32; 8], requirement: &str) -> bool {
+    is_signed_peer(Some(token), requirement)
 }
 
 #[cfg(target_os = "macos")]
@@ -155,6 +222,9 @@ fn bsd_info(pid: i32) -> Option<libc::proc_bsdinfo> {
 #[cfg(target_os = "macos")]
 /// <CoreFoundation/CFNumber.h>: kCFNumberSInt32Type.
 const K_CF_NUMBER_SINT32: isize = 3;
+#[cfg(target_os = "macos")]
+/// <CoreFoundation/CFNumber.h>: kCFNumberSInt64Type.
+const K_CF_NUMBER_SINT64: isize = 4;
 
 #[cfg(target_os = "macos")]
 /// What the app's signature must meet: Apple's chain to zerod's own team, and the app's identifier.
@@ -203,6 +273,9 @@ unsafe extern "C" {
     static kSecGuestAttributeAudit: CFTypeRef;
     static kSecGuestAttributePid: CFTypeRef;
     static kSecCodeInfoTeamIdentifier: CFTypeRef;
+    static kSecCodeInfoFlags: CFTypeRef;
+    fn SecCodeCopyDesignatedRequirement(code: CFTypeRef, flags: u32, requirement: *mut CFTypeRef) -> i32;
+    fn SecRequirementCopyString(requirement: CFTypeRef, flags: u32, text: *mut CFTypeRef) -> i32;
     fn SecCodeCopyGuestWithAttributes(host: CFTypeRef, attributes: CFTypeRef, flags: u32, guest: *mut CFTypeRef) -> i32;
     fn SecRequirementCreateWithString(text: CFTypeRef, flags: u32, requirement: *mut CFTypeRef) -> i32;
     fn SecCodeCheckValidity(code: CFTypeRef, flags: u32, requirement: CFTypeRef) -> i32;
@@ -234,6 +307,7 @@ pub fn is_signed_app(path: &std::path::Path, identifier: &str) -> bool {
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFNumberCreate(allocator: CFTypeRef, kind: isize, value: *const c_void) -> CFTypeRef;
+    fn CFNumberGetValue(number: CFTypeRef, kind: isize, value: *mut c_void) -> u8;
     fn CFURLCreateFromFileSystemRepresentation(allocator: CFTypeRef, path: *const u8, length: isize, directory: u8) -> CFTypeRef;
 }
 

@@ -78,6 +78,9 @@ struct Request {
     /// Made by a task for itself, on the agents' socket (connection.rs `as_agent`): never read from the request.
     #[serde(skip)]
     task: bool,
+    /// `askpass`: the connection's peer, by its audit token (connection.rs): never read from the request.
+    #[serde(skip)]
+    peer: Option<[u32; 8]>,
     minutes: Option<u64>,
     force: Option<bool>,
     /// What kind of storage `storageClear` clears; any value, so another op's `kind` never fails to parse.
@@ -364,6 +367,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "takeBack",
     "dismiss",
     "cancelRun",
+    "runPassword",
     "deliver",
     "message",
     "decide",
@@ -847,7 +851,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "accountActivity"
         | "claudeModels" => signins::handle(zerod, request).await,
         "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"
-        | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
+        | "askpass" | "runPassword" | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
         "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" | "appState"
         | "presence" | "trustDevice" => crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await,

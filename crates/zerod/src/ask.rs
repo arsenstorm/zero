@@ -103,6 +103,11 @@ pub struct Ask {
     /// again finds it and follows it to its end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// A run's `sudo` waiting for the user's password (Inbox::askpass): what its card says over a password field, in
+    /// zerod's own words (never sudo's prompt, which a command sets). Never the password, which goes from the card to
+    /// sudo's helper alone. Set by zerod alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub askpass: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered_at: Option<Time>,
     /// For notes: "blocked", "done" or "closed"; none means working. "withdrawn" on a withdrawn ask.
@@ -265,6 +270,7 @@ impl Ask {
             output: String::new(),
             exit_code: None,
             run: None,
+            askpass: None,
             answered_at: None,
             status: None,
             choice: None,

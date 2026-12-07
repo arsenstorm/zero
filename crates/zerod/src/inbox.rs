@@ -107,6 +107,11 @@ struct State {
     done_tokens: HashMap<String, (String, std::time::Instant)>,
     /// The asks the user answered while this inbox was open: not ones read back from the log.
     answered_here: HashSet<String>,
+    /// Each running run's askpass token (Runs::start), to its ask: good until the run ends.
+    askpass_tokens: HashMap<String, String>,
+    /// A run's helper waiting on the user's password, by its ask: where its card's answer goes, None for Cancel. The
+    /// password is never held anywhere else, and only until the helper has it.
+    passwords: HashMap<String, tokio::sync::oneshot::Sender<Option<zeroize::Zeroizing<String>>>>,
 }
 
 /// The most an ask's text under it may be, in characters (the CLI says the same).
@@ -171,6 +176,8 @@ impl Inbox {
                 said_on: vec![],
                 printed: HashMap::new(),
                 answered_here: HashSet::new(),
+                askpass_tokens: HashMap::new(),
+                passwords: HashMap::new(),
             }),
             runs: Arc::new(crate::runs::Runs::new(runs_dir(log.as_deref()))),
             events,
@@ -204,6 +211,75 @@ impl Inbox {
 
     fn runs(&self) -> Arc<crate::runs::Runs> {
         self.runs.clone()
+    }
+
+    /// The program a run's `sudo` asks its password through (`zerod askpass`) and the socket it asks on: given once,
+    /// at start. Without it a run has no askpass, and its `sudo` fails as before for want of a terminal.
+    pub fn askpass_via(&self, helper: PathBuf, socket: PathBuf) {
+        self.runs.askpass_via(helper, socket)
+    }
+
+    /// For tests, where nothing can be sudo: what stands in for it as the askpass helper's parent (Runs::sudos_helper).
+    pub fn stand_in_for_sudo(&self, program: PathBuf, as_root: bool) {
+        self.runs.stand_in_for_sudo(program, as_root)
+    }
+
+    /// A run's sudo asking for the user's password through its helper (`zerod askpass`): `token` says which run, and
+    /// `peer` (the connection's audit token) must be sudo's helper under that run (Runs::sudos_helper). Its card asks
+    /// in zerod's own words until the user gives the password (to the helper alone) or cancels. Asked again (a wrong
+    /// password, sudo's next try), the card asks again; while one helper of the run waits, no other asks.
+    pub async fn askpass(&self, token: &str, peer: Option<[u32; 8]>) -> Result<zeroize::Zeroizing<String>, String> {
+        let id = self.lock().askpass_tokens.get(token).cloned().ok_or("That isn't a running run's askpass token")?;
+        self.runs.sudos_helper(&id, peer)?;
+        let (given, answer) = tokio::sync::oneshot::channel();
+        {
+            let mut state = self.lock();
+            if !state.asks.iter().any(|a| a.id == id && a.state == AskState::Running) {
+                return Err("That run isn't running".into());
+            }
+            if state.passwords.contains_key(&id) {
+                return Err("That run's sudo is already asking".into());
+            }
+            state.passwords.insert(id.clone(), given);
+        }
+        let said = Self::askpass_words(self.runs.askpass_hardened());
+        self.update(&id, |a| {
+            a.askpass = Some(said);
+            true
+        });
+        let answer = answer.await;
+        // Its field gone, unless another helper of the run asks now.
+        if !self.lock().passwords.contains_key(&id) {
+            self.update(&id, |a| a.askpass.take().is_some());
+        }
+        match answer {
+            Ok(Some(password)) => Ok(password),
+            Ok(None) => Err("The user cancelled".into()),
+            Err(_) => Err("The run ended".into()),
+        }
+    }
+
+    /// What a run's password field says, in zerod's words: whose password, on which Mac, and what it gives the run. The
+    /// run's own command can keep it in every build: it can set SUDO_ASKPASS to a script that becomes the helper by
+    /// `exec` with its output sent elsewhere, and the helper is then sudo's in every way zerod checks.
+    fn askpass_words(hardened: bool) -> String {
+        let user = std::env::var("USER").ok().filter(|u| !u.is_empty()).map_or("your".into(), |u| format!("{u}'s"));
+        let mut said = format!(
+            "sudo on {} asks for {user} password. With it, this run's command runs as an administrator, and could keep the password.",
+            crate::bridge::hostname()
+        );
+        if !hardened {
+            said += " Zero here isn't signed with the hardened runtime, so the run could read the password from it.";
+        }
+        said
+    }
+
+    /// The user's answer on a run's password field: the password, to its waiting helper alone and never kept; none
+    /// cancels, and its sudo fails.
+    pub fn give_password(&self, id: &str, password: Option<zeroize::Zeroizing<String>>) -> Result<(), String> {
+        let waiting = self.lock().passwords.remove(id).ok_or("Nothing asks for a password there now")?;
+        let _ = waiting.send(password);
+        Ok(())
     }
 
     /// The take-back window, and how long an ask without its own expiry waits (seconds).
@@ -538,6 +614,7 @@ impl Inbox {
         ask.same_as = None;
         ask.done_check = false;
         ask.mcp_made = false;
+        ask.askpass = None;
         ask.security = security;
         // Nor a run's answer: only the user's, given after it was made. Nor its kind allowed for the task: each run
         // is asked, as it goes outside its task's limits (no approval stands for a later run).
@@ -935,9 +1012,14 @@ impl Inbox {
     }
 
     fn finish(&self, id: &str, state: AskState, exit_code: Option<i32>) {
-        if let Some(timer) = self.lock().timers.remove(&format!("expire-{id}")) {
+        let mut held = self.lock();
+        if let Some(timer) = held.timers.remove(&format!("expire-{id}")) {
             timer.abort()
         }
+        // A run's askpass ends with it: its token refused from now on, a helper still waiting let go.
+        held.askpass_tokens.retain(|_, run| run != id);
+        held.passwords.remove(id);
+        drop(held);
         // Asked whether its task is done, the user said Done: done, confirmed.
         if state == AskState::Answered
             && let Some(question) = self.ask(id).filter(|a| a.done_check && a.choice == Some(0))
@@ -946,6 +1028,7 @@ impl Inbox {
         }
         self.update(id, |a| {
             a.state = state;
+            a.askpass = None;
             a.answered_at = Some(Time::now());
             if exit_code.is_some() {
                 a.exit_code = exit_code
@@ -1012,9 +1095,11 @@ impl Inbox {
             a.state = AskState::Running;
             true
         });
+        let token: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
+        self.lock().askpass_tokens.insert(token.clone(), id.clone());
         let (me, runs) = (self.me.clone(), self.runs());
         tokio::spawn(async move {
-            let started = runs.start(&id, ask.command.as_deref().unwrap_or(""), ask.cwd.as_deref()).await;
+            let started = runs.start(&id, ask.command.as_deref().unwrap_or(""), ask.cwd.as_deref(), &token).await;
             let Some(inbox) = me.upgrade() else { return };
             match started {
                 Ok(handle) => {
@@ -1565,6 +1650,11 @@ impl Inbox {
         let mut died = vec![];
         let mut running = vec![];
         for mut ask in all {
+            // Its helper's wait ended with the zerod before (its token with it): its sudo fails, nothing waits here.
+            // ponytail: a run's sudo asking past a restart fails, and so does one after an install of an unsigned build
+            // and before the restart (its helper is other code than the one read at start); keep tokens across
+            // restarts if that comes up.
+            ask.askpass = None;
             // The zerod before held the connections `zero ask` waited on: none is on the line now. One still alive
             // waits again (on_the_line); for the rest, the answer goes to the task as an --async ask's does.
             if !ask.state.is_final() && ask.waits.is_none() {

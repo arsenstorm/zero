@@ -189,10 +189,14 @@ pub(crate) fn dictionary(pairs: &[(CFTypeRef, CFTypeRef)]) -> Cf {
 }
 
 #[cfg(target_os = "macos")]
-/// A CFString's text.
+/// A CFString's text, however long (a code's requirement runs past 256 bytes).
 pub(crate) fn text(string: CFTypeRef) -> Option<String> {
-    let mut buffer = vec![0u8; 256];
-    (!string.is_null() && unsafe { CFStringGetCString(string, buffer.as_mut_ptr().cast(), buffer.len() as isize, UTF8) } != 0)
+    if string.is_null() {
+        return None;
+    }
+    let most = unsafe { CFStringGetMaximumSizeForEncoding(CFStringGetLength(string), UTF8) };
+    let mut buffer = vec![0u8; most.max(0) as usize + 1];
+    (unsafe { CFStringGetCString(string, buffer.as_mut_ptr().cast(), buffer.len() as isize, UTF8) } != 0)
         .then(|| String::from_utf8_lossy(&buffer[..buffer.iter().position(|b| *b == 0).unwrap_or(0)]).to_string())
 }
 
@@ -338,6 +342,8 @@ unsafe extern "C" {
     fn CFRelease(object: CFTypeRef);
     fn CFStringCreateWithBytes(allocator: CFTypeRef, bytes: *const u8, length: isize, encoding: u32, external: u8) -> CFTypeRef;
     fn CFStringGetCString(string: CFTypeRef, buffer: *mut i8, size: isize, encoding: u32) -> u8;
+    fn CFStringGetLength(string: CFTypeRef) -> isize;
+    fn CFStringGetMaximumSizeForEncoding(length: isize, encoding: u32) -> isize;
     fn CFDataCreate(allocator: CFTypeRef, bytes: *const u8, length: isize) -> CFTypeRef;
     fn CFDataGetBytePtr(data: CFTypeRef) -> *const u8;
     fn CFDataGetLength(data: CFTypeRef) -> isize;

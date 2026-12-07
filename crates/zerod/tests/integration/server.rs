@@ -15,14 +15,14 @@ use zerod::model::{Conversation, Provider, Status};
 /// A daemon whose runtimes are recorded sessions: a Codex start plays the Codex command fixture and a Claude start
 /// the Claude one; later Codex runtimes (resumes) answer initialize and thread/resume. What each one saw is kept,
 /// newest last, with the command line it was started with.
-struct Harness {
+pub(crate) struct Harness {
     home: PathBuf,
-    socket: PathBuf,
+    pub(crate) socket: PathBuf,
     project: PathBuf,
     seen: Arc<Mutex<Vec<Seen>>>,
     commands: Arc<Mutex<Vec<Vec<String>>>>,
     daemon: Arc<Daemon>,
-    inbox: Arc<zerod::inbox::Inbox>,
+    pub(crate) inbox: Arc<zerod::inbox::Inbox>,
     /// What curl answers Zero's own requests (its MCP sign-ins), in turn; offline once they're spent.
     web: Arc<Web>,
 }
@@ -78,13 +78,18 @@ fn codex_kept(h: &Harness) {
 }
 
 async fn harness(name: &str) -> Harness {
+    harness_logged(name, None).await
+}
+
+/// A harness whose inbox keeps its log (asks.jsonl) at `log`.
+pub(crate) async fn harness_logged(name: &str, log: Option<PathBuf>) -> Harness {
     let home = temp_dir(name);
     let project = home.join("project");
     std::fs::create_dir_all(&project).unwrap();
     let socket = home.join("zerod.sock");
     let (seen, commands) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
     let daemon = Daemon::open(&home, runtime(seen.clone(), commands.clone())).unwrap();
-    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    let inbox = zerod::inbox::Inbox::open(log, vec![]);
     zerod::server::apply_mcp_asks(&daemon, &inbox);
     let web = Arc::new(Web::default());
     let integrations = zerod::integrations::Integrations::open(&home, web.clone());
@@ -121,7 +126,7 @@ async fn harness(name: &str) -> Harness {
     Harness { home, socket, project, seen, commands, daemon, inbox, web }
 }
 
-struct Client {
+pub(crate) struct Client {
     lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
     write: OwnedWriteHalf,
     next: u64,
@@ -130,7 +135,7 @@ struct Client {
 }
 
 impl Client {
-    async fn connect(socket: &PathBuf) -> Client {
+    pub(crate) async fn connect(socket: &PathBuf) -> Client {
         let (read, write) = UnixStream::connect(socket).await.unwrap().into_split();
         Client { lines: BufReader::new(read).lines(), write, next: 0, events: vec![] }
     }
@@ -150,7 +155,7 @@ impl Client {
     }
 
     /// Sends a request and returns its answer, keeping any events that come first.
-    async fn call(&mut self, mut request: Value) -> Value {
+    pub(crate) async fn call(&mut self, mut request: Value) -> Value {
         self.next += 1;
         request["id"] = json!(self.next);
         self.raw(&request.to_string()).await;

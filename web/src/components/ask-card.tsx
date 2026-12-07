@@ -32,6 +32,7 @@ import {
 import { LinearChange, LinearTitle } from "./linear-write";
 import { Linked, RefsFor } from "./prose";
 import { Icon } from "./ui/icon";
+import { button, field, primary } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 
 const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
@@ -1004,8 +1005,82 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
           )}
         </pre>
       </figure>
+      {ask.askpass ? <Password ask={ask} /> : null}
       {!docked && <Stop ask={ask} />}
     </>
+  );
+}
+
+// The run's sudo asking for the user's password: zerod's words over a password field. The password goes to that sudo
+// alone (zerod's askpass); Cancel fails it. A wrong one, and sudo asks again.
+function Password({ ask }: { ask: Ask }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { id } = ask;
+  const give = useCallback(
+    (password?: string) => {
+      setBusy(true);
+      setError(null);
+      zero
+        .runPassword(id, password)
+        .then(
+          () => setText(""),
+          (e) => setError(e instanceof Error ? e.message : String(e))
+        )
+        .finally(() => setBusy(false));
+    },
+    [id]
+  );
+  const typed = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    []
+  );
+  const cancel = useCallback(() => give(), [give]);
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      if (text && !busy) {
+        give(text);
+      }
+    },
+    [text, busy, give]
+  );
+  return (
+    <form className="flex shrink-0 flex-col gap-2" onSubmit={submit}>
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="text-muted">{ask.askpass}</span>
+        <input
+          // Not "off", which password managers ignore: the Mac's password isn't saved under the console's site.
+          autoComplete="new-password"
+          // On touch it waits for a tap: the keyboard would rise over the card.
+          autoFocus={!coarse()}
+          className={`${field} font-mono`}
+          onChange={typed}
+          spellCheck={false}
+          type="password"
+          value={text}
+        />
+      </label>
+      {error ? (
+        <p className="text-red text-[13px]" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <button
+          className={button}
+          disabled={busy}
+          onClick={cancel}
+          type="button"
+        >
+          Cancel
+        </button>
+        <button className={primary} disabled={busy || !text} type="submit">
+          Send
+        </button>
+      </div>
+    </form>
   );
 }
 

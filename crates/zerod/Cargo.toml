@@ -31,6 +31,8 @@ sha1 = "0.10"
 # The web bridge's browsers: each proves its non-extractable WebCrypto key (ECDSA P-256) on every connection.
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 hkdf = "0.12"
+# A run's sudo password (Inbox::askpass), wiped from zerod's memory once its helper has it.
+zeroize = "1"
 # The mesh's identities and signed ops (mesh.rs).
 ed25519-dalek = "2"
 # Sealed envelopes (mesh/seal.rs): RFC 9180 HPKE, CryptoKit's suite.

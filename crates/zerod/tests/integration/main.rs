@@ -18,6 +18,8 @@ mod alerts;
 mod answers;
 #[cfg(unix)]
 mod ask_links;
+#[cfg(target_os = "macos")]
+mod askpass;
 #[cfg(unix)]
 mod attributes;
 #[cfg(unix)]

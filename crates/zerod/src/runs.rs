@@ -8,25 +8,126 @@ use std::time::Duration;
 pub struct Runs {
     /// Where runs keep their output, exit code and process id.
     dir: PathBuf,
+    /// How a run's `sudo` asks for its password, once given (askpass_via).
+    askpass: std::sync::OnceLock<Askpass>,
+    /// What starts the helper in tests, where no sudo can: the program its parent runs, and whether as root.
+    sudo: std::sync::OnceLock<(PathBuf, bool)>,
 }
+
+/// A run's askpass: the helper program (`zerod askpass`) and zerod's socket it asks on; what a process must meet to be
+/// that helper, and whether it has the hardened runtime.
+struct Askpass {
+    helper: PathBuf,
+    socket: PathBuf,
+    requirement: Option<String>,
+    hardened: bool,
+}
+
+/// `sudo` for a run, first on its PATH: sudo reads a password from a terminal, and a run has none, so it asks through
+/// SUDO_ASKPASS (-A) instead. Not with -S (the password on stdin), which sudo refuses beside -A.
+#[cfg(unix)]
+const SUDO: &str = "#!/bin/sh\nfor arg; do case $arg in --) break ;; -S | --stdin | -[!-]*S*) exec /usr/bin/sudo \"$@\" ;; -*) ;; *) break ;; esac; done\nexec /usr/bin/sudo -A \"$@\"\n";
+/// SUDO_ASKPASS, which sudo runs with its prompt alone: zerod's own askpass.
+#[cfg(unix)]
+const ASKPASS: &str = "#!/bin/sh\nexec \"$ZERO_ASKPASS_HELPER\" askpass \"$@\"\n";
 
 impl Runs {
     pub fn new(dir: PathBuf) -> Runs {
-        Runs { dir }
+        Runs { dir, askpass: Default::default(), sudo: Default::default() }
     }
 
-    /// Starts `command` for ask `id`, in `cwd`: the handle to find it by again ("file:<id>").
-    pub async fn start(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
+    /// Runs' `sudo` asks the user for its password through `helper` (`zerod askpass`) on zerod's `socket`: given once,
+    /// at start, when the helper's signature is read (it's this very program, so what runs now).
+    pub fn askpass_via(&self, helper: PathBuf, socket: PathBuf) {
+        #[cfg(target_os = "macos")]
+        let (requirement, hardened) = crate::peer::requirement_of(&helper).map_or((None, false), |(r, h)| (Some(r), h));
+        #[cfg(not(target_os = "macos"))]
+        let (requirement, hardened) = (None, false);
+        let _ = self.askpass.set(Askpass { helper, socket, requirement, hardened });
+    }
+
+    /// For tests, where nothing can be sudo: the program that stands in for it as the helper's parent, and whether it
+    /// must run as root.
+    pub fn stand_in_for_sudo(&self, program: PathBuf, as_root: bool) {
+        let _ = self.sudo.set((program, as_root));
+    }
+
+    /// Whether a run's helper has the hardened runtime: without it, the run could read what the user types from it.
+    pub fn askpass_hardened(&self) -> bool {
+        self.askpass.get().is_some_and(|a| a.hardened)
+    }
+
+    /// Whether the process the audit token names may have run `id`'s password: Zero's helper program, whose parent is
+    /// sudo running as root, under that run. No process of the user's makes a root sudo but by running sudo, which
+    /// reads the helper's answer itself: a command of the run that calls the helper, or asks with the token, gets
+    /// nothing. Why not, else.
+    pub fn sudos_helper(&self, id: &str, peer: Option<[u32; 8]>) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        {
+            let askpass = self.askpass.get().ok_or("runs have no askpass here")?;
+            let token = peer.ok_or("the kernel named no peer")?;
+            let requirement = askpass.requirement.as_deref().ok_or("Zero couldn't read its helper's signature")?;
+            if !crate::peer::peer_meets(token, requirement) {
+                return Err("only Zero's askpass helper asks for a password".into());
+            }
+            let pid = token[5] as i32;
+            let parent = crate::peer::parent(pid).ok_or("its parent is gone")?;
+            let (sudo, as_root) = self.sudo.get().cloned().unwrap_or(("/usr/bin/sudo".into(), true));
+            if crate::peer::program_of(parent) != Some(sudo) || (as_root && crate::peer::acts_as(parent) != Some(0)) {
+                return Err("only sudo, running as root, asks for a password through it".into());
+            }
+            let run = self.pid(id).ok_or("its run is gone")?;
+            if !crate::peer::descends_from(pid, run as i32) {
+                return Err("its sudo isn't under that run".into());
+            }
+            Ok(())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (id, peer);
+            Err("a run's sudo asks for a password on its card on a Mac only".into())
+        }
+    }
+
+    /// Starts `command` for ask `id`, in `cwd`: the handle to find it by again ("file:<id>"). `token` is its askpass's.
+    pub async fn start(&self, id: &str, command: &str, cwd: Option<&str>, token: &str) -> Result<String, String> {
         #[cfg(windows)]
-        return self.start_windows(id, command, cwd);
+        return {
+            let _ = token;
+            self.start_windows(id, command, cwd)
+        };
         #[cfg(unix)]
-        self.start_unix(id, command, cwd)
+        self.start_unix(id, command, cwd, token)
+    }
+
+    /// The folder with a run's `sudo` and its SUDO_ASKPASS: written when they aren't there as they should be, never
+    /// over one another run may be starting.
+    #[cfg(unix)]
+    fn askpass_bin(&self) -> std::io::Result<PathBuf> {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = self.dir.join("bin");
+        std::fs::create_dir_all(&bin)?;
+        for (name, script) in [("sudo", SUDO), ("askpass", ASKPASS)] {
+            let path = bin.join(name);
+            if std::fs::read_to_string(&path).is_ok_and(|kept| kept == script) {
+                continue;
+            }
+            let part = bin.join(format!("{name}.part"));
+            std::fs::write(&part, script)?;
+            std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755))?;
+            std::fs::rename(&part, &path)?;
+        }
+        Ok(bin)
     }
 
     #[cfg(unix)]
-    fn start_unix(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
-        let shell = format!("export ZERO_ASK_ID={id}; {command}");
+    fn start_unix(&self, id: &str, command: &str, cwd: Option<&str>, token: &str) -> Result<String, String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        // `sudo` first on PATH, after the login shell's files have set it (macOS's path_helper puts /usr/bin first).
+        let askpass = self.askpass.get().map(|a| self.askpass_bin().map(|bin| (&a.helper, &a.socket, bin)));
+        let askpass = askpass.transpose().map_err(|e| format!("The command didn't start: {e}"))?;
+        let sudo_first = if askpass.is_some() { "export PATH=\"$ZERO_ASKPASS_BIN:$PATH\"; " } else { "" };
+        let shell = format!("export ZERO_ASK_ID={id}; {sudo_first}{command}");
         let (out, exit, pid) =
             (self.dir.join(format!("{id}.out")), self.dir.join(format!("{id}.exit")), self.dir.join(format!("{id}.pid")));
         // The run in the background of a shell that exits at once: launchd takes it on, so nothing of zerod's ends it.
@@ -45,6 +146,17 @@ impl Runs {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
+        // In its environment, not its command line, which other users see in `ps`. The user's own processes can read
+        // it (`ps eww`): the token only says which run asks, and zerod gives the password to sudo's helper alone
+        // (sudos_helper).
+        if let Some((helper, socket, bin)) = askpass {
+            start
+                .env("SUDO_ASKPASS", bin.join("askpass"))
+                .env("ZERO_ASKPASS_BIN", bin)
+                .env("ZERO_ASKPASS_HELPER", helper)
+                .env("ZERO_ASKPASS_SOCKET", socket)
+                .env("ZERO_ASKPASS_TOKEN", token);
+        }
         // In the folder its card named, or not at all.
         if let Some(cwd) = cwd {
             if !std::path::Path::new(cwd).is_dir() {
@@ -224,6 +336,48 @@ impl Runs {
 
     fn number(&self, id: &str, file: &str) -> Option<u32> {
         std::fs::read_to_string(self.dir.join(format!("{id}.{file}"))).ok()?.trim().parse().ok()
+    }
+}
+
+/// `zerod askpass [prompt]`, a run's SUDO_ASKPASS (Runs::start): asks zerod for the user's password with its run's
+/// token, and prints it for sudo alone. Refused, cancelled or the run gone: exit 1, and sudo fails cleanly.
+#[cfg(unix)]
+pub fn askpass() -> i32 {
+    use std::io::{BufRead, Write};
+    let (Some(socket), Ok(token)) = (std::env::var_os("ZERO_ASKPASS_SOCKET"), std::env::var("ZERO_ASKPASS_TOKEN")) else {
+        eprintln!("zerod askpass: only a run Zero started asks this way");
+        return 1;
+    };
+    let asked = || -> Result<zeroize::Zeroizing<String>, String> {
+        let mut stream = std::os::unix::net::UnixStream::connect(&socket).map_err(|e| format!("Zero isn't there: {e}"))?;
+        // sudo's prompt stays here: the card says what asks in zerod's own words, which no command sets (`sudo -p`).
+        let request = serde_json::json!({"id": 1, "op": "askpass", "args": {"token": token}});
+        writeln!(stream, "{request}").map_err(|e| e.to_string())?;
+        let mut lines = std::io::BufReader::new(stream);
+        loop {
+            let mut line = zeroize::Zeroizing::new(String::new());
+            if lines.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                return Err("Zero closed the connection".into());
+            }
+            let Ok(answer) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+            if answer["id"] != 1 {
+                continue;
+            }
+            return match answer["result"]["answer"].as_str() {
+                Some(password) => Ok(zeroize::Zeroizing::new(password.to_string())),
+                None => Err(answer["error"].as_str().unwrap_or("Zero refused it").to_string()),
+            };
+        }
+    };
+    match asked() {
+        Ok(password) => {
+            let mut out = std::io::stdout();
+            if out.write_all(password.as_bytes()).and_then(|_| out.write_all(b"\n")).and_then(|_| out.flush()).is_ok() { 0 } else { 1 }
+        }
+        Err(why) => {
+            eprintln!("zerod askpass: {why}");
+            1
+        }
     }
 }
 

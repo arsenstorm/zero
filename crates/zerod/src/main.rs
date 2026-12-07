@@ -33,6 +33,8 @@ async fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("sandbox") => zerod::bwrap::sandbox(std::env::args().skip(2).collect()),
         Some("landlock") => zerod::bwrap::landlock(std::env::args().skip(2).collect()),
+        // A run's SUDO_ASKPASS (runs.rs): the user's password from the run's card, for sudo.
+        Some("askpass") => std::process::exit(zerod::runs::askpass()),
         _ => {}
     }
     // Windows sets no HOME: the user's profile is it, for zerod's ~ and every agent's (Git Bash would set the same).
@@ -285,6 +287,12 @@ fn open_daemon(args: &Args) -> Arc<zerod::daemon::Daemon> {
 fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::inbox::Inbox> {
     let runtimes: Vec<Arc<dyn Runtime>> = vec![Arc::new(zerod::daemon::Sessions::of(daemon))];
     let inbox = zerod::inbox::Inbox::open(Some(args.asks_log.clone()), runtimes);
+    // Runs' sudo asks through this binary, by the path it was started from (an install replaces the file there). On a
+    // Mac only: elsewhere no signature says the asker is this program, and sudo fails as before.
+    #[cfg(target_os = "macos")]
+    if let Ok(exe) = std::env::current_exe() {
+        inbox.askpass_via(exe, std::path::absolute(&args.socket).unwrap_or(args.socket.clone()));
+    }
     let settings = zerod::server::Settings::load(&args.home);
     settings.apply(&inbox);
     settings.apply_git(&args.home);
