@@ -317,6 +317,12 @@ impl Tunnel {
         ended.push_back(line);
     }
 
+    /// A device link up, one line in zerod's log, as link_ended's: with its end, how long a device was without one.
+    pub(crate) fn link_up(&self, name: &str, key: &str, via: &str) {
+        let way = if via == "relay" { "through the relay" } else { "direct" };
+        eprintln!("zerod: a link with {name:?} ({}…) {way} is up", key.chars().take(6).collect::<String>());
+    }
+
     /// The last 20 lines link_ended said.
     pub fn ended_links(&self) -> Vec<String> {
         self.ended.lock().unwrap().iter().cloned().collect()
@@ -622,7 +628,7 @@ pub struct Ended {
     pub limited: Option<String>,
 }
 
-/// A socket up this long was a good one: the waits start again from a second. Shorter, it's the relay closing it
+/// A socket up this long was a good one: it's opened again at once, then the waits start again from a second. Shorter, it's the relay closing it
 /// (another process holding the same id, a limit), and coming straight back would load it all day.
 const STAYED_UP: Duration = Duration::from_secs(30);
 /// A socket that came up and soon ended (the relay closing it), or one limited: tried again this far apart at most.
@@ -639,8 +645,9 @@ pub async fn keep_up<F: std::future::Future<Output = Ended>>(mut connect: impl F
             say("connecting")
         }
         let ended = connect().await;
+        // A good socket gone (Cloudflare drops it every few hours): opened again at once, inside the page's blip.
         if ended.up_for >= STAYED_UP {
-            wait = Duration::from_secs(1)
+            wait = Duration::ZERO
         }
         match ended.limited {
             Some(limit) => limited = Some(limit),
@@ -655,7 +662,7 @@ pub async fn keep_up<F: std::future::Future<Output = Ended>>(mut connect: impl F
             None => say(&format!("failed: {}", ended.why)),
         }
         tokio::time::sleep(wait).await;
-        wait = (wait * 2).min(if ended.up_for.is_zero() { UNREACHED_WAIT } else { LONGEST_WAIT });
+        wait = (wait * 2).max(Duration::from_secs(1)).min(if ended.up_for.is_zero() { UNREACHED_WAIT } else { LONGEST_WAIT });
     }
 }
 
@@ -1236,6 +1243,7 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
     let mut asked = std::collections::HashMap::<String, usize>::new();
     let said = std::sync::Arc::new(AtomicUsize::new(0));
     let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_default();
+    zerod.integrations.tunnel.link_up(&name, &key, via);
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let connection = tokio::spawn(crate::server::serve_device(zerod.clone(), theirs, key.clone()));
     let (read, mut write) = tokio::io::split(ours);

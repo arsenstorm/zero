@@ -1102,8 +1102,8 @@ async fn the_relay_is_tried_later_each_time_and_left_alone_while_limited() {
     let saying = said.clone();
     let say = move |status: &str| saying.lock().unwrap().push(status.to_string());
     assert!(tokio::time::timeout(Duration::from_secs(1000), keep_up(connect, say)).await.is_err());
-    // A minute up starts the waits again; five seconds doesn't. Limited, it waits the most.
-    assert_eq!(*tries.lock().unwrap(), vec![0, 1, 3, 7, 20, 61, 121, 181]);
+    // A socket up 40 s is tried again at once; five seconds up isn't. Limited, it waits the most.
+    assert_eq!(*tries.lock().unwrap(), vec![0, 1, 3, 7, 20, 60, 120, 180]);
     let said = said.lock().unwrap();
     let limited = said.iter().position(|s| s.starts_with("limited")).unwrap();
     assert_eq!(said[limited..], ["limited: Today's 2 GB are used"; 2], "a failure doesn't hide the limit: {said:?}");
@@ -1373,4 +1373,28 @@ fn only_op_like_names_are_counted() {
     asked.insert("list".to_string(), 2);
     asked.insert("a secret\nzerod: forged".to_string(), 9);
     assert_eq!(zerod::tunnel::most_asked(&asked), "most asked: list 2");
+}
+
+/// A socket that stayed up (Cloudflare drops the Mac's every few hours) is opened again at once, so devices are back
+/// inside the page's blip; the try after that one still waits a second, then doubles, never a loop with no wait.
+#[tokio::test(start_paused = true)]
+async fn a_good_socket_that_ends_is_opened_again_at_once() {
+    use zerod::tunnel::{Ended, keep_up};
+    let started = tokio::time::Instant::now();
+    let tries = Arc::new(Mutex::new(vec![]));
+    let trying = tries.clone();
+    let connect = move || {
+        let mut tries = trying.lock().unwrap();
+        tries.push(started.elapsed().as_millis() as u64);
+        let first = tries.len() == 1;
+        async move {
+            if first {
+                tokio::time::sleep(Duration::from_secs(40)).await;
+                return Ended { why: "The relay closed the connection".into(), up_for: Duration::from_secs(40), limited: None };
+            }
+            Ended { why: "Can't reach relay.example".into(), up_for: Duration::ZERO, limited: None }
+        }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(48), keep_up(connect, |_| {})).await.is_err());
+    assert_eq!(*tries.lock().unwrap(), vec![0, 40_000, 41_000, 43_000, 47_000]);
 }
