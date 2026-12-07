@@ -668,11 +668,8 @@ function ToolButton({
       >
         <Icon className="size-[15px]" name={tool.icon} />
       </TooltipTrigger>
-      <TooltipContent>
+      <TooltipContent shortcut={tool.keys ? keysFor(tool.keys) : undefined}>
         {tool.name}
-        {tool.keys ? (
-          <span className="text-faint ml-1.5">{keysFor(tool.keys)}</span>
-        ) : null}
       </TooltipContent>
     </Tooltip>
   );

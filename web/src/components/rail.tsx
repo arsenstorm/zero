@@ -426,8 +426,9 @@ const RailTile = memo(function WorkspaceTile({
           onPointerDown={down}
           onPointerMove={moving}
           onPointerUp={drop}
+          shortcut={mac && index < 9 ? `⌥${index + 1}` : undefined}
           size="rail"
-          tooltip={mac && index < 9 ? `${w.name}  ⌥${index + 1}` : w.name}
+          tooltip={w.name}
         >
           <WorkspaceMark selected={marking} workspace={w} />
           {needsYou ? <Dot /> : null}
@@ -446,7 +447,7 @@ function Dot() {
   return (
     <span
       aria-hidden
-      className="border-shell bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2"
+      className="border-shell bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2 bg-clip-padding"
     />
   );
 }

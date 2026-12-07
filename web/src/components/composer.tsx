@@ -524,7 +524,7 @@ export function Composer({
     queue: !!onQueue,
     off: disabled ? placeholder : offline,
   });
-  const tip = disabled ? button.label : sendTipOf(!!onQueue, mac);
+  const tip = disabled ? { words: button.label } : sendTipOf(!!onQueue, mac);
 
   const submit = useCallback(
     async (event?: FormEvent, now = false) => {
@@ -885,7 +885,7 @@ function SendOrStop({
   stopTip?: string;
   mac: boolean;
   button: { disabled: boolean; label: string };
-  tip: string;
+  tip: { words: string; key?: string };
   off?: boolean;
   wordsOnTouch: boolean;
 }) {
@@ -900,7 +900,9 @@ function SendOrStop({
         >
           <Icon className="size-3" fill="glyph" name="media-stop" />
         </TooltipTrigger>
-        <TooltipContent>{`${stopTip ?? "Stop"} ${mac ? "⌘." : "Ctrl+."}`}</TooltipContent>
+        <TooltipContent shortcut={mac ? "⌘." : "Ctrl+."}>
+          {stopTip ?? "Stop"}
+        </TooltipContent>
       </Tooltip>
     );
   }
@@ -925,7 +927,7 @@ function SendOrStop({
           name="paper-plane"
         />
       </TooltipTrigger>
-      <TooltipContent>{tip}</TooltipContent>
+      <TooltipContent shortcut={tip.key}>{tip.words}</TooltipContent>
     </Tooltip>
   );
 }
@@ -936,8 +938,10 @@ const isApple = () =>
   typeof navigator !== "undefined" && MAC_IPHONE_IPAD.test(navigator.userAgent);
 const sendTipOf = (queue: boolean, mac: boolean) =>
   queue
-    ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
-    : `Send ${mac ? "↩" : "Enter"}`;
+    ? {
+        words: `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`,
+      }
+    : { words: "Send", key: mac ? "↩" : "Enter" };
 // Tab, or Return without Shift or Option, takes the suggestion picked.
 const takesSuggestion = (e: KeyEvent<HTMLTextAreaElement>) =>
   (e.key === "Tab" && !e.shiftKey) ||

@@ -391,12 +391,15 @@ function SidebarMenuButton({
   isActive = false,
   size = "default",
   tooltip,
+  shortcut,
   className,
   ...props
 }: Render<"button"> & {
   isActive?: boolean;
   size?: keyof typeof sizes | "rail";
   tooltip?: string;
+  // The tooltip's key (ui/tooltip.tsx).
+  shortcut?: string;
 }) {
   const { collapsed } = useSidebar();
   const comp = useRender({
@@ -420,7 +423,7 @@ function SidebarMenuButton({
   return (
     <Tooltip disabled={size !== "rail" && !collapsed}>
       {comp}
-      <TooltipContent side="right" sideOffset={8}>
+      <TooltipContent shortcut={shortcut} side="right" sideOffset={8}>
         {tooltip}
       </TooltipContent>
     </Tooltip>
