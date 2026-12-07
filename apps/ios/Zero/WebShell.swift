@@ -203,9 +203,9 @@ final class BackSwipe: UIView {
             picture = still
             Shell.shared.tell(["type": "back", "phase": "peek"])
             UISelectionFeedbackGenerator().selectionChanged()
-            move(0)
+            slide(0)
         case .changed:
-            move(min(max(pan.translation(in: self).x / width, 0), 1))
+            slide(min(max(pan.translation(in: self).x / width, 0), 1))
         case .ended, .cancelled, .failed:
             guard picture != nil else { return }
             let done = pan.state == .ended && (pan.translation(in: self).x + pan.velocity(in: self).x * 0.2) / width > 0.5
@@ -214,7 +214,7 @@ final class BackSwipe: UIView {
                 withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: speed,
                 options: [.allowUserInteraction, .beginFromCurrentState]
             ) {
-                self.move(done ? 1 : 0)
+                self.slide(done ? 1 : 0)
             } completion: { _ in
                 self.settle(done)
             }
@@ -223,7 +223,8 @@ final class BackSwipe: UIView {
     }
 
     /// `progress` 0 (the screen in place) to 1 (gone right, the level above in place).
-    private func move(_ progress: CGFloat) {
+    // Not `move(_:)`: that is UIResponder's edit action, and a call to it here went to UIKit's selector and crashed.
+    private func slide(_ progress: CGFloat) {
         let width = bounds.width
         picture?.transform = CGAffineTransform(translationX: progress * width, y: 0)
         web.transform = CGAffineTransform(translationX: (progress - 1) * width * 0.3, y: 0)
