@@ -73,6 +73,21 @@ const version: Plugin = {
   },
 };
 
+// The page has no server functions (it's a static page; zerod's socket carries everything), but Start's client takes
+// their fetcher in whatever the page does: 6 KB gzip of the first load. Stood in for by one that refuses.
+const noServerFns: Plugin = {
+  name: "zero-no-server-fns",
+  load(id) {
+    if (
+      this.environment?.name === "client" &&
+      id.endsWith("/start-client-core/dist/esm/client-rpc/serverFnFetcher.js")
+    ) {
+      return `export function serverFnFetcher() { throw new Error("This page has no server functions"); }
+export function trackPostProcessPromise() {}`;
+    }
+  },
+};
+
 type Shape = [string, Record<string, string>, ...Shape[]];
 const TAG = /<(?<close>\/?)(?<tag>[a-zA-Z]+)(?<attrs>[^>]*?)(?<alone>\/?)>/gu;
 const ATTR = /(?<name>[\w:-]+)="(?<value>[^"]*)"/gu;
@@ -228,6 +243,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     ...(daemon ? [door] : []),
     version,
+    noServerFns,
     nucleo,
     lucide,
     tailwindcss(),
