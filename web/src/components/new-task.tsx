@@ -1,5 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { haptic } from "../lib/app-shell";
 import { takesPicks } from "../lib/browsers";
 import { givenBack } from "../lib/message";
@@ -9,11 +9,12 @@ import {
   startFolder,
   startOptions,
 } from "../lib/models";
+import { keptMachine, startMachines, useLeads } from "../lib/network";
 import { useBrowsersRead } from "../lib/on-browsers";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { AccountCard } from "./account-card";
 import { Composer } from "./composer";
-import { ProjectPick } from "./folders";
+import { ProjectPick, useTheirProjects } from "./folders";
 import { Logo } from "./logo";
 import { ModelSelector } from "./model-selector";
 import { NoAccount } from "./no-account";
@@ -60,11 +61,6 @@ export const startFrom = (text: string) => {
   first = first.includes(text) ? first : givenBack(text, first);
 };
 
-// The first message's files, uploaded to zerod's machine.
-function upload(file: File) {
-  return zero.upload(file);
-}
-
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
@@ -94,6 +90,15 @@ export function NewTask({ home }: { home?: boolean }) {
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
+  const {
+    on,
+    pick: machinePick,
+    picks,
+    theirFolders,
+    there,
+  } = useMachine(chosen?.name);
+  // No sandbox on Zero's machine: Full access is the one mode it starts (zerod refuses the others).
+  const full = bare && !on;
   // Which browser its agent uses: zerod's list (read again when zerod says it changed, as Settings › Browsers does), offered once two or
   // more are connected and zerod takes a pick (its rows say `connected` since start has `browser`). Its value the
   // default (`used`) until another is picked; only another is sent.
@@ -107,7 +112,7 @@ export function NewTask({ home }: { home?: boolean }) {
     );
   });
   const connected = browsers.filter((b) => b.connected);
-  const offered = takesPicks(browsers) && connected.length > 1;
+  const offered = !on && takesPicks(browsers) && connected.length > 1;
   const usual = connected.find((b) => b.used)?.id ?? "";
   const [browser, setBrowser] = useState("");
   // With the default asleep, the first connected one: shown, and sent.
@@ -148,6 +153,8 @@ export function NewTask({ home }: { home?: boolean }) {
     setProject(path);
     keep("project", path);
   }, []);
+  // The first message's files go up to the machine it runs on.
+  const upload = useCallback((file: File) => zero.upload(file, on), [on]);
   const browserPick: Choice = {
     label: "Browser",
     icon: "globe",
@@ -159,9 +166,13 @@ export function NewTask({ home }: { home?: boolean }) {
   const send = useCallback(
     (text: string, images: string[], previews: string[]) => {
       // A folder no longer listed is none: the task gets a new one in ~/Zero.
-      const cwd = startFolder(project, projects);
+      const place = there ?? {
+        cwd: startFolder(project, projects),
+        workspace: chosenId,
+      };
       // An account no longer listed is none: the agent's default.
       const account =
+        !there &&
         signin &&
         accounts?.signins.some(
           (a) => a.id === signin && a.cli === provider && !a.pending
@@ -169,18 +180,18 @@ export function NewTask({ home }: { home?: boolean }) {
           ? signin
           : undefined;
       const as = {
-        cwd,
+        cwd: place.cwd,
         ...startOptions(provider, models, model, effort, advisor),
-        // No sandbox on Zero's machine: Full access is the one mode it starts (zerod refuses the others).
-        permissions: bare ? "full" : permissions,
-        signin: account,
+        permissions: full ? "full" : permissions,
+        signin: account || undefined,
         browser: pickedBrowser,
+        device: there?.device,
       };
       // Its page at once; zerod's id if it made another (a clock far from zerod's). Refused, back here with
       // the words, and the Rail says why. Either only while its page still shows.
       const { id, started } = zero.startTask(
         text,
-        chosenId,
+        place.workspace,
         provider,
         as,
         images,
@@ -210,6 +221,7 @@ export function NewTask({ home }: { home?: boolean }) {
       );
     },
     [
+      there,
       project,
       projects,
       signin,
@@ -220,7 +232,7 @@ export function NewTask({ home }: { home?: boolean }) {
       effort,
       advisor,
       permissions,
-      bare,
+      full,
       pickedBrowser,
       chosenId,
       navigate,
@@ -277,7 +289,7 @@ export function NewTask({ home }: { home?: boolean }) {
             </div>
             <Composer
               autoFocus
-              // The project and workspace it starts in; at the band's end the browser its agent uses, once there's a
+              // The project, workspace and machine it starts on; at the band's end the browser its agent uses, once there's a
               // choice (it comes with zerod's list and moves nothing then).
               band={
                 <>
@@ -285,8 +297,11 @@ export function NewTask({ home }: { home?: boolean }) {
                     className={chip}
                     onChange={pickProject}
                     value={project}
+                    {...theirFolders}
                   />
                   {workspaces.length > 0 && <Pick {...workspacePick} />}
+                  {/* Once another machine is linked; last of the left ones, so it moves none as the list comes. */}
+                  {machinePick ? <Pick {...machinePick} /> : null}
                   {offered ? <Pick {...browserPick} end /> : null}
                 </>
               }
@@ -312,6 +327,8 @@ export function NewTask({ home }: { home?: boolean }) {
                   providers={providers}
                 />
               }
+              // Another machine's files are kept there: one attached before the user picks another machine is left behind.
+              key={picks}
               label="First message"
               onSend={send}
               placeholder="Do anything"
@@ -321,7 +338,7 @@ export function NewTask({ home }: { home?: boolean }) {
               <PermissionsPick
                 onChange={pickPermissions}
                 provider={provider}
-                value={bare ? "full" : permissions}
+                value={full ? "full" : permissions}
               />
             </Composer>
           </div>
@@ -334,9 +351,99 @@ export function NewTask({ home }: { home?: boolean }) {
   );
 }
 
+// The machine a new task runs on: this one, or another linked machine by its key (start's `device`), kept as picked
+// and used while that machine is listed and on. Its folders, workspaces and browsers are its own: what is picked for
+// this machine (a project, an account, a browser) isn't sent there. `workspace`: the name of the one picked here.
+function useMachine(workspace: string | undefined) {
+  const devices = useZero((s) => s.devices);
+  const live = useZero((s) => s.status === "ready");
+  useEffect(() => {
+    if (live && !zero.state.devices) {
+      zero.loadDevices().catch(() => undefined);
+    }
+  }, [live]);
+  const { others } = useLeads();
+  const machineList = useMemo(
+    () => startMachines(devices, others),
+    [devices, others]
+  );
+  const [machine, setMachine] = useState(() => kept("machine"));
+  const on = keptMachine(machine, machineList);
+  const target = machineList.find((m) => m.key === on);
+  const theirProjects = useTheirProjects(on);
+  // The project picked for that machine, kept by it.
+  const [, keptAnother] = useState(0);
+  const theirProject = on ? kept(`project.${on}`) : null;
+  useEffect(() => {
+    if (on) {
+      zero.machineSpaces(on);
+    }
+  }, [on]);
+  const theirSpaces = useZero((s) => (on ? s.macSpaces?.[on] : undefined));
+  // Its workspace there by the name of the one picked here (as its tasks are listed back: homeOf), else its own default.
+  const theirSpace = theirSpaces?.find(
+    (w) => w.name.toLowerCase() === workspace?.toLowerCase()
+  )?.id;
+  const [picks, setPicks] = useState(0);
+  const pickMachine = useCallback((key: string) => {
+    const other = key === HERE ? null : key;
+    setMachine(other);
+    keep("machine", other);
+    attached = [];
+    setPicks((n) => n + 1);
+  }, []);
+  const pick: Choice | null =
+    machineList.length > 0
+      ? {
+          label: "Machine",
+          icon: "monitor",
+          value: on ?? HERE,
+          options: [
+            [HERE, "This machine"],
+            ...machineList.map((m): [string, string] => [m.key, m.name]),
+          ],
+          off: Object.fromEntries(
+            machineList.flatMap((m) => (m.off ? [[m.key, m.off]] : []))
+          ),
+          onChange: pickMachine,
+        }
+      : null;
+  const pickTheirProject = useCallback(
+    (path: string | null) => {
+      if (on) {
+        keep(`project.${on}`, path);
+        keptAnother((n) => n + 1);
+      }
+    },
+    [on]
+  );
+  // Where it starts there: never one of this machine's paths, only a folder that machine listed.
+  const there = on
+    ? {
+        device: on,
+        cwd:
+          (theirProjects && startFolder(theirProject, theirProjects)) ||
+          undefined,
+        workspace: theirSpace ?? null,
+      }
+    : null;
+  // The project chip's, there: that machine's folders and the one picked for it.
+  const theirFolders = target && {
+    machine: { ...target, projects: theirProjects },
+    value: theirProject,
+    onChange: pickTheirProject,
+  };
+  return { on, pick, picks, theirFolders, there };
+}
+
+// The Machine pick's value for this machine: no machine's key.
+const HERE = "here";
+
 interface Choice {
   icon: IconName;
   label: string;
+  // Options listed but not picked now, each with why (shown on hover).
+  off?: Record<string, string>;
   onChange: (v: string) => void;
   options: [string, string][];
   value: string;
@@ -350,6 +457,7 @@ function Pick({
   value,
   options,
   onChange,
+  off,
   end,
 }: Choice & { end?: boolean }) {
   return (
@@ -368,7 +476,7 @@ function Pick({
       </SelectTrigger>
       <SelectContent>
         {options.map(([v, name]) => (
-          <SelectItem key={v} value={v}>
+          <SelectItem disabled={!!off?.[v]} key={v} title={off?.[v]} value={v}>
             {name}
           </SelectItem>
         ))}

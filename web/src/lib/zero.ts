@@ -3000,6 +3000,8 @@ class Zero {
       permissions: Permissions;
       signin?: string;
       browser?: string;
+      // Another linked machine's key: the task starts there (federation.rs FORWARD), its id suffixed "@<its short id>".
+      device?: string;
     },
     images: string[] = [],
     previews: string[] = []
@@ -3112,18 +3114,25 @@ class Zero {
     if (!this.truth.devices) {
       this.loadDevices().catch(() => undefined);
     }
-    for (const key of order.filter((k) => !this.truth.macSpaces?.[k])) {
-      this.call("workspaces", { device: key }).then(
-        (got) =>
-          this.set({
-            macSpaces: {
-              ...this.truth.macSpaces,
-              [key]: (got as Workspace[] | undefined) ?? [],
-            },
-          }),
-        () => undefined
-      );
+    for (const key of order) {
+      this.machineSpaces(key);
     }
+  }
+  // Another machine's workspaces (`macSpaces`), read once. An away one refuses: read again when next asked.
+  machineSpaces(key: string) {
+    if (this.truth.macSpaces?.[key]) {
+      return;
+    }
+    this.call("workspaces", { device: key }).then(
+      (got) =>
+        this.set({
+          macSpaces: {
+            ...this.truth.macSpaces,
+            [key]: (got as Workspace[] | undefined) ?? [],
+          },
+        }),
+      () => undefined
+    );
   }
   private relist() {
     if (this.listing) {

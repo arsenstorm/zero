@@ -4,11 +4,14 @@ import {
   awayLine,
   deviceRows,
   homeOf,
+  keptMachine,
+  type Machine,
   machineName,
   machines,
   macNames,
   mirrored,
   notSeenLately,
+  startMachines,
 } from "./network";
 import type { Device } from "./settings";
 import type { BoardRow, Summary } from "./zero";
@@ -251,4 +254,45 @@ test("Devices: this browser, then by last seen; not seen for 30 days folds apart
     "old-phone",
     "old-join",
   ]);
+});
+
+test("New task lists the other machines by name, an offline one off with since when", () => {
+  const studio = {
+    ...device("e5", "Studio"),
+    state: "offline" as const,
+    lastSeen: 1000,
+  };
+  const browser = { ...device("b1", "Chrome"), kind: "browser" as const };
+  const relayed: Machine = {
+    key: "c9",
+    name: "Build box",
+    away: true,
+    since: null,
+    limitedUntil: null,
+    leads: [],
+  };
+  const list = startMachines(
+    [device("a1", "Mac mini"), studio, browser],
+    [relayed, { ...relayed, key: "a1", name: "Mac mini", away: false }],
+    1_000_000
+  );
+  expect(list.map((m) => [m.key, m.name])).toEqual([
+    ["c9", "Build box"],
+    ["a1", "Mac mini"],
+    ["e5", "Studio"],
+  ]);
+  expect(list[0].off).toBe("Offline");
+  expect(list[1].off).toBeNull();
+  expect(list[2].off).toStartWith("Offline since ");
+});
+
+test("New task's machine is kept while it is listed and on", () => {
+  const list = [
+    { key: "a1", name: "Mac mini", off: null },
+    { key: "e5", name: "Studio", off: "Offline" },
+  ];
+  expect(keptMachine("a1", list)).toBe("a1");
+  expect(keptMachine("e5", list)).toBeNull();
+  expect(keptMachine("gone", list)).toBeNull();
+  expect(keptMachine(null, list)).toBeNull();
 });

@@ -6,7 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { errorText, useZero, zero } from "../lib/zero";
+import type { StartOn } from "../lib/network";
+import { errorText, type Project, useZero, zero } from "../lib/zero";
 import {
   Dialog,
   DialogClose,
@@ -31,16 +32,21 @@ import {
 const NEW = "new";
 const ADD = "add";
 
+// On another machine (`machine`), its folders as its zerod lists them (useTheirProjects); none to add from here (its
+// folders aren't browsed from this one). One that can't list them yet: the chip off, the task in a new folder in its ~/Zero.
 export function ProjectPick({
   value,
   onChange,
   className,
+  machine,
 }: {
   value: string | null;
   onChange: (path: string | null) => void;
   className?: string;
+  machine?: StartOn & { projects: Project[] | null | undefined };
 }) {
-  const listed = useZero((s) => s.projects);
+  const here = useZero((s) => s.projects);
+  const listed = machine ? machine.projects : here;
   // Until zerod's list is read, the project kept from last time by its folder's name: a task sent then starts in it.
   const projects =
     listed ??
@@ -67,9 +73,11 @@ export function ProjectPick({
     [NEW]: "Project",
     [ADD]: "Add folder",
   };
+  const unlisted = machine?.projects === null;
   return (
     <>
       <Select
+        disabled={unlisted}
         items={items}
         onValueChange={picked((v) =>
           v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)
@@ -80,7 +88,11 @@ export function ProjectPick({
           aria-label="Project"
           className={className}
           ref={trigger}
-          title={chosen?.path}
+          title={
+            unlisted
+              ? `${machine?.name}'s folders can't be listed from here yet: the task starts in a new folder in ~/Zero there`
+              : chosen?.path
+          }
         >
           <Icon className="size-3.5 shrink-0" name="folder" />
           <SelectValue />
@@ -92,13 +104,17 @@ export function ProjectPick({
             </SelectItem>
           ))}
           <SelectItem value={NEW}>New folder in ~/Zero</SelectItem>
-          <SelectSeparator />
-          <SelectItem value={ADD}>
-            <span className="flex items-center gap-2">
-              <Icon className="size-4" name="plus" />
-              Add folder
-            </span>
-          </SelectItem>
+          {machine ? null : (
+            <>
+              <SelectSeparator />
+              <SelectItem value={ADD}>
+                <span className="flex items-center gap-2">
+                  <Icon className="size-4" name="plus" />
+                  Add folder
+                </span>
+              </SelectItem>
+            </>
+          )}
         </SelectContent>
       </Select>
       <AddFolder
@@ -109,6 +125,29 @@ export function ProjectPick({
       />
     </>
   );
+}
+
+// Another machine's project folders, as its zerod lists them: undefined while asked, null if it can't list them here.
+export function useTheirProjects(key: string | null) {
+  const [listed, setListed] = useState<{
+    key: string;
+    projects: Project[] | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!key) {
+      return;
+    }
+    let mine = true;
+    zero.call("projectFolders", { device: key }).then(
+      (got) =>
+        mine && setListed({ key, projects: (got as Project[] | null) ?? [] }),
+      () => mine && setListed({ key, projects: null })
+    );
+    return () => {
+      mine = false;
+    };
+  }, [key]);
+  return listed?.key === key ? listed.projects : undefined;
 }
 
 interface Listing {

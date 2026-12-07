@@ -256,3 +256,49 @@ export function deviceRows(
     })),
   ];
 }
+
+/** A machine New task can start a task on: another linked machine by its key (start's `device`), and why not now. */
+export interface StartOn {
+  key: string;
+  name: string;
+  off: string | null;
+}
+
+/**
+ * New task's other machines: the linked Macs and Linux machines in the devices list (zerod's page on its machine),
+ * then those only their tasks name (through the relay), by name. One offline is listed, off, with since when.
+ */
+export function startMachines(
+  devices: Device[] = [],
+  others: Machine[] = [],
+  now = Date.now()
+): StartOn[] {
+  const listed = devices
+    .filter((d) => d.kind === "mac")
+    .map((d) => ({
+      key: d.key,
+      name: d.name || "A machine",
+      off: offline(d, now),
+    }));
+  const named = others
+    .filter((m) => !listed.some((d) => d.key === m.key))
+    .map((m) => ({
+      key: m.key,
+      name: m.name,
+      off: m.away ? awayLine(m) : null,
+    }));
+  return [...listed, ...named].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function offline(d: Device, now: number) {
+  if (d.state === "online") {
+    return null;
+  }
+  return d.lastSeen
+    ? `Offline since ${stamp(d.lastSeen * 1000, now)}`
+    : "Offline";
+}
+
+/** The machine kept from the last New task, while it is listed and on; else none (this machine). */
+export const keptMachine = (kept: string | null, list: StartOn[]) =>
+  list.find((m) => m.key === kept && !m.off)?.key ?? null;
