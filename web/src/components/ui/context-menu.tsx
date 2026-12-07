@@ -11,8 +11,6 @@ import {
   useState,
 } from "react";
 import { haptic, inApp } from "../../lib/app-shell";
-import { openTab } from "../../lib/links";
-import { appLink, opensIn, services } from "../../lib/open-with";
 import {
   contentOf,
   imageName,
@@ -20,16 +18,30 @@ import {
   type Content as Offered,
   pageMenu,
 } from "../../lib/page-menu";
-import { useSlackWorkspaces } from "./anchor";
-import {
-  Drill,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "./dropdown-menu";
-import { Icon, IconFill } from "./icon";
+import { Drill, DropdownMenuSeparator } from "./dropdown-menu";
+import { IconFill } from "./icon";
 import { card } from "./look";
 
-const DATA_BLOB = /^(?<scheme>data|blob):/u;
+// The items for what a click is on (selected words, a link, an image) and for a field: out of the first load, read once
+// the page is idle after its first paint, long before a right-click. Until then, an empty-handed stand-in.
+type Items = typeof import("./context-menu-items");
+let loaded: Items | null = null;
+if (typeof window !== "undefined") {
+  (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
+    () => {
+      import("./context-menu-items").then((m) => {
+        loaded = m;
+      });
+    }
+  );
+}
+const MenuItems = {
+  ContentItems: (props: { content: Offered }) =>
+    loaded ? <loaded.ContentItems {...props} /> : null,
+  FieldItems: (props: { offer: FieldOffer; field: Field; paste: boolean }) =>
+    loaded ? <loaded.FieldItems {...props} /> : null,
+};
+type FieldOffer = Extract<NonNullable<Offer>, { kind: "field" }>;
 
 // A trigger's events, with Base UI's own handler they may stop.
 type Opening = Parameters<
@@ -159,9 +171,9 @@ export function RowMenu({
         style={text ? { WebkitTouchCallout: "inherit" } : undefined}
       />
       <Content>
-        {content ? (
+        {content && loaded ? (
           <>
-            <ContentItems content={content} />
+            <MenuItems.ContentItems content={content} />
             <DropdownMenuSeparator />
           </>
         ) : null}
@@ -173,117 +185,8 @@ export function RowMenu({
 
 const stopTouch = (e: Touching) => e.preventBaseUIHandler();
 
-const copy = (text: string) =>
-  navigator.clipboard?.writeText(text).catch(() => undefined);
-
-// As PNG, the one image type every browser's clipboard takes. The promise handed over at once keeps the click's
-// permission while the image is drawn.
-function copyImage(src: string) {
-  const png = new Promise<Blob>((done, fail) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => {
-      const canvas = Object.assign(document.createElement("canvas"), {
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
-      canvas.getContext("2d")?.drawImage(image, 0, 0);
-      canvas.toBlob(
-        (blob) => (blob ? done(blob) : fail(new Error("no image"))),
-        "image/png"
-      );
-    };
-    image.onerror = fail;
-    image.src = src;
-  });
-  navigator.clipboard
-    ?.write([new ClipboardItem({ "image/png": png })])
-    .catch(() => undefined);
-}
-
-// Another site's image: fetched first, as the browser ignores `download` across origins and would leave the app for
-// it; one that site won't hand over opens in a new tab.
-async function saveImage({ src, name }: { src: string; name: string }) {
-  const own =
-    DATA_BLOB.test(src) ||
-    new URL(src, location.href).origin === location.origin;
-  const href = own
-    ? src
-    : await fetch(src)
-        .then((r) => (r.ok ? r.blob() : Promise.reject()))
-        .then(
-          (b) => URL.createObjectURL(b),
-          () => null
-        );
-  if (!href) {
-    return openTab(src);
-  }
-  Object.assign(document.createElement("a"), { href, download: name }).click();
-  if (!own) {
-    setTimeout(() => URL.revokeObjectURL(href), 10_000);
-  }
-}
-
-// What the click is on, the browser's own items for it.
-function ContentItems({ content }: { content: Offered }) {
-  const { text, href, image } = content;
-  const copyText = useCallback(() => text && copy(text), [text]);
-  const open = useCallback(() => href && openTab(href), [href]);
-  // A service the user opens in its app: its app first, the browser after.
-  const slack = useSlackWorkspaces();
-  const found = href && !inApp ? appLink(href, slack) : null;
-  const app = found && opensIn(found.service) === "app" ? found : null;
-  const openApp = useCallback(() => app && location.assign(app.href), [app]);
-  const copyLink = useCallback(() => href && copy(href), [href]);
-  const copyIt = useCallback(() => image && copyImage(image.src), [image]);
-  const save = useCallback(() => image && saveImage(image), [image]);
-  return (
-    <>
-      {text ? (
-        <DropdownMenuItem onClick={copyText}>
-          <Icon name="copy" />
-          Copy
-        </DropdownMenuItem>
-      ) : null}
-      {href ? (
-        <>
-          {/* The iPhone app has no tabs: a tapped link opens in Safari. */}
-          {app ? (
-            <DropdownMenuItem onClick={openApp}>
-              <Icon name="arrow-up-right" />
-              {services[app.service].item}
-            </DropdownMenuItem>
-          ) : null}
-          {inApp ? null : (
-            <DropdownMenuItem onClick={open}>
-              <Icon name={app ? "globe" : "arrow-up-right"} />
-              {app ? "Open in browser" : "Open in new tab"}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={copyLink}>
-            <Icon name="link" />
-            Copy link
-          </DropdownMenuItem>
-        </>
-      ) : null}
-      {image ? (
-        <>
-          <DropdownMenuItem onClick={copyIt}>
-            <Icon name="image" />
-            Copy image
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={save}>
-            <Icon name="download" />
-            Save image
-          </DropdownMenuItem>
-        </>
-      ) : null}
-    </>
-  );
-}
-
 // What the page's menu works on: the field, and its selection as it was at the right-click (the menu takes the focus).
-interface Field {
+export interface Field {
   element: HTMLInputElement | HTMLTextAreaElement | HTMLElement;
   end: number | null;
   start: number | null;
@@ -342,26 +245,6 @@ function read(target: Element): { offer: Offer; field: Field | null } {
   return { offer, field: input ? { element: input, start, end } : null };
 }
 
-// The command in the field as the user left it: focus and selection back first, so React's state and undo follow.
-function inField(field: Field, run: () => void) {
-  const { element, start, end } = field;
-  element.focus();
-  if (
-    (element instanceof HTMLInputElement ||
-      element instanceof HTMLTextAreaElement) &&
-    start !== null &&
-    end !== null
-  ) {
-    element.setSelectionRange(start, end);
-  }
-  if (
-    document.activeElement === element ||
-    element.contains(document.activeElement)
-  ) {
-    run();
-  }
-}
-
 const clipboardRead = async () => {
   if (!navigator.clipboard?.readText) {
     return false;
@@ -410,7 +293,8 @@ export function PageMenu({ children }: { children: ReactNode }) {
     // still opens for it.
     (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented = false;
     const { offer: offered, field: fieldAt } = read(e.target as Element);
-    if (!offered) {
+    // Its items not read yet (a right-click in the page's first moments): no empty menu.
+    if (!(offered && loaded)) {
       return e.preventBaseUIHandler();
     }
     setOpened({ offer: offered, field: fieldAt, paste: false });
@@ -420,35 +304,6 @@ export function PageMenu({ children }: { children: ReactNode }) {
   }, []);
   const offer = opened?.offer;
   const field = opened?.field;
-  const cut = useCallback(
-    () => field && inField(field, () => document.execCommand("cut")),
-    [field]
-  );
-  const copyField = useCallback(
-    () => field && inField(field, () => document.execCommand("copy")),
-    [field]
-  );
-  const pasteIn = useCallback(
-    () =>
-      field &&
-      navigator.clipboard.readText().then(
-        (text) =>
-          inField(field, () => document.execCommand("insertText", false, text)),
-        () => undefined
-      ),
-    [field]
-  );
-  const selectAll = useCallback(
-    () =>
-      field &&
-      inField(field, () =>
-        field.element instanceof HTMLInputElement ||
-        field.element instanceof HTMLTextAreaElement
-          ? field.element.select()
-          : document.execCommand("selectAll")
-      ),
-    [field]
-  );
   return (
     <Primitive.Root>
       <Primitive.Trigger
@@ -462,30 +317,15 @@ export function PageMenu({ children }: { children: ReactNode }) {
       </Primitive.Trigger>
       <Content className="min-w-44">
         {offer?.kind === "field" && field && (
-          <>
-            <DropdownMenuItem disabled={!offer.cut} onClick={cut}>
-              <Icon name="scissors" />
-              Cut
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!offer.copy} onClick={copyField}>
-              <Icon name="copy" />
-              Copy
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!(offer.paste && opened?.paste)}
-              onClick={pasteIn}
-            >
-              <Icon name="clipboard-arrow-in" />
-              Paste
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={selectAll}>
-              <Icon name="select-area" />
-              Select all
-            </DropdownMenuItem>
-          </>
+          <MenuItems.FieldItems
+            field={field}
+            offer={offer}
+            paste={!!opened?.paste}
+          />
         )}
-        {offer?.kind === "content" && <ContentItems content={offer} />}
+        {offer?.kind === "content" && (
+          <MenuItems.ContentItems content={offer} />
+        )}
       </Content>
     </Primitive.Root>
   );
