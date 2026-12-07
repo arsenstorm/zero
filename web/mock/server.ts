@@ -6006,6 +6006,11 @@ export const ops: Record<
     return null;
   },
   reply: (_ws, r) => answer(textOf(r, "ask"), maybeTextOf(r, "text")),
+  // A run's sudo given its password on the run's card, or told none comes (no text): zerod answers null.
+  runPassword: (_ws, r) => {
+    textOf(r, "ask");
+    return null;
+  },
   // Esc after an answer: the card waits again (what the mock already told the task stays said).
   takeBack: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
