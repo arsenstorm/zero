@@ -378,7 +378,7 @@ function WithCode() {
           </p>
         </div>
         <button
-          className="bg-knob text-on-knob h-11 rounded-xl text-[15px] font-medium transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-40"
+          className="bg-knob text-on-knob h-11 rounded-xl text-[15px] font-medium transition-[opacity] duration-150 ease-out active:brightness-90 disabled:opacity-40"
           disabled={!code.trim() || pairing}
           type="submit"
         >

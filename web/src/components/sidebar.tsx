@@ -981,7 +981,7 @@ export function LinkLine() {
 
 // What floats at the phone list's foot: a pill, 52 px, over the list.
 const afloat =
-  "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg transition-[scale] duration-150 active:scale-[0.97]";
+  "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg duration-150";
 
 // A lead and, shown, its workers, a row each on a branch from under its title, with no gap between them: the branch
 // runs unbroken. `holder`: the worker row that holds a

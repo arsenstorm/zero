@@ -22,20 +22,20 @@ export const chip = `${fact} transition-colors duration-150 hover:bg-hover hover
 // A plain button (a dialog's Cancel): ink words, a fill on hover.
 // A dialog's buttons: on a phone 44 px to hit around the same 36 px look, as `ghost`.
 export const button =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] disabled:opacity-40 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color] duration-150 hover:bg-hover active:brightness-90 disabled:opacity-40 md:h-8";
 // The one main action of a view: filled.
 export const primary =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-40 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[filter] duration-150 active:brightness-90 disabled:opacity-40 md:h-8";
 // A destructive dialog's confirm: filled red.
 export const danger =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-40 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[filter] duration-150 active:brightness-90 disabled:opacity-40 md:h-8";
 // A page's destructive action in its last row: red words on a red tint.
 export const dangerSoft =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color,scale] duration-150 hover:bg-red/15 active:scale-[0.96] disabled:opacity-40 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color] duration-150 hover:bg-red/15 active:brightness-90 disabled:opacity-40 md:h-8";
 // A secondary action in a row or a heading: muted words, a fill on hover; on a phone, 44 px to hit, as often the row's
 // only target, around the same 36 px look.
 export const ghost =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color] duration-150 hover:bg-hover hover:text-ink active:brightness-90 disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
 // A pick of a few drawn as buttons: a radio, hidden in its label, which shows the pick (has-checked:) and the focus.
 export const radio =
   "cursor-default select-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)";
@@ -46,7 +46,7 @@ export const hit =
 export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`;
 // A button that is only its icon, in a row or at a page's top (a row's ⋯, Copy, New scratchpad): what it does on hover.
 export const iconButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color] duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
 // A settings group (and any card on a settings page): one raised surface on the page, as the Mac's grouped settings,
 // its rows divided by hairlines. A row's text is 16 px in from the card's edges unless the row sets its own padding
 // (`:where` weighs nothing, so any padding class on the li wins); a lit row is square, the card's corners clip it.
@@ -57,7 +57,7 @@ export const group = `${surface} overflow-hidden divide-y divide-line [:where(&>
 // A setting's control at the end of its row (a choice, Change…): a round pill tinted from the card's fill, flat, so it
 // reads as a control and not as words; its hover a tint over its own fill; on a phone 44 px to hit around a 36 px look.
 export const control =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--raised),var(--ink)_9%)] px-3.5 text-sm font-medium text-ink transition-[scale] duration-150 select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 active:scale-[0.96] disabled:opacity-40 disabled:before:opacity-0 disabled:active:scale-100 data-[popup-open]:before:opacity-100 md:h-[30px] md:px-[13px] md:text-[13px]";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--raised),var(--ink)_9%)] px-3.5 text-sm font-medium text-ink duration-150 select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 disabled:opacity-40 disabled:before:opacity-0 data-[popup-open]:before:opacity-100 md:h-[30px] md:px-[13px] md:text-[13px]";
 
 // A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines.
 const well =

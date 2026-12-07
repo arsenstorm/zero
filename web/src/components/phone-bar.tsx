@@ -68,7 +68,7 @@ export function PhoneBar({
       // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
       <Link
         aria-label="Tasks"
-        className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color,scale] duration-150 after:absolute after:-inset-0.5 active:scale-[0.96]"
+        className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color] duration-150 after:absolute after:-inset-0.5"
         to="/"
       >
         <Icon className="size-5" name="menu-2" />

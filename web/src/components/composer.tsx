@@ -894,7 +894,7 @@ function SendOrStop({
       <Tooltip>
         <TooltipTrigger
           aria-label="Stop"
-          className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
+          className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90 md:size-7 md:before:-inset-2"
           onClick={stop}
           type="button"
         >
@@ -908,7 +908,7 @@ function SendOrStop({
     <Tooltip>
       <TooltipTrigger
         aria-label={button.label}
-        className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:text-white md:size-7 md:before:-inset-2"
+        className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90 disabled:text-white md:size-7 md:before:-inset-2"
         // The button's own disabled: the trigger's prop would only keep the tip shut.
         render={
           <button

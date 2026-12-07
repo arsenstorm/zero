@@ -132,7 +132,7 @@ const cardFade =
 // One small outlined button for every empty state's way out: 28 px, a hairline, the page's own fill; 44 px to hit on
 // a phone.
 export const emptyAction =
-  "relative inline-flex h-7 items-center gap-1.5 rounded-lg border border-stroke bg-page px-[11px] text-[13px] font-medium text-ink transition-[background-color,scale] duration-150 after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-hover active:scale-[0.96] disabled:opacity-60 md:after:hidden";
+  "relative inline-flex h-7 items-center gap-1.5 rounded-lg border border-stroke bg-page px-[11px] text-[13px] font-medium text-ink transition-[background-color] duration-150 after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-hover disabled:opacity-60 md:after:hidden";
 
 // Nothing to show, said the same way everywhere: what is missing (`title`), why or where it may be (`detail`), and the
 // way out (`children`, `emptyAction` buttons or links). Behind the words, the page itself, ghosted (`ghost`): its own

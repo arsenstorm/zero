@@ -173,7 +173,7 @@ function Controls({
       {!paused && (
         <button
           aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-          className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
+          className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
           onClick={send}
           title={working ? "Send it now, mid-turn" : "Send it now"}
           type="button"

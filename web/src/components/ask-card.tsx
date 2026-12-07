@@ -499,7 +499,7 @@ function Row({
   const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
-      className={`${row} ${words ? open : ""} enabled:hover:bg-selected focus-visible:bg-selected transition-[background-color,scale,opacity] duration-150 ease-out enabled:active:scale-[0.99] disabled:cursor-default ${chosen ? "!bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
+      className={`${row} ${words ? open : ""} enabled:hover:bg-selected focus-visible:bg-selected transition-[background-color,opacity] duration-150 ease-out disabled:cursor-default ${chosen ? "!bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
       disabled={picked !== null}
       onClick={choose}
       ref={index === 0 ? ref : undefined}
@@ -1044,8 +1044,8 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
         aria-disabled={stopping || undefined}
         className={
           quiet
-            ? "text-red hover:bg-hover relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 active:scale-[0.96] aria-disabled:opacity-50"
-            : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
+            ? "text-red hover:bg-hover relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 aria-disabled:opacity-50"
+            : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[background-color,opacity] duration-150 ease-out aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         }
         onClick={stop}
         ref={carry}
@@ -1278,7 +1278,7 @@ function Words({
       />
       {words || files.length ? (
         <button
-          className="bg-knob text-on-knob relative -my-0.5 h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-[5px] active:scale-[0.96] disabled:opacity-50 pointer-coarse:-my-1 pointer-coarse:h-8 pointer-coarse:px-3"
+          className="bg-knob text-on-knob relative -my-0.5 h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-[5px] active:brightness-90 disabled:opacity-50 pointer-coarse:-my-1 pointer-coarse:h-8 pointer-coarse:px-3"
           disabled={busy || waiting}
           title={waiting ? "Waiting for the files to upload" : undefined}
           type="submit"

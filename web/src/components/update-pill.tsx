@@ -48,7 +48,7 @@ export function UpdateCard() {
         </p>
       </div>
       <button
-        className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[scale,opacity] duration-150 hover:opacity-90 active:scale-[0.96]"
+        className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[opacity] duration-150 hover:opacity-90 active:brightness-90"
         disabled={busy}
         onClick={go}
         title={title}

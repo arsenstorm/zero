@@ -335,7 +335,7 @@ export function Sheet({
           {!locked && (
             <button
               aria-label="Close"
-              className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-[color,background-color,scale] duration-150 active:scale-[0.96] md:size-7"
+              className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-[color,background-color] duration-150 md:size-7"
               onClick={onClose}
               type="button"
             >
@@ -484,7 +484,7 @@ function AgentTile({
   const change = useCallback(() => pick(cli), [pick, cli]);
   return (
     <label
-      className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.98] has-checked:ring-[1.5px] md:flex-col md:items-start`}
+      className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow] duration-150 ring-inset not-has-checked:hover:ring-1 has-checked:ring-[1.5px] md:flex-col md:items-start`}
     >
       <input
         checked={checked}
@@ -1043,7 +1043,7 @@ function ModelAgent({
   const change = useCallback(() => pick(cli), [pick, cli]);
   return (
     <label
-      className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.97] has-checked:ring-[1.5px] md:h-9`}
+      className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow] duration-150 ring-inset not-has-checked:hover:ring-1 has-checked:ring-[1.5px] md:h-9`}
     >
       <input
         checked={checked}
