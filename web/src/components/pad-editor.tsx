@@ -261,7 +261,8 @@ export default function PadEditor(props: PadEditorProps) {
           } else if (link?.place === "tab") {
             const app = appFor(
               link.href,
-              zero.state.integrations?.slack?.map((w) => w.team)
+              zero.state.integrations?.slack?.map((w) => w.team) ??
+                zero.state.linkHints?.slackTeams
             );
             if (app) {
               location.assign(app);

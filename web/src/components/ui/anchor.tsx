@@ -13,7 +13,11 @@ const none: SlackWorkspace[] = [];
 /** The connected Slack workspaces, whose links the Slack app opens by their ids. */
 export function useSlackWorkspaces() {
   const slack = useZero((s) => s.integrations?.slack);
-  return useMemo(() => slack?.map((w) => w.team) ?? none, [slack]);
+  const hinted = useZero((s) => s.linkHints?.slackTeams);
+  return useMemo(
+    () => slack?.map((w) => w.team) ?? hinted ?? none,
+    [slack, hinted]
+  );
 }
 
 // Every link whose address comes from data: where it opens is lib/links' to say, never the caller's. Another site in

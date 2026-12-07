@@ -262,6 +262,8 @@ export interface Integrations {
 export interface LinkHints {
   githubRepos?: string[];
   linearTeams?: Record<string, string>;
+  /** The connected Slack workspaces, so a Slack link opens in the app from the first paint. */
+  slackTeams?: { id: string; domain: string }[];
 }
 
 // Slack's page for making Zero's app in a workspace, filled in from its manifest (ZeroCore's Slack.createAppURL), with
