@@ -373,6 +373,11 @@ fn create(ask: Map<String, Value>, finish: impl Fn(&Value)) -> ! {
     if reply["op"] == "error" {
         fail(&format!("zero: {}", reply["message"].as_str().unwrap_or("Zero refused the ask")));
     }
+    // A worker's ask, given to its lead instead: where it went and how the turn ends.
+    if reply["op"] == "passed" {
+        println!("{}", reply["message"].as_str().unwrap_or("Zero gave this to your lead."));
+        std::process::exit(0)
+    }
     let Some(id) = reply["id"].as_str().filter(|_| reply["op"] == "created") else { fail("zero: no reply from Zero.app") };
     if is_async() {
         println!("{id}");
@@ -586,7 +591,8 @@ pub fn question() -> ! {
 /// Asks one thing and waits for its end, without exiting; None when Zero can't be reached.
 fn ask_and_wait(ask: Map<String, Value>) -> Option<Value> {
     let mut socket = Socket::connect(&wire::ask_socket()).ok()?;
-    socket.send(&json!({"op": "create", "ask": ask, "wait": true}));
+    // A hook's: its answer goes back to Claude Code, so it's the user's even from a worker.
+    socket.send(&json!({"op": "create", "ask": ask, "wait": true, "hook": true}));
     socket.reply().filter(|r| r["op"] == "created")?;
     while let Some(response) = socket.reply() {
         if response["op"] == "done" {
@@ -597,7 +603,7 @@ fn ask_and_wait(ask: Map<String, Value>) -> Option<Value> {
 }
 
 const HUMAN: &str = "The user typed this in the terminal and is at the keyboard: answer them here in the chat. This turn needs no Zero note and no [zero: …] ending, and anything you'd ask them, ask here.";
-const WORKER: &str = "You were started from a brief by a lead agent: report to that lead as the brief says, not to the user. Don't post Zero notes or asks and don't end turns with [zero: …]. Only use zero run, with --why, for a command only the user can run on their Mac.";
+const WORKER: &str = "You were started from a brief by a lead agent: report to that lead as the brief says, not to the user. Don't post Zero notes and don't end turns with [zero: …]. In Zero, your zero ask, zero run and zero approve go to that lead, not the user: use them only for what you can't do or decide yourself.";
 
 /// The plugin's UserPromptSubmit hook. Works out who sent the prompt: a background result (machinery), Zero (an answer
 /// or a message from the inbox), the lead (a worker's brief), or the user typing in the terminal. Records it for the

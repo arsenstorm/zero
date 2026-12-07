@@ -137,7 +137,13 @@ pub struct Inbox {
     conversations: std::sync::OnceLock<Conversations>,
     /// What an approved MCP server ask does (server.rs): given once.
     mcp: std::sync::OnceLock<McpApply>,
+    /// Gives a worker's words to its live lead (server.rs): given once.
+    to_lead: std::sync::OnceLock<ToLead>,
 }
+
+/// Gives `text` to the live lead of the worker `agent` is, as a message from it: what the worker is told of it, or None
+/// when it has no live lead.
+pub type ToLead = Box<dyn Fn(&AgentIdentity, &str) -> Option<String> + Send + Sync>;
 
 /// Keeps and gives out the MCP server of an ask the user approved (`zero mcp add`): what its task is told of it.
 pub type McpApply = Arc<dyn Fn(Ask) -> Fut<'static, Result<String, String>> + Send + Sync>;
@@ -174,6 +180,7 @@ impl Inbox {
             workers: std::sync::OnceLock::new(),
             conversations: std::sync::OnceLock::new(),
             mcp: std::sync::OnceLock::new(),
+            to_lead: std::sync::OnceLock::new(),
         });
         inbox.load();
         inbox
@@ -216,6 +223,60 @@ impl Inbox {
         let _ = self.workers.set(test);
     }
 
+    /// How to reach a worker's lead, given once.
+    pub fn know_leads(&self, to_lead: ToLead) {
+        let _ = self.to_lead.set(to_lead);
+    }
+
+    /// An ask a worker's agent made (a question, choice, run or approval; not an MCP server, which only the user
+    /// approves): no card. Its lead is given it as a message from the worker, and answers with its own powers (`zero
+    /// send`, running it, its own ask of the user): nothing a lead does counts as the user's answer. What the worker is
+    /// told, or None (no live lead): asked of the user as ever.
+    pub fn pass_up(&self, ask: &Ask) -> Option<String> {
+        if !matches!(ask.kind, AskKind::Question | AskKind::Choice | AskKind::Run | AskKind::Approve) || ask.mcp.is_some() {
+            return None;
+        }
+        self.to_lead.get()?(&ask.agent, &Self::for_lead(ask))
+    }
+
+    /// A worker's ask in words for its lead: what it asks, and how to answer.
+    fn for_lead(ask: &Ask) -> String {
+        let worker = ask.agent.reference.as_deref().or_else(|| ask.agent.name.strip_prefix("zerod-")).unwrap_or(&ask.agent.name);
+        let said = |text: &Option<String>| text.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
+        let mut lines = vec![];
+        let reply = format!("zero send {worker} \"…\"");
+        match ask.kind {
+            AskKind::Run => {
+                let place = said(&ask.cwd).map(|cwd| format!(" in {cwd}")).unwrap_or_default();
+                lines.push(format!("Your worker wants this command run{place}:\n{}", said(&ask.command).unwrap_or_default()));
+                lines.push(format!("Why: {}", ask.body.trim()));
+                lines.push(format!(
+                    "Run it yourself if you can and send it what it needs ({reply}). If only the user can run it, ask them with your own zero run."
+                ));
+            }
+            _ => {
+                let approve = ask.kind == AskKind::Approve;
+                // `zero ask --title`: the title a label, the question its body. An approval: the title says what.
+                let (question, more) = match ask.body.trim() {
+                    "" => (ask.title.trim(), ""),
+                    body if approve => (ask.title.trim(), body),
+                    body => (body, ""),
+                };
+                lines.push(format!("Your worker {}: {question}", if approve { "asks you to approve" } else { "asks you" }));
+                lines.extend((!more.is_empty()).then(|| more.to_string()));
+                lines.extend(said(&ask.detail));
+                if ask.kind == AskKind::Choice {
+                    lines.push(format!("Options: {}", ask.options.join("; ")));
+                }
+                lines.extend(said(&ask.command).map(|code| format!("```\n{code}\n```")));
+                lines.extend(said(&ask.why).map(|why| format!("Why: {why}")));
+                lines.extend(said(&ask.context));
+                lines.push(format!("Answer it with {reply}. If only the user can answer, ask them with your own zero ask."));
+            }
+        }
+        format!("(Zero gives a worker's asks to its lead, not the user.)\n{}", lines.join("\n"))
+    }
+
     /// How to read a task's conversation, given once.
     pub fn know_conversations(&self, read: Conversations) {
         let _ = self.conversations.set(read);
@@ -246,6 +307,8 @@ impl Inbox {
             Self::shown_whole(ask.cwd.as_deref().unwrap_or(""), "folder", FOLDER, false)?;
         }
         self.pictures(ask)?;
+        // What a card draws of a Linear write is zerod's own to say (server/integrations.rs), never an agent's.
+        ask.linear = None;
         self.about(ask)
     }
 

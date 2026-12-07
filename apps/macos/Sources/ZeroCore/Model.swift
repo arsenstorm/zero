@@ -322,12 +322,16 @@ public struct Request: Codable, Sendable {
     public var text: String?
     /// For `list`: only the asks still open.
     public var open: Bool?
-    public init(op: String, ask: Ask? = nil, id: String? = nil, wait: Bool? = nil, agent: String? = nil, text: String? = nil) {
-        self.op = op; self.ask = ask; self.id = id; self.wait = wait; self.agent = agent; self.text = text
+    /// For `create`: asked by Claude Code's hooks, whose answer goes back to the CLI: the user's, even from a worker.
+    public var hook: Bool?
+    public init(
+        op: String, ask: Ask? = nil, id: String? = nil, wait: Bool? = nil, agent: String? = nil, text: String? = nil, hook: Bool? = nil
+    ) {
+        self.op = op; self.ask = ask; self.id = id; self.wait = wait; self.agent = agent; self.text = text; self.hook = hook
     }
 }
 
-/// `op`: created | ask | asks | output | done | error.
+/// `op`: created | passed (a worker's ask, given to its lead) | ask | asks | output | done | error.
 public struct Response: Codable, Sendable {
     public var op: String
     public var id: String?

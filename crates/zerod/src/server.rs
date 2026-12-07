@@ -515,12 +515,32 @@ pub fn know_endings(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     );
 }
 
-/// The inbox tells a worker (a task under a lead) by the daemon's sessions: its done is its lead's to judge.
+/// The inbox tells a worker (a task under a lead) by the daemon's sessions: its done is its lead's to judge, and its
+/// asks its lead's to take (Inbox::pass_up), given to it as the worker's message while it's live. A lead put away (and
+/// its workers with it) isn't brought back for one: the ask is the user's, as before.
 pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
-    let daemon = Arc::downgrade(daemon);
+    let (workers, leads) = (Arc::downgrade(daemon), Arc::downgrade(daemon));
+    let session =
+        |agent: &crate::ask::AgentIdentity| agent.reference.clone().or_else(|| agent.name.strip_prefix("zerod-").map(String::from));
     inbox.know_workers(Box::new(move |agent| {
-        let session = agent.reference.as_deref().or_else(|| agent.name.strip_prefix("zerod-"));
-        daemon.upgrade().zip(session).and_then(|(daemon, id)| daemon.get(id)).is_some_and(|c| c.parent.is_some())
+        workers.upgrade().zip(session(agent)).and_then(|(daemon, id)| daemon.get(&id)).is_some_and(|c| c.parent.is_some())
+    }));
+    inbox.know_leads(Box::new(move |agent, text| {
+        let daemon = leads.upgrade()?;
+        let worker = daemon.summary(&session(agent)?)?;
+        let lead = daemon.summary(worker.parent.as_deref()?)?;
+        // Held like its other messages (a blocking ask of its own, the user's pause): the worker's told why.
+        let held = daemon.notify_from(&lead.id, &worker.id, text).ok()?;
+        let id = &lead.id;
+        let mut told = format!(
+            "Zero gave this to your lead, {} ({id}), not the user: a worker's asks go to its lead. Its answer comes to you as a \
+             message: end your turn [zero: waiting on {id}].",
+            crate::bridge::label(&lead)
+        );
+        if let Some(why) = held {
+            told.push_str(&format!(" Your lead {why}."))
+        }
+        Some(told)
     }));
 }
 

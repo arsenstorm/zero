@@ -30,7 +30,7 @@ connections in Zero, no tokens needed.";
 fn zero_tools() -> Vec<Value> {
     let string = |about: &str| json!({"type": "string", "description": about});
     vec![
-        json!({"name": "zero_ask", "description": "Asks the user, in Zero's inbox: a question, or a choice with options. End your turn with [zero: asked <id>]; the answer comes to you as a message.",
+        json!({"name": "zero_ask", "description": "Asks the user, in Zero's inbox: a question, or a choice with options. End your turn with [zero: asked <id>]; the answer comes to you as a message. A worker's goes to its lead instead, as its message: the result says so.",
                "inputSchema": {"type": "object", "required": ["question"], "properties": {
                    "question": string("The question, one line."),
                    "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, if it's one of a few, the one you recommend first. \"Label|what it leads to\" says, in a line, what picking it does."},
@@ -41,7 +41,7 @@ fn zero_tools() -> Vec<Value> {
                    "code": string("A command or snippet the question is about, shown as code."),
                    "about": string("The heading of yours it's about, as \"#bench-plan\" (GitHub's anchor); left out, your words just before it."),
                    "block": {"type": "boolean", "description": "You can't go on without the answer: Zero holds your other events until it's answered."}}}}),
-        json!({"name": "zero_run", "description": "Asks the user to run a command on their Mac (their credentials, their access); its output comes back to you as a message. End your turn with [zero: asked <id>].",
+        json!({"name": "zero_run", "description": "Asks the user to run a command on their Mac (their credentials, their access); its output comes back to you as a message. End your turn with [zero: asked <id>]. A worker's goes to its lead instead, as its message: the result says so.",
                "inputSchema": {"type": "object", "required": ["command", "why"], "properties": {
                    "command": string("The command."), "why": string("What you need its output for."), "cwd": string("Where to run it; left out, the task's folder.")}}}),
         json!({"name": "zero_mcp", "description": "Proposes an MCP server for the user to approve in Zero: a new one, or a change of the one there of that name (zero_mcp_list shows them). Once approved, Zero keeps it for the workspaces it names (by default: a new one for this task's, a changed one for its own) and gives it to their running tasks at once (Codex at its next turn); the answer names its tools. End your turn with [zero: asked <id>].",
@@ -215,6 +215,9 @@ where
                 Ok(_) if note => json!({"content": [{"type": "text", "text": "Noted."}], "isError": false}),
                 Ok(made) if made["done"] == true => {
                     json!({"content": [{"type": "text", "text": "Marked done. End your turn with [zero: done]."}], "isError": false})
+                }
+                Ok(made) if made["passed"].is_string() => {
+                    json!({"content": [{"type": "text", "text": made["passed"]}], "isError": false})
                 }
                 Ok(made) if made["blocked"] == true => {
                     json!({"content": [{"type": "text", "text": "Marked blocked. End your turn with [zero: blocked]."}], "isError": false})

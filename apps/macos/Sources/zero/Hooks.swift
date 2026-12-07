@@ -11,7 +11,7 @@ func hookReply(_ object: [String: Any]) -> Never {
 /// nil when Zero can't be reached.
 func askAndWait(_ ask: Ask) -> Ask? {
     guard let socket = try? UnixSocket.connect(path: Paths.socket) else { return nil }
-    try? socket.send(Request(op: "create", ask: ask, wait: true))
+    try? socket.send(Request(op: "create", ask: ask, wait: true, hook: true))
     guard let reply = socket.receive(Response.self), reply.op == "created" else { return nil }
     while let response = socket.receive(Response.self) {
         if response.op == "done" { return response.ask }
@@ -125,7 +125,7 @@ private func optionDescriptions(_ item: [String: Any]) -> String? {
         case "human":
             "The user typed this in the terminal and is at the keyboard: answer them here in the chat. This turn needs no Zero note and no [zero: …] ending, and anything you'd ask them, ask here."
         case "worker":
-            "You were started from a brief by a lead agent: report to that lead as the brief says, not to the user. Don't post Zero notes or asks and don't end turns with [zero: …]. Only use zero run, with --why, for a command only the user can run on their Mac."
+            "You were started from a brief by a lead agent: report to that lead as the brief says, not to the user. Don't post Zero notes and don't end turns with [zero: …]. In Zero, your zero ask, zero run and zero approve go to that lead, not the user: use them only for what you can't do or decide yourself."
         default: nil
         }
     guard let context else { exit(0) }

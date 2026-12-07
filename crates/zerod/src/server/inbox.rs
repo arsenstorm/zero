@@ -109,6 +109,10 @@ fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         ask.waits = Some(false)
     }
     zerod.inbox.admit(&mut ask)?;
+    // A worker's ask is its lead's (Inbox::pass_up): no card, the worker told where it went.
+    if let Some(told) = zerod.inbox.pass_up(&ask) {
+        return Ok(json!({"passed": told}));
+    }
     let made = if ask.mcp.is_some() { zerod.inbox.create_mcp(ask) } else { zerod.inbox.create(ask, false) };
     Ok(json!({"id": made.id}))
 }

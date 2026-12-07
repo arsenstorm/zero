@@ -236,6 +236,8 @@ mod windows;
 #[cfg(unix)]
 mod wire;
 #[cfg(unix)]
+mod worker_asks;
+#[cfg(unix)]
 mod workspaces;
 #[cfg(unix)]
 mod zero_browser;

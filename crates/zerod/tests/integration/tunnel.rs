@@ -26,7 +26,7 @@ pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
 }
 
 /// A zerod on its own home whose tasks run `runtime`.
-fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod::server::Zerod {
+pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod::server::Zerod {
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let integrations = zerod::integrations::Integrations::open(home, commands());
     zerod::server::Zerod {

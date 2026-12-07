@@ -426,6 +426,14 @@ fn ask_waits_for_the_answer_and_exits_as_it_ended() {
     assert!(ran.sent.is_empty());
 }
 
+/// A worker's ask, given to its lead: zerod's words printed, nothing waited on.
+#[test]
+fn a_workers_ask_passed_to_its_lead_says_so() {
+    let zero = Zero::new("ask-passed", |_, _| vec![json!({"op": "passed", "message": "Zero gave this to your lead."})]);
+    let ran = zero.run(&["run", "make bench", "--why", "To time it."], &[], "");
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Zero gave this to your lead.\n", Some(0)));
+}
+
 #[test]
 fn ask_async_prints_the_id_and_returns() {
     let zero = Zero::new("ask-async", created);
@@ -668,7 +676,10 @@ fn question_hook_turns_each_question_into_an_ask() {
     let fields = json!({"cwd": "/w", "options": ["Red", "Something else…"], "detail": "Red: warm"});
     assert_eq!(
         ran.sent,
-        [("asks".into(), json!({"op": "create", "ask": ask("choice", "Colour", "Which colour?", 0, shell(), fields), "wait": true}))]
+        [(
+            "asks".into(),
+            json!({"op": "create", "ask": ask("choice", "Colour", "Which colour?", 0, shell(), fields), "wait": true, "hook": true})
+        )]
     );
     let mut updated = input.clone();
     updated["answers"] = json!({"Which colour?": "blue"});

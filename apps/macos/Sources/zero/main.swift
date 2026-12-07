@@ -21,6 +21,8 @@ func usage(help: Bool = false) -> Never {
                        runs on the user's Mac after they press Run; a script file's contents are shown to them
                        --allow: the command is PREFIX and one file path (a read-only query run with a different file each
                        time); the user can allow that kind for the rest of the task, and later ones run without asking
+                       from a worker (a task under a lead), ask, approve and run go to its lead as its messages, not
+                       to the user: Zero says so, and the lead's answer comes as a message
           zero note    "where you are now" [--waiting] [--needs "what the user should do, when they can"]
                        (no answer; sets your agent's dot and its row on Zero's board: working, or waiting on something
                        other than the user; --needs, Over to you: done on your side, a step left that only they can

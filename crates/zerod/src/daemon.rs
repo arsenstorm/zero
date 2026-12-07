@@ -216,7 +216,8 @@ token, and say exactly what would unblock you; your lead takes it to the user), 
 Don't repeat your answer; do what's missing and end.";
 /// What a task the user moved under a lead is told, after who its lead is: a spawned worker's terms.
 pub const WORKER_NOW: &str = "You're a worker: your lead hears how you end, not the user. Your final answer is your report \
-to it; anything you need from the user goes through your lead, except a command only their Mac can run (`zero run --why`). \
+to it. Your asks (`zero ask`, `zero run`, `zero approve`) go to your lead as your messages, not to the user: it answers \
+with `zero send`, and takes to the user what only they can do. \
 A worker's done is its lead's to judge: `zero done` marks it at once.";
 /// What a worker the user detached from its lead is told: it's a task of its own, its endings a lead's.
 pub const ON_YOUR_OWN: &str = "You answer to the user directly now: reach them through zero ask, zero run or zero note, and \

@@ -25,6 +25,9 @@ struct Request {
     text: Option<String>,
     /// For `list`: only the asks still open.
     open: Option<bool>,
+    /// For `create`: asked by Claude Code's hooks (its own question picker, a tool's permission), whose answer goes
+    /// back to the CLI: the user's, even from a worker.
+    hook: Option<bool>,
 }
 
 #[derive(Serialize, Default)]
@@ -133,8 +136,13 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 send(&mut out, error(message)).await;
                 return;
             }
-            // What a card draws of a Linear write is zerod's own to say (server/integrations.rs).
-            incoming.linear = None;
+            // A worker's ask is its lead's (Inbox::pass_up): no card, the worker told where it went.
+            if request.hook != Some(true)
+                && let Some(told) = inbox.pass_up(&incoming)
+            {
+                send(&mut out, Response { op: "passed", message: Some(told), ..Default::default() }).await;
+                return;
+            }
             let waits = request.wait.unwrap_or(true);
             if !waits {
                 incoming.waits = Some(false)

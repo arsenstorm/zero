@@ -95,6 +95,8 @@ func reason(_ ask: Ask) -> String? {
     guard let reply = socket.receive(Response.self) else { fail("zero: no reply from Zero.app") }
     // Refused by Zero (text under it too long, an --about heading that isn't there): what to fix, not "no reply".
     if reply.op == "error" { fail("zero: " + (reply.message ?? "Zero refused the ask")) }
+    // A worker's ask, given to its lead instead: where it went and how the turn ends.
+    if reply.op == "passed" { print(reply.message ?? "Zero gave this to your lead."); exit(0) }
     guard reply.op == "created", let id = reply.id else { fail("zero: no reply from Zero.app") }
     if async { print(id); exit(0) }
     stderr("zero: waiting on ask \(id)")
