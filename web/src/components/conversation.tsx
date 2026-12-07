@@ -435,7 +435,12 @@ export function Conversation({
     if (!keep) {
       return;
     }
-    if (end) {
+    // Pinned while a turn is live, the page's floor would keep the height let go as blank room at its foot, and the
+    // view off the end: it's given back, and the end stays in view (the layout effect below).
+    if (pinned.current && !later) {
+      floor.current = 0;
+      page.current?.style.removeProperty("min-height");
+    } else if (end) {
       hold();
     }
     zero.trim(conversation.id, ...keep);
