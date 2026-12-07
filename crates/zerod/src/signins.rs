@@ -24,15 +24,27 @@ pub const VALUES: &str = "signins-secrets.json";
 /// Reads a value from the Keychain (service, account); a stand-in in tests.
 pub type Secrets = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
-/// Reads Claude Code's item of an account folder (service, account): none if there's none, an error if the Keychain
-/// refused it (`claude_items`); a stand-in in tests.
-pub type ItemReader = Arc<dyn Fn(&str, &str) -> Result<Option<String>, String> + Send + Sync>;
+/// Reads Claude Code's item of an account folder (service, account): none if there's none (`claude_items`); a
+/// stand-in in tests.
+pub type ItemReader = Arc<dyn Fn(&str, &str) -> Result<Option<String>, Unread> + Send + Sync>;
+
+/// Why a Claude item wasn't read from the Keychain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unread {
+    /// The user's Deny: not asked again until they ask (`ask_keychain_again`) or zerod starts again.
+    Denied,
+    /// It couldn't ask now (locked, no one at the screen, as over ssh): tried again later, at most once a minute.
+    NotNow,
+}
 
 /// What's known of each Claude item read from the Keychain, by its service name (`keychain_item`).
 #[derive(Default)]
 struct Items {
-    /// Its value as last read, and when (Unix seconds).
-    read: std::collections::HashMap<String, (Option<String>, i64)>,
+    /// Its value as last read, whether that's current (else read again at the next need), and when it was last tried
+    /// (Unix seconds).
+    read: std::collections::HashMap<String, (Option<String>, bool, i64)>,
+    /// When the user last asked for the Claude logins to be read again (`ask_keychain_again`).
+    asked: i64,
     /// Refused (the user's Deny): not asked again until zerod starts again or the user asks (`ask_keychain_again`).
     refused: std::collections::HashSet<String>,
     /// A read under way: one at a time, as a question waits on the user.
@@ -664,15 +676,18 @@ impl SignIns {
 
     /// A Claude item from the Keychain (`claude_items`), as last read: never waited on. The Keychain's question can wait
     /// on the user for minutes, so the read is on a thread of its own, one at a time, and whoever asks gets the value
-    /// read last (none the first time). Once a read brings a new value, the links give it at once (`wanted`). Read again
-    /// at most every 20 seconds; refused, never again on its own (`ask_keychain_again`).
+    /// read last (none the first time). Once a read brings a new value, the links give it at once (`wanted`). Read once,
+    /// then again only when its CLI may have renewed it (`read_again`) or the user asks (`ask_keychain_again`): never on
+    /// a timer, so a user who chose Allow (not Always) is asked only at those points. A Deny isn't asked again on its
+    /// own; a Keychain that couldn't ask is tried again at the next need a minute on.
     fn keychain_item(&self, service: &str) -> Option<String> {
         let mut items = self.items.lock().unwrap();
         if items.refused.contains(service) {
             return None;
         }
         let known = items.read.get(service).cloned();
-        if known.as_ref().is_none_or(|(_, at)| crate::now() - at >= 20) && !items.reading {
+        let due = known.as_ref().is_none_or(|(_, current, tried)| !current && crate::now() - tried >= 60);
+        if due && !items.reading {
             items.reading = true;
             let (reader, shared, told) = (self.claude_items.lock().unwrap().clone(), self.items.clone(), self.wanted.clone());
             let service = service.to_string();
@@ -680,23 +695,27 @@ impl SignIns {
                 let answer = reader(&service, &claude_user());
                 let mut items = shared.lock().unwrap();
                 items.reading = false;
+                let before = items.read.get(&service).and_then(|(value, _, _)| value.clone());
                 match answer {
                     Ok(value) => {
-                        let new = items.read.get(&service).is_none_or(|(before, _)| *before != value);
-                        items.read.insert(service, (value, crate::now()));
+                        let new = before != value;
+                        items.read.insert(service, (value, true, crate::now()));
                         drop(items);
                         if new {
                             told.send_modify(|count| *count += 1)
                         }
                     }
-                    Err(_) => {
+                    Err(Unread::Denied) => {
                         items.read.remove(&service);
                         items.refused.insert(service);
+                    }
+                    Err(Unread::NotNow) => {
+                        items.read.insert(service, (before, false, crate::now()));
                     }
                 }
             });
         }
-        known.and_then(|(value, _)| value)
+        known.and_then(|(value, _, _)| value)
     }
 
     /// Account `id`'s CLI may have renewed its login (Zero just ran it): its item read again now, and given to the
@@ -706,8 +725,8 @@ impl SignIns {
             return;
         }
         let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
-        if let Some((_, at)) = self.items.lock().unwrap().read.get_mut(&service) {
-            *at = 0
+        if let Some((_, current, tried)) = self.items.lock().unwrap().read.get_mut(&service) {
+            (*current, *tried) = (false, 0)
         }
         if cfg!(target_os = "macos") && !self.is_copy(id) {
             self.keychain_item(&service);
@@ -715,13 +734,21 @@ impl SignIns {
     }
 
     /// The user asks Zero to read their Claude logins from the Keychain again (`readClaudeLogins`): what they refused is
-    /// asked again, and every item read afresh.
-    pub fn ask_keychain_again(&self) {
+    /// asked again, and every item read afresh. Once a minute at most.
+    pub fn ask_keychain_again(&self) -> Result<(), String> {
+        if !cfg!(target_os = "macos") {
+            return Err("This machine has no Keychain: its Claude logins are files Zero reads as they are".into());
+        }
         let mut items = self.items.lock().unwrap();
+        if crate::now() - items.asked < 60 {
+            return Err("Zero asked macOS a moment ago: answer its question, or ask again in a minute".into());
+        }
+        items.asked = crate::now();
         items.refused.clear();
-        items.read.values_mut().for_each(|(_, at)| *at = 0);
+        items.read.values_mut().for_each(|(_, current, tried)| (*current, *tried) = (false, 0));
         drop(items);
-        self.wanted.send_modify(|count| *count += 1)
+        self.wanted.send_modify(|count| *count += 1);
+        Ok(())
     }
 
     /// The same written: the rest of the item (its MCP servers' sign-ins) as it was.
@@ -738,7 +765,7 @@ impl SignIns {
             let store = self.store.lock().unwrap().clone().ok_or("This zerod keeps no sign-in's value")?;
             let text = item.to_string();
             store(&service, &user, Some(&text))?;
-            self.items.lock().unwrap().read.insert(service, (Some(text), crate::now()));
+            self.items.lock().unwrap().read.insert(service, (Some(text), true, crate::now()));
             Ok(())
         } else {
             let file = folder.join(".credentials.json");
@@ -845,7 +872,8 @@ impl SignIns {
             shares.push("Claude Code tokens")
         }
         let held = |s: &SignIn| !self.is_copy(&s.id);
-        if any(&|s| s.kind == Kind::ClaudeHome && held(s) && self.claude_login(&s.id).is_some_and(|l| l["refreshToken"].is_string())) {
+        // Said by the accounts it has, read or not: a pairing's words never wait on the Keychain.
+        if any(&|s| s.kind == Kind::ClaudeHome && held(s)) {
             shares.push("Claude logins")
         }
         let codex_held =

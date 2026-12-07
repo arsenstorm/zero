@@ -116,7 +116,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         // Each account's usage asked of its CLI now (the Accounts page is open), not only when it's next due.
         // The user asks again for the Claude logins they refused zerod in the Keychain's question (signins.rs).
         "readClaudeLogins" => {
-            daemon.signins.ask_keychain_again();
+            daemon.signins.ask_keychain_again()?;
             Ok(Value::Null)
         }
         "readUsage" => {
@@ -272,6 +272,8 @@ fn list(zerod: &Zerod) -> Value {
         })
         .collect();
     listed["machines"] = json!(machines);
+    // A Keychain to ask for Claude logins (`readClaudeLogins`): a Mac's. Elsewhere they're files, read as they are.
+    listed["keychain"] = json!(cfg!(target_os = "macos"));
     if crate::seatbelt::on() && cfg!(target_os = "macos") {
         listed["keychainOpen"] = keychain_open(daemon, &list);
     }

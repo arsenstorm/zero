@@ -435,6 +435,7 @@ async fn read_in_the_background(signins: &zerod::signins::SignIns) -> Value {
 /// The Keychain's question can wait on the user for minutes: nothing that gives the sign-ins (a link's round, a
 /// pairing, the page) waits with it. It's read on a thread of its own, the last value read given meanwhile, and once
 /// it's in the links are told to give it at once.
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn reading_a_claude_login_from_the_keychain_never_holds_up_whoever_gives_it() {
     let (a, _) = machine("shared-14").await;
@@ -453,7 +454,8 @@ async fn reading_a_claude_login_from_the_keychain_never_holds_up_whoever_gives_i
     let shared = signins.shared();
     assert!(started.elapsed() < Duration::from_millis(500), "not held: {:?}", started.elapsed());
     assert!(shared["logins"].as_array().is_none_or(Vec::is_empty), "nothing read yet");
-    assert!(signins.shares().iter().all(|s| *s != "Claude logins"), "nor said");
+    // What it shares is said by the accounts it has, read or not: the pairing's words don't wait on the Keychain.
+    assert!(signins.shares().contains(&"Claude logins"), "said before it's read: {:?}", signins.shares());
     answer.send(()).unwrap();
     tokio::time::timeout(Duration::from_secs(5), told.changed()).await.expect("the links told once it's in").unwrap();
     assert_eq!(signins.shared()["logins"][0]["login"]["accessToken"], "at-held");
@@ -461,6 +463,7 @@ async fn reading_a_claude_login_from_the_keychain_never_holds_up_whoever_gives_i
 
 /// Deny in macOS's question: not asked again on every round, only once zerod starts again or the user asks for it
 /// (`readClaudeLogins`, the page's).
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_claude_login_the_user_wouldnt_let_zerod_read_is_asked_again_only_when_they_say() {
     let (a, _) = machine("shared-15").await;
@@ -470,7 +473,7 @@ async fn a_claude_login_the_user_wouldnt_let_zerod_read_is_asked_again_only_when
     let counting = asked.clone();
     signins.set_claude_items(Arc::new(move |_, _| {
         counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Err("refused".into())
+        Err(zerod::signins::Unread::Denied)
     }));
     for _ in 0..20 {
         signins.shared();
@@ -486,4 +489,54 @@ async fn a_claude_login_the_user_wouldnt_let_zerod_read_is_asked_again_only_when
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "asked again when the user said");
+    // Once a minute at most: a second ask within it is answered so, and asks nothing.
+    let again = call(&a.socket, json!({"op": "readClaudeLogins"})).await.unwrap_err();
+    assert!(again.contains("a moment ago"), "{again}");
+    // The page shows its button only where there's a Keychain to ask.
+    assert_eq!(call(&a.socket, json!({"op": "signIns"})).await.unwrap()["keychain"], true);
+}
+
+/// Not a Deny (the Keychain locked, no one at the screen to ask, as over ssh): tried again later, not refused.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_keychain_that_couldnt_ask_now_is_tried_again_later_not_taken_for_a_deny() {
+    let (a, _) = machine("shared-16").await;
+    let signins = &a.zerod.daemon.signins;
+    keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(zerod::signins::Unread::NotNow)
+    }));
+    for _ in 0..10 {
+        signins.shared();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "not every round: once a minute at most");
+    // Its usage read (which renews it) reads it again: it was never refused.
+    let id = signins.list()[0].id.clone();
+    signins.read_again(&id);
+    for _ in 0..250 {
+        if asked.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// An agent asks nothing of the Keychain: `readClaudeLogins` is the user's, refused on the agents' socket.
+#[tokio::test]
+async fn read_claude_logins_is_refused_on_the_agents_socket() {
+    let home = crate::common::temp_dir("shared-17");
+    let mut agents = crate::tunnel::zerod_in(&home);
+    agents.peers = Arc::new(|_| false);
+    let socket = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(agents, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let refused = call(&socket, json!({"op": "readClaudeLogins"})).await.unwrap_err();
+    assert!(refused.contains("only Zero.app"), "{refused}");
 }

@@ -393,6 +393,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "signInCode",
     "deleteSignIn",
     "defaultSignIn",
+    "readClaudeLogins",
     "connectSlack",
     "disconnectSlack",
     "connectLinear",

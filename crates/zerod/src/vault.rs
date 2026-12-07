@@ -220,7 +220,7 @@ pub fn claude_folder_item(service: &str) -> bool {
 /// that asked: signins.rs reads it on a thread of its own. None: no such item, or a name not that one. An error: the
 /// Keychain refused it (the user's Deny), not to be asked again on its own.
 #[cfg(target_os = "macos")]
-pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, String> {
+pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate::signins::Unread> {
     if cfg!(feature = "dev") || !claude_folder_item(service) {
         return Ok(None);
     }
@@ -242,12 +242,14 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, Strin
             let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
             Ok(String::from_utf8(bytes.to_vec()).ok())
         }
-        status => Err(format!("the Keychain didn't let zerod read it ({status})")),
+        // errSecAuthFailed, errSecUserCanceled: the user's Deny. Anything else (no one to ask, locked): not now.
+        -25293 | -128 => Err(crate::signins::Unread::Denied),
+        _ => Err(crate::signins::Unread::NotNow),
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn claude_item(_: &str, _: &str) -> Result<Option<String>, String> {
+pub fn claude_item(_: &str, _: &str) -> Result<Option<String>, crate::signins::Unread> {
     Ok(None)
 }
 
