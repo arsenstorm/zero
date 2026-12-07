@@ -12,7 +12,7 @@ type OwnedWriteHalf = tokio::io::WriteHalf<crate::ipc::Stream>;
 type OwnedReadHalf = tokio::io::ReadHalf<crate::ipc::Stream>;
 use tokio::sync::broadcast;
 
-use crate::ask::Ask;
+use crate::ask::{Ask, AskKind};
 use crate::inbox::{Inbox, InboxEvent};
 
 #[derive(Deserialize)]
@@ -137,9 +137,9 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 return;
             }
             // A worker's ask is its lead's (Inbox::pass_up): no card, the worker told where it went.
-            if request.hook != Some(true)
-                && let Some(told) = inbox.pass_up(&incoming)
-            {
+            // `hook` is the client's word: taken only for what the hooks ask (a permission, a question picker).
+            let hook = request.hook == Some(true) && matches!(incoming.kind, AskKind::Permission | AskKind::Question | AskKind::Choice);
+            if !hook && let Some(told) = inbox.pass_up(&incoming) {
                 send(&mut out, Response { op: "passed", message: Some(told), ..Default::default() }).await;
                 return;
             }

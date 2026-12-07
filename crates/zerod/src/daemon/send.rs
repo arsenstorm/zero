@@ -493,6 +493,15 @@ impl Daemon {
         Holding { paused: self.is_paused(id), stopped: self.held.lock().unwrap().contains(id), everyone, asking: self.blocked_by_ask(id) }
     }
 
+    /// Whether a hold of the user's own keeps other tasks' words from `id` now: paused, its queue held since they stopped
+    /// it, or signed out. Not a blocking ask of its own, which the user is asked to lift already.
+    pub fn held_by_user(&self, id: &str) -> bool {
+        self.session(id).is_ok_and(|session| {
+            let holding = self.holding(&session.summary());
+            holding.paused || holding.stopped || holding.everyone.is_some()
+        })
+    }
+
     /// Whether `waiter`'s last answer ends `[zero: waiting on <task>]`, by `task`'s id or name.
     pub(super) fn waits_on_task(&self, waiter: &Conversation, task: &str) -> bool {
         let Some(on) = waiter.answer().and_then(crate::board::waits_on) else { return false };

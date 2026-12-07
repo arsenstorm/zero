@@ -517,7 +517,8 @@ pub fn know_endings(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
 
 /// The inbox tells a worker (a task under a lead) by the daemon's sessions: its done is its lead's to judge, and its
 /// asks its lead's to take (Inbox::pass_up), given to it as the worker's message while it's live. A lead put away (and
-/// its workers with it) isn't brought back for one: the ask is the user's, as before.
+/// its workers with it) isn't brought back for one, nor is one the user holds (paused, stopped, signed out) left to sit
+/// on it unseen: the ask is the user's, as before.
 pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     let (workers, leads) = (Arc::downgrade(daemon), Arc::downgrade(daemon));
     let session =
@@ -528,8 +529,8 @@ pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     inbox.know_leads(Box::new(move |agent, text| {
         let daemon = leads.upgrade()?;
         let worker = daemon.summary(&session(agent)?)?;
-        let lead = daemon.summary(worker.parent.as_deref()?)?;
-        // Held like its other messages (a blocking ask of its own, the user's pause): the worker's told why.
+        let lead = daemon.summary(worker.parent.as_deref()?).filter(|lead| !daemon.held_by_user(&lead.id))?;
+        // Held like its other messages while the lead waits on its own blocking ask: the worker's told why.
         let held = daemon.notify_from(&lead.id, &worker.id, text).ok()?;
         let id = &lead.id;
         let mut told = format!(

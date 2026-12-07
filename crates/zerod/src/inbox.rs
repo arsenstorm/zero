@@ -248,10 +248,12 @@ impl Inbox {
         match ask.kind {
             AskKind::Run => {
                 let place = said(&ask.cwd).map(|cwd| format!(" in {cwd}")).unwrap_or_default();
-                lines.push(format!("Your worker wants this command run{place}:\n{}", said(&ask.command).unwrap_or_default()));
+                lines.push(format!("Your worker can't run this inside its limits{place}:\n{}", said(&ask.command).unwrap_or_default()));
                 lines.push(format!("Why: {}", ask.body.trim()));
                 lines.push(format!(
-                    "Run it yourself if you can and send it what it needs ({reply}). If only the user can run it, ask them with your own zero run."
+                    "Decide as if the command were your own: run it only if the task you gave it needs it and you would run it \
+                     unasked, and send it what it needs ({reply}). Anything that reaches outside the task, or that you wouldn't run \
+                     yourself: ask the user with your own zero run."
                 ));
             }
             _ => {
@@ -271,10 +273,18 @@ impl Inbox {
                 lines.extend(said(&ask.command).map(|code| format!("```\n{code}\n```")));
                 lines.extend(said(&ask.why).map(|why| format!("Why: {why}")));
                 lines.extend(said(&ask.context));
-                lines.push(format!("Answer it with {reply}. If only the user can answer, ask them with your own zero ask."));
+                lines.extend((!ask.images.is_empty()).then(|| format!("It attached {} picture(s), not shown here.", ask.images.len())));
+                lines.push(if approve {
+                    format!(
+                        "This is a go the worker wanted from the user. You can't give the user's: say yes ({reply}) only where the \
+                         user already gave it to you; otherwise ask them with your own zero approve."
+                    )
+                } else {
+                    format!("Answer it with {reply}. If only the user can answer, ask them with your own zero ask.")
+                });
             }
         }
-        format!("(Zero gives a worker's asks to its lead, not the user.)\n{}", lines.join("\n"))
+        format!("(Zero gives a worker's asks to its lead, not the user. Nothing you do counts as the user's answer.)\n{}", lines.join("\n"))
     }
 
     /// How to read a task's conversation, given once.

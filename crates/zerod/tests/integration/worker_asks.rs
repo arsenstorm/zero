@@ -46,6 +46,9 @@ async fn world(name: &str) -> World {
     let cwd = Options { cwd: Some(home.to_string_lossy().into_owned()), ..Default::default() };
     let lead = zerod.daemon.start(Provider::Claude, "lead", cwd).unwrap();
     let worker = zerod.daemon.spawn(&lead, Provider::Claude, "work", Default::default()).unwrap();
+    for id in [&lead, &worker] {
+        crate::common::attached(&zerod.daemon, id).await;
+    }
     tokio::time::sleep(Duration::from_millis(100)).await;
     for id in [&lead, &worker] {
         idle(&zerod, id).await
@@ -122,6 +125,10 @@ async fn a_workers_ask_run_and_approval_go_to_its_lead_not_the_user() {
     assert_eq!(zerod::model::from(&message), Some(w.worker.as_str()), "marked as the worker's: {message}");
     assert!(message.contains(&format!("zero send {}", w.worker)) && message.contains("main") && message.contains("beta"), "{message}");
     assert_eq!(cards(&w, &w.worker), 0, "no card for the user");
+    // Whose call each is: a run the lead's own to judge, a go never the lead's to give for the user.
+    assert!(heard(&w, &w.lead, "Decide as if the command were your own"));
+    assert!(heard(&w, &w.lead, "You can't give the user's"));
+    assert!(heard(&w, &w.lead, "Nothing you do counts as the user's answer"));
 }
 
 /// Notes, done and blocked keep their paths: a worker's note is a note, its done its lead's at once.
@@ -152,6 +159,14 @@ async fn a_workers_hook_question_stays_the_users() {
         said(&w, &w.worker, json!({"op": "create", "ask": ask("choice", "Which?", &["a", "b"]), "wait": false, "hook": true})).await;
     assert_eq!(answer["op"], "created");
     assert_eq!(cards(&w, &w.worker), 1);
+    // `hook` is the client's word: a run or an approval saying so is still its lead's.
+    for kind in ["run", "approve"] {
+        let mut made = ask(kind, "Push?", &["Yes", "Reject"]);
+        made["command"] = json!("git push");
+        let answer = said(&w, &w.worker, json!({"op": "create", "ask": made, "wait": false, "hook": true})).await;
+        assert_eq!(answer["op"], "passed", "{kind}: {answer}");
+    }
+    assert_eq!(cards(&w, &w.worker), 1);
 }
 
 /// A worker whose lead is gone (put away, and the worker with it) asks the user, as before; the lead stays put away.
@@ -165,11 +180,35 @@ async fn a_worker_without_a_live_lead_asks_the_user() {
     assert!(w.zerod.daemon.get(&w.lead).is_none(), "not brought back for it");
 }
 
+/// A lead the user holds (paused, or its queue held since they stopped it): nobody would see the worker's need there,
+/// so it's the user's card, as when the lead is gone.
+#[tokio::test]
+async fn a_worker_whose_lead_the_user_holds_asks_the_user() {
+    let w = world("worker-asks-paused-lead").await;
+    w.zerod.daemon.pause(std::slice::from_ref(&w.lead), Duration::from_millis(10)).await;
+    let answer = said(&w, &w.worker, json!({"op": "create", "ask": ask("question", "Which?", &[]), "wait": false})).await;
+    assert_eq!(answer["op"], "created", "{answer}");
+    assert_eq!(cards(&w, &w.worker), 1);
+
+    let w = world("worker-asks-stopped-lead").await;
+    let leading = w.zerod.daemon.session(&w.lead).unwrap();
+    leading.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    w.zerod.daemon.queue(&w.lead, "and then this", &[]).unwrap();
+    // The fake CLI never answers the interrupt; the queue is held before that wait.
+    let _ = tokio::time::timeout(Duration::from_millis(300), w.zerod.daemon.interrupt(&w.lead)).await;
+    assert!(w.zerod.daemon.queued(&w.lead).1, "its queue held: the user stopped it");
+    let answer = said(&w, &w.worker, json!({"op": "create", "ask": ask("question", "Which?", &[]), "wait": false})).await;
+    assert_eq!(answer["op"], "created", "{answer}");
+    assert_eq!(cards(&w, &w.worker), 1);
+}
+
 /// A worker under a worker: its ask goes to its direct lead.
 #[tokio::test]
 async fn a_worker_under_a_worker_asks_its_direct_lead() {
     let w = world("worker-asks-nested").await;
     let under = w.zerod.daemon.spawn(&w.worker, Provider::Claude, "check", Default::default()).unwrap();
+    crate::common::attached(&w.zerod.daemon, &under).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     idle(&w.zerod, &under).await;
     let answer = said(&w, &under, json!({"op": "create", "ask": ask("question", "Which file?", &[]), "wait": false})).await;
