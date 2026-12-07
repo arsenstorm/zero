@@ -3271,7 +3271,7 @@ const integrations: Integrations = {
   github: "you",
   linear: null,
   linearTeams: {},
-  slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }],
+  slack: [{ team: { id: "T1", name: "Acme", domain: "you" }, channels: [] }],
 };
 
 // Settings › Devices: the browsers and phones paired (each browser paired here, and two seeded), as devices.rs lists
