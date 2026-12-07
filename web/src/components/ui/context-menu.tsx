@@ -12,6 +12,7 @@ import {
 } from "react";
 import { haptic, inApp } from "../../lib/app-shell";
 import { openTab } from "../../lib/links";
+import { appLink, opensIn, services } from "../../lib/open-with";
 import {
   contentOf,
   imageName,
@@ -19,6 +20,7 @@ import {
   type Content as Offered,
   pageMenu,
 } from "../../lib/page-menu";
+import { useSlackWorkspaces } from "./anchor";
 import {
   Drill,
   DropdownMenuItem,
@@ -227,6 +229,11 @@ function ContentItems({ content }: { content: Offered }) {
   const { text, href, image } = content;
   const copyText = useCallback(() => text && copy(text), [text]);
   const open = useCallback(() => href && openTab(href), [href]);
+  // A service the user opens in its app: its app first, the browser after.
+  const slack = useSlackWorkspaces();
+  const found = href && !inApp ? appLink(href, slack) : null;
+  const app = found && opensIn(found.service) === "app" ? found : null;
+  const openApp = useCallback(() => app && location.assign(app.href), [app]);
   const copyLink = useCallback(() => href && copy(href), [href]);
   const copyIt = useCallback(() => image && copyImage(image.src), [image]);
   const save = useCallback(() => image && saveImage(image), [image]);
@@ -241,10 +248,16 @@ function ContentItems({ content }: { content: Offered }) {
       {href ? (
         <>
           {/* The iPhone app has no tabs: a tapped link opens in Safari. */}
+          {app ? (
+            <DropdownMenuItem onClick={openApp}>
+              <Icon name="arrow-up-right" />
+              {services[app.service].item}
+            </DropdownMenuItem>
+          ) : null}
           {inApp ? null : (
             <DropdownMenuItem onClick={open}>
-              <Icon name="arrow-up-right" />
-              Open in new tab
+              <Icon name={app ? "globe" : "arrow-up-right"} />
+              {app ? "Open in browser" : "Open in new tab"}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={copyLink}>
@@ -283,6 +296,12 @@ interface Opened {
 
 const TEXT = /^(?<type>text|search|email|url|tel|password|number)$/u;
 
+// A link drawn to open its app keeps its web address for the menu.
+function hrefOf(target: Element) {
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  return link ? (link.dataset.web ?? link.href) : null;
+}
+
 function read(target: Element): { offer: Offer; field: Field | null } {
   const element = target.closest<HTMLElement>(
     "input, textarea, [contenteditable]:not([contenteditable='false'])"
@@ -312,7 +331,7 @@ function read(target: Element): { offer: Offer; field: Field | null } {
     field: input ? fieldKind : null,
     readOnly: !!box?.readOnly || !!box?.disabled,
     selected,
-    href: target.closest<HTMLAnchorElement>("a[href]")?.href ?? null,
+    href: hrefOf(target),
     image: picture
       ? {
           src: picture.currentSrc || picture.src,
