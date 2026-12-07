@@ -54,3 +54,11 @@ import Testing
     #expect(!Home.pairs(URL(string: "http://zero.localhost:9999/diag")!, localPort: nil))
     #expect(!Home.pairs(Home.console, localPort: 47300))
 }
+
+@Test func reopensTheLastPageOfTheSameHome() {
+    let home = Home.local(port: 47300)
+    #expect(Home.reopen("http://zero.localhost:47300/t/abc", home: home) == URL(string: "http://zero.localhost:47300/t/abc")!)
+    #expect(Home.reopen("https://console.withzero.dev/t/abc", home: home) == home)
+    #expect(Home.reopen("about:blank", home: home) == home)
+    #expect(Home.reopen(nil, home: home) == home)
+}

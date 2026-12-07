@@ -19,6 +19,7 @@ import WebKit
     private var hasParent = false
     private var saving: [ObjectIdentifier: URL] = [:]
     private var watch: NSKeyValueObservation?
+    private var visited: NSKeyValueObservation?
     /// A zero:// link that launched the app, opened once the page is there.
     private var pending: URL?
 
@@ -53,10 +54,21 @@ import WebKit
                 view.window?.title = view.title ?? "Zero"
             }
         }
+        // Each page the user goes to (the page's own navigation changes the address too), kept for the next launch.
+        visited = view.observe(\.url) { view, _ in
+            Task { @MainActor in
+                // Without its fragment: a pair link's (its code) is never kept.
+                if let url = view.url, Home.sameOrigin(url, Shell.shared.home), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                    parts.fragment = nil
+                    UserDefaults.standard.set(parts.string, forKey: "last")
+                }
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Shell.shared.permission(await Notes.permission()) }
         }
-        view.load(URLRequest(url: home))
+        // Where the user was when the app last ran, when that page is this home's.
+        view.load(URLRequest(url: Home.reopen(UserDefaults.standard.string(forKey: "last"), home: home)))
         if let pending { open(pending) }
         pending = nil
         return view
