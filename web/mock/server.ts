@@ -2416,7 +2416,10 @@ function start(r: Json, parent?: string) {
     sessionIdOk(r.newSession),
     sessions.has(String(r.newSession))
   );
-  const id = given ?? `s-${now()}-${started}`;
+  // On another Mac (`device`, its key or short id), as federation.rs forwards it: made there, its id "@<its short id>".
+  const there = r.device ? linkedMac(textOf(r, "device")) : undefined;
+  const made = given ?? `s-${now()}-${started}`;
+  const id = there ? `${made}@${there.short}` : made;
   if (given === undefined) {
     started += 1;
   }
@@ -2439,6 +2442,7 @@ function start(r: Json, parent?: string) {
     effort: r.effort ?? null,
     advisor: r.advisor ?? null,
     ...(r.signin ? { signin: r.signin } : {}),
+    ...(there ? { device: there.key, cwd: r.cwd ?? "/Users/them/Zero" } : {}),
   });
   if (parent) {
     s.parent = parent;
@@ -3671,6 +3675,14 @@ const awayFor = (r: Json) => {
   return mac && !mac.online
     ? `${mac.name} is offline since ${clockOf(studioSeen)}`
     : null;
+};
+// A linked Mac by its key or short id, as federation.rs `target` finds it; another isn't one to make anything on.
+const linkedMac = (device: string) => {
+  const mac = macs.find((m) => m.key === device || m.short === device);
+  if (!(mac && macsLinked) || mac.removed) {
+    throw new Error(`Mac ${device} isn't paired with this one`);
+  }
+  return mac;
 };
 const macWorkspaces = (device: string) => {
   const mac = macs.find((m) => m.key === device);
@@ -5472,7 +5484,15 @@ export const ops: Record<
     return { session: item.resume };
   },
   // New task's project folders, over a canned home: no disk read, zerod's refusals (projects.rs).
-  projectFolders: () => projects,
+  // Not one federation.rs forwards: another Mac's are refused, as zerod refuses them.
+  projectFolders: (_ws, r) => {
+    if (r.device) {
+      throw new Error(
+        "projectFolders isn't made on another Mac from here: make it on that Mac"
+      );
+    }
+    return projects;
+  },
   addProjectFolder: (_ws, r) => {
     const path = String(r.cwd ?? "").replace(SLASHES_AFTER_CHAR, "$1");
     if (!path.startsWith("/")) {
