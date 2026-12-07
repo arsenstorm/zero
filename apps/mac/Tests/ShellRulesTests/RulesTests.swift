@@ -62,3 +62,13 @@ import Testing
     #expect(Home.reopen("about:blank", home: home) == home)
     #expect(Home.reopen(nil, home: home) == home)
 }
+
+@Test func textSizeStepsAndEnds() {
+    #expect(TextSize.next(1, by: 1) == 1.1)
+    #expect(TextSize.next(1, by: -1) == 0.85)
+    #expect(TextSize.next(2, by: 1) == nil)
+    #expect(TextSize.next(0.75, by: -1) == nil)
+    #expect(TextSize.next(1.2, by: 1) == 1.25)
+    #expect(TextSize.kept(0) == 1)
+    #expect(TextSize.kept(1.25) == 1.25)
+}

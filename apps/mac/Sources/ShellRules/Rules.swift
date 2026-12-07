@@ -101,3 +101,17 @@ public func badge(title: String?) -> String {
     let count = title[title.index(after: title.startIndex)..<end]
     return Int(count).map { $0 > 0 ? String($0) : "" } ?? ""
 }
+
+/// The page's text size (View › Bigger, Smaller, Actual Size), in Safari's steps.
+public enum TextSize {
+    public static let steps: [Double] = [0.75, 0.85, 1, 1.1, 1.25, 1.5, 1.75, 2]
+
+    /// The step after `size` (`by` 1) or before it (`by` -1); nil past either end. A size between steps goes to the
+    /// nearest one that way.
+    public static func next(_ size: Double, by: Int) -> Double? {
+        by > 0 ? steps.first { $0 > size + 0.001 } : steps.last { $0 < size - 0.001 }
+    }
+
+    /// A kept size, if it is one of the steps; else 1.
+    public static func kept(_ size: Double) -> Double { steps.contains(size) ? size : 1 }
+}

@@ -42,6 +42,7 @@ import WebKit
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = false
         view.allowsMagnification = false
+        view.pageZoom = TextSize.kept(UserDefaults.standard.double(forKey: "textSize"))
         // Web Inspector, and its Inspect Element, only when asked: `defaults write dev.withzero.mac inspect -bool true`.
         view.isInspectable = UserDefaults.standard.bool(forKey: "inspect")
         // Clear where the page draws nothing, so the window's material shows through there (WebKit's key: no API).
@@ -181,7 +182,25 @@ import WebKit
 
     @objc func reload(_ item: NSMenuItem) { view?.reload() }
 
+    // The text size, kept for the next launch.
+    @objc func bigger(_ item: NSMenuItem) { textSize(TextSize.next(Double(view?.pageZoom ?? 1), by: 1)) }
+    @objc func smaller(_ item: NSMenuItem) { textSize(TextSize.next(Double(view?.pageZoom ?? 1), by: -1)) }
+    @objc func actualSize(_ item: NSMenuItem) { textSize(1) }
+
+    private func textSize(_ size: Double?) {
+        guard let size, let view else { return }
+        view.pageZoom = size
+        UserDefaults.standard.set(size, forKey: "textSize")
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let size = Double(view?.pageZoom ?? 1)
+        switch item.action {
+        case #selector(bigger(_:)): return TextSize.next(size, by: 1) != nil
+        case #selector(smaller(_:)): return TextSize.next(size, by: -1) != nil
+        case #selector(actualSize(_:)): return size != 1
+        default: break
+        }
         guard item.action == #selector(menu(_:)) else { return true }
         return ready && (item.representedObject as? String != "back" || hasParent)
     }

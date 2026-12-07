@@ -77,6 +77,12 @@ import AppKit
         return item
     }
 
+    private static func hidden(_ item: NSMenuItem) -> NSMenuItem {
+        item.isHidden = true
+        item.allowsKeyEquivalentWhenHidden = true
+        return item
+    }
+
     private static func key(_ item: NSMenuItem, _ mask: NSEvent.ModifierFlags) -> NSMenuItem {
         item.keyEquivalentModifierMask = mask
         return item
