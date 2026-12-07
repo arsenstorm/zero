@@ -1377,6 +1377,14 @@ function own(s: Session) {
     return s.done ? "done" : replied;
   };
   let state = marked ?? ownState();
+  // Its issues' rows (board.rs `fresh`, the user's last word not weighed): one on the user needs them; one over to
+  // them hands it over, unless something needs them more or it's done.
+  const over = s.issues?.find((i) => i.state === "over");
+  if (s.issues?.some((i) => i.state === "you")) {
+    state = "needsYou";
+  } else if (over && !BEFORE_HANDED.has(state) && state !== "done") {
+    state = "handed";
+  }
   if (s.paused) {
     state = "paused";
   } else if (waiting.length || s.approvals.length) {
@@ -1392,9 +1400,20 @@ function own(s: Session) {
     state,
     asks: open,
     now: note?.body ?? reply ?? null,
-    needs: note?.needs ?? null,
+    needs:
+      note?.needs ??
+      (over && state === "handed" ? `${over.ticket}: ${over.text}` : null),
   };
 }
+// The states that need the user more than Over to you does (board.rs State's order).
+const BEFORE_HANDED = new Set([
+  "needsYou",
+  "trouble",
+  "blocked",
+  "working",
+  "inTerminal",
+  "handed",
+]);
 // Its workers and theirs, as board.rs gathers a lead's team.
 const team = (leadId: string): Session[] =>
   [...sessions.values()]
