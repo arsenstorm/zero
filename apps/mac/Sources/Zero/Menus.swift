@@ -1,7 +1,7 @@
 import AppKit
 
 /// A Mac app's menus. The page's own items (New Task, Settings, Go to, Back) go to the page as `menu` events, and are
-/// on only once the page answers the bridge (Back only where the page has a level above). Edit is AppKit's own,
+/// on only once the page answers the bridge (Back only where the page has somewhere to go back to). Edit is AppKit's own,
 /// through the responder chain, which the web view answers.
 @MainActor enum Menus {
     static func make() -> NSMenu {
@@ -38,6 +38,7 @@ import AppKit
         bar.addItem(sub("View", [
             page("Go To", "find", "k"),
             page("Back", "back", "["),
+            page("Forward", "forward", "]"),
             .separator(),
             target(NSMenuItem(title: "Reload Page", action: #selector(Shell.reload(_:)), keyEquivalent: "r")),
             .separator(),
