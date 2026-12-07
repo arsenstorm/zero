@@ -331,3 +331,27 @@ async fn a_worker_woken_again_after_its_leads_words_isnt_reported_twice() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(said(&t).matches("is waiting: Still on it.").count(), 1, "{}", said(&t));
 }
+
+#[tokio::test]
+async fn a_tasks_words_to_a_parked_task_that_cant_start_say_why_at_once() {
+    // Words that resume a parked task: when it can't start (no account free to take over, no sandbox), the task that
+    // wrote is told why as it sends, not left to find the task still offline minutes on (seen 2026-12-07).
+    let t = team("held-cant-start").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.stop();
+    for _ in 0..50 {
+        if fixing.summary().status == Status::Offline {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    t.daemon.has_no_sandbox();
+    let said = t.daemon.notify_and_start(&t.fixer, &t.lead, "Carry on").await.unwrap();
+    assert!(said.as_deref().is_some_and(|why| why.starts_with("can't start: ") && why.contains("in its queue")), "{said:?}");
+    // One that starts says nothing.
+    let t2 = team("held-can-start").await;
+    let fixing = t2.daemon.session(&t2.fixer).unwrap();
+    fixing.stop();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(t2.daemon.notify_and_start(&t2.fixer, &t2.lead, "Carry on").await.unwrap(), None);
+}

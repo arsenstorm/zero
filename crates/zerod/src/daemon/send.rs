@@ -469,6 +469,24 @@ impl Daemon {
         self.notify_as(id, from, text, false)
     }
 
+    /// `notify_from`, and a parked task its words resume started before it answers: one that can't start (no account
+    /// free to take over at a limit, no sandbox) says why to the task that wrote, as it sends. Its log alone had it,
+    /// and the task sat offline for minutes unexplained (2026-12-07). The words wait in its queue either way.
+    pub async fn notify_and_start(&self, id: &str, from: &str, text: &str) -> Result<Option<String>, String> {
+        if let Some(held) = self.notify_from(id, from, text)? {
+            return Ok(Some(held));
+        }
+        let session = self.session(id)?;
+        if session.is_attached() || session.summary().terminal.is_some() || self.is_paused(id) {
+            return Ok(None);
+        }
+        // The resume its words started, or this one after it fails: one at a time, and an agent already there is Ok.
+        match tokio::time::timeout(START_WAIT, self.resume(id)).await {
+            Ok(Err(why)) => Ok(Some(format!("can't start: {why}. Your words wait in its queue, for when it can"))),
+            _ => Ok(None),
+        }
+    }
+
     fn notify_as(&self, id: &str, from: &str, text: &str, urgent: bool) -> Result<Option<String>, String> {
         let unarchived = self.session(id).is_err() && self.exists(id);
         if unarchived {
@@ -977,6 +995,9 @@ impl Holding {
         !queued.held && self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
     }
 }
+
+/// How long a task's words wait for the parked task they resume to start, to say why it can't (notify_and_start).
+const START_WAIT: Duration = Duration::from_secs(15);
 
 /// How long a message waits for its task's first turn to begin: the folder kept and, for Claude, its MCP servers given.
 const FIRST_TURN_WAIT: Duration = Duration::from_secs(20);

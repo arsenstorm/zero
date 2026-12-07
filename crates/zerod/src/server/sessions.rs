@@ -151,11 +151,12 @@ pub(super) async fn messages(zerod: &Zerod, request: Request) -> Result<Value, S
             .map(|queued| json!(queued)),
         // From another task when `from` says which: marked as its words.
         "notify" => daemon
-            .notify_from(
+            .notify_and_start(
                 &daemon.resolve(&request.session()?)?,
                 request.from.as_deref().unwrap_or("zero"),
                 request.text.as_deref().ok_or("Notify with text")?,
             )
+            .await
             .map(|held| held.map_or(Value::Null, |why| json!({"held": why}))),
         // The user asks two tasks to work together.
         "introduce" => daemon
