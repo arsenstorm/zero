@@ -165,6 +165,10 @@ pub struct Ask {
     /// For an approval said in words: what it writes (a comment), as Markdown, shown as it will read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
+    /// For a Linear write said in words: what a card draws of it. `{issue: {id, title, url}, comment?, state?: {from,
+    /// to}}`, each state `{name, type, color}` as Linear has them. Set by zerod alone, never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linear: Option<serde_json::Value>,
     /// A page its first option opens, the ask staying open (an MCP server's sign-in, which closes it once done).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
@@ -285,6 +289,7 @@ impl Ask {
             link: None,
             folded: false,
             preview: None,
+            linear: None,
             about: None,
             replies: vec![],
             mcp: None,

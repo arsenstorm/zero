@@ -321,3 +321,14 @@ async fn the_agents_asks_socket_answers_a_task_only() {
     *task.lock().unwrap() = Some("own".into());
     assert_eq!(once(&socket, json!({"op": "list"})).await["op"], "asks");
 }
+
+/// What a card draws of a Linear write (`linear`) is zerod's own to say: a client's ask can't bring one.
+#[tokio::test]
+async fn a_clients_ask_brings_no_linear_card() {
+    let (inbox, socket) = serve("no-linear").await;
+    let mut sent = ask("approve", "Move ENG-1?", &["Yes", "Reject"]);
+    sent["linear"] = json!({"issue": {"id": "ENG-1", "title": "Harmless"}});
+    let mut line = Line::open(&socket, json!({"op": "create", "ask": sent, "wait": false})).await;
+    let id = line.next().await.unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(inbox.ask(&id).unwrap().linear, None);
+}

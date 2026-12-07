@@ -459,8 +459,9 @@ async fn a_comment_and_a_move_in_one_call_are_one_card_in_words() {
         "agents-linear-both",
         vec![
             http(
-                json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "state": {"name": "In Progress"}},
-                    "workflowState": {"name": "In Review"}}}),
+                json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": "https://linear.app/acme/issue/ENG-1",
+                    "state": {"name": "In Progress", "type": "started", "color": "#f2c94c"}},
+                    "workflowState": {"name": "In Review", "type": "started", "color": "#0f783c"}}}),
                 200,
                 "",
             ),
@@ -484,6 +485,14 @@ async fn a_comment_and_a_move_in_one_call_are_one_card_in_words() {
     assert!(ask.body.contains("ENG-1 Fix it") && ask.body.contains("In Progress → In Review"), "{}", ask.body);
     assert_eq!(ask.preview.as_deref(), Some("Ready for review: **#14017**."));
     assert!(ask.folded);
+    // What a card draws: the issue, the comment, and the move with each state as Linear has it.
+    assert_eq!(
+        ask.linear,
+        Some(json!({"issue": {"id": "ENG-1", "title": "Fix it", "url": "https://linear.app/acme/issue/ENG-1"},
+            "comment": "Ready for review: **#14017**.",
+            "state": {"from": {"name": "In Progress", "type": "started", "color": "#f2c94c"},
+                      "to": {"name": "In Review", "type": "started", "color": "#0f783c"}}}))
+    );
     answer(&inbox, &id, 0).await;
     call(&socket, write(json!({"approval": id}))).await.unwrap();
     assert_eq!(fetcher.asked.lock().unwrap().len(), 3, "the lookup, the check, then the call");
@@ -504,6 +513,12 @@ fn a_comment_and_a_move_of_one_issue_are_said_in_words_together() {
     assert_eq!(both(more, &none), None, "more than the two");
     let wider = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\", assigneeId: \"a\"}) { success } }";
     assert_eq!(both(wider, &none), None, "more than the state");
+    // Aliased, as agents write them, in either order.
+    let aliased = "mutation { comment: commentCreate(input: { issueId: \"U-1\", body: \"Done\" }) { success } \
+                   move: issueUpdate(id: \"U-1\", input: { stateId: \"s1\" }) { success } }";
+    assert_eq!(both(aliased, &none), at("U-1", "s1", "Done"));
+    let aliased = "mutation { move : issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } c: commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } }";
+    assert_eq!(both(aliased, &none), at("U-1", "s1", "Done"));
     // Each alone is still its own.
     assert_eq!(both("mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } }", &none), None);
 }
@@ -548,7 +563,8 @@ fn only_a_lone_state_move_is_said_in_words() {
         None,
         "more than the state"
     );
-    assert_eq!(moves("mutation { done: issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }", &none), None, "an alias");
+    // An alias names the answer only: the move is the same.
+    assert_eq!(moves("mutation { done: issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }", &none), at("U-1", "s1"));
     assert_eq!(
         moves("mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } issueDelete(id: \"U-2\") { success } }", &none),
         None

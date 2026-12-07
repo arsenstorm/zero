@@ -946,11 +946,13 @@ pub fn changes_linear(document: &str) -> bool {
 }
 
 /// The top-level fields of a document that is one `mutation` (named or not, with variables or not), each with its
-/// arguments: `field(...) { ... }` in turn, no alias, each selection plain braces (no string, no comment), nothing after.
+/// arguments: `field(...) { ... }` in turn, an alias before it dropped (`move: issueUpdate(...)`), each selection plain
+/// braces (no string, no comment), nothing after.
 fn mutation_fields(document: &str) -> Option<Vec<(&str, &str)>> {
     static HEAD: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*mutation\b\s*(?:\w+\s*)?(?:\([^)]*\)\s*)?\{").unwrap());
-    static FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*(\w+)\s*\(").unwrap());
+    static FIELD: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*(?:\w+\s*:\s*)?(\w+)\s*\(").unwrap());
     let mut at = HEAD.find(document)?.end();
     let mut fields = vec![];
     loop {

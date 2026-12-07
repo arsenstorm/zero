@@ -66,6 +66,7 @@ async fn slack(zerod: &Zerod, request: &Request) -> Result<Value, String> {
                 title: "Post to Slack?".into(),
                 said: None,
                 preview: None,
+                linear: None,
                 touches: vec![],
                 from: None,
                 why,
@@ -98,6 +99,7 @@ async fn linear(zerod: &Zerod, request: &Request) -> Result<Value, String> {
                 title: said.title,
                 said: Some(said.body),
                 preview: said.preview,
+                linear: Some(said.linear),
                 touches: said.touches,
                 from: said.from,
                 why,
@@ -109,6 +111,7 @@ async fn linear(zerod: &Zerod, request: &Request) -> Result<Value, String> {
                 title: "Change Linear?".into(),
                 said: None,
                 preview: None,
+                linear: None,
                 touches: vec![],
                 from: None,
                 why,
@@ -133,6 +136,8 @@ struct Said {
     title: String,
     body: String,
     preview: Option<String>,
+    /// What a card draws of it (Ask::linear): the issue, and the comment and move it makes.
+    linear: Value,
     touches: Vec<crate::following::own::Touch>,
     /// A move's issue and the state the approval showed it in: made only while it's still there.
     from: Option<(String, String)>,
@@ -147,6 +152,7 @@ async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
         said.title = format!("Comment on {id} and move it to {to}?");
         said.body = said.body.replace("The task makes this change", "The task posts this comment and makes this change");
         said.touches.push(own::linear_comment(&id, &comment));
+        said.linear["comment"] = json!(comment);
         said.preview = Some(comment);
         return Some(said);
     }
@@ -156,10 +162,12 @@ async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
     let (issue, body) = crate::integrations::linear_comment(query, variables)?;
     let read = zerod
         .integrations
-        .linear_for_agent("query($i: String!) { issue(id: $i) { identifier title } }", Some(&json!({"i": issue})))
+        .linear_for_agent("query($i: String!) { issue(id: $i) { identifier title url } }", Some(&json!({"i": issue})))
         .await
         .ok()?;
     let id = read["data"]["issue"]["identifier"].as_str()?;
+    let mut linear = card(&read["data"]["issue"]);
+    linear["comment"] = json!(body);
     Some(Said {
         title: format!("Comment on {id}?"),
         body: format!(
@@ -168,16 +176,21 @@ async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
         ),
         touches: vec![own::linear_comment(id, &body)],
         preview: Some(body),
+        linear,
         from: None,
     })
 }
 
 /// A state move in words: its issue named, from and to, as Linear has them now; with its identifier and the state's name.
 async fn moved(zerod: &Zerod, issue: &str, state: &str) -> Option<(Said, String, String)> {
-    let query = "query($i: String!, $s: String!) { issue(id: $i) { identifier title state { name } } workflowState(id: $s) { name } }";
+    let query = "query($i: String!, $s: String!) { issue(id: $i) { identifier title url state { name type color } } \
+                 workflowState(id: $s) { name type color } }";
     let read = zerod.integrations.linear_for_agent(query, Some(&json!({"i": issue, "s": state}))).await.ok()?;
     let (named, to) = (&read["data"]["issue"], read["data"]["workflowState"]["name"].as_str()?);
     let (id, from) = (named["identifier"].as_str()?, named["state"]["name"].as_str()?);
+    let mut linear = card(named);
+    let state = |s: &Value| json!({"name": s["name"], "type": s["type"], "color": s["color"]});
+    linear["state"] = json!({"from": state(&named["state"]), "to": state(&read["data"]["workflowState"])});
     let said = Said {
         title: format!("Move {id} to {to}?"),
         body: format!(
@@ -185,10 +198,16 @@ async fn moved(zerod: &Zerod, issue: &str, state: &str) -> Option<(Said, String,
             named["title"].as_str()?
         ),
         preview: None,
+        linear,
         touches: vec![crate::following::own::linear_state(id, to)],
         from: Some((issue.to_string(), from.to_string())),
     };
     Some((said, id.to_string(), to.to_string()))
+}
+
+/// A card's issue (Ask::linear): its identifier, title and address, as Linear names them.
+fn card(issue: &Value) -> Value {
+    json!({"issue": {"id": issue["identifier"], "title": issue["title"], "url": issue["url"]}})
 }
 
 /// Approved moves, by approval: the issue and the state it was in when the user approved moving it.
@@ -223,6 +242,7 @@ struct Write {
     title: String,
     said: Option<String>,
     preview: Option<String>,
+    linear: Option<Value>,
     touches: Vec<crate::following::own::Touch>,
     from: Option<(String, String)>,
     why: String,
@@ -232,7 +252,7 @@ struct Write {
 /// Lets a write through once the user approved this very call, for this task, and only once. Without an approval it
 /// asks for one (the agent hears the answer as a message, then makes the call again with it).
 fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Result<(), String> {
-    let Write { allowed, setting, title, said, preview, touches, from, why, call } = write;
+    let Write { allowed, setting, title, said, preview, linear, touches, from, why, call } = write;
     if !allowed {
         return Err(format!("{why}: agents read only, unless the user turns on {setting}. If the task needs it, ask the user."));
     }
@@ -262,6 +282,7 @@ fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Resul
     let mut ask = Ask::new(AskKind::Approve, &title, agent, Settings::load(zerod.daemon.home()).ttl.unwrap_or(3600));
     ask.folded = said.is_some();
     ask.preview = preview;
+    ask.linear = linear;
     ask.body = said.unwrap_or_else(|| "The task makes this call through Zero's connection once you approve it.".into());
     ask.command = Some(call);
     ask.options = ["Yes", "Reject", "Something else…"].map(String::from).to_vec();

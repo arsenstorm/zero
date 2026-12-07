@@ -133,6 +133,8 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 send(&mut out, error(message)).await;
                 return;
             }
+            // What a card draws of a Linear write is zerod's own to say (server/integrations.rs).
+            incoming.linear = None;
             let waits = request.wait.unwrap_or(true);
             if !waits {
                 incoming.waits = Some(false)
