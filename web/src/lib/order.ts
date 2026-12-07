@@ -237,15 +237,13 @@ const flip = (set: Set<string>, id: string, key: string) => {
   return next;
 };
 
-export const useView = () =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    current,
-    () => none
-  );
+/** The view's changes heard, outside React too (lib/mac-only's Dock list, with `viewNow`). */
+export const onView = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const viewNow = current;
+export const useView = () => useSyncExternalStore(onView, current, () => none);
 export const setSort = (sort: Sort) => {
   localStorage.setItem(SORT, sort);
   return change({ ...current(), sort });

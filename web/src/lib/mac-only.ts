@@ -1,7 +1,12 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
+import { ASK, needsYou } from "./alerts";
 import { openGoTo, openTarget, post } from "./app-shell";
+import { machines } from "./network";
+import { byOrder, onView, type Sort, viewNow } from "./order";
 import { answered, replied } from "./shell-answers";
+import { leadOpens } from "./sidebar";
 import { follow, step } from "./steps";
+import { zero } from "./zero";
 
 // Zero for Mac's own code, loaded only in its window (lib/app-shell's useAppShell): no browser downloads it.
 
@@ -17,6 +22,52 @@ interface Shell {
   text?: unknown;
   to?: unknown;
   type?: string;
+}
+
+type Board = Pick<
+  typeof zero.state,
+  "rows" | "tasks" | "workspace" | "workspaces" | "macSpaces"
+>;
+/**
+ * The Dock menu's tasks: those waiting on the user (a worker's ask counted as its lead's), in the sidebar's order (the
+ * workspace shown first, as sorted there, then the others' by the same sort), each by its row's name and what its row
+ * opens (a worker's page where its card waits, else the Inbox on that card; `ask-<id>` for the app's `open`).
+ */
+export function dockNeeds(board: Board, sort: Sort) {
+  const { rows, tasks, workspace, workspaces, macSpaces } = board;
+  const leads = [
+    ...rows.filter((r) => !r.device),
+    ...machines(rows, tasks, [], macSpaces, workspaces).flatMap((m) => m.leads),
+  ];
+  const here = (r: (typeof leads)[number]) =>
+    (r.workspace ?? "zero") === workspace;
+  const order = workspaces.find((w) => w.id === workspace)?.tasks;
+  return [
+    ...leads.filter(here).sort(byOrder(sort, order)),
+    ...leads.filter((r) => !here(r)).sort(byOrder(sort)),
+  ]
+    .filter(needsYou)
+    .map((lead) => {
+      const { to } = leadOpens(lead, tasks);
+      return {
+        id: to.to === "/inbox" ? ASK + to.search.ask : to.params.id,
+        title: lead.task,
+      };
+    });
+}
+
+// Told once linked, then on each change of the list (the board, or the sidebar's sort).
+let toldNeeds: string | null = null;
+function tellNeeds() {
+  if (zero.state.status !== "ready") {
+    return;
+  }
+  const tasks = dockNeeds(zero.state, viewNow().sort);
+  const key = JSON.stringify(tasks);
+  if (key !== toldNeeds) {
+    toldNeeds = key;
+    post({ type: "needs", tasks });
+  }
 }
 
 // Where a menu item goes: a page, a step in history (View › Back and Forward, as the band's buttons), or the Go to
@@ -100,7 +151,12 @@ export function shell(
     told = true;
     post({ type: "ready" });
   }
+  tellNeeds();
+  const board = zero.subscribe(tellNeeds);
+  const view = onView(tellNeeds);
   return () => {
+    board();
+    view();
     unfollow();
     removeEventListener("zero-shell", heard);
   };

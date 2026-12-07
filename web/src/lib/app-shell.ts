@@ -21,7 +21,9 @@ type Message =
   // A share's files are in hand, or the user dropped it: the app deletes its copy.
   | { type: "shared"; id: string }
   // Zero for Mac: this page isn't paired yet; the app answers with zerod's code (`pair`, components/pairing.tsx).
-  | { type: "needPair" };
+  | { type: "needPair" }
+  // Zero for Mac's Dock menu: the tasks waiting on the user, in the sidebar's order; `id` what `open` opens.
+  | { type: "needs"; tasks: { id: string; title: string }[] };
 interface Bridge {
   postMessage: (message: Message) => void;
 }
