@@ -481,13 +481,6 @@ impl Daemon {
         if unarchived && session.summary().parent.as_deref() == Some(from) {
             self.hold(id, false);
         }
-        // A task's word to one whose turn failed at its usage limit is a try: the limit may be gone (a plan raised), and
-        // only a turn finds out. Held for it, the words resumed it and never went (2026-12-07). A limit still there
-        // ends the turn again, and its lead hears so. One its CLI gave with a reset waits for it (Holding::limit).
-        let now = session.summary();
-        if from != "zero" && now.failure.as_ref().is_some_and(|f| f.kind == crate::model::FailureKind::Limit) {
-            session.change(Change::Failed { failure: None });
-        }
         self.tell_as(id, crate::model::from_line(from, text), urgent);
         Ok(self.holding(&session.summary()).reason(Some(from)))
     }
@@ -600,6 +593,13 @@ impl Daemon {
             && self.switch_account(&conversation, None)
         {
             return;
+        }
+        // Else words for one whose turn failed at its usage limit are a try, a task's or Zero's: the limit may be gone
+        // (a plan raised), and only a turn finds out. Held for it, the words resumed it and never went (2026-12-07). A
+        // limit still there ends the turn again. Here, as words come, not in wake: a turn failing that ends its process
+        // wakes it, and would try again for ever. One its CLI gave with a reset waits for it (Holding::limit).
+        if conversation.failure.as_ref().is_some_and(|f| f.kind == crate::model::FailureKind::Limit) {
+            session.change(Change::Failed { failure: None });
         }
         self.wake(id);
     }

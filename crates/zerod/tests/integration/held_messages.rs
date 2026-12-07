@@ -271,7 +271,8 @@ async fn a_worker_waiting_on_its_lead_isnt_woken_by_its_turns() {
 async fn a_leads_words_reach_a_worker_stopped_at_a_usage_limit() {
     // The worker's turn ended at its limit; the user raised their plan. Nothing tells Zero the limit is gone until a
     // turn runs: its lead's word is that turn, not words a resume was for and never given (seen 2026-12-07). A limit
-    // still there ends the turn again, and the lead hears so, though it heard the same before.
+    // still there ends the turn again, and the lead hears so, though it heard the same before. Zero's own events
+    // try too.
     let t = team("held-limited").await;
     let fixing = t.daemon.session(&t.fixer).unwrap();
     let limit = "You've hit your usage limit. Try again at Dec 12th, 2026 10:20 PM.";
@@ -289,18 +290,16 @@ async fn a_leads_words_reach_a_worker_stopped_at_a_usage_limit() {
     };
     at_the_limit(1, "go on".into()).await;
     assert_eq!(said(&t).matches("hit a usage limit").count(), 1, "its lead heard: {}", said(&t));
+    // Zero's own event is a try too, as a task's word is; the limit still there, the lead hears nothing new.
     t.daemon.tell_from_zero(&t.fixer, "A pull request you follow changed");
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!said(&t).contains("A pull request you follow changed"), "Zero's own events wait out the limit: {}", said(&t));
+    assert!(said(&t).contains("A pull request you follow changed"), "given to the worker: {}", said(&t));
+    at_the_limit(2, zerod::model::from_line("zero", "A pull request you follow changed")).await;
+    assert_eq!(said(&t).matches("hit a usage limit").count(), 1, "the same news: {}", said(&t));
     assert_eq!(t.daemon.notify_from(&t.fixer, &t.lead, "The plan is raised: carry on").unwrap(), None, "not held");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(said(&t).contains("The plan is raised: carry on"), "given to the worker: {}", said(&t));
-    let given = format!(
-        "{}\n\n{}",
-        zerod::model::from_line("zero", "A pull request you follow changed"),
-        zerod::model::from_line(&t.lead, "The plan is raised: carry on")
-    );
-    at_the_limit(2, given).await;
+    at_the_limit(3, zerod::model::from_line(&t.lead, "The plan is raised: carry on")).await;
     assert_eq!(said(&t).matches("hit a usage limit").count(), 2, "its lead hears the limit is still there: {}", said(&t));
 }
 
