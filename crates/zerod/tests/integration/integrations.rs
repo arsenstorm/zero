@@ -1072,17 +1072,23 @@ async fn damaged_secrets_are_told_once_and_make_no_tunnel() {
 }
 
 /// hello carries what links ids at first paint: Linear's team keys (to their workspace's URL key, as `integrations`
-/// says them) and the repositories gh can see, by name. From what zerod keeps: hello asks neither Linear nor gh.
+/// says them), the repositories gh can see, by name, and each Slack workspace's id and domain (what slack:// opens by).
+/// From what zerod keeps: hello asks neither Linear, gh nor Slack.
 #[tokio::test]
-async fn hello_says_linears_teams_and_githubs_repositories() {
+async fn hello_says_linears_teams_githubs_repositories_and_slacks_workspaces() {
     let home = temp_dir("integrations-hello");
     std::fs::write(home.join("linear.json"), r#"{"name":"Acme","url_key":"acme","expires":9999999999,"teams":["ENG"]}"#).unwrap();
     std::fs::write(home.join("github-repos.json"), r#"{"at":1000,"names":["acme/web"]}"#).unwrap();
+    let slack = r#"[{"team":{"id":"T1","name":"Acme","domain":"acme"},"userId":"U1","channels":{"general":"C1"}}]"#;
+    std::fs::write(home.join("slack.json"), slack).unwrap();
     let (socket, _zerod) = crate::tunnel::zerod_at(&home).await;
     let hello = crate::tunnel::call(&socket, json!({"op": "hello"})).await.unwrap();
-    assert_eq!(hello["integrations"], json!({"linearTeams": {"ENG": "acme"}, "githubRepos": ["acme/web"]}));
+    assert_eq!(
+        hello["integrations"],
+        json!({"linearTeams": {"ENG": "acme"}, "githubRepos": ["acme/web"], "slackTeams": [{"id": "T1", "domain": "acme"}]})
+    );
     // Nothing connected: both empty, never missing.
     let (socket, _zerod) = crate::tunnel::zerod_at(&temp_dir("integrations-hello-none")).await;
     let hello = crate::tunnel::call(&socket, json!({"op": "hello"})).await.unwrap();
-    assert_eq!(hello["integrations"], json!({"linearTeams": {}, "githubRepos": []}));
+    assert_eq!(hello["integrations"], json!({"linearTeams": {}, "githubRepos": [], "slackTeams": []}));
 }

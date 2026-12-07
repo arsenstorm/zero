@@ -669,6 +669,11 @@ impl Integrations {
         json!(self.slack.lock().unwrap().iter().map(|a| json!({"team": a.team, "channels": a.channels})).collect::<Vec<_>>())
     }
 
+    /// Each connected Slack workspace's id and domain: what a slack:// link opens by.
+    pub fn slack_teams(&self) -> Vec<Value> {
+        self.slack.lock().unwrap().iter().map(|a| json!({"id": a.team.id, "domain": a.team.domain})).collect()
+    }
+
     /// The team a channel is in, and the user its token is for: the workspace listing it, or that it was found in.
     pub(crate) fn slack_team(&self, channel: &str) -> Option<(SlackTeam, String)> {
         let accounts = self.slack.lock().unwrap();

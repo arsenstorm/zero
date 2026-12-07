@@ -287,7 +287,7 @@ fn state_of(integrations: &crate::integrations::Integrations) -> Value {
 }
 
 /// hello's `integrations`: what links ids at first paint (Linear's team keys to their workspace, GitHub's repositories
-/// by name), from what zerod keeps, asking neither.
+/// by name, Slack's workspaces by id and domain), from what zerod keeps, asking none of them.
 pub(super) fn links(integrations: &crate::integrations::Integrations) -> Value {
-    json!({"linearTeams": integrations.linear_teams(), "githubRepos": integrations.github_repos()})
+    json!({"linearTeams": integrations.linear_teams(), "githubRepos": integrations.github_repos(), "slackTeams": integrations.slack_teams()})
 }
