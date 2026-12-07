@@ -424,6 +424,7 @@ async fn the_default_reader_reads_only_the_name_claude_code_gives_an_account_fol
 }
 
 /// What `signins` gives once its Claude items' reads, in the background, are in: for up to ten seconds.
+#[cfg(target_os = "macos")]
 async fn read_in_the_background(signins: &zerod::signins::SignIns) -> Value {
     for _ in 0..500 {
         let shared = signins.shared();
