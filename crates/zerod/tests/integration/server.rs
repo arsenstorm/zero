@@ -593,10 +593,18 @@ async fn a_subscriber_is_sent_the_board_and_told_when_pads_change() {
             break;
         }
     }
-    writer.call(json!({"op": "pad", "tool": "list"})).await;
-    // Reading isn't a change.
-    let quiet = tokio::time::timeout(std::time::Duration::from_millis(300), watcher.event()).await;
-    assert!(quiet.map(|e| e["event"] != "pads").unwrap_or(true));
+    // Reading isn't a change: a read that said one had every page read again, and so on, ~70 times a second.
+    for tool in ["list", "trash", "find"] {
+        writer.call(json!({"op": "pad", "tool": tool, "args": {"query": "Notes"}})).await;
+    }
+    let quiet = async {
+        loop {
+            if watcher.event().await["event"] == "pads" {
+                break;
+            }
+        }
+    };
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(300), quiet).await.is_err(), "a read sent pads");
 }
 
 async fn uses(watcher: &mut Client) -> serde_json::Value {

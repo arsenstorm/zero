@@ -74,7 +74,8 @@ fn pad(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     {
         listed["workspaces"] = daemon.workspaces.list().iter().map(|w| json!({"id": w.id, "name": w.name})).collect();
     }
-    if result.is_ok() && !matches!(tool, "list" | "read" | "find") {
+    // Reads say no change: the trash read once did, and every open page read again, round and round.
+    if result.is_ok() && !matches!(tool, "list" | "read" | "find" | "trash") {
         let _ = zerod.notices.send("pads");
     }
     result
