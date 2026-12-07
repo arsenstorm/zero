@@ -29,6 +29,25 @@ struct Pairing: Codable {
     }
 }
 
+/// The key a Mac seals a push's words for when the app's page (the console) is the device that has pushes: kept here,
+/// in the Keychain the Notify extension shares, as the page's own key is WebKit's alone. Its public half goes to every
+/// Mac with the push token (the page sends both); `macs` are the network's Macs the page links to, as it last said.
+enum NoteKey {
+    static func existing() -> Curve25519.KeyAgreement.PrivateKey? {
+        Keychain.read("note").flatMap { try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: $0) }
+    }
+    static func made() -> Curve25519.KeyAgreement.PrivateKey {
+        if let key = existing() { return key }
+        let key = Curve25519.KeyAgreement.PrivateKey()
+        Keychain.write("note", key.rawRepresentation)
+        return key
+    }
+    static var macs: [Data] {
+        get { Keychain.read("macs").flatMap { try? JSONDecoder().decode([Data].self, from: $0) } ?? [] }
+        set { if let data = try? JSONEncoder().encode(newValue) { Keychain.write("macs", data) } }
+    }
+}
+
 enum Keychain {
     static let service = "dev.zero.phone"
     // Written to the first of the targets' keychain-access-groups, shared by the app and its extensions.

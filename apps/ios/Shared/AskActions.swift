@@ -12,11 +12,13 @@ enum AskActions {
     static let reply = "ask.reply"
 
     /// The category for these options (the same options, the same category).
-    static func category(kind: String, options: [String]) -> UNNotificationCategory {
-        let digest = SHA256.hash(data: Data((kind + "\u{0}" + options.joined(separator: "\u{0}")).utf8))
+    /// `opening`: answered by the app's page (no pairing of the phone's own), so the app comes to the front to answer.
+    static func category(kind: String, options: [String], opening: Bool = false) -> UNNotificationCategory {
+        let digest = SHA256.hash(data: Data((kind + "\u{0}" + options.joined(separator: "\u{0}") + (opening ? "\u{0}open" : "")).utf8))
         let id = prefix + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
         // Running a command or allowing an agent's: only by someone who can unlock the phone (or wears the watch).
-        let guarded: UNNotificationActionOptions = ["run", "approve", "permission"].contains(kind) ? .authenticationRequired : []
+        var guarded: UNNotificationActionOptions = ["run", "approve", "permission"].contains(kind) ? .authenticationRequired : []
+        if opening { guarded.insert(.foreground) }
         let actions: [UNNotificationAction] =
             options.isEmpty
             ? [

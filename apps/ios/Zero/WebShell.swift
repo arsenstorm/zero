@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import WebKit
 
 /// The app's screen: the console (the page every browser gets), in a web view. What the web can't do stays native
@@ -8,6 +9,13 @@ struct WebShell: View {
         // Under the bars, as the page draws its own insets; never under the keyboard: the view ends where it starts,
         // so the page's bottom (its composer) sits on the keyboard, as a native app's does.
         ShellView().ignoresSafeArea(.container)
+            // Notifications asked for once (iOS remembers the answer), then the push token, every launch.
+            .task {
+                let center = UNUserNotificationCenter.current()
+                if (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            }
     }
 }
 
@@ -23,6 +31,20 @@ struct WebShell: View {
     private(set) var hasParent = false
     /// The back swipe waiting for the page to show the task again after a cancel.
     var shown: (() -> Void)?
+
+    /// Apple's push token, as the app delegate last had it: the page registers it, with the note key, with every Mac.
+    private var pushToken: String?
+
+    func push(_ token: String) {
+        pushToken = token
+        tellPush()
+    }
+
+    private func tellPush() {
+        guard let pushToken else { return }
+        let note = NoteKey.made().publicKey.rawRepresentation.base64EncodedString()
+        tell(["type": "push", "token": pushToken, "note": note])
+    }
 
     func tell(_ detail: [String: Any]) {
         guard ready, let view else { return queued.append(detail) }
@@ -40,7 +62,10 @@ struct WebShell: View {
             let waiting = queued
             queued = []
             waiting.forEach(tell)
+            tellPush()
         case "parent": hasParent = body["has"] as? Bool == true
+        // The Macs the page links to (their public keys): whose sealed pushes the Notify extension opens.
+        case "macs": NoteKey.macs = (body["keys"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
         case "shown": shown?(); shown = nil
         case "haptic": Self.haptic(body["style"] as? String)
         default: break

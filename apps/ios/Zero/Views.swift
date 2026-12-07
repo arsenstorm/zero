@@ -1040,14 +1040,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let reply = UNTextInputNotificationAction(
             identifier: Self.reply, title: "Reply", options: [], textInputButtonTitle: "Send", textInputPlaceholder: "Reply to this task")
         // Beside the asks' (AskActions), which the Notify extension registers as they come.
-        Task { await AskActions.register(UNNotificationCategory(identifier: "task", actions: [reply], intentIdentifiers: [], options: [])) }
+        // The same, answered by the app's page ("task.open": the app comes to the front for it).
+        let opening = UNTextInputNotificationAction(
+            identifier: Self.reply, title: "Reply", options: .foreground, textInputButtonTitle: "Send",
+            textInputPlaceholder: "Reply to this task")
+        Task {
+            await AskActions.register(UNNotificationCategory(identifier: "task", actions: [reply], intentIdentifiers: [], options: []))
+            await AskActions.register(
+                UNNotificationCategory(identifier: "task.open", actions: [opening], intentIdentifiers: [], options: []))
+        }
         return true
     }
     static let reply = "reply"
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         let hex = token.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in Self.model?.setPushToken(hex) }
+        Task { @MainActor in
+            Self.model?.setPushToken(hex)
+            Shell.shared.push(hex)
+        }
     }
 
     func application(_ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
@@ -1078,6 +1089,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // once; while the task works, after its turn, never cutting into it.
         if let reply = response as? UNTextInputNotificationResponse, reply.actionIdentifier == Self.reply {
             let text = reply.userText.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Sealed for the app's page: the page sends it (the app came to the front for it).
+            if response.notification.request.content.userInfo["page"] as? Bool == true {
+                if !text.isEmpty { await MainActor.run { Shell.shared.tell(["type": "reply", "session": id, "text": text]) } }
+                return
+            }
             guard !text.isEmpty, let pairing = Pairing.load(), let lines = try? TunnelLines(pairing: pairing) else { return }
             try? await ZerodLink(connection: lines).queue(session: id, text: text)
             return
@@ -1092,6 +1108,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let option = action.hasPrefix(AskActions.option) ? Int(action.dropFirst(AskActions.option.count)) : nil
         guard option != nil || action == AskActions.reply else { return false }
         if text?.isEmpty == true { return true }
+        // An "opening" category (AskActions): the app's page answers, now in front.
+        if response.notification.request.content.userInfo["page"] as? Bool == true {
+            await MainActor.run {
+                var answer: [String: Any] = ["type": "answer", "ask": ask]
+                if let option { answer["option"] = option }
+                if let text { answer["text"] = text }
+                Shell.shared.tell(answer)
+            }
+            return true
+        }
         guard let pairing = Pairing.load(), let lines = try? TunnelLines(pairing: pairing) else { return true }
         let link = ZerodLink(connection: lines)
         defer { link.close() }
