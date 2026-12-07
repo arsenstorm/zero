@@ -1,9 +1,12 @@
 import {
   Archive,
   ArrowDownAZ,
+  ArrowLeft,
   ArrowUp,
+  ArrowUpRight,
   Ban,
   Bold,
+  CircleQuestionMark,
   CircleUser,
   CircleX,
   ClipboardPaste,
@@ -20,6 +23,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Image,
   Info,
   Italic,
   Keyboard,
@@ -30,11 +34,13 @@ import {
   ListOrdered,
   Minus,
   Paperclip,
+  Pen,
   Play,
   Plug,
   RotateCw,
   Scissors,
   SlidersHorizontal,
+  Square,
   SquareCheck,
   SquareCode,
   SquareDashedMousePointer,
@@ -48,11 +54,16 @@ import {
 } from "virtual:lucide";
 import archiveGlyph from "virtual:nucleo/archive-glyph";
 import archive from "virtual:nucleo/archive-outline";
+// The icons the first screen doesn't draw, and the filled forms it doesn't (a menu's): ui/icon.tsx loads them as the
+// app starts, and the root route waits for them on any page but home, so none comes late. Rows as icon.tsx's; null
+// where icon.tsx has that part (or its Lucide).
+import arrowLeft from "virtual:nucleo/arrow-left-outline";
 import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
 import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
 import arrowUp from "virtual:nucleo/arrow-up-outline";
 import arrowUpRightGlyph from "virtual:nucleo/arrow-up-right-glyph";
+import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
 import ban from "virtual:nucleo/ban-outline";
 import boxArchiveGlyph from "virtual:nucleo/box-archive-glyph";
 import boxArchive from "virtual:nucleo/box-archive-outline";
@@ -61,6 +72,7 @@ import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
 import circleCheckGlyph from "virtual:nucleo/circle-check-glyph";
 import circleInfo from "virtual:nucleo/circle-info-outline";
 import circleQuestionGlyph from "virtual:nucleo/circle-question-glyph";
+import circleQuestion from "virtual:nucleo/circle-question-outline";
 import circleUser from "virtual:nucleo/circle-user-outline";
 import circleXmarkGlyph from "virtual:nucleo/circle-xmark-glyph";
 import circleXmark from "virtual:nucleo/circle-xmark-outline";
@@ -87,6 +99,7 @@ import heading1 from "virtual:nucleo/heading-1-outline";
 import heading2 from "virtual:nucleo/heading-2-outline";
 import heading3 from "virtual:nucleo/heading-3-outline";
 import imageGlyph from "virtual:nucleo/image-glyph";
+import image from "virtual:nucleo/image-outline";
 import keyboard from "virtual:nucleo/keyboard-outline";
 import linkGlyph from "virtual:nucleo/link-glyph";
 import link from "virtual:nucleo/link-outline";
@@ -95,10 +108,12 @@ import linkSlash from "virtual:nucleo/link-slash-outline";
 import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
 import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
 import mediaPlay from "virtual:nucleo/media-play-outline";
+import mediaStopGlyph from "virtual:nucleo/media-stop-glyph";
 import minus from "virtual:nucleo/minus-outline";
 import orderedList from "virtual:nucleo/ordered-list-outline";
 import paperclip from "virtual:nucleo/paperclip-outline";
 import penGlyph from "virtual:nucleo/pen-glyph";
+import pen from "virtual:nucleo/pen-outline";
 import plugGlyph from "virtual:nucleo/plug-glyph";
 import plug from "virtual:nucleo/plug-outline";
 import quoteGlyph from "virtual:nucleo/quote-glyph";
@@ -126,10 +141,9 @@ import unorderedListGlyph from "virtual:nucleo/unordered-list-glyph";
 import unorderedList from "virtual:nucleo/unordered-list-outline";
 import type { LucideIcon } from "lucide-react";
 
-// The icons the first screen doesn't draw, and the filled forms it doesn't (a menu's): ui/icon.tsx loads them as the
-// app starts, and the root route waits for them on any page but home, so none comes late. Rows as icon.tsx's; null
-// where icon.tsx has that part (or its Lucide).
 export const icons = {
+  "arrow-left": [ArrowLeft, arrowLeft, null],
+  "media-stop": [Square, null, mediaStopGlyph],
   archive: [Archive, archive, archiveGlyph],
   command: [Command, command, null],
   "file-content": [FileText, fileContent, null],
@@ -173,13 +187,13 @@ export const icons = {
   "circle-check": [null, null, circleCheckGlyph],
   "circle-info": [Info, circleInfo, null],
   "sort-alpha-ascending": [ArrowDownAZ, sortAlphaAscending, null],
-  "circle-question": [null, null, circleQuestionGlyph],
+  "circle-question": [CircleQuestionMark, circleQuestion, circleQuestionGlyph],
   "circle-user": [CircleUser, circleUser, null],
   "circle-xmark": [CircleX, circleXmark, circleXmarkGlyph],
   clock: [null, null, clockGlyph],
   compose: [null, null, composeGlyph],
   copy: [Copy, copy, copyGlyph],
-  "arrow-up-right": [null, null, arrowUpRightGlyph],
+  "arrow-up-right": [ArrowUpRight, arrowUpRight, arrowUpRightGlyph],
   "clipboard-arrow-in": [
     ClipboardPaste,
     clipboardArrowIn,
@@ -188,10 +202,10 @@ export const icons = {
   download: [Download, download, downloadGlyph],
   scissors: [Scissors, scissors, scissorsGlyph],
   "select-area": [SquareDashedMousePointer, selectArea, selectAreaGlyph],
-  image: [null, null, imageGlyph],
+  image: [Image, image, imageGlyph],
   keyboard: [Keyboard, keyboard, null],
   paperclip: [Paperclip, paperclip, null],
-  pen: [null, null, penGlyph],
+  pen: [Pen, pen, penGlyph],
   sliders: [SlidersHorizontal, sliders, null],
   trash: [Trash2, trash, trashGlyph],
   github: [GitPullRequest, null, githubGlyph],

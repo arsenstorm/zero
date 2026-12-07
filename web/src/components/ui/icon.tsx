@@ -1,6 +1,4 @@
 import {
-  ArrowLeft,
-  ArrowUpRight,
   BadgeCheck,
   Bookmark,
   BookOpen,
@@ -15,7 +13,6 @@ import {
   CircleCheck,
   CircleMinus,
   CirclePause,
-  CircleQuestionMark,
   Clock,
   Code,
   Crown,
@@ -31,7 +28,6 @@ import {
   Heart,
   Hourglass,
   House,
-  Image,
   Inbox,
   KeyRound,
   Layers,
@@ -43,7 +39,6 @@ import {
   Monitor,
   Moon,
   NotepadText,
-  Pen,
   Plus,
   Power,
   Puzzle,
@@ -56,7 +51,6 @@ import {
   Shield,
   Smartphone,
   Sparkles,
-  Square,
   SquarePen,
   Terminal,
   TriangleAlert,
@@ -64,8 +58,6 @@ import {
   X,
   Zap,
 } from "virtual:lucide";
-import arrowLeft from "virtual:nucleo/arrow-left-outline";
-import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
 import badgeCheckGlyph from "virtual:nucleo/badge-check-glyph";
 import badgeCheck from "virtual:nucleo/badge-check-outline";
 import boltLightningGlyph from "virtual:nucleo/bolt-lightning-glyph";
@@ -84,7 +76,6 @@ import circleCheck from "virtual:nucleo/circle-check-outline";
 import circleMinusGlyph from "virtual:nucleo/circle-minus-glyph";
 import circlePauseGlyph from "virtual:nucleo/circle-pause-glyph";
 import circlePause from "virtual:nucleo/circle-pause-outline";
-import circleQuestion from "virtual:nucleo/circle-question-outline";
 import cityBuildingGlyph from "virtual:nucleo/city-building-glyph";
 import cityBuilding from "virtual:nucleo/city-building-outline";
 import clock from "virtual:nucleo/clock-outline";
@@ -117,7 +108,6 @@ import hourglassGlyph from "virtual:nucleo/hourglass-glyph";
 import hourglass from "virtual:nucleo/hourglass-outline";
 import house4Glyph from "virtual:nucleo/house-4-glyph";
 import house4 from "virtual:nucleo/house-4-outline";
-import image from "virtual:nucleo/image-outline";
 import inboxGlyph from "virtual:nucleo/inbox-glyph";
 import inbox from "virtual:nucleo/inbox-outline";
 import keyGlyph from "virtual:nucleo/key-glyph";
@@ -130,7 +120,6 @@ import lockGlyph from "virtual:nucleo/lock-glyph";
 import lock from "virtual:nucleo/lock-outline";
 import magnifierGlyph from "virtual:nucleo/magnifier-glyph";
 import magnifier from "virtual:nucleo/magnifier-outline";
-import mediaStopGlyph from "virtual:nucleo/media-stop-glyph";
 import menu2 from "virtual:nucleo/menu-2-outline";
 import messageCheckGlyph from "virtual:nucleo/message-check-glyph";
 import messageCheck from "virtual:nucleo/message-check-outline";
@@ -144,7 +133,6 @@ import note3Glyph from "virtual:nucleo/note-3-glyph";
 import note3 from "virtual:nucleo/note-3-outline";
 import paperPlaneGlyph from "virtual:nucleo/paper-plane-glyph";
 import paperPlane from "virtual:nucleo/paper-plane-outline";
-import pen from "virtual:nucleo/pen-outline";
 import plus from "virtual:nucleo/plus-outline";
 import powerOffGlyph from "virtual:nucleo/power-off-glyph";
 import powerOff from "virtual:nucleo/power-off-outline";
@@ -192,7 +180,6 @@ const drawn = ([tag, props, ...children]: NucleoShape): ReactElement =>
 // outline, glyph].
 const icons = {
   repeat: [Repeat, repeat, null],
-  "arrow-left": [ArrowLeft, arrowLeft, null],
   "list-checkbox": [ListChecks, listCheckbox, null],
   "menu-2": [Menu, menu2, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],
@@ -207,13 +194,11 @@ const icons = {
   "circle-check": [CircleCheck, circleCheck, null],
   "circle-minus": [CircleMinus, null, circleMinusGlyph],
   "circle-pause": [CirclePause, circlePause, circlePauseGlyph],
-  "circle-question": [CircleQuestionMark, circleQuestion, null],
   "city-building": [Building2, cityBuilding, cityBuildingGlyph],
   clock: [Clock, clock, null],
   code: [Code, code, codeGlyph],
   "code-branch": [GitBranch, codeBranch, codeBranchGlyph],
   compose: [SquarePen, compose, null],
-  "arrow-up-right": [ArrowUpRight, arrowUpRight, null],
   crown: [Crown, crown, crownGlyph],
   dots: [Ellipsis, dots, null],
   eye: [Eye, eye, eyeGlyph],
@@ -227,20 +212,17 @@ const icons = {
   heart: [Heart, heart, heartGlyph],
   hourglass: [Hourglass, hourglass, hourglassGlyph],
   "house-4": [House, house4, house4Glyph],
-  image: [Image, image, null],
   inbox: [Inbox, inbox, inboxGlyph],
   key: [KeyRound, key, keyGlyph],
   layers: [Layers, layers, layersGlyph],
   lock: [Lock, lock, lockGlyph],
   magnifier: [Search, magnifier, magnifierGlyph],
-  "media-stop": [Square, null, mediaStopGlyph],
   "message-check": [MessageSquareCheck, messageCheck, messageCheckGlyph],
   mobile: [Smartphone, mobile, mobileGlyph],
   monitor: [Monitor, monitor, monitorGlyph],
   moon: [Moon, moon, moonGlyph],
   "note-3": [NotepadText, note3, note3Glyph],
   "paper-plane": [Send, paperPlane, paperPlaneGlyph],
-  pen: [Pen, pen, null],
   plus: [Plus, plus, null],
   "power-off": [Power, powerOff, powerOffGlyph],
   "puzzle-piece": [Puzzle, puzzlePiece, puzzlePieceGlyph],
