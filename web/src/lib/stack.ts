@@ -1,6 +1,6 @@
 import type { AnyRouter, RouterOptions } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
-import { inApp, post } from "./app-shell";
+import { inApp } from "./app-shell";
 
 type Slides = Extract<
   RouterOptions<AnyRouter["routeTree"], "never">["defaultViewTransition"],
@@ -50,7 +50,7 @@ export function slide(
 
 // A phone's width in the app: the stack's layout (styles.css [data-app]), not a wider window's sidebar and page.
 const NARROW = "(width < 48rem)";
-const phone = () => inApp && matchMedia(NARROW).matches;
+export const phone = () => inApp && matchMedia(NARROW).matches;
 const narrowed = (change: () => void) => {
   const query = matchMedia(NARROW);
   query.addEventListener("change", change);
@@ -103,91 +103,7 @@ export function settle() {
   quiet = false;
 }
 
-// The app's back swipe is its own (UIKit's edge pan over a picture of the page), and the page follows its steps.
-// peek: the parent shows at once under the picture: on a phone the root list is always there, under the page (the page
-// is hidden); a deeper page's parent is opened. commit: the parent for good, replacing the page in history. cancel:
-// the page again, and the app is told once it's drawn, so it can take its picture away.
-let opened: string | null = null;
-const root = () => document.documentElement;
-const drawn = () =>
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => post({ type: "shown" }))
-  );
-
-export function nativeBack(phase: unknown, router: AnyRouter) {
-  const { pathname, href } = router.state.location;
-  if (phase === "peek") {
-    const up = parentOf(pathname);
-    if (!up) {
-      return;
-    }
-    if (up === "/" && phone()) {
-      root().dataset.peek = "";
-      opened = null;
-      return;
-    }
-    opened = href;
-    quiet = true;
-    router.navigate({ to: up, replace: true });
-  } else if (phase === "commit") {
-    if (opened !== null) {
-      opened = null;
-      return;
-    }
-    const up = parentOf(pathname);
-    if (!up) {
-      delete root().dataset.peek;
-      return;
-    }
-    quiet = true;
-    router
-      .navigate({ to: up, replace: true })
-      .finally(() => delete root().dataset.peek);
-  } else if (phase === "cancel") {
-    const back = opened;
-    opened = null;
-    delete root().dataset.peek;
-    if (back === null) {
-      return drawn();
-    }
-    quiet = true;
-    router.navigate({ href: back, replace: true }).finally(drawn);
-  }
-}
-
-// A list a page was opened from is drawn again when the page goes back up to it (only the root stays under every
-// page): it comes back where it was scrolled. Each scrolled box in the page by its place among the page's elements,
-// the same list drawing the same boxes. ponytail: a list still loading when it comes back starts at its top.
-const scrolled = new Map<string, [number, number][]>();
-export function keepScroll(router: AnyRouter) {
-  const leaving = router.subscribe("onBeforeNavigate", (e) => {
-    const from = e.fromLocation?.pathname;
-    if (from && slide(from, e.toLocation.pathname, false) === "push") {
-      const boxes = [...document.querySelectorAll("#page *")];
-      scrolled.set(
-        from,
-        boxes.flatMap((box, i) =>
-          box.scrollTop > 0 ? [[i, box.scrollTop]] : []
-        )
-      );
-    }
-  });
-  const back = router.subscribe("onResolved", (e) => {
-    const to = e.toLocation.pathname;
-    const kept = scrolled.get(to);
-    if (!kept || parentOf(e.fromLocation?.pathname ?? "") !== to) {
-      return;
-    }
-    scrolled.delete(to);
-    requestAnimationFrame(() => {
-      const boxes = document.querySelectorAll("#page *");
-      for (const [i, top] of kept) {
-        boxes[i]?.scrollTo({ top });
-      }
-    });
-  });
-  return () => {
-    leaving();
-    back();
-  };
-}
+// The native back swipe's own page changes slide no more (lib/app-only.ts).
+export const hush = () => {
+  quiet = true;
+};

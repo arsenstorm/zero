@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { haptic, inApp } from "../../lib/app-shell";
+import { inApp } from "../../lib/app-shell";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -45,9 +45,7 @@ function DialogContent({
   );
 }
 
-// A finger dragging the sheet down from its top (its words scrolled to their start) moves it with the finger; let go
-// past a third of its height or with a flick, it closes (the grabber's own close, so the dialog's state is the one
-// that closes it), else it springs back. Touch events, so the drag can stop the page's scroll.
+// In the app, the sheet's drag (lib/app-only.ts): loaded with the app's own code, never in a browser.
 function useSheetDrag(
   el: HTMLDivElement | null,
   close: RefObject<HTMLButtonElement | null>
@@ -56,85 +54,16 @@ function useSheetDrag(
     if (!(inApp && el)) {
       return;
     }
-    let start: { y: number; x: number; t: number } | null = null;
-    let last = { y: 0, t: 0 };
-    let speed = 0;
-    let drag = false;
-    const scrolledIn = (target: EventTarget | null) => {
-      for (let n = target as HTMLElement | null; n && n !== el; ) {
-        if (n.scrollTop > 0) {
-          return true;
-        }
-        n = n.parentElement;
+    let off: (() => void) | undefined;
+    let gone = false;
+    import("../../lib/app-only").then((app) => {
+      if (!gone) {
+        off = app.sheetDrag(el, close);
       }
-      return el.scrollTop > 0;
-    };
-    const down = (e: TouchEvent) => {
-      const [touch] = e.touches;
-      start =
-        e.touches.length === 1 && touch && !scrolledIn(e.target)
-          ? { y: touch.clientY, x: touch.clientX, t: e.timeStamp }
-          : null;
-      drag = false;
-      speed = 0;
-    };
-    const move = (e: TouchEvent) => {
-      const [touch] = e.touches;
-      if (!(start && touch)) {
-        return;
-      }
-      const dy = touch.clientY - start.y;
-      if (!drag) {
-        if (Math.abs(touch.clientX - start.x) > Math.abs(dy) || dy < 0) {
-          start = null;
-          return;
-        }
-        if (dy < 8) {
-          return;
-        }
-        drag = true;
-        el.style.transition = "none";
-      }
-      e.preventDefault();
-      speed = (touch.clientY - last.y) / Math.max(1, e.timeStamp - last.t);
-      last = { y: touch.clientY, t: e.timeStamp };
-      el.style.translate = `0 ${Math.max(0, dy)}px`;
-    };
-    const up = () => {
-      if (!(drag && start)) {
-        start = null;
-        return;
-      }
-      const dy = last.y - start.y;
-      start = null;
-      drag = false;
-      const shut = dy > el.offsetHeight * 0.3 || speed > 0.5;
-      // On from where the finger left it: down and out (the dialog waits for it before it goes), or back up.
-      el.style.transition = `translate ${shut ? 250 : 300}ms cubic-bezier(0.32, 0.72, 0, 1)`;
-      el.style.translate = shut ? "0 100%" : "0 0";
-      if (shut) {
-        haptic("light");
-        close.current?.click();
-      } else {
-        el.addEventListener(
-          "transitionend",
-          () => {
-            el.style.transition = "";
-            el.style.translate = "";
-          },
-          { once: true }
-        );
-      }
-    };
-    el.addEventListener("touchstart", down, { passive: true });
-    el.addEventListener("touchmove", move, { passive: false });
-    el.addEventListener("touchend", up);
-    el.addEventListener("touchcancel", up);
+    });
     return () => {
-      el.removeEventListener("touchstart", down);
-      el.removeEventListener("touchmove", move);
-      el.removeEventListener("touchend", up);
-      el.removeEventListener("touchcancel", up);
+      gone = true;
+      off?.();
     };
   }, [el, close]);
 }

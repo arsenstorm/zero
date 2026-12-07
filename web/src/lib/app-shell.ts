@@ -1,7 +1,7 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ASK } from "./alerts";
-import { keepScroll, nativeBack, parentOf, settle } from "./stack";
+import { parentOf } from "./stack";
 
 // Zero for iPhone shows this page in a web view: its user agent ends `ZeroApp/1` and its bridge,
 // window.webkit.messageHandlers.zero, is there from the first script. Outside it, every call here does nothing.
@@ -81,7 +81,6 @@ export function openTarget(
 
 // Mounted once, under the router: the app's `open` and `back` heard, then `ready` told (once a load), so the app sends
 // what it held; then, on each page, whether it has a parent.
-let told = false;
 export function useAppShell() {
   const navigate = useNavigate();
   const router = useRouter();
@@ -90,37 +89,17 @@ export function useAppShell() {
     if (!inApp) {
       return;
     }
-    // No rubber band past the page's edge, nor an inner list's overscroll handed on to it (styles.css [data-app]).
-    document.documentElement.dataset.app = "";
-    // iOS draws :active under a finger only while some touchstart listener is there (styles.css's press fill).
-    const touched = () => undefined;
-    document.addEventListener("touchstart", touched, { passive: true });
-    const open = (e: Event) => {
-      const { detail } = e as CustomEvent<{
-        type?: string;
-        session?: unknown;
-        phase?: unknown;
-      }>;
-      if (detail?.type === "back") {
-        return nativeBack(detail.phase, router);
+    // The app's own code, loaded only here (lib/app-only.ts).
+    let off: (() => void) | undefined;
+    let gone = false;
+    import("./app-only").then((app) => {
+      if (!gone) {
+        off = app.shell(navigate, router);
       }
-      const to = detail?.type === "open" && openTarget(detail.session);
-      if (to) {
-        navigate(to);
-      }
-    };
-    const resolved = router.subscribe("onResolved", settle);
-    const lists = keepScroll(router);
-    addEventListener("zero-shell", open);
-    if (!told) {
-      told = true;
-      post({ type: "ready" });
-    }
+    });
     return () => {
-      removeEventListener("zero-shell", open);
-      document.removeEventListener("touchstart", touched);
-      resolved();
-      lists();
+      gone = true;
+      off?.();
     };
   }, [navigate, router]);
   useEffect(() => {
