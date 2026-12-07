@@ -26,6 +26,9 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.
     if !crate::own::isolated() {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
+    }
+    // The standalone pushes too (to the iPhone app's page, through its own relay); Zero Dev never to the user's phone.
+    if !cfg!(feature = "dev") {
         tokio::spawn(crate::alerts::run(zerod.clone()));
     }
     let mut listener = crate::ipc::Listener::bind(&socket).await?;

@@ -1,6 +1,6 @@
 //! What a task's change asks of the user, decided in zerod (alerts.rs): ported from ZeroCore's TaskAlerts with its
 //! tests, case by case, then who is told (the phones, when the user is away) and when.
-// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "standalone", allow(unused_imports, dead_code))]
 
@@ -395,7 +395,35 @@ async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
     relay.pushes.lock().unwrap().clone()
 }
 
-// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+/// The iPhone app's page, a browser on this Mac's relay: a task that needs the user is pushed to it, sealed for its
+/// note key, through this Mac's own relay registration. In both builds: the standalone runs alerts too (Zero Dev alone
+/// doesn't).
+#[tokio::test]
+async fn a_task_that_needs_the_user_is_pushed_to_the_iphone_apps_page() {
+    let (dir, relay) = (temp_dir("alerts-page"), relay().await);
+    let (socket, zerod, mac) = host(&dir, &relay, "alerts-page").await;
+    let invite = crate::remote::browser_code(&socket).await;
+    let hello = crate::remote::hello(Some(&invite.code));
+    let mut page = phone(&relay, "alerts-page", mac.public(), &Key::random(), hello).await.unwrap();
+    let notify = Key::random();
+    let note = zerod::images::base64(&notify.public());
+    page.call(json!({"op": "pushToken", "token": "apns-page", "note": note})).await.unwrap();
+    let options = zerod::daemon::Options { cwd: Some(dir.to_str().unwrap().into()), label: Some("Ship it".into()), ..Default::default() };
+    let id = zerod.daemon.start(zerod::model::Provider::Claude, "hi", options).unwrap();
+    crate::common::attached(&zerod.daemon, &id).await;
+    let idle = zerod::model::Change::Status { status: zerod::model::Status::Idle, turn: None, error: None };
+    zerod.daemon.session(&id).unwrap().change(idle);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    ask(&zerod, &id, "Merge it?");
+    let pushes = pushes_when(&relay, |pushes| !pushes.is_empty()).await;
+    let push = pushes.iter().find(|p| p["token"] == "apns-page").expect("a push to the page");
+    assert_eq!(push["payload"]["from"], zerod::images::base64(&mac.public()));
+    let sealed = open_note(&unbase64(push["payload"]["zero"].as_str().unwrap()).unwrap(), &notify, &mac.public()).unwrap();
+    let said: serde_json::Value = serde_json::from_slice(&sealed).unwrap();
+    assert_eq!((said["title"].as_str(), said["body"].as_str()), (Some("Ship it"), Some("Merge it?")));
+}
+
+// Pushes to phones: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each_phone() {
@@ -425,7 +453,7 @@ async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each
     assert_eq!(quiet[0]["payload"]["clear"], json!([id]));
 }
 
-// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has_leaves_it_to_zerod() {
@@ -450,7 +478,7 @@ async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has
     drop((write, lines));
 }
 
-// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_phone_looking_at_a_task_clears_its_push_from_the_others() {
@@ -507,7 +535,7 @@ fn a_newer_push_for_a_task_replaces_its_older_retry() {
     assert!(decider.retries(1_000_000).is_empty());
 }
 
-// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_push_the_relay_refuses_goes_again_later() {
