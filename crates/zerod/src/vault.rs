@@ -79,7 +79,7 @@ pub fn no_prompts() {
     }
 }
 
-/// The process's Keychain switch, held while it's turned (`no_prompts`, `with_prompts`): never turned back mid-read.
+/// The process's Keychain switch, held while it's turned (`no_prompts`).
 #[cfg(target_os = "macos")]
 static SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -89,20 +89,6 @@ pub fn prompts_allowed() -> bool {
     let mut allowed = 0u8;
     unsafe { SecKeychainGetUserInteractionAllowed(&mut allowed) };
     allowed != 0
-}
-
-/// `read`, with the Keychain allowed to ask the user, then as it was: the standalone's read of a Claude login
-/// (`claude_item`), which macOS refuses at once with its questions off, as Claude Code's items trust `security` alone.
-/// ponytail: the switch is the process's, so another thread's Keychain call during the read may ask too; the standalone
-/// makes none on purpose (`no_prompts` is for any missed).
-#[cfg(target_os = "macos")]
-pub fn with_prompts<T>(read: impl FnOnce() -> T) -> T {
-    let _switch = SWITCH.lock().unwrap_or_else(|e| e.into_inner());
-    let was = prompts_allowed();
-    unsafe { SecKeychainSetUserInteractionAllowed(1) };
-    let value = read();
-    unsafe { SecKeychainSetUserInteractionAllowed(was as u8) };
-    value
 }
 
 /// Whether this system has a Keychain: only macOS does. Elsewhere the user's own zerod keeps its secrets in files, as
@@ -245,44 +231,45 @@ pub fn claude_folder_item(service: &str) -> bool {
 
 /// Claude Code's item of an account folder (signins.rs `claude_items`), read-only, by that name alone: the one thing a
 /// build that keeps its own secrets in files reads from the Keychain, as Claude Code keeps a Mac's /login only there.
-/// Read through the Security framework in zerod's own process, never `/usr/bin/security`: macOS's question then names
-/// zerod, and Always Allow trusts zerod alone. Allowed for `security`, it would trust every process that runs it, an
-/// agent's among them, with the login's refresh token. One read at a time: a question unanswered holds the thread
-/// that asked: signins.rs reads it on a thread of its own. None: no such item, or a name not that one. An error: the
-/// Keychain refused it (the user's Deny), not to be asked again on its own.
+/// Read through `/usr/bin/security`, as Claude Code writes the item: it trusts that tool already (its partition is
+/// `apple-tool:`), so macOS asks nothing, and reading through it trusts no one new. (Through the Security framework in
+/// zerod's own process, macOS asked the user for each item and again after each renewal: 2026-12-07.) Any process of
+/// the user that can run `security` could read it so: that is Claude Code's choice for its item, not zerod's. One
+/// read at a time, on a thread of its own (signins.rs). None: no such item, or a name not that one. An error: the
+/// user's Deny, not asked again on its own, or not now.
 #[cfg(target_os = "macos")]
 pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate::signins::Unread> {
     if cfg!(feature = "dev") || !claude_folder_item(service) {
         return Ok(None);
     }
-    let name = service;
-    let (service, account) = (string(service), string(account));
-    let query = unsafe {
-        dictionary(&[
-            (kSecClass, kSecClassGenericPassword),
-            (kSecAttrService, service.0),
-            (kSecAttrAccount, account.0),
-            (kSecReturnData, kCFBooleanTrue),
-        ])
+    // Through /usr/bin/security, as Claude Code writes the item: the item trusts that tool, so macOS asks nothing
+    // (through the Security framework in zerod's own process, it asked the user for each item, again at each renewal).
+    let ran = std::process::Command::new("/usr/bin/security")
+        .args(["find-generic-password", "-s", service, "-a", account, "-w"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let read = match &ran {
+        Ok(out) => security_answer(out.status.code(), &out.stdout),
+        Err(_) => security_answer(None, b""),
     };
-    let mut found = std::ptr::null();
-    let status = with_prompts(|| unsafe { SecItemCopyMatching(query.0, &mut found) });
-    let found = Cf(found);
-    let read = match status {
-        NOT_FOUND => Ok(None),
-        0 if !found.0.is_null() => {
-            let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
-            Ok(String::from_utf8(bytes.to_vec()).ok())
-        }
-        // errSecAuthFailed, errSecUserCanceled: the user's Deny. Anything else (no one to ask, locked): not now.
-        -25293 | -128 => Err(crate::signins::Unread::Denied),
-        _ => Err(crate::signins::Unread::NotNow),
-    };
-    // A read that brought no login leaves one line: the item's name and the Keychain's status, never a value.
+    // A read that brought no login leaves one line: the item's name and security's status, never a value.
     if let Ok(None) | Err(_) = read {
-        eprintln!("zerod: Keychain item {name:?} not read: status {status} ({read:?})");
+        let status = ran.as_ref().ok().and_then(|out| out.status.code());
+        eprintln!("zerod: Keychain item {service:?} not read: security exited {status:?} ({read:?})");
     }
     read
+}
+
+/// What `security find-generic-password -w` said, by its exit status: 0 its value (one line, as printed); 44 no such
+/// item; 128 the user's Deny (when the item doesn't trust it and macOS asked); anything else, or none, not now.
+pub fn security_answer(status: Option<i32>, printed: &[u8]) -> Result<Option<String>, crate::signins::Unread> {
+    match status {
+        Some(0) => Ok(std::str::from_utf8(printed).ok().map(|text| text.strip_suffix('\n').unwrap_or(text).to_string())),
+        Some(44) => Ok(None),
+        Some(128) => Err(crate::signins::Unread::Denied),
+        _ => Err(crate::signins::Unread::NotNow),
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

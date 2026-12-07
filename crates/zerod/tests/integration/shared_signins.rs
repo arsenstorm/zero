@@ -602,15 +602,18 @@ async fn a_new_login_in_a_held_folder_is_read_at_the_next_round() {
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "signed in anew: read at the next round");
 }
 
-/// The standalone keeps the Keychain from asking anything (main.rs `no_prompts`), but its one read of a Claude login
-/// must be able to ask: Claude Code's items trust `security` alone, so with questions off macOS refuses zerod at once
-/// (-25293, taken for the user's Deny) and the login never reaches a linked machine (2026-12-07). The read asks; the
-/// rest of the process stays as it was.
-#[cfg(target_os = "macos")]
+/// A Claude login is read with `security find-generic-password -w`, the tool Claude Code writes it with and that its
+/// item trusts: what that prints, by its exit status.
 #[test]
-fn the_claude_login_read_may_ask_though_the_process_asks_nothing_else() {
-    zerod::vault::no_prompts();
-    assert!(!zerod::vault::prompts_allowed());
-    assert!(zerod::vault::with_prompts(zerod::vault::prompts_allowed), "the read may ask");
-    assert!(!zerod::vault::prompts_allowed(), "and nothing after it");
+fn a_claude_login_is_read_as_security_prints_it() {
+    // Read through /usr/bin/security, as Claude Code writes it: macOS asks nothing (the user, 2026-12-07, on the
+    // Keychain's question: "please use security to prevent this prompt").
+    use zerod::signins::Unread;
+    use zerod::vault::security_answer as answer;
+    assert_eq!(answer(Some(0), b"{\"claudeAiOauth\":{}}\n"), Ok(Some("{\"claudeAiOauth\":{}}".to_string())), "its line, as printed");
+    assert_eq!(answer(Some(44), b""), Ok(None), "no such item");
+    assert_eq!(answer(Some(128), b""), Err(Unread::Denied), "the user said no");
+    assert_eq!(answer(Some(51), b""), Err(Unread::NotNow), "anything else: not now");
+    assert_eq!(answer(None, b""), Err(Unread::NotNow), "it didn't run or was killed");
+    assert_eq!(answer(Some(0), &[0xff, 0xfe]), Ok(None), "not text: nothing");
 }

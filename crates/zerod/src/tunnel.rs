@@ -1714,12 +1714,12 @@ fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
     }
 }
 
-/// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): what macOS's
-/// question is, and what to answer.
+/// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): that it does, and
+/// what leaves this Mac.
 fn keychain_note(zerod: &Zerod) {
     if zerod.daemon.signins.keychain_note_due() {
-        let text = "macOS asks whether zerod may read your Claude login: Always Allow lets Zero share it with your linked \
-                    machines. Deny keeps your Claude logins on this Mac only; you can ask again in Settings › Accounts.";
+        let text = "Zero reads your Claude login with macOS's own security tool, as Claude Code does, and shares it with your \
+                    linked machines. Its refresh token stays on this Mac; they get its access token alone.";
         zerod.inbox.note_security("Your devices", text.into());
     }
 }

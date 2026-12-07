@@ -147,7 +147,7 @@ pub struct SignIns {
     /// Reads Claude Code's item of an account folder of Zero's own, and nothing else (`claude_login`): on a Mac, the
     /// Keychain, even in a build that keeps its own values in a file. The one exception to that build's "never the
     /// Keychain": Claude Code keeps a Mac's /login there, and a linked Mac gets its access token only if it's read.
-    /// Read-only, through the Security framework in zerod's own process (`vault::claude_item`): never another item.
+    /// Read-only, through /usr/bin/security, which the item trusts (`vault::claude_item`): never another item.
     claude_items: Mutex<ItemReader>,
     items: Arc<Mutex<Items>>,
     /// signins.json was there but didn't read: nothing is saved over it.
