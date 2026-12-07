@@ -741,7 +741,8 @@ export const WAIT = {
   answer: 15_000,
   hello: 5000,
   away: 10_000,
-  blip: 3000,
+  // A drop says nothing this long: an install's restart is back 0-4 s after zerod listens.
+  blip: 5000,
 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (
