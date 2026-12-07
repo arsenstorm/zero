@@ -97,10 +97,17 @@ export function AskCard({
       // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
       // above stays the same and nothing on the page moves as it folds.
       const card = el.querySelector("section > div");
+      // Its title whole, however many lines it wraps to: what shows runs to the title's foot and its padding under.
+      const heading = card?.querySelector("h2:not(.sr-only)");
+      const shows = heading
+        ? heading.getBoundingClientRect().bottom -
+          (card as HTMLElement).getBoundingClientRect().top +
+          UNDER
+        : FOLDED;
       // On the foot it sits in, so the browser's strip over the card slides with it (styles.css).
       el.parentElement?.style.setProperty(
         "--fold",
-        `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - FOLDED) : 0}px`
+        `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - Math.max(FOLDED, shows)) : 0}px`
       );
     };
     const seen = new ResizeObserver(tell);
@@ -192,8 +199,10 @@ export function AskCard({
 
 // How much of a docked card lies behind the composer's top edge.
 const TUCK = 28;
-// What shows of a folded card: its title line (23 px) with 12 px above and under it, and the card's edge.
+// What shows of a folded card: at least its title line (23 px) with 12 px above and under it, and the card's edge;
+// a title on two lines shows whole, with the same room under it.
 const FOLDED = 48;
+const UNDER = 13;
 
 // Docked, a card is as short as what must be read lets it be: its rows closer, its title, "About" and the pager on
 // one line. The inbox's card keeps its room.
