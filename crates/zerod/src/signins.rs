@@ -718,18 +718,25 @@ impl SignIns {
         known.and_then(|(value, _, _)| value)
     }
 
-    /// Account `id`'s CLI may have renewed its login (Zero just ran it): its item read again now, and given to the
-    /// linked Macs once it's in if it changed.
+    /// Account `id`'s CLI may have renewed its login (Zero just ran its usage read): its item marked to be read again,
+    /// if what was read of it ends within 15 minutes (Claude Code renews it in its last minutes), and the links told.
+    /// Never read here: only a link's round reads it (`shared`), so a Mac linked to none is never asked, and a user who
+    /// chose Allow (not Always) isn't asked at every usage read.
     pub fn read_again(&self, id: &str) {
         if self.get(id).is_none_or(|s| s.kind != Kind::ClaudeHome || s.pending) {
             return;
         }
         let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
-        if let Some((_, current, tried)) = self.items.lock().unwrap().read.get_mut(&service) {
-            (*current, *tried) = (false, 0)
-        }
-        if cfg!(target_os = "macos") && !self.is_copy(id) {
-            self.keychain_item(&service);
+        let mut items = self.items.lock().unwrap();
+        let Some((value, current, tried)) = items.read.get_mut(&service) else { return };
+        let ends = value
+            .as_deref()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+            .and_then(|v| v["claudeAiOauth"]["expiresAt"].as_i64());
+        if ends.is_none_or(|at| at < crate::now_ms() + 15 * 60_000) {
+            (*current, *tried) = (false, 0);
+            drop(items);
+            self.wanted.send_modify(|count| *count += 1)
         }
     }
 

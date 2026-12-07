@@ -156,7 +156,10 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
     let ((a, _), (b, b_values)) = (machine("shared-4a").await, machine("shared-4b").await);
     pair(&a, &b);
     let id = keep(&b, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
-    hold(&b, &b_values, &id, &login("at-1"));
+    // Near its end (Claude Code renews it in its last minutes): what makes a usage read worth reading it again for.
+    let mut ending = login("at-1");
+    ending["expiresAt"] = json!(zerod::now() * 1000 + 10 * 60_000);
+    hold(&b, &b_values, &id, &ending);
     // Each Mac keeps a link out to the other, as paired Macs do: B's own carries its new tokens at once.
     let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
 
@@ -521,9 +524,34 @@ async fn a_keychain_that_couldnt_ask_now_is_tried_again_later_not_taken_for_a_de
         if asked.load(std::sync::atomic::Ordering::SeqCst) == 2 {
             break;
         }
+        // A link's round: what reads it.
+        signins.shared();
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// A Mac linked to none: its Claude logins are never read from the Keychain, whatever reads their usage (its start,
+/// every 15 minutes, the Accounts page): macOS asks nothing of a user who has nothing to share them with.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn with_no_linked_mac_a_usage_read_never_reads_a_claude_login_from_the_keychain() {
+    let (a, _) = machine("shared-18").await;
+    let signins = &a.zerod.daemon.signins;
+    let id = keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(None)
+    }));
+    for _ in 0..5 {
+        signins.read_again(&id);
+        signins.shares();
+        signins.keychain_note_due();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0, "never asked");
 }
 
 /// An agent asks nothing of the Keychain: `readClaudeLogins` is the user's, refused on the agents' socket.
