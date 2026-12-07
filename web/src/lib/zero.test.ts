@@ -1630,6 +1630,60 @@ test("back after a while hidden, or online, a link that says it's in is asked wi
   }
 });
 
+test("in a drop's first moments a try comes every half second, uncounted, and a request waits for the link", async () => {
+  const was = { wait: WAIT.blip };
+  WAIT.blip = 300;
+  const z = zero as unknown as {
+    closed: (socket: unknown) => void;
+    socket: unknown;
+    retry: ReturnType<typeof setTimeout> | null;
+    retries: number;
+    key: unknown;
+    proved: boolean;
+    connect: () => void;
+  };
+  const { connect } = z;
+  const socket = {};
+  truth({ status: "ready", tries: 0, limited: null, damaged: null });
+  z.socket = socket;
+  z.key = {};
+  z.retries = 0;
+  let tried = 0;
+  z.connect = () => {
+    tried += 1;
+  };
+  try {
+    z.closed(socket);
+    expect(z.retries).toBe(0);
+    const asked = zero.request("list");
+    // Back within the blip: the request goes out once, on the new link.
+    const sent: string[] = [];
+    z.socket = {
+      readyState: WebSocket.OPEN,
+      send: (line: string) => sent.push(line),
+    };
+    z.proved = true;
+    truth({ status: "ready" });
+    await sleep(150);
+    expect(sent.length).toBe(1);
+    expect(JSON.parse(sent[0]).op).toBe("list");
+    await sleep(500);
+    expect(tried).toBeGreaterThan(0);
+    asked.catch(() => undefined);
+  } finally {
+    if (z.retry) {
+      clearTimeout(z.retry);
+    }
+    z.connect = connect;
+    z.socket = null;
+    z.proved = false;
+    z.key = undefined;
+    z.retries = 0;
+    WAIT.blip = was.wait;
+    truth({ status: "ready", tries: 0, blip: false });
+  }
+});
+
 test("a drop of a link that was in says nothing for its first moments, then the usual line", async () => {
   const was = { wait: WAIT.blip };
   WAIT.blip = 20;

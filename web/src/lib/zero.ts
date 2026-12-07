@@ -832,6 +832,8 @@ const quiet = new Set([
   "extensionZip",
 ]);
 
+// A try in a drop's first moments: every half second until the blip is over.
+const BLIP_TRY = 500;
 // On zerod's own page a try costs nothing, so at most 5 s apart (C-7); through the relay, up to a minute.
 export const backoff = (tries: number, relayed = true) =>
   Math.min(relayed ? 60_000 : 5000, 500 * 2 ** tries);
@@ -1683,9 +1685,20 @@ class Zero {
       this.truth.limited && this.truth.limited.until > Date.now()
         ? this.truth.limited
         : null;
-    this.retries += 1;
+    // In a drop's first moments (`blip`) the link is tried every half second, not counted: the Mac's relay link is
+    // back in a second or two, and a doubling wait would land past the blip. Doubling starts after it.
+    const quick = !!this.truth.blip && !this.atOnce && !limited;
+    if (!quick) {
+      this.retries += 1;
+    }
     this.set({ status: "offline", tries: this.retries, limited });
-    let wait = this.atOnce ? 0 : backoff(this.retries - 1, this.relay ?? false);
+    let wait = backoff(this.retries - 1, this.relay ?? false);
+    if (quick) {
+      wait = BLIP_TRY;
+    }
+    if (this.atOnce) {
+      wait = 0;
+    }
     this.atOnce = false;
     if (limited) {
       wait = limited.until - Date.now();
@@ -1940,6 +1953,25 @@ class Zero {
     this.tryLater();
   }
   private blipping: ReturnType<typeof setTimeout> | null = null;
+  // The link back and proved, or the blip over without it (refused, as any request then).
+  private linkBack() {
+    return new Promise<void>((resolve, reject) => {
+      const check = () => {
+        if (
+          this.socket?.readyState === WebSocket.OPEN &&
+          this.proved &&
+          this.truth.status === "ready"
+        ) {
+          return resolve();
+        }
+        if (!this.truth.blip) {
+          return reject(new Error("Not connected to Zero"));
+        }
+        setTimeout(check, 100);
+      };
+      check();
+    });
+  }
   private calm() {
     if (this.blipping) {
       clearTimeout(this.blipping);
@@ -2125,6 +2157,11 @@ class Zero {
     const { socket } = this;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
     if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) {
+      // In a drop's first moments, asked once the link is back (the blip's length at most): never sent on the old
+      // link, so nothing is sent twice.
+      if (this.truth.blip) {
+        return this.linkBack().then(() => this.request(op, fields));
+      }
       return Promise.reject(new Error("Not connected to Zero"));
     }
     this.next += 1;
