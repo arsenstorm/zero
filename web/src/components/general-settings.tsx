@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { inApp } from "../lib/app-shell";
 import {
   type Appearance,
   appearanceOf,
@@ -13,16 +12,8 @@ import {
   pausedSends,
   setPausedSend,
 } from "../lib/message";
-import {
-  type OpensIn,
-  opensIn,
-  type Service,
-  services,
-  setOpensIn,
-  useOpenLinks,
-} from "../lib/open-with";
 import { restartRefused } from "../lib/settings";
-import { type SettingId, setting, shortcutGroups } from "../lib/settings-index";
+import { setting, shortcutGroups } from "../lib/settings-index";
 import { setSuggestsFiles, suggestsFiles } from "../lib/suggest";
 import { withKeys } from "../lib/with-keys";
 import { zero } from "../lib/zero";
@@ -90,8 +81,6 @@ export function GeneralSettings() {
           />
         </Row>
       </Section>
-      {/* iOS opens a service's links in its app already. */}
-      {inApp ? null : <OpenLinks />}
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
           {(loaded) => (
@@ -142,42 +131,6 @@ export function GeneralSettings() {
         </Row>
       </Section>
     </Frame>
-  );
-}
-
-// Where each service's links open on this device: the browser, or its app.
-function OpenLinks() {
-  useOpenLinks();
-  return (
-    <Section title="Open links">
-      <Row setting="openLinear">
-        <OpenWith id="openLinear" service="linear" />
-      </Row>
-      <Row setting="openSlack">
-        <OpenWith id="openSlack" service="slack" />
-      </Row>
-      <Row setting="openGitHub">
-        <OpenWith id="openGitHub" service="github" />
-      </Row>
-    </Section>
-  );
-}
-
-function OpenWith({ service, id }: { service: Service; id: SettingId }) {
-  const choose = useCallback(
-    (where: OpensIn) => setOpensIn(service, where),
-    [service]
-  );
-  return (
-    <Choice
-      choices={[
-        ["Browser", "browser"],
-        [services[service].choice, "app"],
-      ]}
-      label={setting(id).title}
-      onChange={choose}
-      value={opensIn(service)}
-    />
   );
 }
 

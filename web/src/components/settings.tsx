@@ -19,10 +19,18 @@ import {
 } from "react";
 import linearMark from "../assets/linear.png";
 import { session } from "../lib/account";
-import { haptic } from "../lib/app-shell";
+import { haptic, inApp } from "../lib/app-shell";
 import { keys, pressed } from "../lib/keys";
 import { openTab } from "../lib/links";
 import { allow, type Permission, turn, usePermission } from "../lib/notify";
+import {
+  type OpensIn,
+  opensIn,
+  type Service,
+  services,
+  setOpensIn,
+  useOpenLinks,
+} from "../lib/open-with";
 import {
   archiveChoices,
   archiveOf,
@@ -1713,6 +1721,7 @@ export function GitHubSettings() {
           }
         </Skeleton>
       )}
+      <OpenLinks service="github" setting="openGitHub" />
     </Frame>
   );
 }
@@ -1790,6 +1799,7 @@ export function LinearSettings() {
           }
         </Skeleton>
       )}
+      <OpenLinks service="linear" setting="openLinear" />
       <AgentWrites
         after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
         connected={!!integrations?.linear}
@@ -1875,6 +1885,7 @@ export function SlackSettings() {
           }
         </Skeleton>
       )}
+      <OpenLinks service="slack" setting="openSlack" />
       <AgentWrites
         after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
         connected={!!integrations?.slack.length}
@@ -2017,3 +2028,37 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
 
 // Asked first, from its own file (the first load carries it, Settings doesn't); its old home kept for the pages that
 // import it from here.
+
+// Where this service's links open on this device: the browser, or its app (lib/open-with). Not in the iPhone app,
+// where iOS opens a service's links in its app already.
+function OpenLinks({
+  service,
+  setting: id,
+}: {
+  service: Service;
+  setting: SettingId;
+}) {
+  useOpenLinks();
+  const choose = useCallback(
+    (where: OpensIn) => setOpensIn(service, where),
+    [service]
+  );
+  if (inApp) {
+    return null;
+  }
+  return (
+    <Section title="Links">
+      <Row setting={id}>
+        <Choice
+          choices={[
+            ["Browser", "browser"],
+            [services[service].choice, "app"],
+          ]}
+          label={setting(id).title}
+          onChange={choose}
+          value={opensIn(service)}
+        />
+      </Row>
+    </Section>
+  );
+}

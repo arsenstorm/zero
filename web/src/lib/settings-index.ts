@@ -80,27 +80,6 @@ const settings = {
     "Ask each time, resume it, or queue the message for Resume. Kept in this browser.",
     ["queue", "resume", "don't ask again"],
   ],
-  openLinear: [
-    "/settings/general",
-    "Open links",
-    "Linear links",
-    "Issues, projects and views. Kept in this browser.",
-    ["desktop app", "linear://", "browser"],
-  ],
-  openSlack: [
-    "/settings/general",
-    "Open links",
-    "Slack links",
-    "A connected workspace's channels; a message opens its channel. Kept in this browser.",
-    ["desktop app", "slack://", "browser"],
-  ],
-  openGitHub: [
-    "/settings/general",
-    "Open links",
-    "GitHub links",
-    "Repositories only; pull requests, issues and files stay in the browser. Kept in this browser.",
-    ["github desktop", "desktop app", "browser"],
-  ],
   restart: [
     "/settings/general",
     "Health",
@@ -215,12 +194,26 @@ const settings = {
     "The MCP servers your agents use, and the workspaces they're in.",
     ["tools", "add", "mcp"],
   ],
+  openGitHub: [
+    "/settings/github",
+    "Links",
+    "GitHub links",
+    "Repositories only; pull requests, issues and files stay in the browser. Kept in this browser.",
+    ["github desktop", "desktop app", "browser"],
+  ],
   githubConnection: [
     "/settings/github",
     "Connection",
     "Connection",
     "Through the GitHub CLI, signed in as it already is.",
     ["gh", "pull requests"],
+  ],
+  openLinear: [
+    "/settings/linear",
+    "Links",
+    "Linear links",
+    "Issues, projects and views. Kept in this browser.",
+    ["desktop app", "linear://", "browser"],
   ],
   linearConnection: [
     "/settings/linear",
@@ -235,6 +228,13 @@ const settings = {
     "Let agents make changes",
     "Each needs your approval.",
     ["write"],
+  ],
+  openSlack: [
+    "/settings/slack",
+    "Links",
+    "Slack links",
+    "A connected workspace's channels; a message opens its channel. Kept in this browser.",
+    ["desktop app", "slack://", "browser"],
   ],
   slackConnection: [
     "/settings/slack",
