@@ -298,6 +298,39 @@ test("one Mac, which a new connection replaces, and links far past the ten pushe
   assert.equal((await connect(env, "phone")).closed, null);
 });
 
+test("every close says who and why, both ways", async () => {
+  const { env, mac } = relay();
+  const macSocket = await connect(env, "mac");
+  const phone = await connect(env, "phone");
+  const conn = phone.attachment.conn;
+  // The phone's end, as the runtime reports it: its code and words passed to the Mac.
+  await mac.webSocketClose(phone, 1006, "");
+  assert.deepEqual(JSON.parse(macSocket.sent.at(-1)), {
+    conn,
+    close: true,
+    code: 1006,
+    reason: "",
+  });
+  // The Mac's, with its why: the phone told it, within a close reason's 123 bytes.
+  const other = await connect(env, "phone");
+  await mac.webSocketMessage(
+    macSocket,
+    JSON.stringify({
+      conn: other.attachment.conn,
+      close: true,
+      why: "x".repeat(200),
+    })
+  );
+  assert.equal(other.closed.code, 1000);
+  assert.equal(other.closed.reason, "x".repeat(123));
+  const third = await connect(env, "phone");
+  await mac.webSocketMessage(
+    macSocket,
+    JSON.stringify({ conn: third.attachment.conn, close: true })
+  );
+  assert.equal(third.closed.reason, "Closed by the Mac");
+});
+
 test("a frame over the most closes its socket, unpassed", async () => {
   const { env, mac } = relay();
   const macSocket = await connect(env, "mac");

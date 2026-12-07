@@ -371,7 +371,14 @@ export class Mac extends DurableObject {
     }
     const phone = frame.conn && this.phone(frame.conn);
     if (!phone) return;
-    if (frame.close) return phone.close(1000, "Closed by the Mac");
+    // The Mac's why, when it says one, in a close reason's 123 bytes.
+    if (frame.close)
+      return phone.close(
+        1000,
+        typeof frame.why === "string"
+          ? frame.why.slice(0, 123)
+          : "Closed by the Mac"
+      );
     if (frame.data) {
       const bytes = Uint8Array.from(atob(frame.data), (c) => c.charCodeAt(0));
       await this.count("toPhones", bytes.length);
@@ -379,11 +386,15 @@ export class Mac extends DurableObject {
     }
   }
 
-  async webSocketClose(ws) {
+  // A phone's end passed to the Mac with its code and words (1006: the network, the tab, Cloudflare's edge), so zerod
+  // logs who closed it.
+  async webSocketClose(ws, code, reason) {
     await this.flush();
     const from = ws.deserializeAttachment();
     if (from?.conn) {
-      this.mac()?.send(JSON.stringify({ conn: from.conn, close: true }));
+      this.mac()?.send(
+        JSON.stringify({ conn: from.conn, close: true, code, reason })
+      );
     } else if (!this.mac()) {
       // The Mac gone (not replaced by a newer connection): its phones with it.
       for (const phone of this.ctx.getWebSockets("phone"))
@@ -391,7 +402,7 @@ export class Mac extends DurableObject {
     }
   }
 
-  async webSocketError(ws) {
-    await this.webSocketClose(ws);
+  async webSocketError(ws, error) {
+    await this.webSocketClose(ws, 1006, `Error: ${error?.message ?? error}`);
   }
 }
