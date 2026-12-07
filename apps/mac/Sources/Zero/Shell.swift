@@ -8,8 +8,8 @@ import WebKit
     NSMenuItemValidation
 {
     static let shared = Shell()
-    /// The height of the window's top band (the unified toolbar's) where the page's empty places move the window.
-    static let band = 52
+    /// The height of the window's top band (the compact toolbar's) where the page's empty places move the window.
+    static let band = 38
     private(set) var home = Home.console
     /// The port zerod answered on at launch, when the home is its page (not the console, nor a `start` override).
     private var localPort: Int?
@@ -41,7 +41,10 @@ import WebKit
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = false
         view.allowsMagnification = false
-        view.isInspectable = true
+        // Web Inspector, and its Inspect Element, only when asked: `defaults write dev.withzero.mac inspect -bool true`.
+        view.isInspectable = UserDefaults.standard.bool(forKey: "inspect")
+        // Clear where the page draws nothing, so the window's material shows through there (WebKit's key: no API).
+        view.setValue(false, forKey: "drawsBackground")
         self.view = view
         // The page counts what needs the user in its title: the Dock shows it.
         watch = view.observe(\.title) { view, _ in
