@@ -368,6 +368,14 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
     follow(zerod);
 }
 
+/// `line` to each Mac linked now whose zerod answers it; its answer isn't waited for. A link with no room drops it.
+pub(crate) fn tell_linked(zerod: &Zerod, line: &[u8]) {
+    let links: Vec<_> = with(zerod, |macs| macs.values().filter(|m| !m.older).filter_map(|m| m.link.clone()).collect());
+    for link in links {
+        let _ = link.try_send(line.to_vec());
+    }
+}
+
 /// The link to `key` is up, but its zerod is older: requests for it are refused, as it would run them at this Mac's
 /// level and not at the asker's.
 pub(crate) fn older(zerod: &Zerod, key: &str) {

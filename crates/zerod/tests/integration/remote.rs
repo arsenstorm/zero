@@ -270,7 +270,7 @@ async fn a_browser_over_the_relay_is_served_as_the_page_on_the_machine_is() {
     }
 }
 
-/// A browser's ops that the bridge answers itself (an image, a file's parts) are answered here too, not sent to an
+/// A browser's ops that the bridge answers itself (an image, a file's parts, its push token) are answered here too, not sent to an
 /// app the standalone hasn't; the app's own (its sidebar, its models) are not a browser's.
 #[tokio::test]
 async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
@@ -280,7 +280,7 @@ async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
     let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
     let upload = browser.call(json!({"op": "upload", "name": "a.png", "data": base64(b"\x89PNG\r\n\x1a\n")})).await;
     assert!(upload.is_ok(), "{upload:?}");
-    for op in ["sidebar", "models", "pushToken", "looked"] {
+    for op in ["sidebar", "models", "looked"] {
         let answer = browser.call(json!({"op": op})).await;
         assert!(answer.as_ref().is_err_and(|e| !e.contains("Zero isn't open")), "{op} isn't the app's to answer here: {answer:?}");
     }
@@ -546,6 +546,7 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     zerod.integrations.save_device(device("mac-key", "Other Mac", zerod::devices::Kind::Mac)).unwrap();
     zerod.integrations.save_device(device("phone-key", "iPhone", zerod::devices::Kind::Phone)).unwrap();

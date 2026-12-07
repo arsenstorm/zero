@@ -799,3 +799,35 @@ async fn a_tasks_files_asked_from_another_mac_are_refused_on_zero() {
     }
     let _ = b;
 }
+
+/// The iPhone app's page links to one Mac at a time, and each Mac pushes its own tasks' notifications: a page's push
+/// token told one Mac is passed on to the Macs it's linked to.
+#[tokio::test]
+async fn a_pages_push_token_reaches_the_linked_macs() {
+    let relay = crate::tunnel::relay().await;
+    let home = temp_dir("federation-push-a");
+    let (socket, zerod, key) = crate::tunnel::host(&home, &relay, "federation-push-a").await;
+    let a = Mac { home, socket, zerod, key };
+    let b = mac("federation-push-b").await;
+    pair(&a, &b);
+    let page = Key::random();
+    // The page joined B too: B knows it by the same key.
+    let known = json!({"key": base64(&page.public()), "name": "iPhone", "kind": "browser", "level": "work"});
+    b.zerod.integrations.save_device(serde_json::from_value(known).unwrap()).unwrap();
+    let _plug = plug(&a, &b);
+    let invite = crate::remote::browser_code(&a.socket).await;
+    let hello = crate::remote::hello(Some(&invite.code));
+    let mut browser = crate::tunnel::phone(&relay, "federation-push-a", a.key.public(), &page, hello).await.unwrap();
+    let note = base64(&Key::random().public());
+    let on_b = || b.zerod.integrations.devices.list().into_iter().find(|d| d.key == base64(&page.public())).unwrap();
+    // Told again until the link is up, as the page tells each time it connects.
+    for _ in 0..200 {
+        browser.call(json!({"op": "pushToken", "token": "apns-page", "note": note})).await.unwrap();
+        if on_b().push.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let page_on_b = on_b();
+    assert_eq!((page_on_b.push.as_deref(), page_on_b.note.as_deref()), (Some("apns-page"), Some(note.as_str())));
+}

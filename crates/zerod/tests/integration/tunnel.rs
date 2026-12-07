@@ -705,6 +705,78 @@ async fn a_push_is_sealed_for_each_phone() {
     }
 }
 
+/// The tokens the relay was last told for the Mac `mac`, once `test` holds of them.
+async fn registered(relay: &Relay, mac: &str, test: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..200 {
+        let said = relay.registered.lock().unwrap().get(mac).cloned().unwrap_or_default();
+        if test(&said) {
+            return said;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the relay wasn't told: {:?}", relay.registered.lock().unwrap().get(mac))
+}
+
+/// The iPhone app's page, a browser: its pushes sealed for the note key its app keeps (WebKit never gives out the
+/// page's own), saying which Mac sealed them. A note key that isn't 32 bytes is refused.
+#[tokio::test]
+async fn a_browsers_push_is_sealed_for_its_note_key() {
+    let (dir, relay) = (temp_dir("tunnel-push-page"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m-page").await;
+    let invite = crate::remote::browser_code(&socket).await;
+    let hello = crate::remote::hello(Some(&invite.code));
+    let mut page = phone(&relay, "m-page", mac.public(), &Key::random(), hello).await.unwrap();
+    for bad in [json!(""), json!("not base64!"), json!(base64(&[7; 31])), json!(7)] {
+        let refused = page.call(json!({"op": "pushToken", "token": "apns-page", "note": bad})).await;
+        assert!(refused.is_err(), "{bad}: {refused:?}");
+    }
+    let notify = Key::random();
+    page.call(json!({"op": "pushToken", "token": "apns-page", "note": base64(&notify.public())})).await.unwrap();
+    registered(&relay, "m-page", |said| *said == json!(["apns-page"])).await;
+    let note = json!({"session": "s1", "title": "A task", "body": "needs you"});
+    let payload = json!({"aps": {"alert": {"title": "Zero", "body": "A task has news"}, "mutable-content": 1}});
+    let sent = call(&socket, json!({"op": "push", "args": {"payload": payload, "note": note}})).await.unwrap();
+    assert_eq!(sent["fallback"], json!([]));
+    let pushes = relay.pushes.lock().unwrap().clone();
+    assert_eq!(pushes.len(), 1, "{pushes:?}");
+    assert_eq!(pushes[0]["token"], "apns-page");
+    assert_eq!(pushes[0]["payload"]["from"], base64(&mac.public()), "which Mac sealed it");
+    let sealed = unbase64(pushes[0]["payload"]["zero"].as_str().unwrap()).unwrap();
+    let opened: Value = serde_json::from_slice(&open_note(&sealed, &notify, &mac.public()).unwrap()).unwrap();
+    assert_eq!(opened, note, "sealed for the note key");
+}
+
+/// The old native phone and the page on one iPhone hold one token: one push, sealed for the note key. A page with no
+/// note key still gets its push, its words left out (nothing could open them), not skipped.
+#[cfg(not(feature = "standalone"))]
+#[tokio::test]
+async fn one_push_per_token_across_a_phone_and_a_page() {
+    let (dir, relay) = (temp_dir("tunnel-push-one"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m-one").await;
+    let invite = code(&socket, "work").await;
+    let mut native = phone(&relay, "m-one", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    native.call(json!({"op": "pushToken", "token": "apns-1"})).await.unwrap();
+    let notify = Key::random();
+    for (token, note) in [("apns-1", Some(base64(&notify.public()))), ("apns-2", None)] {
+        let invite = crate::remote::browser_code(&socket).await;
+        let hello = crate::remote::hello(Some(&invite.code));
+        let mut page = phone(&relay, "m-one", mac.public(), &Key::random(), hello).await.unwrap();
+        page.call(json!({"op": "pushToken", "token": token, "note": note})).await.unwrap();
+    }
+    let said = registered(&relay, "m-one", |said| said.as_array().is_some_and(|t| t.len() == 2)).await;
+    assert_eq!(said, json!(["apns-1", "apns-2"]), "each token once");
+    let note = json!({"session": "s1", "body": "needs you"});
+    let payload = json!({"aps": {"alert": {"title": "Zero", "body": "A task has news"}, "mutable-content": 1}});
+    call(&socket, json!({"op": "push", "args": {"payload": payload, "note": note}})).await.unwrap();
+    let pushes = relay.pushes.lock().unwrap().clone();
+    assert_eq!(pushes.len(), 2, "{pushes:?}");
+    let one = pushes.iter().find(|p| p["token"] == "apns-1").unwrap();
+    let sealed = unbase64(one["payload"]["zero"].as_str().unwrap()).unwrap();
+    assert!(open_note(&sealed, &notify, &mac.public()).is_ok(), "sealed for the page's note key, not the phone's");
+    let two = pushes.iter().find(|p| p["token"] == "apns-2").unwrap();
+    assert_eq!((two["payload"].get("zero"), &two["payload"]["aps"]["alert"]["body"]), (None, &json!("A task has news")));
+}
+
 // Zero.app answering a phone's ops: the standalone has no app, and serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
@@ -771,6 +843,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     zerod.integrations.save_device(device).unwrap();
     key
@@ -1101,6 +1174,7 @@ fn browser_at(zerod: &zerod::server::Zerod, name: &str, level: zerod::devices::L
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     zerod.integrations.save_device(device).unwrap();
     key

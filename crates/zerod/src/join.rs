@@ -213,6 +213,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         theirs: None,
         by_key,
         read_key: false,
+        note: None,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
     eprintln!("zerod: a browser joined {how}: {}…", device.chars().take(6).collect::<String>());

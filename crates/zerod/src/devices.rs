@@ -50,9 +50,13 @@ pub struct Device {
     pub relay: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
-    /// A phone: where Apple's push reaches it, once it has said.
+    /// A phone or a browser in the iPhone app: where Apple's push reaches it, once it has said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<String>,
+    /// The key its pushes' words are sealed for (X25519, base64), kept by the iPhone app for its Notify extension: a
+    /// browser's own key never leaves WebKit. None: sealed for its own key (a phone).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// A Mac: its addresses on the user's own networks, for the direct path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addresses: Vec<String>,
@@ -454,7 +458,7 @@ fn hide_values(server: Option<&mut Value>) {
 use Level::{Never, Owner, Watch, Work};
 
 /// What only another Mac's zerod asks, over its link to this one (tunnel::peer_op): no device's, and never the socket's.
-pub const PEER_OPS: &[&str] = &["peerHello", "peerSignIns"];
+pub const PEER_OPS: &[&str] = &["peerHello", "peerSignIns", "peerPushToken"];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
 /// fails when an op is answered but missing here.

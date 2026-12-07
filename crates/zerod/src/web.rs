@@ -343,6 +343,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>,
                 theirs: None,
                 by_key: false,
                 read_key: false,
+                note: None,
             };
             match web.zerod.integrations.save_device(device) {
                 Ok(_) => respond(stream, "200 OK", "application/json", json!({"paired": true}).to_string().as_bytes()).await,
@@ -558,10 +559,11 @@ async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>)
 }
 
 /// The tunnel's ops (tunnel.rs DEVICE_OPS) a browser makes too, at the level each needs: an image or a video up, whole
-/// or in parts, and one down. device_ops.rs answers them as it answers a phone's.
+/// or in parts, and one down (device_ops.rs answers them as it answers a phone's); and the push token of the iPhone app's
+/// page (tunnel.rs push_token).
 pub(crate) const DEVICE_OPS: &[(&str, crate::devices::Level)] = {
     use crate::devices::Level::{Watch, Work};
-    &[("image", Watch), ("downloadPart", Watch), ("upload", Work), ("uploadPart", Work), ("uploadDone", Work)]
+    &[("image", Watch), ("downloadPart", Watch), ("upload", Work), ("uploadPart", Work), ("uploadDone", Work), ("pushToken", Watch)]
 };
 
 /// The request, if `line` is one of DEVICE_OPS, and the level it needs.
@@ -575,6 +577,9 @@ async fn answer_device_op(zerod: &crate::server::Zerod, key: &str, request: Valu
     let (id, op) = (request["id"].clone(), request["op"].as_str().unwrap_or_default().to_string());
     let level = zerod.integrations.devices.level(key);
     let answer = match level {
+        Some(level) if level >= needs && level != crate::devices::Level::Never && op == "pushToken" => {
+            crate::tunnel::push_token(zerod, key, &request)
+        }
         // Its uploads kept by its own key: the point's bytes, as a phone's by its key's.
         Some(level) if level >= needs && level != crate::devices::Level::Never => {
             let device = key.strip_prefix("web-").unwrap_or(key);

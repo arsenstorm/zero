@@ -1271,6 +1271,7 @@ async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     zerod.integrations.save_device(browser).unwrap();
     let socket = zerod.daemon.home().parent().unwrap().join("d.sock");
@@ -2358,6 +2359,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            note: None,
         };
         // A Mac paired first: every browser at Work hears of it, as `devices` lists it to each.
         let mac = zerod::devices::Device { key: "mac-key".into(), name: "Studio".into(), kind: zerod::devices::Kind::Mac, ..phone.clone() };
@@ -2994,6 +2996,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            note: None,
         };
         zerod.integrations.save_device(studio).unwrap();
         let answer = local.call("renameDevice", json!({"key": "mac-key", "name": "Mine"})).await;
@@ -3594,6 +3597,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            note: None,
         };
         kept().save_device(phone).unwrap();
         let mut serving = start();

@@ -668,9 +668,15 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
     };
     let tunnel = &zerod.integrations.tunnel;
     let mut devices = zerod.integrations.devices.subscribe();
-    // The phones' push tokens, told the relay: the only ones it sends this Mac's pushes to.
+    // The devices' push tokens, told the relay: the only ones it sends this Mac's pushes to. A token two devices hold
+    // (the iPhone app's page and its old native pairing) once; the relay keeps 10.
     let register = || {
-        let tokens: Vec<String> = zerod.integrations.devices.list().into_iter().filter_map(|d| d.push).collect();
+        let mut tokens: Vec<String> = vec![];
+        for token in zerod.integrations.devices.list().into_iter().filter_map(|d| d.push) {
+            if !tokens.contains(&token) && tokens.len() < 10 {
+                tokens.push(token)
+            }
+        }
         Message::Text(json!({"push": tokens}).to_string())
     };
     let _ = send.send(register());
@@ -1190,6 +1196,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
     if kind == Kind::Mac {
@@ -1373,7 +1380,7 @@ async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: 
     // A phone's own grant: what it makes beyond Work needs Work of it.
     let needs = if kind == Kind::Phone && crate::devices::PHONE.contains(&op.as_str()) { needs.min(Level::Work) } else { needs };
     let answer = match linked.map(|level| cap.map_or(level, |cap| cap.min(level))) {
-        Some(level) if level >= needs && op == "pushToken" => push_token(zerod, key, request["token"].as_str()),
+        Some(level) if level >= needs && op == "pushToken" => push_token(zerod, key, &request),
         // Its push goes from the other phones here; the Mac's own notification, the app's, there too.
         Some(level) if level >= needs && op == "looked" => {
             crate::alerts::looked(zerod, request["session"].as_str().unwrap_or("")).await;
@@ -1416,15 +1423,34 @@ async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: 
     }
 }
 
-/// Where Apple's push reaches a phone, kept with it (the relay is told by the socket, which hears the devices change).
-fn push_token(zerod: &Zerod, key: &str, token: Option<&str>) -> Result<Value, String> {
-    let token = token.filter(|t| !t.is_empty()).ok_or("Which token?")?;
-    let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).ok_or("No such device")?;
-    if device.push.as_deref() != Some(token) {
-        device.push = Some(token.into());
-        zerod.integrations.save_device(device)?;
+/// Where Apple's push reaches a phone or the iPhone app's page, and the key its words are sealed for (`note`, the
+/// page's), kept with it (the relay is told by the socket, which hears the devices change).
+pub(crate) fn push_token(zerod: &Zerod, key: &str, request: &Value) -> Result<Value, String> {
+    let device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).ok_or("No such device")?;
+    let browser = device.kind == Kind::Browser;
+    let (token, note) = keep_push(zerod, device, request)?;
+    // The page links to one Mac at a time, and each Mac pushes its own tasks: the Macs linked now keep its token too.
+    // ponytail: a Mac offline now gets it the next time the page tells one (each time it connects).
+    if browser {
+        let said = json!({"id": "pushToken", "op": "peerPushToken", "args": {"device": key, "token": token, "note": note}});
+        crate::federation::tell_linked(zerod, said.to_string().as_bytes());
     }
     Ok(Value::Null)
+}
+
+/// `said`'s token and note key kept with `device`: what it kept.
+fn keep_push(zerod: &Zerod, mut device: Device, said: &Value) -> Result<(String, Option<String>), String> {
+    let token = said["token"].as_str().filter(|t| !t.is_empty()).ok_or("Which token?")?.to_string();
+    let note = match said.get("note").filter(|n| !n.is_null()) {
+        None => None,
+        Some(note) => Some(note.as_str().filter(|n| note_key(n).is_some()).ok_or("A note key is 32 bytes in base64")?.to_string()),
+    };
+    if device.push.as_ref() != Some(&token) || device.note != note {
+        device.push = Some(token.clone());
+        device.note = note.clone();
+        zerod.integrations.save_device(device)?;
+    }
+    Ok((token, note))
 }
 
 /// Two Macs pairing, waiting on both users: this one's says Pair or Cancel (pairConfirm), the other's comes down the
@@ -1646,7 +1672,7 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
                     if said["ok"] == true && zerod.daemon.signins.take_shared(key, &said["result"]) {
                         let _ = zerod.notices.send("signins");
                     }
-                } else if said["id"] != "mirror" {
+                } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
                 }
                 continue;
@@ -1751,6 +1777,14 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             gave_signins(zerod, key);
             keychain_note(zerod);
             Ok(zerod.daemon.signins.shared())
+        }
+        // A page's push token, told the linked Mac it's on (push_token): kept for the same page here. A page's alone.
+        "peerPushToken" => {
+            if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+                return Err("No such device".into());
+            }
+            let page = zerod.integrations.devices.list().into_iter().find(|d| d.key == args["device"] && d.kind == Kind::Browser);
+            keep_push(zerod, page.ok_or("No such page")?, args).map(|_| Value::Null)
         }
         other => Err(format!("Unknown peer op {other}")),
     }
@@ -1919,26 +1953,55 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         theirs: None,
         by_key: false,
         read_key: false,
+        note: None,
     };
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);
     Ok(json!({"pairing": id, "check": check, "name": name, "shares": zerod.daemon.signins.shares()}))
 }
 
-/// A notification for every phone that takes them: `note` (its words) sealed for each with this Mac's key, so Apple
-/// carries only `payload`'s generic line; sent through the relay's /push. Those the relay can't send (it has no push
-/// key: 404, 501), or every one with no relay, come back for the app to send with the Mac's own.
+/// An X25519 public key in base64.
+fn note_key(key: &str) -> Option<[u8; 32]> {
+    unbase64(key).and_then(|k| <[u8; 32]>::try_from(k).ok())
+}
+
+/// A notification for every phone and browser that takes them (the iPhone app's page): `note` (its words) sealed for
+/// each with this Mac's key, so Apple carries only `payload`'s generic line, and `from` saying which Mac sealed it; sent
+/// through the relay's /push, once per token. Those the relay can't send (it has no push key: 404, 501), or every one
+/// with no relay, come back for the app to send with the Mac's own.
 pub(crate) async fn push(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let keys = zerod.integrations.tunnel.keys().ok_or("Zero's tunnel isn't set up on this Mac yet")?;
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let note = args.get("note").filter(|n| !n.is_null()).map(|n| n.to_string());
     let (mut fallback, mut refused) = (vec![], vec![]);
-    for phone in zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Phone && d.level != Level::Never) {
-        let Some(token) = phone.push else { continue };
+    let mut takers: Vec<Device> = zerod
+        .integrations
+        .devices
+        .list()
+        .into_iter()
+        .filter(|d| matches!(d.kind, Kind::Phone | Kind::Browser) && d.level != Level::Never && d.push.is_some())
+        .collect();
+    // One push per token, to the device that opens it: one with a note key, else a phone (the page and the old native
+    // pairing on one iPhone hold one token).
+    takers.sort_by_key(|d| (d.note.is_none(), d.kind != Kind::Phone));
+    let mut sent = std::collections::HashSet::new();
+    takers.retain(|d| sent.insert(d.push.clone()));
+    for device in takers {
+        let Some(token) = device.push else { continue };
         let mut payload = args["payload"].clone();
         if let Some(note) = &note {
-            let Some(theirs) = unbase64(&phone.key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { continue };
-            payload["zero"] = json!(base64(&seal_note(note.as_bytes(), &key, &theirs)));
+            // A phone's own key opens its notes; a browser's never leaves WebKit, so only its note key does.
+            let theirs = match &device.note {
+                Some(theirs) => note_key(theirs),
+                None => (device.kind == Kind::Phone).then(|| note_key(&device.key)).flatten(),
+            };
+            match theirs {
+                Some(theirs) => {
+                    payload["zero"] = json!(base64(&seal_note(note.as_bytes(), &key, &theirs)));
+                    payload["from"] = json!(base64(&key.public()));
+                }
+                None => eprintln!("zerod: a push to {} goes with its generic line alone: no key to seal its words for", device.name),
+            }
         }
         if keys.relay.is_empty() {
             fallback.push(json!({"token": token, "payload": payload}));
