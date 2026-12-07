@@ -519,8 +519,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let relay = zerod.integrations.tunnel.keys().is_some();
                 let sandbox = crate::seatbelt::sandbox(zerod.daemon.no_sandbox());
                 let integrations = super::integrations::links(&zerod.integrations);
+                let name = super::machines::own_name(&zerod);
                 let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "events": super::EVENTS,
-                    "sandbox": sandbox, "integrations": integrations});
+                    "sandbox": sandbox, "integrations": integrations, "name": name});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }

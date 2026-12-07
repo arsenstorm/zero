@@ -55,6 +55,17 @@ fn own(node: &Shared) -> Result<(), String> {
         .ok_or_else(|| "This Mac doesn't know where it's reached yet: its tunnel needs a relay".into())
 }
 
+/// This machine's name as the other machines see it: what it says of itself on the mesh (links.rs say_where), else
+/// (no mesh, or not said yet) the name it says there, its Mac's.
+pub fn own_name(zerod: &Zerod) -> String {
+    let said = zerod.mesh.node().and_then(|node| {
+        let node = node.lock().unwrap();
+        let me = node.identity();
+        node.config.get(&node.log, &machine_key(&me.signing, NAME)).map(|n| String::from_utf8_lossy(&n).to_string())
+    });
+    said.unwrap_or_else(crate::tunnel::mac_name)
+}
+
 fn status(zerod: &Zerod) -> Value {
     let Some(node) = zerod.mesh.node() else { return json!({"members": [], "pairings": []}) };
     let node = node.lock().unwrap();

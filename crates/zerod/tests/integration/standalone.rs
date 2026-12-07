@@ -3634,6 +3634,8 @@ pub(crate) mod isolated {
         let mut local = paired(port).await;
         let said = local.call("hello", json!({})).await["result"].clone();
         assert_eq!((&said["relay"], &said["bridge"], &said["version"]), (&json!(false), &json!(true), &json!(1)), "{said}");
+        // This machine's name, as the other machines see it.
+        assert!(said["name"].as_str().is_some_and(|name| !name.is_empty()), "{said}");
         let relay = crate::tunnel::relay().await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let said = local.call("hello", json!({})).await["result"].clone();

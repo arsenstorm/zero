@@ -234,3 +234,15 @@ async fn a_pairing_waiting_on_its_users_outlives_a_flood() {
     let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
     assert!(took.is_ok() && gave.is_ok(), "{took:?} {gave:?}");
 }
+
+// The mesh's name for this machine: the standalone runs no mesh (its hello is standalone.rs's).
+#[cfg(not(feature = "standalone"))]
+#[tokio::test]
+async fn hello_names_this_machine_as_the_others_see_it() {
+    let relay = relay().await;
+    let (socket, _) = host(&relay, "machines-hello-name", true).await;
+    let status = until(&socket, |s| s["members"].as_array().unwrap().iter().any(|m| m["me"] == true && m["name"].is_string())).await;
+    let me = status["members"].as_array().unwrap().iter().find(|m| m["me"] == true).unwrap().clone();
+    let hello = call(&socket, json!({"op": "hello"})).await.unwrap();
+    assert_eq!(hello["name"], me["name"], "{hello}");
+}
