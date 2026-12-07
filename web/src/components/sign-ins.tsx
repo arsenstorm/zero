@@ -229,6 +229,7 @@ export function Accounts() {
                       {title}
                     </h2>
                     {cli === "claude" &&
+                    listed.keychain &&
                     mine.some((s) => s.kind === "claudeHome") ? (
                       <AskKeychain onError={setError} />
                     ) : null}

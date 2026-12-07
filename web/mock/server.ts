@@ -5526,6 +5526,7 @@ export const ops: Record<
     return {
       signins: accounts,
       machines,
+      keychain: true,
       defaults,
       usage,
       refused,

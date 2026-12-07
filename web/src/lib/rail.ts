@@ -34,6 +34,8 @@ export interface Accounts {
   failed: Record<string, { cli: string; reason: string; at: number }>;
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
   found?: Partial<Record<string, boolean>>;
+  /** A Mac's zerod: Claude logins live in the Keychain, which macOS may have been told to refuse. Older: left out. */
+  keychain?: boolean;
   /** zerod with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
    *  each with why and what to do; `fallback` when Claude has no account and its tasks run on the user's own. */
   keychainOpen?: {
@@ -69,6 +71,7 @@ export const accountsOf = (
   found: answer?.found,
   atLimit: answer?.atLimit,
   machines: answer?.machines,
+  keychain: answer?.keychain,
 });
 
 // Where an account is, under its name: nothing when only here, else here and the linked machines that have it too.
