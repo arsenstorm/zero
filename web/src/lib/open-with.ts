@@ -76,7 +76,7 @@ export const services: Record<Service, Known> = {
   // GitHub Desktop's openRepo (desktop/desktop app/src/lib/parse-app-url.ts): x-github-client://openRepo/<repo URL>.
   // It clones or opens a repository; pull requests, issues and files have no app.
   github: {
-    choice: "GitHub Desktop, for repositories",
+    choice: "GitHub Desktop",
     item: "Open in GitHub Desktop",
     to: (url) => {
       const repo = GITHUB_REPO.exec(url.pathname)?.groups;
