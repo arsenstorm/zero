@@ -14,6 +14,7 @@ import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
 import { Skeleton, useRead } from "../components/ui/skeleton";
+import { askTitle } from "../lib/linear-write";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
@@ -53,7 +54,7 @@ const what = (ask: Ask) =>
       {ask.command.split("\n")[0]}
     </span>
   ) : (
-    <span className="truncate">{plain(ask.title)}</span>
+    <span className="truncate">{plain(askTitle(ask))}</span>
   );
 
 // How an answered one ended, when not simply answered: as a pill beside it.

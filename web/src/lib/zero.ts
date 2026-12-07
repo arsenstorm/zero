@@ -289,6 +289,19 @@ export type AskState =
   | "answered"
   | "declined"
   | "expired";
+// A Linear workflow state as Linear has it: `type` backlog, unstarted, started, completed, canceled or triage; `color`
+// its hex.
+export interface LinearState {
+  color: string;
+  name: string;
+  type: string;
+}
+export interface LinearWrite {
+  comment?: string | null;
+  issue: { id: string; title: string; url: string };
+  state?: { from: LinearState; to: LinearState } | null;
+}
+
 export interface Ask {
   // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
   about?: { item: string; title: string } | null;
@@ -318,6 +331,9 @@ export interface Ask {
   expiresAt?: string;
   id: string;
   kind: string;
+  // A Linear write's approval in words (server/integrations.rs): its issue, the comment it posts, the state it moves
+  // it from and to. Absent on other asks, and on a call Zero can't say in words.
+  linear?: LinearWrite | null;
   // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values.
   mcp?: { name: string } | null;
   options: string[];

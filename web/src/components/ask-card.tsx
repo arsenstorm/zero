@@ -29,6 +29,7 @@ import {
   takeFiles,
   useFileDrop,
 } from "./attachments";
+import { LinearChange, LinearTitle } from "./linear-write";
 import { Linked, RefsFor } from "./prose";
 import { Icon } from "./ui/icon";
 
@@ -521,7 +522,8 @@ export function One({
 }) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
-  const { body } = ask;
+  // A Linear write says itself (LinearChange): zerod's sentence would say it twice.
+  const body = ask.linear ? "" : ask.body;
 
   const pick = useCallback(
     (index: number) => {
@@ -643,6 +645,11 @@ function Head({
   about: ReactNode;
   state: ReactNode;
 }) {
+  const named = ask.linear ? (
+    <LinearTitle write={ask.linear} />
+  ) : (
+    <Linked text={ask.title} />
+  );
   if (docked && live) {
     const command = ask.command ?? ask.title;
     return (
@@ -667,7 +674,7 @@ function Head({
       <div className="flex flex-col gap-0.5">
         <div className="flex items-start gap-2">
           <h2 className={`${heading} min-w-0 flex-1`} ref={title} tabIndex={-1}>
-            <Linked text={ask.title} />
+            {named}
           </h2>
           <span className="flex h-[22px] shrink-0 items-center gap-2 empty:hidden">
             {state}
@@ -683,7 +690,7 @@ function Head({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-start justify-between gap-3">
         <h2 className={heading} ref={title} tabIndex={-1}>
-          <Linked text={ask.title} />
+          {named}
         </h2>
         {state}
       </div>
@@ -700,6 +707,14 @@ function Head({
 
 // What it asks to run or change, a run's terms on a card, and what it printed: all before it starts.
 function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
+  if (ask.linear) {
+    return (
+      <>
+        <LinearChange write={ask.linear} />
+        {ask.command ? <Call text={ask.command} /> : null}
+      </>
+    );
+  }
   let command: ReactNode = null;
   if (ask.command) {
     command =
@@ -724,6 +739,34 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
         </p>
       )}
       {ask.output ? <Folded text={ask.output} title="Output" /> : null}
+    </>
+  );
+}
+
+// The call a write makes, as the user approves it, folded under the card's words until "Show the call".
+function Call({ text }: { text: string }) {
+  const [shown, setShown] = useState(false);
+  const toggle = useCallback(() => setShown((o) => !o), []);
+  return (
+    <>
+      <button
+        aria-expanded={shown}
+        className="text-muted hover:text-ink relative flex shrink-0 items-center gap-1 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+        onClick={toggle}
+        type="button"
+      >
+        <Icon
+          className={`size-3 transition-transform duration-150 ${shown ? "rotate-90" : ""}`}
+          name="chevron-right"
+        />
+        Show the call
+      </button>
+      {/* Its own height in the card, which scrolls past its most: never squeezed to a line. */}
+      {shown ? (
+        <div className="flex shrink-0 flex-col">
+          <Folded text={text} />
+        </div>
+      ) : null}
     </>
   );
 }

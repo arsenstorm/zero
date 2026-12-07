@@ -1,3 +1,4 @@
+import { askTitle } from "./linear-write";
 import type { AskNotice } from "./timeline";
 import { from } from "./words";
 import type { Ask, Item } from "./zero";
@@ -60,7 +61,7 @@ export function stagedNotice(ask: Ask): AskNotice | null {
       output: ask.answer || null,
     };
   }
-  const name = ask.title || "Ask";
+  const name = askTitle(ask) || "Ask";
   // Turned down, the answer is its reason, under the line.
   if (no) {
     return {
