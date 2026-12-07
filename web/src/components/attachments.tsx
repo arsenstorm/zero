@@ -7,6 +7,7 @@ import {
 } from "react";
 import { kindOf, LARGEST, nameOf, takes, typeOf } from "../lib/tokens";
 import { FileTile, PlayMark } from "./file-tile";
+
 import { Icon } from "./ui/icon";
 import { Spinner } from "./ui/spinner";
 
@@ -241,8 +242,8 @@ export function openPreview(preview: string) {
     .catch(() => undefined);
 }
 
-// An attachment's tile: a file's name and size, a video, else its picture.
-function AttachedTile({ attached: a }: { attached: Attached }) {
+// An attachment's tile: a file's name and size, a video, else its picture. The iPhone app's share sheet's too.
+export function AttachedTile({ attached: a }: { attached: Attached }) {
   const kind = kindOf(a.file.type);
   if (kind === "File") {
     // A draft's, by its path: no size to say.

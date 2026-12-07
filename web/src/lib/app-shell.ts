@@ -15,7 +15,9 @@ type Message =
   // The page drawn again after a back swipe given up, so the app can take its picture away.
   | { type: "shown" }
   // The Macs this browser is paired with (their static keys, base64): whose sealed notifications the app opens.
-  | { type: "macs"; keys: string[] };
+  | { type: "macs"; keys: string[] }
+  // A share's files are in hand, or the user dropped it: the app deletes its copy.
+  | { type: "shared"; id: string };
 interface Bridge {
   postMessage: (message: Message) => void;
 }
@@ -38,11 +40,73 @@ if (
       },
     },
   };
-  // What the app tells the page, fired from the console: zeroApp.push(), zeroApp.answer("a1", 0), zeroApp.reply("s1", "Go on").
+  // What the app tells the page, fired from the console: zeroApp.push(), zeroApp.answer("a1", 0), zeroApp.reply("s1", "Go on"),
+  // zeroApp.share() (3 pictures, a movie and one the app can't give), zeroApp.share(1, false).
   const tell = (detail: Record<string, unknown>) =>
     dispatchEvent(new CustomEvent("zero-shell", { detail }));
+  // The app's zero-share: files, from memory, each a little slow; one not there answers 404.
+  const shared = new Map<string, Blob>();
+  const address = (id: string, name: string) =>
+    `zero-share://${encodeURIComponent(id)}/${encodeURIComponent(name)}`;
+  const real = window.fetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith("zero-share:")) {
+      return real(input, init);
+    }
+    const blob = shared.get(url);
+    return new Promise((done) =>
+      setTimeout(
+        () =>
+          done(
+            blob
+              ? new Response(blob, { headers: { "Content-Type": blob.type } })
+              : new Response(null, { status: 404 })
+          ),
+        400 + Math.random() * 1200
+      )
+    );
+  }) as typeof fetch;
+  const picture = (n: number) =>
+    new Promise<Blob>((done) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 360;
+      const g = canvas.getContext("2d");
+      if (g) {
+        g.fillStyle = `hsl(${n * 70} 60% 55%)`;
+        g.fillRect(0, 0, 480, 360);
+        g.fillStyle = "#fff";
+        g.font = "bold 120px system-ui";
+        g.fillText(String(n), 200, 220);
+      }
+      canvas.toBlob((b) => done(b ?? new Blob()), "image/jpeg", 0.8);
+    });
+  const share = async (pictures = 3, extra = true) => {
+    const id = crypto.randomUUID();
+    const items: { name: string; type: string; size: number }[] = [];
+    const blobs = await Promise.all(
+      Array.from({ length: pictures }, (_, i) => picture(i + 1))
+    );
+    for (const [i, blob] of blobs.entries()) {
+      const name = `IMG_00${41 + i}.jpg`;
+      shared.set(address(id, name), blob);
+      items.push({ name, type: blob.type, size: blob.size });
+    }
+    if (extra) {
+      const movie = new Blob([new Uint8Array(3_400_000)], {
+        type: "video/quicktime",
+      });
+      shared.set(address(id, "IMG_0050.MOV"), movie);
+      items.push({ name: "IMG_0050.MOV", type: movie.type, size: movie.size });
+      items.push({ name: "IMG 0051.jpg", type: "image/jpeg", size: 81_000 });
+    }
+    tell({ type: "share", id, items });
+    return id;
+  };
   Object.assign(window, {
     zeroApp: {
+      share,
       push: (token = "00ab", note = "bm90ZQ==") =>
         tell({ type: "push", token, note }),
       answer: (ask: string, option?: number, text?: string) =>

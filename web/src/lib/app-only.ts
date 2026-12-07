@@ -2,6 +2,7 @@ import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { haptic, openTarget, post } from "./app-shell";
 import { keepClose } from "./closes";
 import { pairing } from "./remote-link";
+import { offered } from "./share";
 import { hush, parentOf, phone, settle, slide } from "./stack";
 import { errorText, zero } from "./zero";
 
@@ -30,6 +31,9 @@ export function shell(
     if (detail?.type === "reply") {
       return replied(detail);
     }
+    if (detail?.type === "share") {
+      return offered(detail);
+    }
     const to = detail?.type === "open" && openTarget(detail.session);
     if (to) {
       navigate(to);
@@ -52,10 +56,12 @@ export function shell(
   };
 }
 
-// What the app tells the page ('zero-shell'): a notification tapped (`open`), a back swipe's step, its push token, and
-// an ask answered or a task replied to from a notification.
+// What the app tells the page ('zero-shell'): a notification tapped (`open`), a back swipe's step, its push token, an
+// ask answered or a task replied to from a notification, and files from its share sheet (`share`, lib/share.ts).
 interface Shell {
   ask?: unknown;
+  id?: unknown;
+  items?: unknown;
   note?: unknown;
   option?: unknown;
   phase?: unknown;

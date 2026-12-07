@@ -31,7 +31,7 @@ import { laterIcons } from "../components/ui/icon";
 import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
-import { useAppShell } from "../lib/app-shell";
+import { inApp, useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
@@ -118,6 +118,9 @@ function Root() {
 const Pairing = lazy(() =>
   import("../components/pairing").then((m) => ({ default: m.Pairing }))
 );
+
+// The iPhone app's Share to Zero sheet: its code only in the app.
+const ShareSheet = lazy(() => import("../components/share-sheet"));
 
 // Settings' sidebar comes with its page's code, not in the first load: until it's here, the
 // sidebar's frame and title hold its place.
@@ -294,6 +297,11 @@ function App() {
         className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
       />
       <TapReason />
+      {inApp ? (
+        <Suspense fallback={null}>
+          <ShareSheet />
+        </Suspense>
+      ) : null}
     </TooltipProvider>
   );
 }
