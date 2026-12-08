@@ -1,10 +1,11 @@
 // The link build's port to zerod (build-dev/web/remote-browser.md): Noise XX over a WebSocket to zerod's
-// /link on this machine, else through its relay (job 4), as the page's relay link does it (web/src/lib/remote-link.ts, web/PROTOCOL.md "Through a relay"),
+// /link on this machine, else on its machine's tailnet (Tailscale Serve, build-dev/web/plan-browser-tailnet.md), else
+// through its relay (job 4), as the page's relay link does it (web/src/lib/remote-link.ts, web/PROTOCOL.md "Through a relay"),
 // with web/noise's wasm. It stands where Chrome's native port does in the work build: the worker's messages
 // ({type: hello | answer | request}) become zerod's ops, and zerod's lines come back as the native host made them
 // (crates/zerod/src/browser.rs, `relay`). A sealed hello every 20 s keeps the service worker and the link alive.
 
-import { addresses, pairing } from "./pairing.js";
+import { addresses, pairing, tailnetHost } from "./pairing.js";
 
 const KEEPALIVE = 20_000;
 // The relay's limits are per Mac and both ways (apps/relay/relay.js): 100 frames a second after a burst of 1000. This
@@ -19,6 +20,7 @@ const BITRATE = 2_000_000;
 const ANSWER_WITHIN = 8000;
 const UNANSWERED = 2;
 
+// Whether the link is through the relay: only it is paced.
 let relayed = false;
 /** The recording bitrate: offscreen.js's own pick is for a port with no cap on a line. */
 export const recordBitrate = () => BITRATE;
@@ -173,10 +175,11 @@ export function linkPort() {
         why: message.why,
         site: message.site,
       };
-    // The hello's answer: the version zerod ships.
-    else if (message.id === "attach" && message.ok)
+    // The hello's answer: the version zerod ships, and its machine's tailnet name while Tailscale serves it.
+    else if (message.id === "attach" && message.ok) {
       reloadFor(message.result?.version).catch(() => {});
-    else if (message.id?.chrome !== undefined)
+      keepTailnet(message.result?.tailnet).catch(() => {});
+    } else if (message.id?.chrome !== undefined)
       shown = {
         type: "reply",
         id: message.id.chrome,
@@ -185,6 +188,16 @@ export function linkPort() {
         error: message.error,
       };
     if (shown) for (const listener of heard) listener(shown);
+  }
+
+  /** zerod's tailnet name kept for the next link, or dropped once zerod gives none. A new one moves a relay link
+   * there: the port ends once, and the worker links again, the tailnet first. */
+  async function keepTailnet(given) {
+    const kept = await pairing.get();
+    const tailnet = tailnetHost(given) || undefined;
+    if (!kept || kept.tailnet === tailnet) return;
+    await pairing.put({ ...kept, tailnet });
+    if (tailnet && relayed) end("Moving to Tailscale");
   }
 
   function end(why, tell = true) {
@@ -320,7 +333,7 @@ export function linkPort() {
     for (const url of addresses(kept)) {
       if (ended) return;
       x = await noise();
-      relayed = !url.startsWith("ws://127.0.0.1:");
+      relayed = !url.endsWith("/link");
       if (await attempt(url, kept, () => (stranger = true))) return;
     }
     end(

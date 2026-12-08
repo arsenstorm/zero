@@ -18,8 +18,10 @@ mock.module("./pairing.js", () => ({
   addresses: (k) =>
     [
       k.local ? `ws://127.0.0.1:${k.local}/link` : null,
+      k.tailnet ? `wss://${k.tailnet}/link` : null,
       k.relay ? `${k.relay}/phone/${k.mac}` : null,
     ].filter(Boolean),
+  tailnetHost: (v) => (/\.ts\.net$/.test(v || "") ? v : null),
 }));
 const { linkPort, newKey } = await import("./link.js");
 
@@ -78,7 +80,9 @@ class FakeSocket {
     this.frames = 0;
     this.closed = false;
     this.zerod = zerod;
-    setTimeout(() => (this.zerod.up ? this.onopen?.() : this.shut()), 0);
+    zerod.tried?.push(url);
+    const up = zerod.up && !zerod.refuse?.(url);
+    setTimeout(() => (up ? this.onopen?.() : this.shut()), 0);
   }
   send(data) {
     if (this.closed) return;
@@ -88,6 +92,8 @@ class FakeSocket {
     const line = decode(data);
     if (line.op === "hello" && !this.zerod.silent)
       this.say(encode({ id: line.id, ok: true }));
+    if (line.op === "browserAttach")
+      this.say(encode({ id: line.id, ok: true, result: this.zerod.attach }));
   }
   say(bytes) {
     setTimeout(
@@ -304,4 +310,54 @@ test("the hello's answer reaches the reload check", async () => {
   for (let i = 0; i < 100 && !reloads; i++)
     await new Promise((done) => setTimeout(done, 1));
   expect(reloads).toBe(1);
+});
+
+const TAILNET = "mac.tail1234.ts.net";
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+test("the tailnet is tried after this machine and before the relay; when it fails, the relay is used", async () => {
+  await pair();
+  kept.tailnet = TAILNET;
+  const tried = [];
+  zerod = { up: true, tried, refuse: (url) => !url.startsWith("wss://relay") };
+  expect(await settled(linkPort())).toBe("up");
+  expect(tried).toEqual([
+    "ws://127.0.0.1:47300/link",
+    `wss://${TAILNET}/link`,
+    "wss://relay.example/phone/0123456789abcdef",
+  ]);
+});
+
+test("zerod's tailnet name is kept from its attach answer, moves a relay link there once, and goes when zerod gives none", async () => {
+  await pair();
+  zerod = {
+    up: true,
+    refuse: (url) => url.startsWith("ws://127.0.0.1"),
+    attach: { tailnet: TAILNET },
+  };
+  const relayed = linkPort();
+  expect(await settled(relayed)).toBe("up");
+  const moved = new Promise((done) =>
+    relayed.onDisconnect.addListener(() => done(relayed.error))
+  );
+  relayed.postMessage({ type: "hello" });
+  expect(await moved).toBe("Moving to Tailscale");
+  expect(kept.tailnet).toBe(TAILNET);
+
+  const tried = [];
+  zerod = { ...zerod, tried };
+  const direct = linkPort();
+  expect(await settled(direct)).toBe("up");
+  expect(tried.at(-1)).toBe(`wss://${TAILNET}/link`);
+  direct.postMessage({ type: "hello" });
+  await sleep(20);
+  expect(direct.up).toBe(true);
+
+  // Tailscale stopped serving on zerod's machine, or a name that isn't one: dropped, and the link stays.
+  zerod.attach = { tailnet: "evil.example" };
+  direct.postMessage({ type: "hello" });
+  await sleep(20);
+  expect(kept.tailnet).toBeUndefined();
+  expect(direct.up).toBe(true);
+  direct.disconnect();
 });

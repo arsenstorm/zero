@@ -1,5 +1,5 @@
 // This Chrome's pairing with zerod, kept in the extension's IndexedDB (zero / keys / "link"): zerod's port
-// on its machine and its relay and relay id (either may be missing), its key (pinned), this Chrome's X25519 key (its
+// on its machine, its relay and relay id, and its tailnet name (any may be missing), its key (pinned), this Chrome's X25519 key (its
 // private half not extractable: the wasm is given only its public half and one DH), the name it pairs as, and the
 // link's code until zerod has taken it.
 
@@ -69,10 +69,20 @@ export function parseLink(text) {
   };
 }
 
-/** Where zerod is tried, in turn: on this machine first, then through its relay. */
+/** zerod's machine's tailnet name, as zerod's attach answer gives it (never a page): a bare MagicDNS host, else null. */
+export function tailnetHost(value) {
+  return typeof value === "string" &&
+    /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(value)
+    ? value
+    : null;
+}
+
+/** Where zerod is tried, in turn: on this machine, over the tailnet (Tailscale Serve), then through its relay. */
 export function addresses(kept) {
+  const tailnet = tailnetHost(kept.tailnet);
   return [
     kept.local ? `ws://127.0.0.1:${kept.local}/link` : null,
+    tailnet ? `wss://${tailnet}/link` : null,
     kept.relay ? `${kept.relay}/phone/${kept.mac}` : null,
   ].filter(Boolean);
 }
