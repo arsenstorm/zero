@@ -15,6 +15,8 @@ import WebKit
     /// The port zerod answered on at launch, when the home is its page (not the console, nor a `start` override).
     private var localPort: Int?
     private var view: WebView?
+    /// The page's window, once the page is in one.
+    var window: NSWindow? { view?.window }
     private var queued: [[String: Any]] = []
     /// The tasks that need the user, as the page last said (`needs`): the Dock menu's.
     private(set) var needs: [(id: String, title: String)] = []
@@ -130,7 +132,7 @@ import WebKit
         case "drag":
             // The page's answer comes after the mouse-down was handled: the window follows from it while the button is
             // still held.
-            if let event = view?.pressed, NSEvent.pressedMouseButtons & 1 != 0 { view?.window?.performDrag(with: event) }
+            if let event = Mouse.pressed, NSEvent.pressedMouseButtons & 1 != 0 { view?.window?.performDrag(with: event) }
         case "zoom": Self.doubleClick(view?.window)
         case "notify":
             Notes.show(
@@ -412,33 +414,6 @@ import WebKit
 /// The context menu without a browser's items (Reload, Back, open or download in a new window): the page's own
 /// menus come first; what's left is text's (copy, look up, spelling) and Inspect Element.
 final class WebView: WKWebView {
-    /// The last mouse-down, which a `drag` from the page moves the window from.
-    private(set) var pressed: NSEvent?
-
-    override func mouseDown(with event: NSEvent) {
-        pressed = event
-        super.mouseDown(with: event)
-    }
-
-    // A mouse's side buttons (3 back, 4 forward) step as a browser's do, on release. WebKit hands the page no useful
-    // button for them, so the page never sees them: one press, one step.
-    override func otherMouseDown(with event: NSEvent) {
-        if Self.side(event) == nil { super.otherMouseDown(with: event) }
-    }
-
-    override func otherMouseUp(with event: NSEvent) {
-        guard let name = Self.side(event) else { return super.otherMouseUp(with: event) }
-        Shell.shared.step(name)
-    }
-
-    private static func side(_ event: NSEvent) -> String? {
-        switch event.buttonNumber {
-        case 3: "back"
-        case 4: "forward"
-        default: nil
-        }
-    }
-
     private static let browser: Set<String> = [
         "WKMenuItemIdentifierReload", "WKMenuItemIdentifierGoBack", "WKMenuItemIdentifierGoForward",
         "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierDownloadLinkedFile",

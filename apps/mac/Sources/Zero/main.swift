@@ -12,6 +12,7 @@ import UserNotifications
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.mainMenu = Menus.make()
+        Mouse.watch()
         window.title = "Zero"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
