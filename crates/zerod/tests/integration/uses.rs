@@ -112,3 +112,16 @@ fn sampling_every_task_costs_zerod_little() {
     eprintln!("50 tasks sampled in {took:?}");
     assert!(took < Duration::from_millis(50), "{took:?}");
 }
+
+#[test]
+fn a_fresh_read_sees_a_child_started_just_now() {
+    // What ends an agent's tree reads it fresh: Linux keeps every process's parent from a scan a moment old, which has
+    // no child started since (a process freezing the tree would miss it, and it would outlive the agent).
+    let me = std::process::id() as i32;
+    let _ = zerod::uses::children(me);
+    let mut child = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
+    let seen = zerod::uses::children_now(me).contains(&(child.id() as i32));
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(seen, "the child started after the last scan is found");
+}

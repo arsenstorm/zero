@@ -45,11 +45,11 @@ pub(crate) fn end_under(pid: i32) {
     let at = |(p, leads): (i32, bool)| if leads { -p } else { p };
     kill(at((pid, leads(pid))), SIGSTOP);
     let mut all: Vec<(i32, bool)> = vec![];
-    // Walked again until a walk finds none new. ponytail: Linux reads parents from a scan kept 100 ms
-    // (uses::children), so a walk again there sees nothing new; a fresh scan if a Linux agent is seen to leave one.
+    // Walked again until a walk finds none new, each from a fresh read of every process's parent (Linux keeps one
+    // scan of them for 100 ms): the read before the last walk came once all it found was frozen, so it misses none.
     for _ in 0..10 {
         let before = all.len();
-        let mut stack = crate::uses::children(pid);
+        let mut stack = crate::uses::children_now(pid);
         while let Some(under) = stack.pop() {
             if under <= 1 || under == pid {
                 continue;

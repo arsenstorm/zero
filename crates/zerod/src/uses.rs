@@ -226,11 +226,17 @@ unsafe extern "C" {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn children(pid: i32) -> Vec<i32> {
+pub fn children(pid: i32) -> Vec<i32> {
     let mut pids = [0i32; 512];
     // Safety: the buffer is as long as said; the count returned is of pids written.
     let count = unsafe { proc_listchildpids(pid, pids.as_mut_ptr(), size_of_val(&pids) as i32) };
     pids[..count.clamp(0, pids.len() as i32) as usize].iter().copied().filter(|p| *p > 0).collect()
+}
+
+/// `children`, as the kernel has them this instant: macOS reads them so each time.
+#[cfg(target_os = "macos")]
+pub fn children_now(pid: i32) -> Vec<i32> {
+    children(pid)
 }
 
 #[cfg(target_os = "macos")]
@@ -365,13 +371,24 @@ pub(crate) fn all_pids() -> Vec<i32> {
 
 /// Linux keeps no list of a process's children everywhere (/proc/<pid>/task/*/children needs a kernel option many
 /// lack): every process's parent, read in one scan of /proc, which a sample's calls share.
-// ponytail: a child started in the last 100 ms may be missed; a scan per call if that ever matters.
+// ponytail: a child started in the last 100 ms may be missed; `children_now` where that matters.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) fn children(pid: i32) -> Vec<i32> {
+pub fn children(pid: i32) -> Vec<i32> {
+    children_of(pid, false)
+}
+
+/// `children`, from a scan of /proc made now (kept for the calls after it): one a moment old has no child started since.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn children_now(pid: i32) -> Vec<i32> {
+    children_of(pid, true)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn children_of(pid: i32, fresh: bool) -> Vec<i32> {
     type Scan = Option<(Instant, HashMap<i32, Vec<i32>>)>;
     static PARENTS: std::sync::Mutex<Scan> = std::sync::Mutex::new(None);
     let mut parents = PARENTS.lock().unwrap();
-    if parents.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_millis(100)) {
+    if fresh || parents.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_millis(100)) {
         let mut map: HashMap<i32, Vec<i32>> = HashMap::new();
         for child in all_pids() {
             if let Some(parent) = stat(child).and_then(|(_, fields)| fields.get(1)?.parse().ok()) {
@@ -437,12 +454,18 @@ pub(crate) fn all_pids() -> Vec<i32> {
 }
 
 #[cfg(windows)]
-pub(crate) fn children(pid: i32) -> Vec<i32> {
+pub fn children(pid: i32) -> Vec<i32> {
     crate::sys::parents()
         .into_iter()
         .filter(|(child, parent)| *parent as i32 == pid && *child as i32 != pid)
         .map(|(child, _)| child as i32)
         .collect()
+}
+
+/// `children`, as Windows has them this instant: read so each time.
+#[cfg(windows)]
+pub fn children_now(pid: i32) -> Vec<i32> {
+    children(pid)
 }
 
 /// Another process's arguments and environment are in its memory on Windows, not given to others: none.
