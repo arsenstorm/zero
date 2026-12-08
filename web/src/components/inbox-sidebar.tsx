@@ -19,6 +19,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTitle,
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
 
@@ -72,9 +73,7 @@ export function InboxSidebar() {
   return (
     <SideColumn label="Inbox">
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
-          Inbox
-        </h1>
+        <SidebarTitle>Inbox</SidebarTitle>
         <LinkLine />
       </SidebarHeader>
       <SidebarGroup>

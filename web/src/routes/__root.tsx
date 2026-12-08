@@ -31,7 +31,11 @@ import { TapReason } from "../components/tap-reason";
 import { TerminalBand } from "../components/terminal-band";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
-import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
+import {
+  SidebarHeader,
+  SidebarProvider,
+  SidebarTitle,
+} from "../components/ui/sidebar";
 import { skeletonsIn } from "../components/ui/skeleton";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
@@ -168,9 +172,7 @@ function SidebarFrame({ title }: { title: string }) {
   return (
     <SideColumn label={title}>
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
-          {title}
-        </h1>
+        <SidebarTitle>{title}</SidebarTitle>
       </SidebarHeader>
     </SideColumn>
   );

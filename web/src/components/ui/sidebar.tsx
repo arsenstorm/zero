@@ -270,6 +270,19 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+// The sidebar's name in its header (the workspace's, Inbox, Settings): 13 px semibold on a desk, cut to one line.
+function SidebarTitle({ className, ...props }: React.ComponentProps<"h1">) {
+  return (
+    <h1
+      className={cn(
+        "truncate text-[15px] font-semibold md:text-[13px]",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -332,16 +345,15 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
   });
 }
 
-// On the trailing column, level with the label.
+// On the trailing column, level with the label; its look for a menu's trigger there (the tasks' sort and filter).
+const sidebarGroupAction =
+  "text-muted hover:bg-hover hover:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2.5";
 function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
   return useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(
       {
-        className: cn(
-          "text-muted hover:bg-hover hover:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2.5",
-          className
-        ),
+        className: cn(sidebarGroupAction, className),
       },
       props
     ),
@@ -481,5 +493,7 @@ export {
   SidebarProvider,
   SidebarRail,
   SidebarSeparator,
+  SidebarTitle,
+  sidebarGroupAction,
   useSidebar,
 };

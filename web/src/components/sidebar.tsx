@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
   type FocusEvent,
   lazy,
@@ -77,7 +78,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { Icon } from "./ui/icon";
+import { Icon, type IconName } from "./ui/icon";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -87,6 +88,8 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTitle,
+  sidebarGroupAction,
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
 import { WorkspaceGlyph, WorkspaceMark } from "./workspace-mark";
@@ -352,11 +355,7 @@ export function Sidebar() {
           label="Loading the workspace"
           sample={nameBone}
         >
-          {(shown) => (
-            <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
-              {shown}
-            </h1>
-          )}
+          {(shown) => <SidebarTitle>{shown}</SidebarTitle>}
         </Skeleton>
         {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
         <Skeleton
@@ -434,79 +433,32 @@ export function Sidebar() {
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem className={placeItem}>
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/board" />}
-              tooltip="All tasks"
-            >
-              <Icon className={placeIcon} name="list-checkbox" />
-              All tasks
-              {placeChevron}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          <Place icon="list-checkbox" label="All tasks" to="/board" />
           {/* On a phone, which has no rail: the Inbox among the places. */}
-          <SidebarMenuItem
-            className={`max-md:order-first md:hidden ${placeItem}`}
+          <Place
+            className="max-md:order-first md:hidden"
+            icon="inbox"
+            label="Inbox"
+            tip={false}
+            to="/inbox"
           >
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/inbox" />}
-            >
-              <Icon className={placeIcon} name="inbox" />
-              Inbox
-              {placeChevron}
-            </SidebarMenuButton>
             {asks > 0 && (
               <SidebarMenuBadge className="app:right-10 app:text-[17px]">
                 {asks}
               </SidebarMenuBadge>
             )}
-          </SidebarMenuItem>
-          <SidebarMenuItem className={placeItem}>
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/later" />}
-              tooltip="Later"
-            >
-              <Icon className={placeIcon} name="bookmark" />
-              Later
-              {placeChevron}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem className={placeItem}>
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/pads" />}
-              tooltip="Scratchpads"
-            >
-              <Icon className={placeIcon} name="note-3" />
-              Scratchpads
-              {placeChevron}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem className={placeItem}>
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/loops" />}
-              tooltip="Loops"
-            >
-              <Icon className={placeIcon} name="repeat" />
-              Loops
-              {placeChevron}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          </Place>
+          <Place icon="bookmark" label="Later" to="/later" />
+          <Place icon="note-3" label="Scratchpads" to="/pads" />
+          <Place icon="repeat" label="Loops" to="/loops" />
           {/* In the app, Settings among the places (no foot button for it there). */}
-          <SidebarMenuItem className={`app:block hidden ${placeItem}`}>
-            <SidebarMenuButton
-              className={placeLook}
-              render={<Link to="/settings" />}
-            >
-              <Icon className={placeIcon} name="gear" />
-              Settings
-              {placeChevron}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          <Place
+            className="app:block hidden"
+            icon="gear"
+            label="Settings"
+            tip={false}
+            to="/settings"
+          />
         </SidebarMenu>
       </SidebarGroup>
       <MemoryNotice />
@@ -519,7 +471,10 @@ export function Sidebar() {
           <SidebarGroupLabel>Tasks</SidebarGroupLabel>
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu
-            className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md"
+            className={cn(
+              sidebarGroupAction,
+              "data-popup-open:bg-hover data-popup-open:text-ink before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md"
+            )}
             machine={machine}
             machines={others}
             rows={shownLeads.filter((row) => !row.device)}
@@ -612,6 +567,41 @@ const placeChevron = (
     <Icon className="text-faint size-4" name="chevron-right" />
   </span>
 );
+
+// One of the places at the sidebar's head: its icon, its name, the app's chevron; `children` after it (a badge).
+// `tip`: its name on hover when the sidebar is its icons alone (Inbox and Settings are never there then).
+function Place({
+  to,
+  icon,
+  label,
+  tip = true,
+  className,
+  children,
+}: {
+  to: "/board" | "/inbox" | "/later" | "/pads" | "/loops" | "/settings";
+  icon: IconName;
+  label: string;
+  tip?: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <SidebarMenuItem
+      className={className ? `${className} ${placeItem}` : placeItem}
+    >
+      <SidebarMenuButton
+        className={placeLook}
+        render={<Link to={to} />}
+        tooltip={tip ? label : undefined}
+      >
+        <Icon className={placeIcon} name={icon} />
+        {label}
+        {placeChevron}
+      </SidebarMenuButton>
+      {children}
+    </SidebarMenuItem>
+  );
+}
 
 // The leads' list with its glide: a component of its own, so the glide measures the list as it mounts (Skullet swaps
 // its sample rows for the real ones without the sidebar drawing again), and each copy Skullet draws has its own ref.
