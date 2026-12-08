@@ -50,6 +50,8 @@ export const Route = createFileRoute("/inbox")({
 
 const columns = "md:grid-cols-[1fr_200px_120px]";
 // A row of either list: its three columns on a desk, stacked on a phone.
+// A row with nothing to open: its hover and press fills taken out, wherever they are in its classes.
+const NO_FILL = /(?:^|\s)(?<state>hover|active):bg-hover(?=\s|$)/gu;
 const askRow = `hover:bg-hover active:bg-hover grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 md:h-[41px] md:py-0 ${columns}`;
 // A row's ask: a command in mono at the size of the others, as the Mac's.
 const what = (ask: Ask) =>
@@ -225,11 +227,7 @@ function Row({
       {children}
     </Link>
   ) : (
-    <div
-      className={className.replace(/ (?<state>hover|active):bg-hover/gu, "")}
-    >
-      {children}
-    </div>
+    <div className={className.replace(NO_FILL, "").trim()}>{children}</div>
   );
 }
 
