@@ -1206,7 +1206,7 @@ impl SignIns {
 
     /// Why `start_as` has no account for a task of `cli` on `model`, in words for the user, as it is: none signed in
     /// to Zero; its account signed out; no account that may use the model; every one at its limit (until the first
-    /// resets, `clock` its time as the user reads one); or free ones there are, none allowed to take over (`at_limit`).
+    /// resets, `clock` its time as the user reads one); or the first free one there is, not allowed to take over (`at_limit`).
     pub fn none_to_start(&self, cli: Provider, now: i64, model: Option<&str>, clock: impl Fn(i64) -> String) -> String {
         let title = cli.title();
         let accounts: Vec<SignIn> = self.list().into_iter().filter(|s| s.cli == cli && !s.pending).collect();
@@ -1224,8 +1224,13 @@ impl SignIns {
         if let Some(model) = model.filter(|_| signed_in.iter().all(refused)) {
             return format!("No {title} account can use {model}");
         }
-        if !self.free(cli, now, None, model).is_empty() {
-            return format!("No other {title} account is allowed to take over at a limit: allow one in Settings › Agents");
+        if let Some(free) = self.free(cli, now, None, model).first() {
+            // Its default stopped on the task's model alone: that model's limit, and until when.
+            let why = match model.and_then(|model| Some((model, self.model_limit(&first.id, now, model)?))) {
+                Some((model, at)) => format!("{} has used its {model} limit until {}. ", first.label, clock(at)),
+                None => String::new(),
+            };
+            return format!("{why}{} has room, but takes over only when you allow it: Settings › Agents", free.label);
         }
         // When the first of them is free again: what it said of its limit, else its full windows' resets.
         let resets = |s: &&SignIn| {
@@ -1237,6 +1242,18 @@ impl SignIns {
             Some(at) => format!("Every {title} account is at its limit until {}", clock(at)),
             None => format!("Every {title} account is at its limit"),
         }
+    }
+
+    /// When `id`'s limit on `model` alone resets: the limit its CLI said with none of the account's windows full
+    /// (`Usage::heard_on`'s "limit · <model>"), not one of those windows, full on any model. None: no such limit now.
+    pub fn model_limit(&self, id: &str, now: i64, model: &str) -> Option<i64> {
+        let usage = self.usage(id)?;
+        let full = |w: &&crate::model::UsageWindow| w.used >= 1.0 && w.resets_at.is_some_and(|at| at > now);
+        let own = |w: &&crate::model::UsageWindow| w.model.is_some() && w.name.starts_with("limit · ") && w.stops(Some(model));
+        if usage.limited || usage.windows.iter().filter(full).any(|w| !own(&w)) {
+            return None;
+        }
+        usage.windows.iter().filter(full).find(own).and_then(|w| w.resets_at)
     }
 
     /// `choose_for`; `carried`, only of the accounts a task is carried on to (`at_limit`).
@@ -1416,17 +1433,36 @@ impl SignIns {
 
     /// Codex thread `thread`'s record, from home `from` (of the account or mode the task leaves) into home `to`, where
     /// Codex looks for it: Codex resumes a thread from its file alone. With no `from`, the user's own Codex's (a thread
-    /// taken in, or a task from before), only if `to` has none. None to copy: nothing to do, Codex says so as it resumes.
+    /// taken in, or a task from before), only if no home of Zero's has one. Not in `from` (a task with no account of its
+    /// own runs as whichever is free): the longest copy of any account's home, in any mode. Copied, never moved.
+    /// None anywhere: refused in words, as Codex would refuse to resume it.
     /// zerod copies outside every profile, from and into homes tasks write: it follows no link (`rollout`, `copy_plain`).
     pub fn carry_thread(&self, from: Option<&Path>, to: &Path, thread: &str) -> Result<(), String> {
-        let source = match from {
-            Some(from) => from.to_path_buf(),
-            None if rollout(&to.join("sessions"), thread).is_some() => return Ok(()),
-            None => self.codex.lock().unwrap().clone(),
+        let found = |home: &Path| {
+            let file = rollout(&home.join("sessions"), thread)?;
+            let length = file.symlink_metadata().ok()?.len();
+            Some((home.to_path_buf(), file, length))
         };
-        let Some(file) = rollout(&source.join("sessions"), thread).filter(|_| source != to) else { return Ok(()) };
+        // No home it leaves, or none of it there: the longest copy of Zero's, `to`'s on a tie, as Codex only appends to
+        // one; none, the user's own Codex's (a thread taken in, which the user may go on with apart).
+        let homes = std::iter::once(to.to_path_buf()).chain(self.codex_homes().into_iter().filter(|home| home != to));
+        let longest = || homes.filter_map(|home| found(&home)).reduce(|best, next| if next.2 > best.2 { next } else { best });
+        let user = || found(&self.codex.lock().unwrap().clone());
+        let Some((source, file, _)) = from.filter(|from| *from != to).and_then(found).or_else(longest).or_else(user) else {
+            return Err("Codex kept this conversation on no account, so it can't go on: start a new task".into());
+        };
+        if source == to {
+            return Ok(());
+        }
         let rest = file.strip_prefix(&source).map_err(|e| e.to_string())?;
         copy_plain(&file, to, rest).map_err(|e| format!("Couldn't take the Codex thread along: {e}"))
+    }
+
+    /// Every Codex home of Zero's a thread may be in: each account's, in each mode.
+    fn codex_homes(&self) -> Vec<PathBuf> {
+        let accounts = |folder: &str| std::fs::read_dir(self.home.join(folder)).into_iter().flatten().flatten().map(|e| e.path());
+        let modes = accounts("codex-homes").flat_map(|account| [account.join(CODEX_AUTO), account.join(CODEX_UNRESTRICTED)]);
+        modes.chain(accounts(CODEX_FULL)).collect()
     }
 
     /// MCP servers' sign-ins (their OAuth), which Claude Code keeps in each folder's Keychain item, made every Claude
@@ -1764,11 +1800,13 @@ pub(crate) fn name(cli: Provider) -> String {
 }
 
 /// Whether a CLI's error says the account can't use the model asked for (no access, or none by that name for it), not
-/// that the model is busy: the CLIs say so in words, not codes.
+/// that the model is busy, nor that a limit stops it until a reset (kept as a limit, never for good): the CLIs say so
+/// in words, not codes.
 pub fn refuses_model(message: &str) -> bool {
     let text = message.to_lowercase();
     let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    text.contains("model")
+    crate::model::FailureKind::of(message) != crate::model::FailureKind::Limit
+        && text.contains("model")
         && any(&[
             "may not have access",
             "do not have access",

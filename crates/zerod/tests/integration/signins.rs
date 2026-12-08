@@ -223,6 +223,7 @@ fn a_codex_account_has_a_home_per_mode_and_one_sign_in() {
 /// user's, unless its account has one. Codex resumes a thread from its file alone.
 #[test]
 fn a_codex_thread_goes_with_its_task_to_another_account() {
+    use zerod::model::Permissions;
     let home = temp_dir("signins-codex-thread");
     let codex = home.join("dot-codex");
     let store = SignIns::open(&home);
@@ -254,7 +255,29 @@ fn a_codex_thread_goes_with_its_task_to_another_account() {
     std::fs::write(a_home.join(mine), "on a since").unwrap();
     store.carry_thread(None, &a_home, "t2").unwrap();
     assert_eq!(std::fs::read_to_string(a_home.join(mine)).unwrap(), "on a since", "its account's own record stays");
-    assert!(store.carry_thread(None, &a_home, "nowhere").is_ok(), "a thread with no record anywhere: Codex says so as it resumes");
+    // A task with no account of its own (it started as the default, now at its limit) moves on: its record is found in
+    // whichever account's home it was made, in either mode, and copied, never moved.
+    let (a_free, _) = store.codex_home(&a, Permissions::Unrestricted).unwrap();
+    let made = "sessions/2026/12/08/rollout-2026-12-08T09-00-00-t3.jsonl";
+    std::fs::create_dir_all(a_free.join(made).parent().unwrap()).unwrap();
+    std::fs::write(a_free.join(made), "on a, unrestricted").unwrap();
+    store.carry_thread(None, &b_home, "t3").unwrap();
+    assert_eq!(std::fs::read_to_string(b_home.join(made)).unwrap(), "on a, unrestricted");
+    assert!(a_free.join(made).is_file(), "copied, not moved");
+    // Back on a after turns on b (no account of its own, so no home it leaves): the longest record, b's, goes; a's
+    // older copy isn't resumed. Codex only appends to it.
+    std::fs::write(b_home.join(made), "on a, unrestricted, then b").unwrap();
+    store.carry_thread(None, &a_free, "t3").unwrap();
+    assert_eq!(std::fs::read_to_string(a_free.join(made)).unwrap(), "on a, unrestricted, then b");
+    // Its account's home given, but the record isn't there: still found where it is.
+    let elsewhere = "sessions/2026/12/08/rollout-2026-12-08T10-00-00-t4.jsonl";
+    std::fs::create_dir_all(b_home.join(elsewhere).parent().unwrap()).unwrap();
+    std::fs::write(b_home.join(elsewhere), "on b").unwrap();
+    store.carry_thread(Some(&a_free), &a_home, "t4").unwrap();
+    assert_eq!(std::fs::read_to_string(a_home.join(elsewhere)).unwrap(), "on b");
+    // No record anywhere: the task doesn't start, and says why in words, not Codex's.
+    let error = store.carry_thread(None, &a_home, "nowhere").unwrap_err();
+    assert!(error.contains("conversation") && !error.contains("rollout"), "{error}");
 }
 
 /// A task writes its account's home, but zerod copies its thread outside every profile: it follows no link a task put
@@ -273,8 +296,8 @@ fn a_codex_thread_is_carried_through_no_link() {
     // A record that is a link to another file: never read, so never copied.
     std::fs::create_dir_all(a_home.join("sessions/d")).unwrap();
     symlink(&secret, a_home.join("sessions/d/rollout-x-t1.jsonl")).unwrap();
-    store.carry_thread(Some(&a_home), &b_home, "t1").unwrap();
-    assert!(!b_home.join("sessions/d/rollout-x-t1.jsonl").exists(), "a link's file isn't a thread");
+    assert!(store.carry_thread(Some(&a_home), &b_home, "t1").is_err(), "a link's file isn't a thread");
+    assert!(!b_home.join("sessions/d/rollout-x-t1.jsonl").exists());
     // A link where the copy goes: replaced, never written through.
     let victim = home.join("victim");
     std::fs::write(&victim, "kept").unwrap();
@@ -293,7 +316,7 @@ fn a_codex_thread_is_carried_through_no_link() {
     assert!(!home.join("elsewhere/rollout-x-t3.jsonl").exists(), "nothing written outside the home");
     // A link to a folder above (a loop): no endless walk.
     symlink("..", a_home.join("sessions/loop")).unwrap();
-    store.carry_thread(Some(&a_home), &b_home, "t4").unwrap();
+    assert!(store.carry_thread(Some(&a_home), &b_home, "t4").is_err());
 }
 
 #[tokio::test]
@@ -595,6 +618,30 @@ fn a_limit_on_one_model_leaves_the_account_free_for_the_others() {
     assert_eq!(chosen(None).as_deref(), Some("only@example.com"));
 }
 
+/// A limit on one model isn't the account refused that model, and a refusal isn't a limit: one of the account's
+/// models limited leaves a refusal of another (no access) kept, and the limit ends at its reset, said as that model's.
+#[test]
+fn a_limit_on_one_model_and_a_refusal_of_another_stay_apart() {
+    let store = SignIns::open(&temp_dir("signins-limit-not-refusal"));
+    let pro = store.save(signin(Provider::Codex, Kind::CodexHome, "pro@example.com")).unwrap();
+    store.refuse(&pro.id, "gpt-6.2-astra");
+    store.record_usage(&pro.id, &usage(0.02, 0.02, NOW + 5 * DAY));
+    let limit = zerod::model::Usage { limited: true, resets_at: Some(NOW + 3_600), ..Default::default() };
+    store.record_usage(&pro.id, &zerod::model::Usage::heard_on(&limit, Some("gpt-6-astra")));
+    assert_eq!(store.refused(&pro.id), ["gpt-6.2-astra"], "a limit on gpt-6-astra says nothing of gpt-6.2-astra");
+    let chosen = |at: i64| store.start_as(Provider::Codex, at, Some("gpt-6-astra")).map(|s| s.label);
+    assert_eq!(chosen(NOW), None, "the limit stops it until its reset");
+    assert_eq!(store.model_limit(&pro.id, NOW, "gpt-6-astra"), Some(NOW + 3_600), "said as that model's, until its reset");
+    assert_eq!(store.model_limit(&pro.id, NOW + 3_601, "gpt-6-astra"), None);
+    assert_eq!(chosen(NOW + 3_601).as_deref(), Some("pro@example.com"), "after it, the account again, no step of the user's");
+    // A full window of the account's, heard on the model: an ordinary limit, not the model's alone.
+    let other = store.save(signin(Provider::Codex, Kind::CodexHome, "other@example.com")).unwrap();
+    let hours = zerod::model::UsageWindow { name: "5 hours".into(), used: 1.0, resets_at: Some(NOW + 600), ..Default::default() };
+    let full = zerod::model::Usage { limited: true, resets_at: Some(NOW + 600), windows: vec![hours], ..Default::default() };
+    store.record_usage(&other.id, &zerod::model::Usage::heard_on(&full, Some("gpt-6-astra")));
+    assert_eq!(store.model_limit(&other.id, NOW, "gpt-6-astra"), None);
+}
+
 /// What a task's CLI says of its account's usage, on `model`: a window it says is full while it was let through is
 /// another model's, and nothing to stop this one; a refusal is this model's alone.
 #[test]
@@ -711,6 +758,10 @@ fn a_new_task_starts_as_the_default_account_or_one_allowed_at_its_limit() {
     assert_eq!(starts().as_deref(), Some("team"));
 }
 
+fn account_in(store: &SignIns, label: &str, plan: &str) -> SignIn {
+    store.save(SignIn { plan: Some(plan.into()), ..signin(Provider::Codex, Kind::CodexHome, label) }).unwrap()
+}
+
 /// Why no account of a CLI's is one a task can start as (`none_to_start`), said as it is: none signed in to Zero; the
 /// one there is signed out (by its name); every one at its limit (until the first resets, by the clock given); or
 /// free ones there are, and none the user allowed to take over. Never "add one" while accounts are there.
@@ -721,9 +772,7 @@ fn why_no_account_can_start_a_task_is_said_as_it_is() {
     let store = SignIns::open(&home);
     let why = || store.none_to_start(Provider::Codex, NOW, None, |at| format!("t+{}", at - NOW));
     assert_eq!(why(), "Codex runs in Zero on an account signed in to Zero: add one in Settings › Agents");
-    let account = |label: &str, plan: &str| {
-        store.save(SignIn { plan: Some(plan.into()), ..signin(Provider::Codex, Kind::CodexHome, label) }).unwrap()
-    };
+    let account = |label: &str, plan: &str| account_in(&store, label, plan);
     let own = account("me@example.com", "plus");
     assert!(store.start_as(Provider::Codex, NOW, None).is_some(), "one to start as: nothing to say");
     store.signed_out(&own.id);
@@ -734,7 +783,7 @@ fn why_no_account_can_start_a_task_is_said_as_it_is() {
     // (A read of its usage with its plan's figures is what says an account is signed in again.)
     let full = zerod::model::UsageWindow { name: "5 hours".into(), used: 1.0, resets_at: Some(NOW + 7_200), ..Default::default() };
     store.replace_usage(&own.id, &Usage { limited: true, resets_at: Some(NOW + 7_200), windows: vec![full], ..Default::default() });
-    assert_eq!(why(), "No other Codex account is allowed to take over at a limit: allow one in Settings › Agents");
+    assert_eq!(why(), "me@work.example has room, but takes over only when you allow it: Settings › Agents");
     // Every one at its limit: until the first of them resets.
     store.replace_usage(&team.id, &Usage { limited: true, resets_at: Some(NOW + 3_600), ..Default::default() });
     assert_eq!(why(), "Every Codex account is at its limit until t+3600");
@@ -745,6 +794,16 @@ fn why_no_account_can_start_a_task_is_said_as_it_is() {
     store.refuse(&team.id, "gpt-6");
     let said = store.none_to_start(Provider::Codex, NOW, Some("gpt-6"), |_| String::new());
     assert_eq!(said, "No Codex account can use gpt-6");
+    // Its limit only on the task's model: said so, and until when.
+    let store = SignIns::open(&temp_dir("signins-none-to-start-model"));
+    let own = account_in(&store, "me@example.com", "plus");
+    account_in(&store, "me@work.example", "team");
+    let limit = Usage { limited: true, resets_at: Some(NOW + 1_800), ..Default::default() };
+    store.record_usage(&own.id, &Usage::heard_on(&limit, Some("gpt-6.2-astra")));
+    assert_eq!(
+        store.none_to_start(Provider::Codex, NOW, Some("gpt-6.2-astra"), |at| format!("t+{}", at - NOW)),
+        "me@example.com has used its gpt-6.2-astra limit until t+1800. me@work.example has room, but takes over only when you allow it: Settings › Agents"
+    );
 }
 
 #[test]
@@ -757,6 +816,10 @@ fn a_model_refused_is_told_from_a_busy_one() {
     assert!(refuses_model("model_not_found: The model `gpt-6` does not exist or you do not have access to it."));
     assert!(!refuses_model("API Error: 529 Overloaded"));
     assert!(!refuses_model("You've hit your limit"));
+    // Codex's words for a model a ChatGPT account has no access to (status 400, model_not_found).
+    assert!(refuses_model("The 'gpt-6.2-astra' model is not supported when using Codex with a ChatGPT account."));
+    // A limit that names the model is a limit, never a refusal kept for good.
+    assert!(!refuses_model("You've hit your usage limit for gpt-6-astra. You may not have access to this model until 9:09 AM."));
 }
 
 #[tokio::test]

@@ -89,7 +89,12 @@ impl Daemon {
         let resets = (conversation.usage.as_ref().and_then(|u| u.resets_at))
             .or_else(|| old.as_ref().and_then(|old| self.signins.usage(&old.id)).and_then(|u| u.resets_at))
             .filter(|at| *at > now());
-        let why = format!("reached its usage limit{}", resets.map(|at| format!(", resets {}", clock(at))).unwrap_or_default());
+        // A limit on its model alone is said as that model's, with that window's reset.
+        let on_model = model.zip(old.as_ref()).and_then(|(model, old)| Some((model, self.signins.model_limit(&old.id, now(), model)?)));
+        let why = match on_model {
+            Some((model, at)) => format!("reached its {model} limit, resets {}", clock(at)),
+            None => format!("reached its usage limit{}", resets.map(|at| format!(", resets {}", clock(at))).unwrap_or_default()),
+        };
         let switched = switched(old.as_ref(), &next, &why);
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
@@ -101,7 +106,7 @@ impl Daemon {
                     daemon.switching.lock().unwrap().remove(&id);
                     return;
                 }
-                // ponytail: a thread that can't be copied resumes as a new one there (Codex says no record).
+                // A thread that can't be copied: its start says why, as it looks again (start.rs, carry_thread).
                 let snapshot = session.snapshot();
                 let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
                 session.change(notice(&snapshot, switched));
