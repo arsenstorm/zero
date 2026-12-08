@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::sys::{SIGKILL, dup, kill};
+use crate::sys::{SIGKILL, SIGSTOP, dup, kill};
 
 /// A runtime's process as one zerod hands it to the next across a restart (handoff.json): its pid, its pipes as file
 /// descriptors that stay open through exec, and what the old zerod had read of its output but not yet taken in.
@@ -34,17 +34,39 @@ const SZOMB: u32 = 5;
 /// A process that ended, not yet reaped by its parent.
 pub(crate) const ZOMBIE: u32 = SZOMB;
 
-/// Ends everything under the process `pid`, itself left to its caller: a CLI runs each command in a process group of
-/// its own, which a signal to the CLI's group never reaches. Found by the kernel's parents first, as none has one after.
+/// Ends everything under the process `pid`, itself left to its caller, stopped: a CLI runs each command in a process
+/// group of its own, which a signal to the CLI's group never reaches. Found by the kernel's parents first, as none has
+/// one after. Frozen before any is ended, `pid` first and each process before its children are read, so none starts
+/// another meanwhile: an agent whose command was ended started it again, in a group of its own that outlived both
+/// (2026-12-08).
 pub(crate) fn end_under(pid: i32) {
-    let (mut all, mut stack) = (vec![], crate::uses::children(pid));
-    while let Some(under) = stack.pop() {
-        stack.extend(crate::uses::children(under));
-        // With its group when it leads one: what it left in the background has no parent to be found by.
-        all.push((under, crate::uses::info(under).is_some_and(|i| i.pgid == under as u32)));
+    // With its group when it leads one: what it left in the background has no parent to be found by.
+    let leads = |p: i32| crate::uses::info(p).is_some_and(|i| i.pgid == p as u32);
+    let at = |(p, leads): (i32, bool)| if leads { -p } else { p };
+    kill(at((pid, leads(pid))), SIGSTOP);
+    let mut all: Vec<(i32, bool)> = vec![];
+    // Walked again until a walk finds none new. ponytail: Linux reads parents from a scan kept 100 ms
+    // (uses::children), so a walk again there sees nothing new; a fresh scan if a Linux agent is seen to leave one.
+    for _ in 0..10 {
+        let before = all.len();
+        let mut stack = crate::uses::children(pid);
+        while let Some(under) = stack.pop() {
+            if under <= 1 || under == pid {
+                continue;
+            }
+            if !all.iter().any(|(p, _)| *p == under) {
+                let found = (under, leads(under));
+                kill(at(found), SIGSTOP);
+                all.push(found);
+            }
+            stack.extend(crate::uses::children(under));
+        }
+        if all.len() == before {
+            break;
+        }
     }
-    for (under, leads) in all.into_iter().filter(|(under, _)| *under > 1) {
-        kill(if leads { -under } else { under }, SIGKILL);
+    for found in all {
+        kill(at(found), SIGKILL);
     }
 }
 

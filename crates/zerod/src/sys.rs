@@ -5,6 +5,11 @@ use std::path::{Path, PathBuf};
 
 pub const SIGTERM: i32 = 15;
 pub const SIGKILL: i32 = 9;
+/// Windows has none: `kill` ends the process for it, as for any signal.
+#[cfg(target_os = "linux")]
+pub const SIGSTOP: i32 = 19;
+#[cfg(not(target_os = "linux"))]
+pub const SIGSTOP: i32 = 17;
 
 /// `kill(2)`: `signal` to `pid`, or to its process group when `pid` is negative; 0 asks whether it is there. 0 when
 /// it was sent.

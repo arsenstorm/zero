@@ -719,6 +719,105 @@ async fn a_stopped_daemon_leaves_no_agent_process() {
     }
 }
 
+/// An agent that starts its command again each time it ends, in a group of its own (`set -m`), as a CLI may: each
+/// command writes its pid down (sleeps) as it starts, so one started as the agent ends is counted too.
+fn looping(home: &std::path::Path) -> Runtime {
+    let script = home.join("looping.sh");
+    std::fs::write(
+        &script,
+        r#"trap '' TERM HUP
+set -m
+printf '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"echo 1"}]}}\n'
+while :; do sh -c 'echo $$ >> "$1/sleeps"; exec sleep 300' sh "$1" & wait $!; done
+"#,
+    )
+    .unwrap();
+    let home = home.to_path_buf();
+    Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        zerod::process::spawn(
+            &["/bin/sh".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
+            std::path::Path::new(&conversation.cwd),
+            &conversation.id,
+            None,
+        )
+    })
+}
+
+#[tokio::test]
+async fn a_stopped_agent_leaves_nothing_it_started_as_it_was_stopped() {
+    // Its tree is frozen before it's ended: an agent ended after its command starts that command again, in a group of
+    // its own that the end of the agent's group never reaches (a survivor held its output, and the task attached, for
+    // as long as it ran: 2026-12-08). Several agents, as each is a race of its own.
+    let home = temp_dir("stop-looping");
+    let daemon = Daemon::open(&home.join("zerod"), looping(&home)).unwrap();
+    let cwd = home.to_str().unwrap();
+    let mut ids = vec![];
+    for _ in 0..6 {
+        let id = daemon.start(Provider::Claude, "loop", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+        says(&daemon, &id, "echo 1").await;
+        ids.push(id);
+    }
+    let sleeps = || std::fs::read_to_string(home.join("sleeps")).unwrap_or_default();
+    eventually("each agent's first command", || sleeps().lines().count() >= ids.len()).await;
+    daemon.stop_agents();
+    // A command started as its agent ended writes itself down in a moment: what's read after it, it misses.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let started: Vec<i32> = sleeps().split_whitespace().map(|p| p.parse().unwrap()).collect();
+    let mut left = vec![];
+    for pid in started.iter().copied() {
+        if !gone(pid).await {
+            left.push(pid);
+            // Safety: one of this test's own commands, by the pid it wrote.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
+    assert!(left.is_empty(), "every command ended, none started again: {left:?} of {started:?} left");
+}
+
+#[tokio::test]
+async fn a_handed_over_agents_command_runs_on_unfrozen() {
+    // A restart's handover carries the agent and what it runs to the new zerod untouched: what ends an agent's tree
+    // (freezing it first) is for one stopped, never one handed over.
+    let home = temp_dir("handoff-ticking");
+    let script = home.join("ticking.sh");
+    std::fs::write(
+        &script,
+        r#"trap '' TERM HUP
+set -m
+sh -c 'echo $$ > "$1/ticker"; while :; do echo . >> "$1/ticks"; sleep 0.05; done' sh "$1" &
+printf '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"echo 1"}]}}\n'
+while :; do sleep 1; done
+"#,
+    )
+    .unwrap();
+    let runtime = {
+        let home = home.clone();
+        Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+            zerod::process::spawn(
+                &["/bin/sh".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
+                std::path::Path::new(&conversation.cwd),
+                &conversation.id,
+                None,
+            )
+        }) as Runtime
+    };
+    let old = Daemon::open(&home.join("zerod"), runtime.clone()).unwrap();
+    let id = old
+        .start(Provider::Claude, "tick", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    says(&old, &id, "echo 1").await;
+    let ticks = || std::fs::read_to_string(home.join("ticks")).unwrap_or_default().len();
+    eventually("its command ticking", || ticks() > 0).await;
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    let new = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    assert_eq!(new.take_over(), vec![id.clone()]);
+    let then = ticks();
+    eventually("its command ticking on under the new zerod", || ticks() > then + 3).await;
+    let ticker: i32 = std::fs::read_to_string(home.join("ticker")).unwrap().trim().parse().unwrap();
+    new.stop_agents();
+    assert!(gone(ticker).await, "and ended with the agent once stopped");
+}
+
 #[tokio::test]
 async fn a_start_ends_the_agent_an_earlier_zerod_left() {
     // A zerod that ended without stopping its agents (killed, crashed): the next one ends them as it starts, before
