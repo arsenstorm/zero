@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -488,6 +489,7 @@ function TaskPage() {
   const stripped = queued.length > 0 || held || paused;
   const following = (row ?? member)?.next;
   const page = useRef<HTMLDivElement>(null);
+  useFootRoom(page, foot, !missing || away);
   useCrowded(page, !!conversation?.issues?.length);
   return (
     <div className="flex h-full">
@@ -545,7 +547,9 @@ function TaskPage() {
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
           <div
-            className="group/foot relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
+            // Over the page's end, not under it: as it grows it covers more, and the page and its rail stay where
+            // they are. Its height is the page's room under its last row (--foot), with the words fading out under it.
+            className="group/foot absolute inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:bottom-0 before:-z-10 before:[background:linear-gradient(to_bottom,transparent,var(--page)_24px)] md:px-9 md:pb-4"
             ref={foot}
             style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
           >
@@ -1499,3 +1503,32 @@ const pickedChoice = (p: Picked, c: TaskConversation): Choice => {
     effort: p.effort ?? (modelPicked ? undefined : c.effort),
   };
 };
+
+// The composer's height, on the page as --foot: the room the conversation keeps under its last row. Its last height
+// is the first guess, so a task opened draws its end above the composer from its first frame.
+let lastFoot = 120;
+function useFootRoom(
+  page: React.RefObject<HTMLDivElement | null>,
+  foot: React.RefObject<HTMLDivElement | null>,
+  shown: boolean
+) {
+  useLayoutEffect(() => {
+    const at = page.current;
+    const el = foot.current;
+    if (!at) {
+      return;
+    }
+    at.style.setProperty("--foot", `${shown ? lastFoot : 0}px`);
+    if (!(el && shown)) {
+      return;
+    }
+    const tell = () => {
+      lastFoot = el.offsetHeight;
+      at.style.setProperty("--foot", `${lastFoot}px`);
+    };
+    tell();
+    const seen = new ResizeObserver(tell);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [page, foot, shown]);
+}

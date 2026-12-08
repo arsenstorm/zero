@@ -971,6 +971,9 @@ export function Conversation({
           ) : null}
           <Health conversation={conversation} />
         </div>
+        {/* The composer's room (t.$id.tsx sets --foot): it floats over the page's end, so growing as the user types
+            it covers more of the page rather than pushing it up. Out of the page the follow-the-end observers watch. */}
+        <div aria-hidden className="h-(--foot,0px) shrink-0" />
       </div>
       {away ? <WayDown back={back} docked={!!endRoom} onClick={toEnd} /> : null}
       <ReplyChip scroller={scroller} />
