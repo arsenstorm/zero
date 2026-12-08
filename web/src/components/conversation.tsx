@@ -47,6 +47,7 @@ import { pictureSize } from "../lib/picture-size";
 import { Playback, type Readout } from "../lib/playback";
 import { whileInReach } from "../lib/reach";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
+import { type Place, scrollPlaces } from "../lib/scroll-places";
 import { blockStarts, streaming } from "../lib/streaming";
 import {
   type AskNotice,
@@ -160,19 +161,17 @@ const watchLive = (on: () => void) => {
     media.removeEventListener("change", on);
   };
 };
-// Where each task was left, read up its page: the first row in view that has an item's id, and how far under the
-// page's top it was. None at the end.
-const places = new Map<string, { id: string; at: number }>();
-const keepPlace = (
-  task: string,
-  el: HTMLElement,
-  atEnd: boolean,
-  shown: Iterable<Element>
-) => {
-  places.delete(task);
-  if (atEnd) {
-    return;
-  }
+// Where each task was left, read up its page, kept across reloads (lib/scroll-places): written as the page is hidden.
+const places = scrollPlaces(() => localStorage);
+if (typeof window !== "undefined") {
+  addEventListener("pagehide", places.save);
+  document.addEventListener(
+    "visibilitychange",
+    () => document.visibilityState === "hidden" && places.save()
+  );
+}
+// The first row in view that has an item's id, and how far under the page's top it was. None at the end.
+const placeIn = (el: HTMLElement, shown: Iterable<Element>): Place | null => {
   const view = el.getBoundingClientRect().top;
   for (const row of shown) {
     // An item's id, never one a menu or popup made for itself.
@@ -183,10 +182,10 @@ const keepPlace = (
         );
     const top = marked?.getBoundingClientRect().top;
     if (marked && top !== undefined && top >= view) {
-      places.set(task, { id: marked.id, at: top - view });
-      return;
+      return { id: marked.id, at: top - view };
     }
   }
+  return null;
 };
 // Read out only in a tab in front, with motion allowed: hidden or reduced, everything shows at once.
 const isLive = () =>
@@ -696,22 +695,18 @@ export function Conversation({
       ? { row, top: row.getBoundingClientRect().top }
       : null;
   }, []);
-  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in; or, left read
-  // up the page, where it was (the Mac's ScrollMemory): its first row in view at the same height, before the paint.
-  // ponytail: a row let go since (zerod keeps a left task's newest page) opens at the end; jump to it as the rail does
-  // if far-up places matter.
-  useLayoutEffect(() => {
+  // A place put back stays wanted until the user's own hand moves the page: the room under the page's end (a docked
+  // card's) comes a moment after the page, and a place near the end, cut short by the page's foot until then, would
+  // read as the end (pinned there, the place dropped). It's put again as that room comes.
+  const wanted = useRef<Place | null>(null);
+  const putBack = useCallback(() => {
     const el = scroller.current;
-    if (!el) {
-      return;
-    }
-    const place = places.get(conversation.id);
+    const place = wanted.current;
     const row = place
       ? document.querySelector(`#${CSS.escape(place.id)}`)
       : null;
-    if (!(place && row && el.contains(row))) {
-      el.scrollTop = el.scrollHeight;
-      return;
+    if (!(el && place && row && el.contains(row))) {
+      return false;
     }
     pinned.current = false;
     nudge(
@@ -721,7 +716,66 @@ export function Conversation({
         place.at
     );
     mark();
-  }, [conversation.id, mark]);
+    return true;
+  }, [mark]);
+  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in; or, left read
+  // up the page, where it was (the Mac's ScrollMemory): its first row in view at the same height. A row held is put
+  // back before the paint; one let go since (zerod keeps a left task's newest page, a reload reads only that) is read
+  // as the rail's jump does, the page hidden meanwhile so its end never shows first. One zerod no longer has: the end.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const place = places.get(conversation.id);
+    if (!el) {
+      return;
+    }
+    if (!place) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    wanted.current = place;
+    const handMoved = () => {
+      wanted.current = null;
+    };
+    const hand = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const e of hand) {
+      el.addEventListener(e, handMoved, { passive: true });
+    }
+    let open = true;
+    const { earlier: before, newer: after } = zero.state;
+    if (!putBack()) {
+      el.scrollTop = el.scrollHeight;
+      // Gone to an item by the address (an ask's About): that wins.
+      if (
+        (before[conversation.id] || after[conversation.id]) &&
+        !location.hash
+      ) {
+        el.style.visibility = "hidden";
+        // An unanswered read shows the end after 1.5 s, as a link down would.
+        Promise.race([
+          zero.jump(conversation.id, place.id).catch(() => undefined),
+          new Promise((late) => setTimeout(late, 1500)),
+        ])
+          .then(() => new Promise((drawn) => requestAnimationFrame(drawn)))
+          .then(() => {
+            if (open && !putBack()) {
+              handMoved();
+              el.scrollTop = el.scrollHeight;
+            }
+            el.style.visibility = "";
+          });
+      } else {
+        handMoved();
+      }
+    }
+    return () => {
+      open = false;
+      handMoved();
+      el.style.visibility = "";
+      for (const e of hand) {
+        el.removeEventListener(e, handMoved);
+      }
+    };
+  }, [conversation.id, putBack]);
   useEffect(() => {
     const el = scroller.current;
     const at = page.current;
@@ -846,8 +900,12 @@ export function Conversation({
     room.current = holding ? holding - natural : 0;
     if (pinned.current) {
       el.scrollTop = el.scrollHeight;
+    } else if (wanted.current) {
+      putBack();
     }
-  }, [endRoom]);
+    // The room changed how far the end is with no scroll: told, so a docked card folds as a scroll there would have.
+    onBelow?.(Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight));
+  }, [endRoom, putBack, onBelow]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
   // Mac's Workspace.jump), and straight there.
@@ -887,14 +945,15 @@ export function Conversation({
     (e: UIEvent<HTMLDivElement>) => {
       const el = e.currentTarget;
       const below = el.scrollHeight - el.scrollTop - el.clientHeight;
-      pinned.current = below < 40 && !later;
+      // A place still wanted isn't the end, however near it the page's foot cuts it for now.
+      pinned.current = below < 40 && !later && !wanted.current;
       mark();
-      keepPlace(
-        conversation.id,
-        el,
-        pinned.current,
-        page.current?.children ?? []
-      );
+      if (!wanted.current) {
+        places.keep(
+          conversation.id,
+          pinned.current ? null : placeIn(el, page.current?.children ?? [])
+        );
+      }
       onBelow?.(Math.max(0, below));
       // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
       if (lifting.current) {
