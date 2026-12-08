@@ -29,6 +29,9 @@ import { Icon } from "./ui/icon";
 import { fault, heading, pageTitle } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
+// The pairing screens' words under their title, and a part under a line (another way in, a step after).
+const lead = "text-muted text-[15px] leading-relaxed text-pretty";
+const more = "border-line mt-3 flex flex-col gap-3 border-t pt-5";
 
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
@@ -188,10 +191,7 @@ function WithLink() {
   // A console: the passkey first, with why this browser is here again; the other ways behind one quiet line. A first
   // machine is paired by a link alone, said openly.
   const pairSection = (
-    <section
-      aria-label="Pair by a link"
-      className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
-    >
+    <section aria-label="Pair by a link" className={more}>
       <h2 className={heading}>Pair by a link</h2>
       {pair}
     </section>
@@ -200,7 +200,7 @@ function WithLink() {
     return (
       <Screen title="Pair your first machine">
         {first}
-        <p className="text-muted text-[15px] leading-relaxed text-pretty">
+        <p className={lead}>
           <JoinWords email={account.email} none />
         </p>
         {alert}
@@ -211,7 +211,7 @@ function WithLink() {
   return (
     <Screen title="Join your machines">
       {first}
-      <p className="text-muted text-[15px] leading-relaxed text-pretty">
+      <p className={lead}>
         <JoinWords email={account.email} />
       </p>
       {alert}
@@ -251,12 +251,9 @@ function OtherWays({
 }) {
   const otherWay = email ? "Join a machine" : "Sign in with a password";
   return (
-    <section
-      aria-label="Other ways in"
-      className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
-    >
+    <section aria-label="Other ways in" className={more}>
       <h2 className={heading}>Other ways in</h2>
-      <p className="text-muted text-[15px] leading-relaxed text-pretty">
+      <p className={lead}>
         {email
           ? "Join a machine with your Secret Key, or ask on a machine already in."
           : "Sign in with your e-mail and password, then join a machine with your Secret Key, or ask on a machine already in."}
@@ -382,7 +379,7 @@ function WithCode() {
           <h1 className={`${pageTitle} text-balance`}>
             Pair this browser with Zero
           </h1>
-          <p className="text-muted text-[15px] leading-relaxed text-pretty">
+          <p className={lead}>
             Type the code that{" "}
             <code className="text-ink font-mono text-[0.9em]">zerod serve</code>{" "}
             printed in your terminal. This browser keeps the pairing.

@@ -842,14 +842,11 @@ function CheckMail({
   );
   return (
     <div className="flex max-w-lg flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <h2 className={heading}>Check your e-mail</h2>
-        <p className={hint}>
-          {why === "up"
-            ? `We sent a mail to ${email}. Open its link here, and type your password to confirm the e-mail. If that e-mail has an account already, the mail says so.`
-            : `If ${email} has an account, we've sent a link to it.`}
-        </p>
-      </div>
+      <StepHead title="Check your e-mail">
+        {why === "up"
+          ? `We sent a mail to ${email}. Open its link here, and type your password to confirm the e-mail. If that e-mail has an account already, the mail says so.`
+          : `If ${email} has an account, we've sent a link to it.`}
+      </StepHead>
       <Alert said={error} />
       <div className="flex gap-2">
         {why === "up" && (
@@ -930,13 +927,10 @@ function Verify({
   }
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
-      <div className="flex flex-col gap-1.5">
-        <h2 className={heading}>Confirm your e-mail</h2>
-        <p className={hint}>
-          Type the password you signed up with. If you didn't sign up, close
-          this page.
-        </p>
-      </div>
+      <StepHead title="Confirm your e-mail">
+        Type the password you signed up with. If you didn't sign up, close this
+        page.
+      </StepHead>
       <input
         aria-label="Password"
         autoComplete="current-password"
@@ -977,12 +971,9 @@ function Reset({ token, done }: { token: string; done: () => void }) {
   );
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
-      <div className="flex flex-col gap-1.5">
-        <h2 className={heading}>Set a new password</h2>
-        <p className={hint}>
-          Every session of your account is signed out then.
-        </p>
-      </div>
+      <StepHead title="Set a new password">
+        Every session of your account is signed out then.
+      </StepHead>
       <input
         aria-label="New password"
         autoComplete="new-password"
@@ -1078,16 +1069,11 @@ function ShowKey({
   const k = useKept(kit, "Zero Secret Key.txt", secretKey);
   return (
     <div className="flex max-w-lg flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <h2 className={heading}>
-          Secret Key: joins a browser to your machines
-        </h2>
-        <p className={hint}>
-          A browser joins your machines with this key. Signing in to your
-          account never does. Zero shows it only now and keeps no copy: keep it
-          in your password manager.
-        </p>
-      </div>
+      <StepHead title="Secret Key: joins a browser to your machines">
+        A browser joins your machines with this key. Signing in to your account
+        never does. Zero shows it only now and keeps no copy: keep it in your
+        password manager.
+      </StepHead>
       <output
         aria-label="Secret Key"
         className="border-stroke rounded-xl border px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all"
@@ -1297,13 +1283,10 @@ function OfferPasskey({
   return (
     <div className="flex max-w-lg flex-col gap-4">
       {adding && !sensitive.asking && <Adding cancel={cancel} />}
-      <div className="flex flex-col gap-1.5">
-        <h2 className={heading}>Add a passkey or a security key</h2>
-        <p className={hint}>
-          Sign in with your fingerprint, your face or a key on your keyring. It
-          can't be phished.
-        </p>
-      </div>
+      <StepHead title="Add a passkey or a security key">
+        Sign in with your fingerprint, your face or a key on your keyring. It
+        can't be phished.
+      </StepHead>
       <Alert said={error} />
       <div className="flex gap-2">
         <button
@@ -2399,3 +2382,13 @@ function Again({
 }
 
 // In a file of its own for New task, which the first load carries; kept here for the pages that import them from here.
+
+// A step's heading and what it asks, over its fields.
+function StepHead({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h2 className={heading}>{title}</h2>
+      <p className={hint}>{children}</p>
+    </div>
+  );
+}
