@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useZero, zero } from "../lib/zero";
-import { floating, primary } from "./ui/look";
+import { floating, primary, rowDetail, rowText } from "./ui/look";
 
 // New task's pointer while no agent has an account yet (the Mac's Set up Zero step): where to add one. A card in the
 // selector's look, placed beside the composer by New task without moving it.
@@ -18,11 +18,11 @@ export function NoAccount() {
   }
   return (
     <div className={`${floating} flex items-center gap-3 py-2.5 pr-2.5 pl-4`}>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className={rowText}>
         <span className="text-menu-hot text-[15px] font-medium md:text-[13px]">
           An account for an agent
         </span>
-        <span className="text-muted text-[13px] text-pretty md:text-xs">
+        <span className={`${rowDetail} text-pretty`}>
           Claude, ChatGPT or an API key, for your agents to run as.
         </span>
       </div>

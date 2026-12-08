@@ -76,6 +76,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import {
@@ -97,7 +98,12 @@ import {
   pageTitle,
   primary,
   propertyLink,
+  rowDetail,
+  rowName,
+  rowText,
   searchInput,
+  settingRow,
+  tag,
 } from "./ui/look";
 import {
   picked,
@@ -612,13 +618,17 @@ export function Row({
       className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}
       id={anchor}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className={rowText}>
         {/* Whole on a phone, on two lines if it must: cut there, a setting's name is a few letters and "…". */}
-        <span className="text-[15px] font-medium text-pretty max-md:wrap-anywhere md:truncate md:text-sm">
+        <span
+          className={`${rowName} text-pretty max-md:wrap-anywhere md:truncate`}
+        >
           {name}
         </span>
         {line ? (
-          <span className="text-muted text-[13px] leading-[18px] text-pretty md:text-xs md:leading-4">
+          <span
+            className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
+          >
             {line}
           </span>
         ) : null}
@@ -1125,11 +1135,11 @@ function Agents({
               onClick={toggleAdvanced}
               type="button"
             >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] font-medium md:text-sm">
-                  Advanced
-                </span>
-                <span className="text-muted text-[13px] leading-[18px] text-pretty md:text-xs md:leading-4">
+              <span className={rowText}>
+                <span className={rowName}>Advanced</span>
+                <span
+                  className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
+                >
                   Settings you rarely need.
                 </span>
               </span>
@@ -1157,7 +1167,7 @@ function Agents({
               <Row setting="buildCache">
                 {missing.map((t) => (
                   <span
-                    className="bg-well text-orange shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                    className={`${tag} text-orange shrink-0`}
                     key={t.tool}
                     title={`${t.for} needs it: brew install ${t.tool}`}
                   >
@@ -1318,7 +1328,7 @@ function Thresholds({
   );
   const line = (title: string, detail: string, controlNode: ReactNode) => (
     <div className="flex items-center gap-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className={rowText}>
         <span className="text-sm font-medium">{title}</span>
         <span className="text-muted text-xs">{detail}</span>
       </div>
@@ -1371,14 +1381,14 @@ function Thresholds({
               value={never}
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button className={primary} type="submit">
               Save
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -1455,7 +1465,7 @@ export function WorkspacesSettings() {
               const items = menu.items(w);
               return (
                 <RowMenu items={items} key={w.id}>
-                  <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
+                  <li className={`${settingRow} pr-2 pl-3`}>
                     <WorkspaceMark selected={false} workspace={w} />
                     <span
                       className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm"
@@ -1534,15 +1544,10 @@ function ProjectLine({
   );
   return (
     <RowMenu items={items}>
-      <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[15px] font-medium md:text-sm">
-            {p.name}
-          </span>
-          <span
-            className="text-muted truncate font-mono text-[13px] md:text-xs"
-            title={p.path}
-          >
+      <li className={`${settingRow} pr-2 pl-4`}>
+        <div className={rowText}>
+          <span className={`${rowName} truncate`}>{p.name}</span>
+          <span className={`${rowDetail} truncate font-mono`} title={p.path}>
             {p.path}
           </span>
         </div>
@@ -2018,7 +2023,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               {error}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
@@ -2029,7 +2034,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
             >
               Connect
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

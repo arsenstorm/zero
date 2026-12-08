@@ -5,7 +5,7 @@ import { stamp } from "../lib/words";
 import type { BoardState, Waiting } from "../lib/zero";
 import { StatePill } from "./state-icon";
 import { Icon, type IconName } from "./ui/icon";
-import { floating } from "./ui/look";
+import { floating, rowText } from "./ui/look";
 
 // What a sidebar row's card shows: the task's name and state, where it is, what it handed the user, its open asks.
 export interface Seen {
@@ -53,7 +53,7 @@ export default function Peek({
       }
     >
       <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className={rowText}>
           <span
             className="truncate text-[13px] font-semibold"
             // One line, as in the sidebar: a long name glides to its end while the card shows, from its start again

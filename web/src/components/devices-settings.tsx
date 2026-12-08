@@ -45,7 +45,18 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, control, field, ghost, iconButton, primary } from "./ui/look";
+import {
+  button,
+  control,
+  field,
+  ghost,
+  iconButton,
+  primary,
+  rowDetail,
+  rowName,
+  rowText,
+  settingRow,
+} from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
@@ -236,7 +247,7 @@ export function DevicesSettings() {
               />
             )}
             {old.length > 0 && (
-              <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+              <li className={`${settingRow} pr-2 pl-4`}>
                 <button
                   aria-expanded={oldOpen}
                   className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left"
@@ -350,12 +361,12 @@ function DeviceLine({
     <DeviceItems d={device} remove={remove} rename={rename} />
   );
   const line = (
-    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+    <li className={`${settingRow} pr-2 pl-4`}>
       <Icon
         className="text-muted size-[18px] shrink-0"
         name={kindIcons[row.kind]}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className={rowText}>
         {renaming && device ? (
           <InlineName
             done={done}
@@ -364,10 +375,7 @@ function DeviceLine({
             value={row.name}
           />
         ) : (
-          <span
-            className="truncate text-[15px] font-medium md:text-sm"
-            title={row.name}
-          >
+          <span className={`${rowName} truncate`} title={row.name}>
             {row.name}
           </span>
         )}
@@ -972,6 +980,10 @@ function KnewKey({ name }: { name: string }) {
   );
 }
 
+// A device's row for Terminal, allowed or waiting: its words may take two lines.
+const allowRow =
+  "flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]";
+
 // Terminal (lib/terminal.ts): a shell on this Mac from a browser elsewhere, allowed per device with its passkey. Opened
 // and allowed on its own page; taken back here, no passkey needed.
 function TerminalAccess() {
@@ -1014,10 +1026,10 @@ function TerminalAccess() {
     : "No device may open a terminal on this Mac.";
   return (
     <Section title="Terminal">
-      <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <li className={allowRow}>
+        <span className={rowText}>
           <span className="text-[15px] md:text-sm">{who}</span>
-          <span className="text-muted text-[13px] md:text-xs">
+          <span className={rowDetail}>
             {error ??
               (through
                 ? "A shell on this Mac, as you. Agents can't open one, and nothing typed in it is kept."
@@ -1059,12 +1071,12 @@ function WaitingAllow({
 }) {
   const click = useCallback(() => approve(waiting.key), [approve, waiting.key]);
   return (
-    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <li className={allowRow}>
+      <span className={rowText}>
         <span className="text-[15px] md:text-sm">
           {waiting.name} asks to open terminals on this Mac
         </span>
-        <span className="text-muted text-[13px] md:text-xs">
+        <span className={rowDetail}>
           {can
             ? "Approve it only if you asked from that device just now. Here it takes no passkey: script in this page, or an agent with desktop tools, could approve too."
             : "Approve it on the Mac, or from a device that has Terminal."}

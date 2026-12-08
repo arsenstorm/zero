@@ -20,9 +20,10 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
-import { button, control, field, primary } from "./ui/look";
+import { button, control, field, primary, tag } from "./ui/look";
 
 // Agents › Defaults › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
 // choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.
@@ -108,7 +109,7 @@ export function GitSection({
         >
           {key && git.login && keyTitle !== undefined && (
             <span
-              className={`bg-well shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
+              className={`${tag} shrink-0 ${keyTitle ? "text-green" : "text-orange"}`}
               title={
                 keyTitle
                   ? "One of the account's signing keys: its commits show as Verified"
@@ -229,7 +230,7 @@ function Account({
           >
             {error}
           </p>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
@@ -240,7 +241,7 @@ function Account({
             >
               {busy ? "Looking it up…" : "Use"}
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

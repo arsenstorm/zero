@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { field, ghost, iconButton, propertyLink } from "./ui/look";
+import { field, ghost, iconButton, propertyLink, tag } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
@@ -237,9 +237,7 @@ export function BrowsersSettings() {
                 detail="Alerts and prompts answer at once; the agent is told."
                 title="Replace pages' dialogs in agents' tabs"
               >
-                <span className="bg-well text-muted rounded-full px-2 py-0.5 text-xs font-medium">
-                  Experimental
-                </span>
+                <span className={`${tag} text-muted`}>Experimental</span>
                 <Switch
                   label="Replace pages' dialogs in agents' tabs"
                   on={k.dialogs}
@@ -341,7 +339,7 @@ function BrowserRow({
       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
       {ordered.length > 1 && isDefault && (
         <span
-          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+          className={`${tag} text-muted shrink-0`}
           title="New tasks use it unless you pick another"
         >
           Default

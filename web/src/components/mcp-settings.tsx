@@ -49,6 +49,8 @@ import {
   iconButton,
   primary,
   propertyLink,
+  rowName,
+  rowText,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
@@ -282,9 +284,11 @@ function ServerLine({
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
         <ServerMark server={s} site={!relayed} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className={rowText}>
           {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
-          <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
+          <span
+            className={`${rowName} flex gap-x-2 gap-y-1 max-md:flex-col md:items-center`}
+          >
             {/* Its address or command, on hover: the row is its name. */}
             <span
               className="truncate md:max-w-[60%] md:shrink-0"

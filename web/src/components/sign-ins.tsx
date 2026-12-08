@@ -35,6 +35,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import {
@@ -55,6 +56,11 @@ import {
   primary,
   propertyLink,
   radio,
+  rowDetail,
+  rowName,
+  rowText,
+  settingRow,
+  tag,
   textAction,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -581,7 +587,7 @@ function AccountLine({
     // clips a ring around the button, which is as high as the row.
     <li className="flex flex-col ring-(--focus) ring-inset first:rounded-t-2xl last:rounded-b-2xl has-[[data-account]:focus-visible]:ring-2">
       <RowMenu items={items}>
-        <div className="flex h-[60px] items-center gap-3 md:h-[52px]">
+        <div className={settingRow}>
           <button
             aria-expanded={signin.pending ? undefined : open}
             className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
@@ -590,15 +596,12 @@ function AccountLine({
             onClick={toggle}
             type="button"
           >
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span
-                className="truncate text-[15px] font-medium md:text-sm"
-                title={signin.label}
-              >
+            <span className={rowText}>
+              <span className={`${rowName} truncate`} title={signin.label}>
                 {signin.label}
               </span>
               <span
-                className="text-muted flex items-center gap-1.5 truncate text-[13px] leading-4 md:text-xs"
+                className={`${rowDetail} flex items-center gap-1.5 truncate leading-4`}
                 title={machines?.length ? machines.join(", ") : undefined}
               >
                 {signin.pending ? (
@@ -620,7 +623,7 @@ function AccountLine({
             )}
             {isDefault && !signin.pending && (
               <span
-                className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                className={`${tag} text-muted shrink-0`}
                 title="New tasks run as it unless you pick another"
               >
                 Default
@@ -851,11 +854,8 @@ function ModelLine({
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
         <Mark className="size-4" provider={model.cli} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span
-            className="truncate text-[15px] font-medium md:text-sm"
-            title={model.name}
-          >
+        <div className={rowText}>
+          <span className={`${rowName} truncate`} title={model.name}>
             {model.name}
           </span>
           <span
@@ -865,9 +865,7 @@ function ModelLine({
             {model.id}
           </span>
           {note ? (
-            <span className="text-muted text-[13px] text-pretty md:text-xs">
-              {note}
-            </span>
+            <span className={`${rowDetail} text-pretty`}>{note}</span>
           ) : null}
         </div>
         <DropdownMenu>
@@ -1008,7 +1006,7 @@ export function AddModel({
             </p>
           ) : null}
         </div>
-        <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+        <DialogFooter className="px-1.5 pt-3 pb-1.5">
           <button
             className={button}
             disabled={busy}
@@ -1024,7 +1022,7 @@ export function AddModel({
           >
             Add
           </button>
-        </div>
+        </DialogFooter>
       </form>
     </Sheet>
   );
@@ -1196,7 +1194,7 @@ function FormDialog({
               {error}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
@@ -1207,7 +1205,7 @@ function FormDialog({
             >
               {action}
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -1282,12 +1280,12 @@ function RemoveAccount({
               : `${shared ? `It goes from every machine that has it: ${machines?.join(", ")}. ` : ""}Its tasks can't restart as it, and it has to be signed in again to come back.`}
           </DialogDescription>
         </div>
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose className={button}>Cancel</DialogClose>
           <button className={danger} onClick={remove} type="button">
             {signin.pending ? "Stop" : "Remove"}
           </button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -1898,7 +1896,7 @@ function FlowButtons({
   retry: () => void;
 }) {
   return (
-    <div className="flex justify-end gap-2">
+    <DialogFooter>
       {done ? (
         <button autoFocus className={primary} onClick={onClose} type="button">
           Done
@@ -1920,7 +1918,7 @@ function FlowButtons({
           ) : null}
         </>
       )}
-    </div>
+    </DialogFooter>
   );
 }
 
@@ -2023,7 +2021,7 @@ function KeyForm({
           {error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
+      <DialogFooter>
         <button
           className={button}
           disabled={busy}
@@ -2039,7 +2037,7 @@ function KeyForm({
         >
           Save
         </button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

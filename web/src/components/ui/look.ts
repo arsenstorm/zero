@@ -63,6 +63,15 @@ export const rowList =
 // the column's own margin is less than that).
 export const surface = "rounded-2xl bg-raised md:-mx-4";
 export const group = `${surface} overflow-hidden divide-y divide-line [:where(&>li)]:px-4 [&>.lit]:rounded-none`;
+// A row's words (a setting, an account, a device, a card's): its name over a quieter line, the stack taking the room
+// left by the row's controls. Add `truncate` or `text-pretty` for how a row cuts or wraps its words.
+export const rowText = "flex min-w-0 flex-1 flex-col gap-0.5";
+export const rowName = "text-[15px] font-medium md:text-sm";
+export const rowDetail = "text-muted text-[13px] md:text-xs";
+// A row of a settings list (a project, a device, an account): 52 px on a desk, 60 on a phone; its padding is its own.
+export const settingRow = "flex h-[60px] items-center gap-3 md:h-[52px]";
+// A small tag beside a row's name (Default, Expired, a key's state): a pill on the well, muted unless it says more.
+export const tag = "bg-well rounded-full px-2 py-0.5 text-xs font-medium";
 // A setting's control at the end of its row (a choice, Change…): a round pill tinted from the card's fill, flat, so it
 // reads as a control and not as words; its hover a tint over its own fill; on a phone 44 px to hit around a 36 px look.
 export const control =
