@@ -510,9 +510,12 @@ function TaskPage() {
         />
         {shows ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* One per task: kept across tasks, Skullet measured the last task's whole conversation to draw the next's
+              skeleton (264 ms for a day's lead) and faded its words out under the new title. */}
             <Skeleton
               className={fills}
               data={conversation ?? null}
+              key={`conversation ${id}`}
               label="Loading the conversation"
               sample={sampleConversation}
             >
