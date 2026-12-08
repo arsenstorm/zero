@@ -449,7 +449,18 @@ async fn zeros_own_pages_are_refused_to_the_browser_tools() {
             async move { client.call(json!({"id": "r", "op": "browserCall", "tool": "browser_read", "args": {"tabId": 3}})).await },
         );
     assert_eq!(unframe(&mut extension).await["type"], "lookOnly", "its switch, as it attached");
-    let call = unframe(&mut extension).await;
+    // Each refusal is told to the browser the call was for, the site by its host alone, through the native host.
+    let mut told = vec![];
+    let call = loop {
+        let heard = unframe(&mut extension).await;
+        if heard["type"] != "refused" {
+            break heard;
+        }
+        told.push(heard);
+    };
+    assert_eq!(told.len(), 5, "{told:?}");
+    assert_eq!(told[0], json!({"type": "refused", "session": null, "tool": "browser_navigate", "why": "console", "site": "127.0.0.1"}));
+    assert_eq!((&told[1]["site"], &told[4]["tool"]), (&json!("localhost"), &json!("browser_compare")));
     assert_eq!(call["tool"], "browser_read", "the first call the extension got: {call}");
     let consoles: Vec<String> = serde_json::from_value(call["task"]["zero"].clone()).unwrap();
     for console in ["127.0.0.1:47300", "localhost:47300", "console.withzero.dev"] {
@@ -825,12 +836,12 @@ fn look_only_lets_through_what_only_looks() {
     }
 }
 
-/// The browser's next line that isn't a light (browserState).
+/// The browser's next line that isn't a light (browserState) or a refusal told (browserRefused, `refusal`).
 async fn heard(browser: &mut Client) -> Value {
     loop {
         let line = tokio::time::timeout(Duration::from_secs(5), browser.lines.next_line()).await.expect("a line").unwrap().unwrap();
         let heard: Value = serde_json::from_str(&line).unwrap();
-        if heard["event"] != "browserState" && heard["id"] != "attach" {
+        if heard["event"] != "browserState" && heard["event"] != "browserRefused" && heard["id"] != "attach" {
             return heard;
         }
     }
@@ -1047,4 +1058,68 @@ async fn a_browser_saying_its_id_is_every_browser_keeps_nothing() {
     assert_eq!(read["result"]["lookOnly"], json!([]), "{read}");
     let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"lookOnly": {"*": true}}})).await;
     assert_eq!(saved["ok"], false, "a save names browsers by their ids, never \"*\": {saved}");
+}
+
+/// The extension's popup: a refusal of Look only is told to that browser by its kind and site (the host alone, never
+/// the path, query or page), and the popup's own Look only button turns this browser's switch on, never off, never
+/// another's.
+#[tokio::test]
+async fn a_look_only_refusal_is_told_to_its_browser_and_its_popup_turns_the_switch_on() {
+    let (home, socket) = zerod("browser-refused").await;
+    std::fs::write(home.join("browser.json"), json!({"lookOnly": ["chrome-a"]}).to_string()).unwrap();
+    let mut a = attached(&socket, "chrome-a").await;
+    assert_eq!(heard(&mut a).await["event"], "browserLookOnly");
+    let mut client = Client::connect(&socket).await;
+    let args = json!({"url": "https://admin.example.com/impersonate/42?token=secret", "tabId": 3});
+    client.call(json!({"id": 1, "session": "t1", "op": "browserCall", "tool": "browser_navigate", "args": args})).await;
+    assert_eq!(
+        refusal(&mut a).await,
+        json!({"event": "browserRefused", "session": "t1", "tool": "browser_navigate", "why": "lookOnly", "site": "admin.example.com"})
+    );
+
+    let mut b = attached(&socket, "chrome-b").await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
+    // Let act by the user before: the popup's ask for Look only again is stricter, so it stands over that.
+    client.call(json!({"id": 4, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-b": false}}})).await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
+    send(&mut b, json!({"id": "on", "op": "browserLookOnlyOn", "browser": "chrome-c", "on": false})).await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": true}));
+    assert_eq!(heard(&mut b).await, json!({"id": "on", "ok": true, "result": null}));
+    let read = client.call(json!({"id": 2, "op": "browserSettings"})).await;
+    assert_eq!(read["result"]["lookOnly"], json!(["chrome-a", "chrome-b"]), "its own id alone: {read}");
+    assert_eq!(read["result"]["letAct"], json!([]), "{read}");
+    let stranger = client.call(json!({"id": 3, "op": "browserLookOnlyOn"})).await;
+    assert!(stranger["error"].as_str().is_some_and(|e| e.contains("Attach the browser first")), "{stranger}");
+}
+
+/// The popup's links into Zero's page: each open task's (`link`) and Settings › Browsers (`browserLinks`), on the page
+/// this browser reaches. A browser on this machine reaches the local page; none in a build without one.
+#[tokio::test]
+async fn the_popup_gets_links_into_zeros_page() {
+    let (_home, socket) = zerod("browser-links").await;
+    let mut a = attached(&socket, "chrome-a").await;
+    let links = a.call(json!({"id": "links", "op": "browserLinks"})).await;
+    assert_eq!(links["ok"], true, "{links}");
+    let settings = links["result"]["settings"].clone();
+    if zerod::own::isolated() {
+        let local = settings.as_str().unwrap_or_default();
+        assert!(local.starts_with("http://127.0.0.1:") && local.ends_with("/settings/browsers"), "{links}");
+    } else {
+        assert_eq!(settings, Value::Null, "no page in this build: {links}");
+    }
+    use zerod::browser::page_base;
+    assert_eq!(page_base(false, Some(47301)).as_deref(), Some("http://127.0.0.1:47301"), "this machine's page");
+    assert_eq!(page_base(true, Some(47301)).as_deref(), Some("https://console.withzero.dev"), "elsewhere: the console");
+    assert_eq!(page_base(false, None), None, "a build with no page");
+}
+
+/// The browser's next refusal told (browserRefused).
+async fn refusal(browser: &mut Client) -> Value {
+    loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), browser.lines.next_line()).await.expect("a refusal").unwrap().unwrap();
+        let heard: Value = serde_json::from_str(&line).unwrap();
+        if heard["event"] == "browserRefused" {
+            return heard;
+        }
+    }
 }

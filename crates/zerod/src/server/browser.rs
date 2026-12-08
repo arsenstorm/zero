@@ -89,8 +89,11 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     });
     let tool = request.tool.as_deref().ok_or("Which tool?")?;
     let args = request.args.clone().unwrap_or(json!({}));
-    if let Some(conversation) = &conversation {
-        review(zerod, conversation, tool, &args).await?
+    if let Some(conversation) = &conversation
+        && let Err(why) = review(zerod, conversation, tool, &args).await
+    {
+        zerod.browsers.refused(session, &task, tool, "reviewer", &args);
+        return Err(why);
     }
     zerod.browsers.call(session, task, tool, args).await
 }
@@ -191,12 +194,22 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
 /// A browser's own ops, for the browser `id` attached on the connection (connection.rs): the open tasks a tab can be
 /// given to, a tab of the user's given to one, and Stop on one it drives. zerod writes every word a task is told: the
 /// page's title and address are only quoted, on one line each.
-pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> Result<Value, String> {
+/// `remote`: the browser links from elsewhere (the relay), so its links go to the console, not this machine's page.
+pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value, remote: bool) -> Result<Value, String> {
+    let base = crate::browser::page_base(remote, crate::browser::local_port());
     match op {
         "browserTasks" => {
             let open = zerod.board().into_iter().filter(|row| row.online || json!(row.state) != json!("offline"));
-            Ok(json!(open.map(|row| json!({"session": row.session, "name": row.task})).collect::<Vec<_>>()))
+            let row = |row: crate::board::Row| {
+                let link = crate::browser::task_link(base.as_deref(), &row.session);
+                json!({"session": row.session, "name": row.task, "link": link})
+            };
+            Ok(json!(open.map(row).collect::<Vec<_>>()))
         }
+        // The popup's links into Zero's page: Settings › Browsers, where the user sets this browser up.
+        "browserLinks" => Ok(json!({"settings": base.map(|base| format!("{base}/settings/browsers"))})),
+        // The popup's Look only: this browser's own switch on, never off (that's the user's, in Zero) and never another's.
+        "browserLookOnlyOn" => zerod.browsers.save_settings(&json!({"lookOnly": {id: true}})).map(|_| Value::Null),
         "browserGiveTab" => {
             let session = zerod.daemon.resolve(asked["session"].as_str().ok_or("Which task?")?)?;
             let tab = asked["tab"].as_i64().ok_or("Which tab?")?;

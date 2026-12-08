@@ -743,7 +743,7 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     let _ = send.send(Message::Text(close));
                 }
             }
-            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false, false))),
+            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false, false, false))),
             Some(said) = from_conns.recv() => {
                 if send.send(Message::Text(said)).is_err() {
                     return ended("The relay closed the connection", up, limited);
@@ -910,7 +910,7 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
         *direct.entry(from).or_default() += 1;
     }
     let (send, frames) = framed(stream);
-    answer(zerod.clone(), send, frames, true, true).await;
+    answer(zerod.clone(), send, frames, true, true, false).await;
     let mut direct = tunnel.direct.lock().unwrap();
     if let Some(count) = direct.get_mut(&from) {
         *count -= 1;
@@ -1085,7 +1085,8 @@ fn check(hash: [u8; 32]) -> String {
 /// a code on offer pairs again (a new level, or the other side removed this one), rather than being served.
 /// `port`: on the direct path's port, from anyone on the LAN or the tailnet; there the standalone takes no join and
 /// pairs Macs alone (a page can't open a TCP connection to it).
-async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool, port: bool) {
+/// `here`: the device is on this machine (the extension's `/link`, on loopback alone), so its links go to the local page.
+async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool, port: bool, here: bool) {
     let tunnel = &zerod.integrations.tunnel;
     // The direct path's handshakes under way, tunnel's and mesh's alike: past SHAKING_DIRECT a new one is closed (each
     // address has PER_ADDRESS at most). The relay's are counted by its conns' side (`host`), which closes the oldest.
@@ -1153,7 +1154,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         let up = crate::mesh::node::Node::phone_up(&node, phone);
         let _ = zerod.notices.send("machines");
-        serve(zerod.clone(), reader, writer, base64(&phone.noise), Kind::Phone, via(direct)).await;
+        serve(zerod.clone(), reader, writer, base64(&phone.noise), Kind::Phone, via(direct), here).await;
         drop(up);
         let _ = zerod.notices.send("machines");
         return;
@@ -1177,7 +1178,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         let reader = Reader { frames, joiner: Joiner::default(), opening: transport.receive };
         let mut writer = Writer { send, sealing: transport.send };
         if writer.say(line.to_string().as_bytes()).await {
-            serve(zerod, reader, writer, device, Kind::Browser, via(direct)).await
+            serve(zerod, reader, writer, device, Kind::Browser, via(direct), here).await
         }
         return;
     }
@@ -1220,7 +1221,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             crate::join::seen(&zerod, &device);
-            serve(zerod, reader, writer, device, known.kind, via(direct)).await
+            serve(zerod, reader, writer, device, known.kind, via(direct), here).await
         } else if crate::own::isolated() && zerod.integrations.damaged().is_none() && !devices.list().iter().any(|d| d.key == device) {
             // A key the standalone doesn't know is told so, sealed, after its handshake: its page forgets its pairing on
             // this word alone, never on a bare close. A device kept but refused (Never, a phone) isn't told, and Zero
@@ -1287,12 +1288,12 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     // A device added by a pair link: said by its name, apart from the note of who made the link.
     let what = if kind == Kind::Extension { "Zero for Chrome" } else { "a device" };
     zerod.inbox.note_security("Your devices", format!("{} was added to this Mac as {what}, by a pair link.", saved.name));
-    serve(zerod, reader, writer, device, kind, via(direct)).await
+    serve(zerod, reader, writer, device, kind, via(direct), here).await
 }
 
 /// Zero for Chrome's link build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
 pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>) {
-    answer(zerod, send, frames, true, false).await
+    answer(zerod, send, frames, true, false, true).await
 }
 
 fn via(direct: bool) -> &'static str {
@@ -1301,7 +1302,7 @@ fn via(direct: bool) -> &'static str {
 
 /// A device's link served as the socket's connections are, bound to it: its lines to zerod, zerod's to it, and the ops
 /// only the app answers (DeviceOps) taken out on the way.
-async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind, via: &'static str) {
+async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind, via: &'static str, here: bool) {
     let _live = crate::device_state::up(&zerod, &key, via);
     let (started, mut heard) = (tokio::time::Instant::now(), 0usize);
     // Each op's count, for the end's line: a page asking one in a loop shows by name. At most 64 names (a device's).
@@ -1310,7 +1311,7 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
     let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_default();
     zerod.integrations.tunnel.link_up(&name, &key, via);
     let (ours, theirs) = tokio::io::duplex(1 << 16);
-    let connection = tokio::spawn(crate::server::serve_device(zerod.clone(), theirs, key.clone()));
+    let connection = tokio::spawn(crate::server::serve_device(zerod.clone(), theirs, key.clone(), here));
     let (read, mut write) = tokio::io::split(ours);
     let (lines, mut to_device) = mpsc::channel::<Vec<u8>>(QUEUE);
     zerod.integrations.tunnel.told.lock().unwrap().push(lines.clone());

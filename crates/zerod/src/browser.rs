@@ -237,6 +237,24 @@ pub fn look_only_words(name: &str) -> String {
     )
 }
 
+/// Where a browser reaches Zero's page: this machine's (`local_port`) when it's here, the hosted console when it
+/// links from elsewhere (through the relay); none in a build without a page.
+pub fn page_base(remote: bool, local_port: Option<u16>) -> Option<String> {
+    let port = local_port?;
+    Some(if remote { "https://console.withzero.dev".to_string() } else { format!("http://127.0.0.1:{port}") })
+}
+
+/// The port of this machine's page: the one `serve` wrote in Zero's folder, else its default; none in a build without one.
+pub fn local_port() -> Option<u16> {
+    let written = std::fs::read_to_string(crate::own::web_port_file(&crate::own::zero_dir(&user_home()))).unwrap_or_default();
+    crate::own::isolated().then(|| written.trim().parse().unwrap_or(crate::own::WEB_PORT))
+}
+
+/// A task's page on `base`.
+pub fn task_link(base: Option<&str>, session: &str) -> Option<String> {
+    base.map(|base| format!("{base}/t/{session}"))
+}
+
 #[derive(Default)]
 struct State {
     browsers: Vec<Browser>,
@@ -462,6 +480,34 @@ impl Browsers {
                 .iter()
                 .find(|b| is_default(b) && names(&b.id).is_some())
                 .map_or(Choice::Nothing, |b| Choice::Use(b.id.clone())),
+        }
+    }
+
+    /// The browser a task's call goes to now (call_on's pick), if one is connected.
+    fn target(&self, session: Option<&str>, task: &Value) -> Option<String> {
+        let state = self.state.lock().unwrap();
+        let lead = task["window"].as_str().filter(|l| Some(*l) != session);
+        match self.choice(&state, session, lead) {
+            Choice::Use(id) => Some(id),
+            Choice::Gone(..) => None,
+            Choice::Nothing if self.pinned.lock().unwrap().is_some() => None,
+            Choice::Nothing => Self::pick(&state, session).map(|b| b.id.clone()),
+        }
+    }
+
+    /// A refusal, told to the browser the call was for (its popup lists them): the task, the tool, why (lookOnly,
+    /// blocked, console, reviewer, stopped or other) and the site by its host alone, never a path, query or page's words.
+    fn tell_refused(send: &mpsc::UnboundedSender<Value>, session: Option<&str>, tool: &str, why: &str, args: &Value) {
+        let site = urls(args).into_iter().find_map(site);
+        let _ = send.send(json!({"event": "browserRefused", "session": session, "tool": tool, "why": why, "site": site}));
+    }
+
+    /// A refusal made before the call reached a browser (Zero's reviewer, a console, the settings unread), told to the
+    /// browser it would have gone to.
+    pub fn refused(&self, session: Option<&str>, task: &Value, tool: &str, why: &str, args: &Value) {
+        let Some(to) = self.target(session, task) else { return };
+        if let Some(browser) = self.state.lock().unwrap().browsers.iter().find(|b| b.id == to) {
+            Self::tell_refused(&browser.send, session, tool, why, args)
         }
     }
 
@@ -1079,10 +1125,16 @@ impl Browsers {
     /// extension gets their bytes.
     pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, args: Value) -> Result<Value, String> {
         // An unread settings file: the user's blocked sites aren't known, so no call goes to any browser (Safari too).
-        self.read_settings()?;
+        if let Err(why) = self.read_settings() {
+            self.refused(session, &task, tool, "other", &args);
+            return Err(why);
+        }
         let consoles = consoles(&user_home());
         for url in urls(&args) {
-            zero_console(url, &consoles)?;
+            if let Err(why) = zero_console(url, &consoles) {
+                self.refused(session, &task, tool, "console", &args);
+                return Err(why);
+            }
         }
         if tool == "browser_compare" {
             return self.compare(session, &task, &args).await;
@@ -1177,6 +1229,7 @@ impl Browsers {
             if look_only && acts(tool, &args) {
                 let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
                 let name = names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone());
+                Self::tell_refused(&browser.send, session, tool, "lookOnly", &args);
                 return Err(look_only_words(&name));
             }
             task["lookOnly"] = json!(look_only);
@@ -1365,6 +1418,8 @@ async fn relay<W: AsyncWrite + Unpin>(
                     json!({"type": "control", "session": message["session"], "action": message["action"]})
                 } else if message["event"] == "browserLookOnly" {
                     json!({"type": "lookOnly", "on": message["on"]})
+                } else if message["event"] == "browserRefused" {
+                    json!({"type": "refused", "session": message["session"], "tool": message["tool"], "why": message["why"], "site": message["site"]})
                 } else if let Some(id) = message["id"].get("chrome") {
                     json!({"type": "reply", "id": id, "ok": message["ok"], "result": message["result"], "error": message["error"]})
                 } else { continue };

@@ -332,7 +332,8 @@ pub const FILES: [&str; 8] = ["taskChanges", "fileDiff", "folder", "file", "watc
 /// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
 /// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's. `removeDevice` is
 /// its Unpair: its own device alone (connection.rs). `browserOpenTabs`: how many tabs each task has open in it.
-pub const EXTENSION: [&str; 11] = [
+/// `browserLookOnlyOn`: its own Look only switch on, never off. `browserLinks`: its links into Zero's page.
+pub const EXTENSION: [&str; 13] = [
     "browserAttach",
     "browserAnswer",
     "hello",
@@ -344,6 +345,8 @@ pub const EXTENSION: [&str; 11] = [
     "extensionVersion",
     "removeDevice",
     "browserOpenTabs",
+    "browserLookOnlyOn",
+    "browserLinks",
 ];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
@@ -713,6 +716,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserHeld", Never),
     ("browserHandBack", Never),
     ("browserOpenTabs", Never),
+    ("browserLookOnlyOn", Never),
+    ("browserLinks", Never),
     // The task page's strip: Stop, Take over and Hand back for the browser driving the task.
     ("browserControl", Work),
     // A task's browser picked from the page (browser_select's, for the user).

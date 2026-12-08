@@ -171,10 +171,10 @@ pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> 
 }
 
 /// A device's link through the tunnel (tunnel.rs), its key known from the handshake: bound to it before its first
-/// line, as asDevice binds one of the app's.
-pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String) {
-    // Through the tunnel: the relay's or the direct path's link, from a device elsewhere.
-    lines(zerod, stream, None, Some(key), false, true, None).await
+/// line, as asDevice binds one of the app's. `here`: the extension's link on this machine's loopback.
+pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String, here: bool) {
+    // Through the tunnel: the relay's or the direct path's link, from a device elsewhere, or the extension's from here.
+    lines(zerod, stream, None, Some(key), false, !here, None).await
 }
 
 /// A browser's socket on the web bridge (web.rs), its key proved: `sealed` when the bridge listens on loopback only,
@@ -718,10 +718,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             || request.op == "browserHeld"
             || request.op == "browserHandBack"
             || request.op == "browserOpenTabs"
+            || request.op == "browserLookOnlyOn"
+            || request.op == "browserLinks"
         {
             let asked: Value = serde_json::from_str(&line).unwrap_or_default();
             let answer = match held.browser.as_deref() {
-                Some(id) => super::browser::own_op(&zerod, id, &request.op, &asked).await,
+                Some(id) => super::browser::own_op(&zerod, id, &request.op, &asked, remote).await,
                 None => Err("Attach the browser first (browserAttach)".into()),
             };
             let _ = out.send(match answer {
