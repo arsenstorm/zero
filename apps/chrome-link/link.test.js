@@ -361,3 +361,26 @@ test("zerod's tailnet name is kept from its attach answer, moves a relay link th
   expect(direct.up).toBe(true);
   direct.disconnect();
 });
+
+test("a tailnet link isn't paced: only the relay's is", async () => {
+  const burst = async (url) => {
+    await pair();
+    if (url.includes("ts.net")) kept.tailnet = TAILNET;
+    let socket = null;
+    zerod = {
+      up: true,
+      refuse: (tried) => !tried.startsWith(url),
+      handshaken: (s) => (socket = s),
+    };
+    const port = linkPort();
+    expect(await settled(port)).toBe("up");
+    const before = socket.frames;
+    for (let i = 0; i < 600; i++)
+      port.postMessage({ type: "request", id: i, request: { op: "x" } });
+    const sent = socket.frames - before;
+    port.disconnect();
+    return sent;
+  };
+  expect(await burst(`wss://${TAILNET}`)).toBe(600);
+  expect(await burst("wss://relay.example")).toBeLessThan(600);
+});
