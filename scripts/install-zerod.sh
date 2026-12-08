@@ -6,8 +6,9 @@
 #
 # Puts them in ~/.local/share/zero (zerod, and bin/zero beside it, where zerod gives its agents their `zero`) and
 # links ~/.local/bin/zerod. It links ~/.local/bin/zero too, unless another Zero's `zero` is there (a Mac with the
-# retired app: scripts/switch-to-beta.sh moves that one first). On Linux it writes a systemd user unit (not enabled,
-# not started). On a Mac it writes a launcher beside zerod (launch/zerod) for the LaunchAgent to name, and moves an
+# retired app: scripts/switch-to-beta.sh moves that one first). Zero for Chrome's build (build-beta/chrome), where
+# there is one, goes to ~/.local/share/zero/chrome, a folder that never moves, for Chrome to load unpacked once. On
+# Linux it writes a systemd user unit (not enabled, not started). On a Mac it writes a launcher beside zerod (launch/zerod) for the LaunchAgent to name, and moves an
 # agent that names zerod itself onto it, once; it writes no agent of its own (scripts/switch-to-beta.sh does, at the cut).
 #
 #   ZERO_SIGN="Developer ID Application: …"   on a Mac, signs both programs with that identity from your keychain,
@@ -88,6 +89,17 @@ if { [ ! -e "$bin/zero" ] && [ ! -L "$bin/zero" ]; } || [ "$(readlink "$bin/zero
   ln -sf "$share/bin/zero" "$bin/zero"
 else
   echo "$bin/zero is another Zero's and stays: scripts/switch-to-beta.sh moves it"
+fi
+# Zero for Chrome's link build, at a folder that never moves: Chrome loads it unpacked from there once, and the
+# extension reloads itself when zerod says it ships a newer one (apps/chrome-link/link.js). Copied beside it, then
+# swapped in by renames, so Chrome never reads a half-copied folder.
+if [ -d "$from/chrome" ]; then
+  rm -rf "$share/chrome.new" "$share/chrome.old"
+  cp -R "$from/chrome" "$share/chrome.new"
+  [ -d "$share/chrome" ] && mv "$share/chrome" "$share/chrome.old"
+  mv "$share/chrome.new" "$share/chrome"
+  rm -rf "$share/chrome.old"
+  echo "Zero for Chrome is in $share/chrome: Load unpacked that folder once in chrome://extensions; it reloads itself at updates"
 fi
 case ":$PATH:" in
   *":$bin:"*) ;;

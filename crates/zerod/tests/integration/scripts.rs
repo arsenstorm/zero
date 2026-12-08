@@ -148,6 +148,52 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     assert!(!ok && said.contains("before the rename") && run(&share.join("zerod")) == "daemon", "{said}");
 }
 
+/// The install puts Zero for Chrome's link build (the build's `chrome` folder) at a fixed folder beside zerod, where
+/// Chrome loads it unpacked once: each install replaces it whole (no file of the build before stays, nothing half
+/// copied is left), and says where it is.
+#[test]
+fn the_install_puts_zero_for_chrome_at_a_fixed_folder() {
+    let home = temp_dir("install-chrome");
+    let built = home.join("build-beta");
+    program(&built.join("zero-beta"), "daemon");
+    program(&built.join("bin/zero"), "source");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-zerod.sh");
+    let install = || {
+        let output = std::process::Command::new("/bin/sh")
+            .arg(&script)
+            .arg(&built)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SYSTEMCTL", "true")
+            .env("SUDO", "false")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).to_string()
+    };
+    let share = home.join(".local/share/zero");
+    let chrome = share.join("chrome");
+    let said = install();
+    assert!(!chrome.exists() && !said.contains("Load unpacked"), "a build without the extension installs none: {said}");
+
+    std::fs::create_dir_all(built.join("chrome/icons")).unwrap();
+    std::fs::write(built.join("chrome/manifest.json"), "{\"version\": \"0.8.0\"}").unwrap();
+    std::fs::write(built.join("chrome/icons/16.png"), "png").unwrap();
+    std::fs::write(built.join("chrome/gone.js"), "old").unwrap();
+    let said = install();
+    assert!(said.contains(chrome.to_str().unwrap()), "it says the folder: {said}");
+    assert_eq!(std::fs::read_to_string(chrome.join("icons/16.png")).unwrap(), "png");
+
+    std::fs::write(built.join("chrome/manifest.json"), "{\"version\": \"0.9.0\"}").unwrap();
+    std::fs::remove_file(built.join("chrome/gone.js")).unwrap();
+    install();
+    assert_eq!(std::fs::read_to_string(chrome.join("manifest.json")).unwrap(), "{\"version\": \"0.9.0\"}");
+    assert!(!chrome.join("gone.js").exists(), "the folder is the new build's alone");
+    let left: Vec<String> = std::fs::read_dir(&share).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+    assert!(left.iter().all(|name| !name.starts_with("chrome.")), "nothing half copied or swapped out is left: {left:?}");
+}
+
 /// On a Mac the LaunchAgent's program is a launcher that an update never touches, and the installed zerod is what it
 /// becomes: macOS's Background Task Management tells the user of a background item again ("zerod can run in the
 /// background") whenever the plist, or the file its ProgramArguments name, is another file than it recorded, so an
