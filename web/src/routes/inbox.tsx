@@ -49,6 +49,8 @@ export const Route = createFileRoute("/inbox")({
 });
 
 const columns = "md:grid-cols-[1fr_200px_120px]";
+// A row of either list: its three columns on a desk, stacked on a phone.
+const askRow = `hover:bg-hover active:bg-hover grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 md:h-[41px] md:py-0 ${columns}`;
 // A row's ask: a command in mono at the size of the others, as the Mac's.
 const what = (ask: Ask) =>
   ask.kind === "run" && ask.command ? (
@@ -117,10 +119,7 @@ function InboxPage() {
               <li key={ask.id}>
                 <AskRow ask={ask} remove>
                   {/* An ask of no task (Zero's own): its row, with nowhere to go. */}
-                  <Row
-                    className={`hover:bg-hover active:bg-hover grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 md:h-[41px] md:py-0 ${columns}`}
-                    task={askTask(ask)}
-                  >
+                  <Row className={askRow} task={askTask(ask)}>
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
                       {ended(ask) && (
@@ -200,7 +199,7 @@ function WaitingRow({
     <li>
       <AskRow ask={ask}>
         <button
-          className={`hover:bg-hover active:bg-hover grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 md:h-[41px] md:py-0 md:text-sm ${columns}`}
+          className={`${askRow} w-full text-left text-[15px] md:text-sm`}
           onClick={open}
           type="button"
         >

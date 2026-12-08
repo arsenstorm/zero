@@ -2,6 +2,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   memo,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -322,12 +323,7 @@ export function TaskItems({
             <Icon name="layers" />
             Workspace
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="max-h-80 max-w-72 overflow-y-auto"
-            side="right"
-            sideOffset={4}
-          >
+          <SubMenu>
             {workspaces.map((w) => {
               const here =
                 w.id === (row?.workspace ?? own?.workspace ?? "zero");
@@ -356,7 +352,7 @@ export function TaskItems({
                 </DropdownMenuItem>
               );
             })}
-          </DropdownMenuContent>
+          </SubMenu>
         </DropdownMenuSub>
       )}
       <LeadItems act={act} leads={leads} worker={worker} />
@@ -531,12 +527,7 @@ function LeadItems({
         <Icon name="unordered-list" />
         Move under
       </DropdownMenuSubTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-80 max-w-72 overflow-y-auto"
-        side="right"
-        sideOffset={4}
-      >
+      <SubMenu>
         {leads.map((r) => (
           <DropdownMenuItem
             key={r.session}
@@ -547,7 +538,7 @@ function LeadItems({
             <span className="truncate">{r.task}</span>
           </DropdownMenuItem>
         ))}
-      </DropdownMenuContent>
+      </SubMenu>
     </DropdownMenuSub>
   );
 }
@@ -578,12 +569,7 @@ function ProjectItems({
         <Icon name="folder" />
         Move to project
       </DropdownMenuSubTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-80 max-w-72 overflow-y-auto"
-        side="right"
-        sideOffset={4}
-      >
+      <SubMenu>
         {(projects ?? []).map((p) => (
           <ProjectItem key={p.path} moveTo={moveTo} project={p} />
         ))}
@@ -592,7 +578,7 @@ function ProjectItems({
           <Icon name="folder-plus" />
           New project from this folder
         </DropdownMenuItem>
-      </DropdownMenuContent>
+      </SubMenu>
     </DropdownMenuSub>
   );
 }
@@ -1104,3 +1090,17 @@ const PairOption = memo(function PairRow({
     </button>
   );
 });
+
+// A submenu's list beside its row (Move to, a worker, a project): long ones scroll.
+function SubMenu({ children }: { children: ReactNode }) {
+  return (
+    <DropdownMenuContent
+      align="start"
+      className="max-h-80 max-w-72 overflow-y-auto"
+      side="right"
+      sideOffset={4}
+    >
+      {children}
+    </DropdownMenuContent>
+  );
+}

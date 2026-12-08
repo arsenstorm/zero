@@ -13,7 +13,7 @@ import { type Archived, useZero, zero } from "../lib/zero";
 import { EmptyState, emptyAction } from "./empty-state";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { primary, rowList } from "./ui/look";
+import { field, primary, rowList } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
@@ -64,7 +64,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
       <input
         aria-label="Search archived tasks"
         autoComplete="off"
-        className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-11 rounded-xl border px-3.5 text-base outline-none md:h-9 md:text-sm pointer-coarse:text-base"
+        className={field}
         data-1p-ignore
         onChange={type}
         placeholder="Search"
