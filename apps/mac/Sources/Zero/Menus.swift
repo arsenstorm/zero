@@ -48,11 +48,11 @@ import AppKit
             page("Back", "back", "["),
             page("Forward", "forward", "]"),
             .separator(),
-            // ⌘1 to ⌘8 the sidebar's tasks top to bottom, ⌘9 the last, as a browser's tabs; ⌥1 to ⌥9 the rail's
-            // workspaces (the key itself is Mouse's, so a field never types it; the items show it and take clicks).
+            // ⌘1 to ⌘8 the sidebar's tasks top to bottom, ⌘9 the last, as a browser's tabs; ⌃1 to ⌃9 the rail's
+            // workspaces (⌃ with a digit types nothing on any layout).
             sub("Tasks", (0..<8).map { indexed("Task \($0 + 1)", "task", $0, "\($0 + 1)", .command) }
                 + [indexed("Last Task", "task", -1, "9", .command)]),
-            sub("Workspaces", (0..<9).map { indexed("Workspace \($0 + 1)", "workspace", $0, "\($0 + 1)", .option) }),
+            sub("Workspaces", (0..<9).map { indexed("Workspace \($0 + 1)", "workspace", $0, "\($0 + 1)", .control) }),
             .separator(),
             target(NSMenuItem(title: "Reload Page", action: #selector(Shell.reload(_:)), keyEquivalent: "r")),
             .separator(),

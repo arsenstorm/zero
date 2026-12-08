@@ -83,12 +83,3 @@ import Testing
     #expect(notificationAnswer("option-0", text: nil, data: task) == nil)
     #expect(notificationAnswer("com.apple.UNNotificationDefaultActionIdentifier", text: nil, data: ask) == nil)
 }
-
-@Test func optionDigitsAreWorkspacesUnlessTheyTypeASCII() {
-    #expect(workspaceKey(keyCode: 18, optionAlone: true, typed: "¡") == 0)
-    #expect(workspaceKey(keyCode: 25, optionAlone: true, typed: "ª") == 8)
-    #expect(workspaceKey(keyCode: 23, optionAlone: true, typed: "[") == nil)
-    #expect(workspaceKey(keyCode: 18, optionAlone: false, typed: "¡") == nil)
-    #expect(workspaceKey(keyCode: 29, optionAlone: true, typed: "º") == nil)
-    #expect(workspaceKey(keyCode: 18, optionAlone: true, typed: nil) == 0)
-}

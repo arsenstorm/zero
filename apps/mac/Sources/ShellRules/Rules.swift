@@ -128,15 +128,3 @@ public func notificationAnswer(_ action: String, text: String?, data: [AnyHashab
     }
     return nil
 }
-
-/// ⌥1 to ⌥9 as the rail's workspaces: the digit's place (0 to 8) by its physical key, with Option alone held, when
-/// the character the key types is no plain ASCII one (a US layout's ¡™£): then the app takes it, and no field types
-/// it. A layout that types ASCII there (a German ⌥5 to ⌥9: [ ] | { }) keeps it for typing; the page's rail still
-/// switches outside a field. nil: not the app's.
-public func workspaceKey(keyCode: UInt16, optionAlone: Bool, typed: String?) -> Int? {
-    // kVK_ANSI_1 to kVK_ANSI_9.
-    let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-    guard optionAlone, let index = digits.firstIndex(of: keyCode) else { return nil }
-    if let typed, !typed.isEmpty, typed.unicodeScalars.allSatisfy({ $0.isASCII && $0.value >= 0x20 }) { return nil }
-    return index
-}
