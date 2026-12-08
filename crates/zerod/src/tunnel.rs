@@ -33,6 +33,9 @@ const WRONG_TRIES: u32 = 5;
 /// mesh's relay side's (mesh/transport.rs: past its budget the oldest is closed), so someone on the same Wi-Fi can't
 /// keep the phones out, nor a flood through the relay.
 const SHAKING_DIRECT: usize = 16;
+/// The tailnet's `/link` handshakes under way at once (Door::Tailnet), counted apart: any node on the tailnet can open
+/// them, and they never hold up this machine's `/link` nor the direct port's.
+const SHAKING_TAILNET: usize = 4;
 /// Connections to the direct path at once, from one address and in all.
 const PER_ADDRESS: usize = 4;
 const DIRECT: usize = 64;
@@ -244,6 +247,7 @@ pub struct Tunnel {
     /// Where the direct path listens, once it does: its port told to Macs pairing and linked, so they come straight here.
     listening: Mutex<Option<SocketAddr>>,
     shaking_direct: AtomicUsize,
+    shaking_tailnet: AtomicUsize,
     /// The direct path's connections, by the address they're from.
     direct: Mutex<HashMap<IpAddr, usize>>,
     /// When a phone last said something, in ms: the user is at the phone, not the Mac (the app's notifications).
@@ -274,6 +278,7 @@ impl Tunnel {
             alerting: Mutex::default(),
             listening: Mutex::new(None),
             shaking_direct: AtomicUsize::new(0),
+            shaking_tailnet: AtomicUsize::new(0),
             direct: Mutex::default(),
             heard: AtomicI64::new(0),
             changed: watch::channel(()).0,
@@ -1088,13 +1093,18 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let tunnel = &zerod.integrations.tunnel;
     // The direct path's handshakes under way, tunnel's and mesh's alike: past SHAKING_DIRECT a new one is closed (each
     // address has PER_ADDRESS at most). The relay's are counted by its conns' side (`host`), which closes the oldest.
-    if direct && tunnel.shaking_direct.fetch_add(1, Ordering::SeqCst) >= SHAKING_DIRECT {
-        tunnel.shaking_direct.fetch_sub(1, Ordering::SeqCst);
+    // The tailnet's are counted apart (SHAKING_TAILNET).
+    let (shaking, cap) = match door {
+        Door::Tailnet => (&tunnel.shaking_tailnet, SHAKING_TAILNET),
+        _ => (&tunnel.shaking_direct, SHAKING_DIRECT),
+    };
+    if direct && shaking.fetch_add(1, Ordering::SeqCst) >= cap {
+        shaking.fetch_sub(1, Ordering::SeqCst);
         return;
     }
     let shaken = || {
         if direct {
-            tunnel.shaking_direct.fetch_sub(1, Ordering::SeqCst);
+            shaking.fetch_sub(1, Ordering::SeqCst);
         }
     };
     let Some(opening) = first_frame(&mut frames).await else { return shaken() };

@@ -839,7 +839,8 @@ async fn a_paired_chrome_elsewhere_links_over_the_tailnet_and_is_remote() {
 
 /// The user's tailnet has devices shared in from another account: being on it proves nothing. A client there that
 /// forges the extension's Origin is refused unless its key is a paired extension's: an unknown key is told it's
-/// forgotten and closed, a page's browser key and any other origin are refused too.
+/// forgotten and closed (a removed one too: zerod keeps no device at Never), a page's browser key and any other
+/// origin are refused too.
 #[tokio::test]
 async fn a_forged_extension_origin_with_no_paired_key_is_refused_on_the_tailnet() {
     let (port, zerod, mut page) = on_tailnet("ext-tailnet-forged").await;
@@ -878,4 +879,36 @@ async fn the_tailnet_link_pairs_nothing_and_spends_no_code() {
     assert_eq!(zerod.integrations.devices.list().len(), before, "nothing paired over the tailnet");
     let mut here = extension(port, invite.key, &key, hello(&invite.code)).await.unwrap();
     here.call(json!({"op": "hello"})).await.expect("the code still pairs on loopback");
+}
+
+/// T1 (build-dev/web/review-browser-tailnet.md): the tailnet's handshakes have a small cap of their own. Stalled ones
+/// there (any node on the tailnet can open them) never hold up this machine's `/link` nor the direct port's, and past
+/// the cap a new one is closed, even a paired key's, until they go.
+#[tokio::test]
+async fn stalled_tailnet_handshakes_have_their_own_cap() {
+    let (port, zerod, mut page) = on_tailnet("ext-tailnet-cap").await;
+    let (here, key, _) = paired_extension(port, &mut page).await;
+    drop(here);
+    let theirs = zerod.integrations.tunnel.key().unwrap().public();
+    let origin = extension_origin();
+    let headers = tailnet_headers(&origin);
+    let stall = || link_socket_at(port, TAILNET, &headers);
+    let mut stalled = vec![];
+    for _ in 0..4 {
+        stalled.push(stall().await.expect("the socket opens"));
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let back = json!({"name": NAME, "kind": "extension"});
+    assert!(over_tailnet(port, &origin, theirs, &key, back.clone()).await.is_none(), "past the tailnet's cap: closed");
+    // As many more as the direct path's own cap: still none of its slots.
+    for _ in 0..16 {
+        stalled.push(stall().await.expect("the socket opens"));
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut here = extension(port, theirs, &key, back.clone()).await.expect("this machine's link isn't held up");
+    here.call(json!({"op": "hello"})).await.expect("served here");
+    drop(stalled);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut link = over_tailnet(port, &origin, theirs, &key, back).await.expect("once they go");
+    link.call(json!({"op": "hello"})).await.expect("served over the tailnet");
 }
