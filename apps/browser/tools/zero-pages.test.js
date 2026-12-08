@@ -452,3 +452,30 @@ test("Look only turned on while a batch runs: it stops at its next step", async 
   expect(result.content.at(-1).text).toContain("Look only");
   expect(touched.filter((t) => t.startsWith("chrome.tabs.update"))).toEqual([]);
 });
+
+test("Look only turned on while a batch runs: a later step reads none of the task's own tabs", async () => {
+  tab.url = "https://example.com/";
+  groupTab = {
+    id: 8,
+    title: "Mine",
+    status: "complete",
+    url: "https://example.com/",
+    groupId: 5,
+  };
+  setTimeout(() => (lookOnly = true), 50);
+  const result = await run(
+    "browser_batch",
+    {
+      actions: [
+        {
+          name: "browser_computer",
+          input: { tabId: 7, action: "wait", duration: 0.2 },
+        },
+        { name: "browser_text", input: { tabId: 8 } },
+      ],
+    },
+    looking
+  );
+  expect(result.isError).toBe(true);
+  expect(result.content.at(-1).text).toContain("isn't this task's");
+});

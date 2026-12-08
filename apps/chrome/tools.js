@@ -69,14 +69,18 @@ const ALIASES = {
 const resolve = (tool = "") =>
   ALIASES[tool] || (tool.startsWith("browser_") ? tool : "browser_" + tool);
 
-export async function run(tool, args, task) {
+export async function run(tool, args, given) {
   const name = resolve(tool);
   const handler = TOOLS[name];
   if (!handler) throw new Error(`No tool ${tool}`);
+  // The kept switch read for each call and each step of a batch: one turned on mid-batch stops it at its next step,
+  // and the steps after it see only the tabs the user gave (tabs.js).
+  const task =
+    given.lookOnly || !(await lookOnly())
+      ? given
+      : { ...given, lookOnly: true };
   if (await isStopped(task)) throw new Error(STOPPED);
-  // The kept switch read for each call and each step of a batch: one turned on mid-batch stops it at its next step.
-  if (acts(name, args, resolve) && (task.lookOnly || (await lookOnly())))
-    throw new Error(LOOK_ONLY);
+  if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);
   // What the page's dialogs asked meanwhile, where they're stand-ins: told with the tool's own answer.
