@@ -18,6 +18,8 @@ let redirect = null; // where navigating the tab lands, when the site sends it o
 let kept = {}; // the extension's own floor, in its storage (floor.js)
 let order = []; // the page's indicator answering, and the mouse events sent to the tab, in turn
 let session = {}; // the extension's session storage: Stop and Take over (control.js)
+let lookOnly = false; // zerod's last word on Look only, kept in local storage (look.js)
+let groupTab = null; // a tab in task s1's own group, when a test gives it one
 
 const fake = (path, own) =>
   new Proxy(function () {}, {
@@ -41,12 +43,23 @@ globalThis.chrome = fake("chrome", {
   "chrome.storage.local.get": async () => ({
     shared: { 7: "s1" },
     floor: kept,
+    lookOnly,
+    ...(groupTab ? { groups: { s1: [5] }, titles: { s1: "Zero" } } : {}),
   }),
+  "chrome.tabGroups.get": async (id) =>
+    groupTab && id === 5
+      ? { id: 5, title: "Zero", windowId: 1 }
+      : Promise.reject(new Error("no group")),
   "chrome.runtime.getURL": (path) =>
     `chrome-extension://zero-extension-id/${path}`,
   "chrome.tabs.get": async (id) =>
-    id === tab.id ? { ...tab } : Promise.reject(new Error("no tab")),
-  "chrome.tabs.query": async () => [],
+    id === tab.id
+      ? { ...tab }
+      : groupTab && id === groupTab.id
+        ? { ...groupTab }
+        : Promise.reject(new Error("no tab")),
+  "chrome.tabs.query": async ({ groupId } = {}) =>
+    groupTab && groupId === 5 ? [{ ...groupTab }] : [],
   "chrome.storage.session.get": async (key) => ({ [key]: session[key] }),
   "chrome.storage.session.set": async (values) =>
     Object.assign(session, structuredClone(values)),
@@ -88,6 +101,8 @@ beforeEach(() => {
   touched = [];
   redirect = null;
   kept = {};
+  lookOnly = false;
+  groupTab = null;
   tab.url = CONSOLE;
 });
 
@@ -316,4 +331,103 @@ test("a tab the user took over is refused to its task until they hand it back", 
 test("a task's open tabs are counted for zerod's strip: a tab given it counts, Zero's own group doesn't", async () => {
   const { openCounts } = await import("../../chrome/tabs.js");
   expect(await openCounts()).toEqual({ s1: 1 });
+});
+
+// Look only (Zero's Settings › Browsers): the extension's own check, under zerod's (browser.rs refuses these first).
+const looking = {
+  session: "s1",
+  group: "s1",
+  name: "Zero",
+  zero: [],
+  blocked: [],
+};
+
+test("Look only: what acts is refused before it reaches a tab; what looks goes through", async () => {
+  tab.url = "https://example.com/";
+  const task = { ...looking, lookOnly: true };
+  for (const [tool, args] of [
+    ["browser_navigate", { tabId: 7, url: "https://example.com/b" }],
+    ["navigate", { tabId: 7, url: "back" }],
+    [
+      "browser_computer",
+      { tabId: 7, action: "left_click", coordinate: [1, 1] },
+    ],
+    ["browser_computer", { tabId: 7, action: "type", text: "x" }],
+    ["browser_form", { tabId: 7, ref: "ref_1", value: "x" }],
+    ["browser_js", { tabId: 7, text: "1" }],
+    ["browser_dialog", { tabId: 7, accept: true }],
+    ["browser_tab_new", {}],
+    ["browser_tabs", { createIfEmpty: true }],
+    [
+      "browser_batch",
+      {
+        actions: [
+          { name: "browser_read", input: { tabId: 7 } },
+          {
+            name: "navigate",
+            input: { tabId: 7, url: "https://example.com/c" },
+          },
+        ],
+      },
+    ],
+  ])
+    expect(await refused(run(tool, args, task)), tool).toContain("Look only");
+  expect(touched).toEqual([]);
+  for (const [tool, args] of [
+    ["browser_read", { tabId: 7 }],
+    ["browser_computer", { tabId: 7, action: "screenshot" }],
+  ])
+    expect(await refused(run(tool, args, task)), tool).not.toContain(
+      "Look only"
+    );
+});
+
+test("Look only as zerod said it last holds though the call doesn't say it", async () => {
+  tab.url = "https://example.com/";
+  lookOnly = true;
+  expect(
+    await refused(
+      call(
+        "browser_navigate",
+        { tabId: 7, url: "https://example.com/b" },
+        looking
+      )
+    )
+  ).toContain("Look only");
+  expect(touched).toEqual([]);
+});
+
+test("Look only: a task has only the tabs the user gave it, none of its own group", async () => {
+  tab.url = "https://example.com/";
+  groupTab = {
+    id: 8,
+    title: "Mine",
+    status: "complete",
+    url: "https://example.com/",
+    groupId: 5,
+  };
+  const listed = async (task) =>
+    (await run("browser_tabs", {}, task)).content[0].text;
+  expect(await listed(looking)).toContain("8");
+  const only = await listed({ ...looking, lookOnly: true });
+  expect(only).toContain("7");
+  expect(only).not.toContain("Tab 8");
+  expect(
+    await refused(
+      run("browser_read", { tabId: 8 }, { ...looking, lookOnly: true })
+    )
+  ).toContain("isn't this task's");
+});
+
+test("the control: without Look only the same calls aren't refused for it", async () => {
+  tab.url = "https://example.com/";
+  expect(
+    await refused(
+      run(
+        "browser_navigate",
+        { tabId: 7, url: "https://example.com/b" },
+        looking
+      )
+    )
+  ).not.toContain("Look only");
 });

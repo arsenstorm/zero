@@ -895,6 +895,10 @@ async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
         .await;
     assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
 
+    // A list (as `order` takes) is refused, never saved as nothing.
+    let wrong = client.call(json!({"id": 14, "op": "saveBrowserSettings", "browser": {"lookOnly": []}})).await;
+    assert_eq!(wrong["ok"], false, "{wrong}");
+
     // Turned off by the user: the browser hears it, and an acting call reaches it again.
     let saved = client.call(json!({"id": 4, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-a": false}}})).await;
     assert_eq!(saved["result"]["lookOnly"], json!([]), "{saved}");

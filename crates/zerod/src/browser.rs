@@ -720,6 +720,9 @@ impl Browsers {
         if let Some(order) = given["order"].as_array() {
             settings["order"] = json!(order.iter().filter_map(|k| k.as_str()).collect::<Vec<_>>());
         }
+        if !given["lookOnly"].is_null() && !given["lookOnly"].is_object() {
+            return Err("lookOnly: each browser's id, true or false: {\"<id>\": true}".into());
+        }
         let switched = given["lookOnly"].as_object().cloned().unwrap_or_default();
         if !switched.is_empty() {
             let mut on: Vec<String> = serde_json::from_value(settings["lookOnly"].clone()).unwrap_or_default();

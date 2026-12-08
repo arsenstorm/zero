@@ -10,7 +10,7 @@ function fakePort() {
     up: false,
     error: null,
     sent: [],
-    onMessage: { addListener: () => {} },
+    onMessage: { addListener: (listener) => (port.heard = listener) },
     onDisconnect: { addListener: (listener) => gone.push(listener) },
     postMessage: (message) => port.sent.push(message),
     disconnect: () => {
@@ -56,6 +56,7 @@ mock.module("./control.js", () => ({
 }));
 
 const alarms = [];
+const stored = []; // what the worker keeps in its local storage
 const event = () => ({ addListener: () => {} });
 globalThis.chrome = {
   runtime: {
@@ -70,7 +71,7 @@ globalThis.chrome = {
   storage: {
     local: {
       get: () => Promise.resolve({ device: "chrome-test" }),
-      set: () => Promise.resolve(),
+      set: (values) => (stored.push(values), Promise.resolve()),
     },
   },
   alarms: { create: () => {}, onAlarm: { addListener: (f) => alarms.push(f) } },
@@ -106,4 +107,14 @@ test("a port that ends is opened again; one that never comes up is replaced on t
   await alarm();
   await alarm();
   expect(opened.length).toBe(3);
+});
+
+test("zerod's Look only switch is kept, on and off, so it holds across the worker's restarts", async () => {
+  const port = opened.at(-1);
+  await port.heard({ type: "lookOnly", on: true });
+  await settle();
+  expect(stored).toContainEqual({ lookOnly: true });
+  await port.heard({ type: "lookOnly", on: false });
+  await settle();
+  expect(stored.at(-1)).toEqual({ lookOnly: false });
 });
