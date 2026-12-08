@@ -194,6 +194,14 @@
             out = { type: "control", session: m.session, action: m.action };
           else if (m.event === "browserLookOnly")
             out = { type: "lookOnly", on: m.on };
+          else if (m.event === "browserRefused")
+            out = {
+              type: "refused",
+              session: m.session,
+              tool: m.tool,
+              why: m.why,
+              site: m.site,
+            };
           else if (m.id && typeof m.id === "object" && "chrome" in m.id)
             out = {
               type: "reply",

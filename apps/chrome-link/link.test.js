@@ -231,3 +231,31 @@ test("zerod's Look only switch reaches the worker as it does through the native 
     await new Promise((done) => setTimeout(done, 1));
   expect(heard).toContainEqual({ type: "lookOnly", on: true });
 });
+
+test("a call zerod refused reaches the worker as it does through the native host", async () => {
+  await pair();
+  let up = null;
+  zerod = { up: true, handshaken: (socket) => (up = socket) };
+  const port = linkPort();
+  const heard = [];
+  port.onMessage.addListener((message) => heard.push(message));
+  expect(await settled(port)).toBe("up");
+  up.say(
+    encode({
+      event: "browserRefused",
+      session: "s1",
+      tool: "browser_navigate",
+      why: "blocked",
+      site: "bank.com",
+    })
+  );
+  for (let i = 0; i < 100 && !heard.length; i++)
+    await new Promise((done) => setTimeout(done, 1));
+  expect(heard).toContainEqual({
+    type: "refused",
+    session: "s1",
+    tool: "browser_navigate",
+    why: "blocked",
+    site: "bank.com",
+  });
+});

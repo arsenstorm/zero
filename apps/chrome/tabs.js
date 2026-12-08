@@ -1,5 +1,6 @@
 import { COLOR, NAME } from "./flavour.js";
 import { held, heldTabs, holdOf } from "./control.js";
+import { groupColor } from "./status.js";
 
 // Each task's tabs: a tab group of its own, in a window its team shares, and any tab the user gave it from the popup.
 // A tool may act only on those. Which group and window each task has is kept for the browser's session.
@@ -17,28 +18,25 @@ async function kept() {
   return { groups, windows, titles, shared };
 }
 
-/** A task's group title: flavour.js's name, with the task's own name ("Zero: WEB-22340 verify"), else its work's reference, so two
+/** A task's group title: flavour.js's name, with the task's own name ("Zero · WEB-22340 verify"), else its work's reference, so two
  * tasks on one ticket (a worker and its verify) don't share a title. One another task has already gets a number. */
 const title = (task, taken = []) => {
   const ticket = String(task.ticket || "").trim();
   const name = String(task.name || "").trim();
   const words = name && name !== "Zero" ? name : ticket;
   if (!words) return NAME;
-  const named = `${NAME}: ${words}`;
+  const named = `${NAME} · ${words}`;
   const base = named.length > 26 ? named.slice(0, 25) + "…" : named;
   let unique = base;
   for (let n = 2; taken.includes(unique); n++) unique = `${base} ${n}`;
   return unique;
 };
 
-// The task's state, first in its group's title, Chrome's own four: working, needs (the user: a question, an approval,
-// an alert in one of its tabs), blocked (on something else, or in trouble), done.
-const LIGHTS = { working: "🚧", needs: "🙋", blocked: "⛔", done: "✅" };
-// Earlier lights too, so groups named with them are still known as their task's.
-// ✋ first while the user has one of its tabs (control.js).
+// The task's state as its group's colour (status.js's groupColor), Chrome's own: grey working, blue needs the user (a
+// question, an approval, an alert in one of its tabs), red blocked, purple done, cyan while the user has one of its
+// tabs (control.js). Titles from before, with a state's emoji first, are still known as their task's.
 const bare = (shown = "") =>
   shown.replace(/^(✋\s*)?(🚧|🙋|⛔|✅|🟡|🔴|🟢)?\s*/u, "");
-const lit = (name, light) => (LIGHTS[light] ? `${LIGHTS[light]} ` : "") + name;
 
 /** The task's groups that still exist as its (one per window it has tabs in), the newest first. */
 async function groupsOf(task, state) {
@@ -70,6 +68,9 @@ const alerting = new Set(); // tabs with a dialog open
 
 export async function setLight(key, light) {
   if (light) lights.set(key, light);
+  // For the popup's cards and the badge, which read them as the worker comes and goes.
+  const area = chrome.storage.session ?? chrome.storage.local;
+  if (light) await area.set({ lights: Object.fromEntries(lights) });
   const state = await kept();
   for (const group of await groupsOf({ group: key }, state)) {
     const tabs = await chrome.tabs.query({ groupId: group.id });
@@ -77,12 +78,15 @@ export async function setLight(key, light) {
       ? "needs"
       : lights.get(key);
     const taken = await heldTabs();
-    const wanted =
-      (tabs.some((t) => taken[t.id]) ? "✋ " : "") +
-      lit(state.titles[key], shown);
-    if (group.title !== wanted || group.color !== COLOR)
+    const wanted = state.titles[key];
+    const color = groupColor(
+      shown,
+      tabs.some((t) => taken[t.id]),
+      COLOR
+    );
+    if (group.title !== wanted || group.color !== color)
       await chrome.tabGroups
-        .update(group.id, { title: wanted, color: COLOR })
+        .update(group.id, { title: wanted, color })
         .catch(() => {});
   }
 }
@@ -220,10 +224,9 @@ async function grouped(task, state, tab, group) {
         .filter(([key]) => key !== task.group)
         .map(([, shown]) => shown)
     );
-    // Grey (the work Zero's): Chrome's neutral colour, white on grey in a dark window. The light says the rest.
     await chrome.tabGroups.update(groupId, {
-      title: lit(state.titles[task.group], lights.get(task.group)),
-      color: COLOR,
+      title: state.titles[task.group],
+      color: groupColor(lights.get(task.group), false, COLOR),
     });
     state.groups[task.group] = []
       .concat(state.groups[task.group] ?? [])

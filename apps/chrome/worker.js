@@ -9,13 +9,24 @@ import { open } from "./flavour.js";
 import { floor, guarded } from "./floor.js";
 import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
 import { lookOnly, setLookOnly } from "./look.js";
+import {
+  noteRefused,
+  noteStep,
+  refusedWords,
+  stepWords,
+  zerodRefusedWords,
+} from "./status.js";
+import { drawBadge } from "./badge.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
 
 let port = null;
-// Why the port last ended, as the link build's link says it (the native port says nothing).
+// Why the port last ended, as the link build's link says it (the native port says nothing); when Zero was last heard.
 let lastError = null;
+let lastHeard = 0;
+const connected = () => !!port && port.up !== false;
+const badge = () => drawBadge(connected()).catch(() => {});
 let wait = 1000;
 let asked = 0;
 const replies = new Map();
@@ -35,6 +46,7 @@ function dropped() {
   toldTabs = null;
   for (const [, { fail }] of replies) fail(new Error("Zero went away"));
   replies.clear();
+  badge();
 }
 
 async function connect() {
@@ -67,6 +79,7 @@ async function connect() {
   });
   wait = 1000;
   countTabs();
+  badge();
 }
 
 // How many tabs each task has open here, told to zerod after the hello and as they change, only when they do: the task
@@ -78,6 +91,7 @@ function countTabs() {
   counting = setTimeout(async () => {
     if (!port) return;
     const tabs = await openCounts();
+    badge();
     const said = JSON.stringify(tabs);
     if (said !== toldTabs)
       ask("browserOpenTabs", { tabs }).then(
@@ -93,15 +107,21 @@ function retry() {
 }
 
 async function received(message) {
+  lastHeard = Date.now();
   if (message.type === "call") {
-    const { call, tool, args, task } = message;
+    const { call, tool, args = {}, task = {} } = message;
+    const key = task.group || task.session;
+    const name = tool?.startsWith("browser_") ? tool : `browser_${tool}`;
     try {
-      port?.postMessage({
-        type: "answer",
-        call,
-        result: await run(tool, args || {}, await guarded(task || {})),
-      });
+      const result = await run(tool, args, await guarded(task));
+      const step = stepWords(name, args);
+      await noteStep(key, task.name, step).catch(() => {});
+      if (step && typeof args.tabId === "number") tell(args.tabId, { step });
+      port?.postMessage({ type: "answer", call, result });
     } catch (error) {
+      const refused = refusedWords(error);
+      await noteRefused(key, task.name, refused).catch(() => {});
+      if (typeof args.tabId === "number") tell(args.tabId, { refused });
       port?.postMessage({
         type: "answer",
         call,
@@ -111,11 +131,16 @@ async function received(message) {
   } else if (message.type === "cdp") {
     event(message.tabId, message.method, message.params);
   } else if (message.type === "state") {
-    setLight(message.session, message.state).catch(() => {});
+    setLight(message.session, message.state).then(badge, () => {});
+  } else if (message.type === "refused") {
+    // A call zerod refused before it came here: on its task's card.
+    noteRefused(message.session, null, zerodRefusedWords(message)).catch(
+      () => {}
+    );
   } else if (message.type === "control") {
     controlled(message.session, message.action).catch(() => {});
   } else if (message.type === "lookOnly") {
-    setLookOnly(message.on).catch(() => {});
+    setLookOnly(message.on).then(badge, () => {});
   } else if (message.type === "reply") {
     const waiting = replies.get(message.id);
     replies.delete(message.id);
@@ -141,7 +166,7 @@ useZero(ask);
 chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message.type === "zero-status") {
     // A link still shaking hands isn't connected yet (`up`); Chrome's native port has no such state.
-    answer({ connected: !!port && port.up !== false, error: lastError });
+    answer({ connected: connected(), error: lastError, lastHeard });
     return;
   }
   // The link build's pairing page: paired (or unpaired) just now, so the link starts again at once.
@@ -164,6 +189,17 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
     stopped(sender.tab.id).then((session) => session && stopTask(session));
   }
   if (message.type === "zero-take" && sender.tab) takeOver(sender.tab.id);
+  // The popup's buttons on a task's card: Take over (all its tabs), Hand back, Stop.
+  if (
+    message.type === "zero-task" &&
+    !sender.tab &&
+    ["hold", "release", "stop"].includes(message.action)
+  )
+    controlled(message.session, message.action).then(
+      () => answer(true),
+      () => answer(false)
+    );
+  if (message.type === "zero-task") return true;
   if (message.type === "zero-handback" && sender.tab) handBack(sender.tab.id);
 });
 
@@ -264,9 +300,17 @@ chrome.tabs.onCreated?.addListener(countTabs);
 chrome.tabs.onUpdated?.addListener(
   (tabId, change) => "groupId" in change && countTabs()
 );
-chrome.storage.onChanged?.addListener(
-  (changes) => (changes.groups || changes.shared) && countTabs()
-);
+chrome.storage.onChanged?.addListener((changes) => {
+  if (changes.groups || changes.shared) countTabs();
+  if (changes.floor || changes.lookOnly) badge();
+});
+
+/** The page's card in a tab: the task's last step there, or what was refused. */
+function tell(tabId, words) {
+  chrome.tabs
+    ?.sendMessage(tabId, { type: "zero-step", ...words })
+    .catch(() => {});
+}
 
 // An unpacked extension isn't reloaded when its files change: when Zero installs a newer one, it reloads itself.
 async function updated() {

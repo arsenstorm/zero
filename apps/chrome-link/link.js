@@ -144,6 +144,15 @@ export function linkPort() {
       };
     else if (message.event === "browserLookOnly")
       shown = { type: "lookOnly", on: message.on };
+    // A call zerod refused before it came here, for the task's card: why, and the site where there is one.
+    else if (message.event === "browserRefused")
+      shown = {
+        type: "refused",
+        session: message.session,
+        tool: message.tool,
+        why: message.why,
+        site: message.site,
+      };
     else if (message.id?.chrome !== undefined)
       shown = {
         type: "reply",

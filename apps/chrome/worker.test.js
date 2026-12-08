@@ -32,9 +32,13 @@ mock.module("./flavour.js", () => ({
 }));
 mock.module("./tools.js", () => ({
   letGo: () => {},
-  run: () => {},
+  run: (tool) => {
+    if (tool === "browser_js")
+      throw new Error("This browser is Look only: the user lets agents read.");
+  },
   stopped: () => {},
 }));
+mock.module("./badge.js", () => ({ drawBadge: () => Promise.resolve() }));
 mock.module("./tabs.js", () => ({
   blocked: () => false,
   openCounts: () => Promise.resolve({}),
@@ -44,6 +48,7 @@ mock.module("./tabs.js", () => ({
 }));
 mock.module("./cdp.js", () => ({ event: () => {}, useZero: () => {} }));
 mock.module("./floor.js", () => ({
+  allowed: () => true,
   floor: () => ({}),
   guarded: (task) => task,
 }));
@@ -57,6 +62,7 @@ mock.module("./control.js", () => ({
 
 const alarms = [];
 const stored = []; // what the worker keeps in its local storage
+const toTabs = []; // what it tells the pages' indicators
 const event = () => ({ addListener: () => {} });
 globalThis.chrome = {
   runtime: {
@@ -75,7 +81,11 @@ globalThis.chrome = {
     },
   },
   alarms: { create: () => {}, onAlarm: { addListener: (f) => alarms.push(f) } },
-  tabs: {},
+  tabs: {
+    sendMessage: (tabId, message) => (
+      toTabs.push([tabId, message]), Promise.resolve()
+    ),
+  },
 };
 globalThis.fetch = () => Promise.reject(new Error("offline"));
 
@@ -122,4 +132,43 @@ test("zerod's Look only switch is kept, on and off, so it holds across the worke
   await port.heard({ type: "lookOnly", on: false });
   await settle();
   expect(stored.at(-1)).toEqual({ lookOnly: false });
+});
+
+test("a call's step, or its refusal, is kept for the popup and told to the tab's card; typing never shown", async () => {
+  const port = opened.at(-1);
+  const task = { session: "s1", group: "s1", name: "Fix checkout" };
+  await port.heard({
+    type: "call",
+    call: 1,
+    tool: "browser_computer",
+    args: { tabId: 7, action: "type", text: "hunter2" },
+    task,
+  });
+  await settle();
+  expect(stored.at(-1)).toMatchObject({
+    activity: { s1: { name: "Fix checkout", step: "Types", refused: null } },
+  });
+  expect(toTabs.at(-1)).toEqual([7, { type: "zero-step", step: "Types" }]);
+  expect(JSON.stringify(stored)).not.toContain("hunter2");
+
+  await port.heard({
+    type: "call",
+    call: 2,
+    tool: "browser_js",
+    args: { tabId: 7 },
+    task,
+  });
+  await settle();
+  expect(stored.at(-1).activity.s1.refused).toBe(
+    "Refused: This browser is Look only"
+  );
+  expect(toTabs.at(-1)).toEqual([
+    7,
+    { type: "zero-step", refused: "Refused: This browser is Look only" },
+  ]);
+  expect(port.sent.at(-1)).toMatchObject({
+    type: "answer",
+    call: 2,
+    error: expect.stringContaining("Look only"),
+  });
 });
