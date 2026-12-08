@@ -122,7 +122,7 @@ async function usable(task, tabId) {
     throw new Error(
       `${new URL(tab.url).hostname} is on the user's blocked sites`
     );
-  indicate(tab.id, task.name);
+  indicate(tab.id, task.name, task.lookOnly);
   busy(tab.id);
   return tab;
 }
@@ -150,14 +150,15 @@ async function glide(tabId, { x, y }) {
   await sleep(420);
 }
 
-// The page's indicator: a border and a pill naming the task, with Stop.
+// The page's indicator (indicator.js): a ring and a card naming the task, with Take over and Stop; Look only's own.
 const lastUse = new Map();
-function indicate(tabId, name) {
+function indicate(tabId, name, look = false) {
   clearTimeout(lastUse.get(tabId));
   // Whether it's being recorded goes with it: a page loaded since the recording began doesn't know.
   const message = {
     type: "zero-driving",
     name,
+    look: !!look,
     recording: recordings.has(tabId),
   };
   chrome.tabs.sendMessage(tabId, message).catch(() => {
@@ -686,7 +687,7 @@ const TOOLS = {
   async browser_navigate({ url, tabId }, task) {
     if (!url) throw new Error("Where to? A URL, back or forward");
     const tab = tabId == null ? await firstTab(task) : await own(task, tabId);
-    indicate(tab.id, task.name);
+    indicate(tab.id, task.name, task.lookOnly);
     if (url === "back" || url === "forward") {
       await (url === "back"
         ? chrome.tabs.goBack(tab.id)
