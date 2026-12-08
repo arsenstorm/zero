@@ -8,7 +8,7 @@ import { type BoardRow, useZero } from "../lib/zero";
 import { AttachedTile } from "./attachments";
 import { StateIcon } from "./state-icon";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
-import { button, field, primary } from "./ui/look";
+import { button, field, primary, rowList } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 
 // Share to Zero: what the iPhone app's share sheet handed the page (lib/share.ts), as the composer's own tiles, then
@@ -111,10 +111,7 @@ function Sheet({ share }: { share: Share }) {
       />
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {tasks.length ? (
-          <ul
-            aria-label="Tasks"
-            className="divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border"
-          >
+          <ul aria-label="Tasks" className={rowList}>
             {tasks.map((row) => (
               <TaskRow key={row.session} off={off} pick={toTask} row={row} />
             ))}

@@ -2,6 +2,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { inApp } from "../../lib/app-shell";
+import { heading, hint } from "./look";
 
 const Dialog = DialogPrimitive.Root;
 const DialogClose = DialogPrimitive.Close;
@@ -70,7 +71,7 @@ function useSheetDrag(
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
-      className={cn("text-[15px] font-semibold text-balance", className)}
+      className={cn(heading, "text-balance", className)}
       {...props}
     />
   );
@@ -81,10 +82,7 @@ function DialogDescription({
   ...props
 }: DialogPrimitive.Description.Props) {
   return (
-    <DialogPrimitive.Description
-      className={cn("text-muted text-sm text-pretty", className)}
-      {...props}
-    />
+    <DialogPrimitive.Description className={cn(hint, className)} {...props} />
   );
 }
 

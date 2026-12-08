@@ -5,6 +5,7 @@ import {
   useContext,
   useState,
 } from "react";
+import { useCopied } from "../lib/copy";
 import { padTitle, quoted } from "../lib/message";
 import { errorText, zero } from "../lib/zero";
 import { RowMenu } from "./ui/context-menu";
@@ -36,19 +37,9 @@ export function MessageActions({
   rewind?: () => void;
 }) {
   const quote = useContext(Quoting);
-  const [copied, setCopied] = useState(false);
+  const [copied, copyText] = useCopied();
   const [said, setSaid] = useState<string | null>(null);
-  const copy = useCallback(
-    () =>
-      navigator.clipboard?.writeText(text).then(
-        () => {
-          setCopied(true);
-          return setTimeout(() => setCopied(false), 1500);
-        },
-        () => undefined
-      ),
-    [text]
-  );
+  const copy = useCallback(() => copyText(text), [copyText, text]);
   const save = useCallback(() => {
     setSaid(null);
     zero

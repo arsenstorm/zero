@@ -47,6 +47,15 @@ export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors
 // A button that is only its icon, in a row or at a page's top (a row's ⋯, Copy, New scratchpad): what it does on hover.
 export const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color] duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
+// A page's top bar's icon button (its ⋯, a task's menu): 28 px on a desk, its hit 40 around it.
+export const barButton =
+  "text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5";
+// A strip's action in words over the composer (Open, Stop): 24 px on a desk, 44 to hit on a phone.
+export const stripAction =
+  "text-ink hover:bg-hover relative h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5";
+// A list of rows on a page or a sheet, bordered, its rows divided by hairlines.
+export const rowList =
+  "divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border";
 // A settings group (and any card on a settings page): one raised surface on the page, as the Mac's grouped settings,
 // its rows divided by hairlines. A row's text is 16 px in from the card's edges unless the row sets its own padding
 // (`:where` weighs nothing, so any padding class on the li wins); a lit row is square, the card's corners clip it.
@@ -64,7 +73,22 @@ export const control =
 const well =
   "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base mac:focus:[outline:auto_3px_-webkit-focus-ring-color] mac:focus:outline-offset-0";
 export const field = `${well} h-11 md:h-9`;
+// A field's name over it, the whole a label: `<label className={fieldLabel}>Name<input className={field} /></label>`.
+export const fieldLabel = "flex flex-col gap-1.5 text-sm font-medium";
 export const area = `${well} py-2`;
+
+// A page's words, one of each role. A page's title, 28 px (`max-md:hidden` where the phone's bar says it instead).
+export const pageTitle = "text-[28px] leading-tight font-semibold";
+// A section's heading in a page or a step (Zero account, Join, Pairing).
+export const heading = "text-[15px] font-semibold";
+// Muted words under a heading, or a dialog's description.
+export const hint = "text-muted text-sm text-pretty";
+// What went wrong, in a page's or a step's words.
+export const fault = "text-red text-sm text-pretty";
+
+// The words typed in a search field (a page's, Settings'): no field of their own, the field is around them.
+export const searchInput =
+  "text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden";
 
 // A link in a property's words (AGENTS.md): medium weight on a dashed underline, no icon, no blue.
 export const propertyLink =

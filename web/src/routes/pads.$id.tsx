@@ -27,7 +27,7 @@ import { type Crumb, CrumbLink, TopBar } from "../components/top-bar";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
-import { button, primary } from "../components/ui/look";
+import { button, pageTitle, primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import {
   Tooltip,
@@ -820,7 +820,7 @@ function Title({
       <textarea
         aria-label="Title"
         autoFocus
-        className="placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none"
+        className={`${pageTitle} placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent outline-none`}
         data-1p-ignore
         onBlur={done}
         onChange={type}
@@ -832,7 +832,7 @@ function Title({
     );
   }
   return (
-    <h1 className="min-w-0 flex-1 text-[28px] leading-tight font-semibold">
+    <h1 className={`${pageTitle} min-w-0 flex-1`}>
       <button
         className="line-clamp-2 cursor-text text-left"
         onClick={edit}

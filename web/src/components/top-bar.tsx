@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
+import { barButton } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 export type Crumb = ReactElement | string;
@@ -204,11 +205,7 @@ export function CrumbLink({
 export function BarMenu({ items }: { items: ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="More"
-        className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
-        title="More"
-      >
+      <DropdownMenuTrigger aria-label="More" className={barButton} title="More">
         <Icon className="size-[18px] md:size-[15px]" name="dots" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">{items}</DropdownMenuContent>

@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import { PhoneBar } from "../components/phone-bar";
-import { primary } from "../components/ui/look";
+import { pageTitle, primary } from "../components/ui/look";
 import {
   WorkspaceGlyph,
   workspaceColors,
@@ -96,9 +96,7 @@ function NewWorkspace() {
       <PhoneBar title="New workspace" />
       <form className="min-h-0 flex-1 overflow-y-auto" onSubmit={create}>
         <div className="mx-auto flex max-w-[460px] flex-col gap-6 px-4 pt-6 pb-10 md:pt-16">
-          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
-            New workspace
-          </h1>
+          <h1 className={`${pageTitle} max-md:hidden`}>New workspace</h1>
           <label className="flex flex-col gap-2">
             <span className={label}>Name</span>
             <input

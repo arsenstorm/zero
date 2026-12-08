@@ -1,7 +1,7 @@
 import type { SkeletonBox as Box, Skeleton as Skullet } from "skullet/react";
 import { must } from "../../lib/must";
 import { useZero } from "../../lib/zero";
-import { pill } from "./look";
+import { pageTitle, pill } from "./look";
 
 // Skullet is out of the first load: asked for as the page's script starts. The app mounts once it is in, under the
 // splash, which waits for it too (__root.tsx, splash.tsx): no skeleton draws before it.
@@ -72,9 +72,7 @@ export function PageSkeleton({
       {(lines) => (
         <article className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 pt-5 md:px-6 md:pt-9">
           <header className="flex flex-col gap-1.5">
-            <h1 className="text-[28px] leading-tight font-semibold">
-              A page's title
-            </h1>
+            <h1 className={pageTitle}>A page's title</h1>
             <p className="text-muted h-[22px] text-[13px]">
               Edited Nov 30, 11:00 AM
             </p>

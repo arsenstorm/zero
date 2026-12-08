@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FormEvent, useCallback, useState } from "react";
 import type { Workspace } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
-import { button, field, primary } from "./ui/look";
+import { button, field, fieldLabel, primary } from "./ui/look";
 import {
   WorkspaceGlyph,
   workspaceColors,
@@ -44,7 +44,7 @@ export default function EditWorkspace({
           <DialogTitle className="line-clamp-2 wrap-anywhere">
             Edit {workspace.name}
           </DialogTitle>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className={fieldLabel}>
             Name
             <input
               autoFocus

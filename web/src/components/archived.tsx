@@ -13,7 +13,7 @@ import { type Archived, useZero, zero } from "../lib/zero";
 import { EmptyState, emptyAction } from "./empty-state";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
+import { primary, rowList } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
@@ -187,10 +187,7 @@ function List({
     );
   }
   return (
-    <ul
-      aria-label="Archived tasks"
-      className="divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border"
-    >
+    <ul aria-label="Archived tasks" className={rowList}>
       {search
         ? shown.map((a) => <Row key={a.id} ops={ops} task={a} />)
         : shown

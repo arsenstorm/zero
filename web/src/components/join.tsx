@@ -21,7 +21,7 @@ import { CantUsePasskey, PasskeyButton } from "./passkey-first";
 import { PairByLink } from "./paste-link";
 
 import { Icon } from "./ui/icon";
-import { button, field, primary } from "./ui/look";
+import { button, fault, field, heading, hint, primary } from "./ui/look";
 
 // In: the page opens the machine's tasks. The relay link is let go first, for every tab: the pairing in use may be
 // another machine's now (a join, or Use), and a link left up would keep the page on the one before.
@@ -136,7 +136,7 @@ export function Join({
   const outlined = `${button} border border-stroke disabled:opacity-40`;
   const said = (way: "key" | "ask") =>
     error?.way === way && (
-      <p className="text-red text-sm text-pretty" role="alert">
+      <p className={fault} role="alert">
         {error.said}
       </p>
     );
@@ -153,7 +153,7 @@ export function Join({
           Zero account
         </button>
         <h2 className="text-[17px] font-semibold">Join a machine</h2>
-        <p className="text-muted text-sm text-pretty">
+        <p className={hint}>
           This machine is in your account, but your account alone doesn't let
           this browser in. Your passkey opens it if it keeps its Secret Key.
           Else use the key, or ask on a machine already in.
@@ -172,7 +172,7 @@ export function Join({
             className="flex max-w-sm flex-col gap-3"
             onSubmit={key}
           >
-            <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
+            <h3 className={heading}>With your Secret Key</h3>
             {/* Signed in with a passkey that keeps nothing for this machine yet (a key made before passkeys kept
                 keys): why the key is asked for, and that it is the last time. */}
             {sealsNext ? (
@@ -181,7 +181,7 @@ export function Join({
                 itself.
               </p>
             ) : null}
-            <p className="text-muted text-sm text-pretty">
+            <p className={hint}>
               It starts with Z1- and was shown once, when your first machine was
               added to your account. It is not your backup code (ZB-).
             </p>
@@ -215,10 +215,10 @@ export function Join({
             aria-label="Ask on a machine"
             className="flex max-w-sm flex-col gap-3"
           >
-            <h3 className="text-[15px] font-semibold">Ask on a machine</h3>
+            <h3 className={heading}>Ask on a machine</h3>
             {code ? (
               <>
-                <p className="text-muted text-sm text-pretty">
+                <p className={hint}>
                   On your machine, or in a browser already in, open the request
                   in Zero's inbox and type this code to admit it.
                 </p>
@@ -239,7 +239,7 @@ export function Join({
               </>
             ) : (
               <>
-                <p className="text-muted text-sm text-pretty">
+                <p className={hint}>
                   Zero on that machine, or a browser already in, gets your
                   request in its inbox.
                 </p>
@@ -263,7 +263,7 @@ export function Join({
             aria-label="Neither"
             className="flex max-w-sm flex-col gap-3"
           >
-            <h3 className="text-[15px] font-semibold">
+            <h3 className={heading}>
               No Secret Key, and no machine to ask on?
             </h3>
             <PairByLink

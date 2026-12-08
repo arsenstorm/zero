@@ -17,6 +17,7 @@ import {
   signInWithPasskey,
 } from "../lib/account";
 import { inMac, PAIR_STEP, post } from "../lib/app-shell";
+import { useCopied } from "../lib/copy";
 import { joinAfterPasskey } from "../lib/join";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
@@ -25,6 +26,7 @@ import { Logo } from "./logo";
 import { CantUsePasskey, PasskeyButton, secondWide } from "./passkey-first";
 import { PairByLink } from "./paste-link";
 import { Icon } from "./ui/icon";
+import { fault, heading, pageTitle } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
 
@@ -161,7 +163,7 @@ function WithLink() {
     </p>
   );
   const alert = (refused || said) && (
-    <p className="text-red text-sm text-pretty" role="alert">
+    <p className={fault} role="alert">
       {(said ?? refused ?? "").replace(TRAILING_PERIOD, ".")}
     </p>
   );
@@ -190,7 +192,7 @@ function WithLink() {
       aria-label="Pair by a link"
       className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
     >
-      <h2 className="text-[15px] font-semibold">Pair by a link</h2>
+      <h2 className={heading}>Pair by a link</h2>
       {pair}
     </section>
   );
@@ -253,7 +255,7 @@ function OtherWays({
       aria-label="Other ways in"
       className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
     >
-      <h2 className="text-[15px] font-semibold">Other ways in</h2>
+      <h2 className={heading}>Other ways in</h2>
       <p className="text-muted text-[15px] leading-relaxed text-pretty">
         {email
           ? "Join a machine with your Secret Key, or ask on a machine already in."
@@ -289,9 +291,7 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
     <main className="bg-page flex min-h-dvh justify-center px-6 pt-[max(24px,12vh)] pb-10">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
-        <h1 className="text-[28px] leading-tight font-semibold text-balance">
-          {title}
-        </h1>
+        <h1 className={`${pageTitle} text-balance`}>{title}</h1>
         {children}
       </div>
     </main>
@@ -379,7 +379,7 @@ function WithCode() {
       <form className="flex w-full max-w-sm flex-col gap-6" onSubmit={submit}>
         <div className="flex flex-col gap-3">
           <Logo className="size-9" />
-          <h1 className="text-[28px] leading-tight font-semibold text-balance">
+          <h1 className={`${pageTitle} text-balance`}>
             Pair this browser with Zero
           </h1>
           <p className="text-muted text-[15px] leading-relaxed text-pretty">
@@ -453,18 +453,8 @@ function WithCode() {
 }
 
 function Command({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  const copyIt = useCallback(
-    () =>
-      navigator.clipboard
-        ?.writeText(text)
-        .then(() => {
-          setCopied(true);
-          return setTimeout(() => setCopied(false), 1500);
-        })
-        .catch(() => undefined),
-    [text]
-  );
+  const [copied, copy] = useCopied();
+  const copyIt = useCallback(() => copy(text), [copy, text]);
   return (
     <div className="bg-raised ring-line flex items-center gap-1 rounded-lg py-1 pr-1 pl-3 ring-1">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}

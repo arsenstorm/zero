@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { errorText, zero } from "./zero";
 
 type Clipboard = { writeText: (text: string) => Promise<void> } | undefined;
@@ -14,6 +15,28 @@ export const copyWith = (
       "Zero couldn't copy that: this browser didn't let it use the clipboard."
     )
   );
+
+/** A Copy button's check: `copied` for 1.5 s after a copy that was made. Refused (or no clipboard here), nothing
+ * changes and `copy` gives false: the words are still there to select. */
+export function useCopied() {
+  const [copied, setCopied] = useState(false);
+  const copy = useCallback(
+    (text: string) =>
+      (navigator.clipboard
+        ? navigator.clipboard.writeText(text)
+        : Promise.reject()
+      ).then(
+        () => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+          return true;
+        },
+        () => false
+      ),
+    []
+  );
+  return [copied, copy] as const;
+}
 
 // Said by the Rail's dialog, as a menu's row is gone by then.
 export const copy = (text: string) =>

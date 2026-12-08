@@ -23,6 +23,7 @@ import { ChangeStep, Folder, StatusMark } from "../files/change-step";
 import { readAhead } from "../files/diff";
 import { startable } from "../lib/agents";
 import { stagedNotice } from "../lib/answers";
+import { useCopied } from "../lib/copy";
 import { keys, pressed } from "../lib/keys";
 import { askTitle } from "../lib/linear-write";
 import {
@@ -2998,23 +2999,13 @@ function AskedStep({ asked }: { asked: Ask }) {
 function CommandStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
   const flip = useCallback(() => setOpen((o) => !o), []);
-  const [copied, setCopied] = useState(false);
+  const [copied, copyText] = useCopied();
   const running = item.status === "running";
   const now = useNow(running);
   // What Copy takes: the output, else the command.
   const copying =
     item.kind.type === "command" ? item.kind.output || item.kind.command : "";
-  const copy = useCallback(
-    () =>
-      navigator.clipboard?.writeText(copying).then(
-        () => {
-          setCopied(true);
-          return setTimeout(() => setCopied(false), 1500);
-        },
-        () => undefined
-      ),
-    [copying]
-  );
+  const copy = useCallback(() => copyText(copying), [copyText, copying]);
   if (item.kind.type !== "command") {
     return null;
   }

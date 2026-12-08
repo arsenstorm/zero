@@ -27,7 +27,7 @@ import {
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { area, button, danger, field, primary } from "./ui/look";
+import { area, button, danger, field, fieldLabel, primary } from "./ui/look";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
 export function NewNote({
@@ -83,7 +83,7 @@ export function NewNote({
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={create}>
           <DialogTitle>New note</DialogTitle>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className={fieldLabel}>
             Note
             <input
               className={field}
@@ -93,7 +93,7 @@ export function NewNote({
               value={note}
             />
           </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className={fieldLabel}>
             Details
             <textarea
               className={`${area} resize-none font-normal`}

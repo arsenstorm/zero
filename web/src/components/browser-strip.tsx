@@ -3,6 +3,7 @@ import { forTask, type Kept } from "../lib/kept";
 import { useBrowsersRead } from "../lib/on-browsers";
 import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
+import { stripAction } from "./ui/look";
 
 // zerod's rows for a task (11745751): held is the tab the user took over; no tab title while it drives.
 interface Row {
@@ -136,7 +137,7 @@ function Action({
 }) {
   return (
     <button
-      className="text-ink hover:bg-hover relative h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+      className={stripAction}
       onClick={onClick}
       title={title}
       type="button"

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback } from "react";
 import type { Queued } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
+import { stripAction } from "./ui/look";
 
 // The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer (the tray's top): each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
@@ -64,7 +65,7 @@ export function QueueStrip({
         <h2>{title}</h2>
         {action ? (
           <button
-            className="text-ink hover:bg-hover relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+            className={`${stripAction} -mr-1.5 ml-auto`}
             onClick={action.run}
             title={action.title}
             type="button"

@@ -26,7 +26,7 @@ import {
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
+import { barButton, primary } from "./ui/look";
 
 // The items and their dialogs (task-menu-parts.tsx) are out of the first load, and read before a menu can open, so its
 // first open draws them with its surface: once the page is idle after its first paint, and as the pointer or the
@@ -91,7 +91,7 @@ export function TaskMenu({
           ref={more}
           title="More"
           {...readsFor(id)}
-          className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
+          className={barButton}
         >
           <Icon className="size-[18px] md:size-[15px]" name="dots" />
         </DropdownMenuTrigger>

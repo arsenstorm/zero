@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { primary } from "../components/ui/look";
+import { heading, hint, pageTitle, primary } from "../components/ui/look";
 import { BUILD } from "../lib/account";
 import { closes } from "../lib/closes";
 import {
@@ -107,10 +107,8 @@ function Diag() {
     <main className="bg-page min-h-dvh px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] leading-tight font-semibold">
-            Zero diagnostics
-          </h1>
-          <p className="text-muted text-sm text-pretty">
+          <h1 className={pageTitle}>Zero diagnostics</h1>
+          <p className={hint}>
             What this browser keeps of a key. Throwaway keys only: nothing here
             is secret, so a screenshot is safe.
             {BUILD ? ` Build ${BUILD}.` : ""}
@@ -136,8 +134,8 @@ function Diag() {
           aria-label="PRF"
           className="border-line flex flex-col gap-2 border-t pt-4"
         >
-          <h2 className="text-[15px] font-semibold">Passkey PRF</h2>
-          <p className="text-muted text-sm text-pretty">
+          <h2 className={heading}>Passkey PRF</h2>
+          <p className={hint}>
             This makes a passkey for this site named "Zero diagnostics, delete
             me", then asks for Face ID twice. It signs in to nothing. Delete it
             afterwards in Settings › Passwords.
@@ -158,8 +156,8 @@ function Diag() {
           aria-label="Link closes"
           className="border-line flex flex-col gap-2 border-t pt-4"
         >
-          <h2 className="text-[15px] font-semibold">The link's last closes</h2>
-          <p className="text-muted text-sm text-pretty">
+          <h2 className={heading}>The link's last closes</h2>
+          <p className={hint}>
             Newest first. Code 1000 with words: a side closed it and said why.
             1006: the network, the tab or the relay's edge.
           </p>

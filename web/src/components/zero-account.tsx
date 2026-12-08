@@ -83,9 +83,13 @@ import {
   button,
   control,
   dangerSoft,
+  fault,
   field,
   ghost,
+  heading,
+  hint,
   iconButton,
+  pageTitle,
   primary,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -203,7 +207,7 @@ function Alone({
               {back.label}
             </Link>
           ) : null}
-          <h1 className="flex items-center gap-3 text-[28px] leading-tight font-semibold">
+          <h1 className={`${pageTitle} flex items-center gap-3`}>
             <Logo className="size-7" />
             {title}
           </h1>
@@ -335,7 +339,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       <Shell back={back} title={accountPage.title}>
         {unreached ? (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-red text-sm text-pretty" role="alert">
+            <p className={fault} role="alert">
               Zero couldn't reach the account server. Check this device's
               connection, then try again.
             </p>
@@ -526,7 +530,7 @@ function SealStep({ seal, done }: { seal: Seal; done: () => unknown }) {
       <h2 className="text-[17px] font-semibold">
         Let your passkey keep your Secret Key
       </h2>
-      <p className="text-muted text-sm text-pretty">
+      <p className={hint}>
         Confirm with your passkey once. Then a browser where you sign in with it
         joins this machine, with no key to type.
       </p>
@@ -694,7 +698,7 @@ function SignedOut({
     return (
       <div className="flex max-w-sm flex-col gap-3">
         {note ? <p className="text-sm text-pretty">{note}</p> : null}
-        <p className="text-muted text-sm text-pretty">{intro.key}</p>
+        <p className={hint}>{intro.key}</p>
         <PasskeyButton busy={busy && "Signing in…"} onClick={passkey}>
           Sign in with a passkey
         </PasskeyButton>
@@ -716,7 +720,7 @@ function SignedOut({
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       {note ? <p className="text-sm text-pretty">{note}</p> : null}
-      <p className="text-muted text-sm text-pretty">{intro[mode]}</p>
+      <p className={hint}>{intro[mode]}</p>
       <input
         aria-label="E-mail"
         autoComplete="username"
@@ -838,8 +842,8 @@ function CheckMail({
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Check your e-mail</h2>
-        <p className="text-muted text-sm text-pretty">
+        <h2 className={heading}>Check your e-mail</h2>
+        <p className={hint}>
           {why === "up"
             ? `We sent a mail to ${email}. Open its link here, and type your password to confirm the e-mail. If that e-mail has an account already, the mail says so.`
             : `If ${email} has an account, we've sent a link to it.`}
@@ -926,8 +930,8 @@ function Verify({
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Confirm your e-mail</h2>
-        <p className="text-muted text-sm text-pretty">
+        <h2 className={heading}>Confirm your e-mail</h2>
+        <p className={hint}>
           Type the password you signed up with. If you didn't sign up, close
           this page.
         </p>
@@ -973,8 +977,8 @@ function Reset({ token, done }: { token: string; done: () => void }) {
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Set a new password</h2>
-        <p className="text-muted text-sm text-pretty">
+        <h2 className={heading}>Set a new password</h2>
+        <p className={hint}>
           Every session of your account is signed out then.
         </p>
       </div>
@@ -1030,7 +1034,7 @@ function useKept(kit: string, file: string, value: string) {
   );
   const keep = useCallback(() => setKept(true), []);
   const said = refused ? (
-    <p className="text-red text-sm text-pretty" role="alert">
+    <p className={fault} role="alert">
       This browser didn't copy it. Select it above and copy it yourself.
     </p>
   ) : null;
@@ -1074,10 +1078,10 @@ function ShowKey({
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">
+        <h2 className={heading}>
           Secret Key: joins a browser to your machines
         </h2>
-        <p className="text-muted text-sm text-pretty">
+        <p className={hint}>
           A browser joins your machines with this key. Signing in to your
           account never does. Zero shows it only now and keeps no copy: keep it
           in your password manager.
@@ -1157,17 +1161,17 @@ function ShowCode({
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">
+        <h2 className={heading}>
           Backup code: signs you in if you lose your passkey
         </h2>
-        <p className="text-muted text-sm text-pretty">
+        <p className={hint}>
           It does not join a machine: only your Secret Key does, and that one
           starts with Z1-. This code works once, and a new one is shown then.
           Your account has a passkey, so a reset by e-mail is off. Zero shows
           the code only now.
         </p>
         {noKey ? (
-          <p className="text-muted text-sm text-pretty">
+          <p className={hint}>
             Your account has no Secret Key yet: it is made and shown when you
             add your first machine.
           </p>
@@ -1293,10 +1297,8 @@ function OfferPasskey({
     <div className="flex max-w-lg flex-col gap-4">
       {adding && !sensitive.asking && <Adding cancel={cancel} />}
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">
-          Add a passkey or a security key
-        </h2>
-        <p className="text-muted text-sm text-pretty">
+        <h2 className={heading}>Add a passkey or a security key</h2>
+        <p className={hint}>
           Sign in with your fingerprint, your face or a key on your keyring. It
           can't be phished.
         </p>

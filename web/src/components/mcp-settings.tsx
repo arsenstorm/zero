@@ -44,6 +44,7 @@ import { Icon } from "./ui/icon";
 import {
   button,
   field,
+  fieldLabel,
   ghost,
   iconButton,
   primary,
@@ -418,7 +419,6 @@ function EditServer({
       })),
     []
   );
-  const label = "flex flex-col gap-1.5 text-sm font-medium";
   // One of a few, picked or not: as the sheets' other picks (Add account's providers).
   const chip = `${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`;
   return (
@@ -437,7 +437,7 @@ function EditServer({
         <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
           {/* A kept server's name is its id: in the title, not a field. */}
           {!kept.id && (
-            <label className={label}>
+            <label className={fieldLabel}>
               Name
               <input
                 autoFocus
@@ -466,7 +466,7 @@ function EditServer({
             ))}
           </fieldset>
           {remote ? (
-            <label className={label}>
+            <label className={fieldLabel}>
               URL
               <input
                 className={`${field} font-mono`}
@@ -479,7 +479,7 @@ function EditServer({
             </label>
           ) : (
             <>
-              <label className={label}>
+              <label className={fieldLabel}>
                 Command
                 <input
                   className={`${field} font-mono`}
@@ -490,7 +490,7 @@ function EditServer({
                   value={server.command ?? ""}
                 />
               </label>
-              <label className={label}>
+              <label className={fieldLabel}>
                 Arguments
                 <input
                   className={`${field} font-mono`}

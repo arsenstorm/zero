@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { cameBack } from "../lib/came-back";
+import { useCopied } from "../lib/copy";
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, machinesLine, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
@@ -48,6 +49,7 @@ import {
   button,
   danger,
   field,
+  fieldLabel,
   ghost,
   iconButton,
   primary,
@@ -637,7 +639,7 @@ function AccountLine({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`More for ${signin.label}`}
-              className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+              className={iconButton}
               ref={more}
             >
               <Icon className="size-4" name="dots" />
@@ -871,7 +873,7 @@ function ModelLine({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${model.name}`}
-            className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+            className={iconButton}
             ref={more}
           >
             <Icon className="size-4" name="dots" />
@@ -1433,7 +1435,7 @@ function SignInFlow({
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, copyCode] = useCopied();
   // A code zerod didn't take (not one line): the CLI still waits, so it's said under the field.
   const [refused, setRefused] = useState<string | null>(null);
   // Attempt 0 asks the name: a token's, which zerod can't name. Claude Code's /login and Codex's sign-in start at
@@ -1546,21 +1548,11 @@ function SignInFlow({
     [started, code, browser]
   );
 
-  const copy = useCallback(async () => {
-    if (!started?.code) {
-      return;
+  const copy = useCallback(() => {
+    if (started?.code) {
+      copyCode(started.code);
     }
-    // The check only for a copy that was made: refused (or no clipboard here), the code is still there to select.
-    const made = await (navigator.clipboard?.writeText(started.code).then(
-      () => true,
-      () => false
-    ) ?? false);
-    if (!made) {
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }, [started]);
+  }, [started, copyCode]);
   const beginFirst = useCallback(() => setAttempt(1), []);
   const retry = useCallback(() => {
     drop();
@@ -1736,7 +1728,7 @@ function NameForm({
   );
   return (
     <form id="sign-in-name" onSubmit={submit}>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
+      <label className={fieldLabel}>
         Name
         <input
           autoFocus
@@ -2004,7 +1996,7 @@ function KeyForm({
           ))}
         </fieldset>
       ) : null}
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
+      <label className={fieldLabel}>
         Name
         <input
           autoFocus
@@ -2015,7 +2007,7 @@ function KeyForm({
           value={label}
         />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
+      <label className={fieldLabel}>
         Key
         <input
           autoComplete="off"
