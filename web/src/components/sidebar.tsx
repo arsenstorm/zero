@@ -37,7 +37,7 @@ import {
 } from "../lib/order";
 import { usePick } from "../lib/places";
 import { plain } from "../lib/plain";
-import { pressOpens, useOpenOnPress } from "../lib/press";
+import { openOnPress, useOpenOnPress } from "../lib/press";
 import { needsYouIn } from "../lib/rail";
 import { useShape } from "../lib/shape";
 import {
@@ -238,7 +238,7 @@ export function Sidebar() {
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
   const navigate = useNavigate();
-  const openOnPress = useOpenOnPress();
+  const placeOpens = useOpenOnPress();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
@@ -418,7 +418,7 @@ export function Sidebar() {
         {/* In the app, an iOS inset group. */}
         <SidebarMenu
           className="app:bg-cell app:gap-0 app:overflow-hidden app:rounded-[10px]"
-          onPointerDown={openOnPress}
+          onPointerDown={placeOpens}
         >
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
@@ -990,10 +990,7 @@ const Lead = memo(function LeadRow({
       }
       // A task opens on the press (lib/press.ts), where its link goes: a lead with a card waiting under it opens
       // that card.
-      const href = pressOpens(e);
-      if (href) {
-        navigate({ href });
-      }
+      openOnPress(e, navigate);
     },
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
     onBlur: hover.leave,
