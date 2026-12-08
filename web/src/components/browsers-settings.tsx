@@ -435,6 +435,10 @@ function BlockedLine({
   unblock: (site: string) => void;
 }) {
   const click = useCallback(() => unblock(site), [unblock, site]);
+  // zerod couldn't read its settings file: every site is blocked, and nothing here can change it until it can.
+  if (site === ALL) {
+    return <Row title="Every site (settings file unreadable)" />;
+  }
   return (
     <Row title={site}>
       <button
