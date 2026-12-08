@@ -19,7 +19,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ChangeStep, Folder, StatusMark } from "../files/change-step";
+import {
+  ChangeStep,
+  Folder,
+  Mark,
+  step,
+  stepButton,
+} from "../files/change-step";
 import { readAhead } from "../files/diff";
 import { startable } from "../lib/agents";
 import { stagedNotice } from "../lib/answers";
@@ -105,7 +111,7 @@ import { Linked, OpenImage, PictureFrom, Prose, RefsFor } from "./prose";
 import { StatePill } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon, type IconName } from "./ui/icon";
-import { hit } from "./ui/look";
+import { hit, wordLink } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 
 const SLUG = /^[\w-]+$/u;
@@ -1079,8 +1085,8 @@ function RewindAt({
     return rewinds.cancelled();
   }, [pick, rewinds]);
   const move = useCallback(
-    (step: number) => {
-      const index = mine.indexOf(message) + step;
+    (by: number) => {
+      const index = mine.indexOf(message) + by;
       if (mine[index]) {
         pick(mine[index]);
       }
@@ -1526,21 +1532,6 @@ function Earlier({
   );
 }
 
-// A step's state, one size whatever the state, on its first line (the Mac's StatusIcon): done needs no colour.
-function Mark({
-  status,
-  icon,
-}: {
-  status: Item["status"];
-  icon?: "brain" | "graduation-cap";
-}) {
-  return (
-    <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-      <StatusMark icon={icon} status={status} />
-    </span>
-  );
-}
-
 // A row redrawn only when what it shows changed: its block's items (the same objects while unchanged) or its place.
 const sameBlock = (a: Block, b: Block) => {
   if (a.type !== b.type) {
@@ -1669,10 +1660,6 @@ function Given({ item }: { item: Item }) {
 // An outcome's words in its tone's colour.
 const toneText = { red: "text-red", orange: "text-orange" };
 
-// What opens, as properties have it: medium weight on a dashed underline.
-const dashed =
-  "font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink";
-
 // A followed thing's title: opening it where it has a link.
 function GroupTitle({ title, url }: { title: string; url?: string }) {
   if (!url) {
@@ -1682,7 +1669,7 @@ function GroupTitle({ title, url }: { title: string; url?: string }) {
   }
   return (
     <Anchor
-      className={`${dashed} min-w-0 truncate`}
+      className={`${wordLink} min-w-0 truncate`}
       href={url}
       title={`Open ${url}`}
     >
@@ -1703,7 +1690,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
     givenParts(sender, text, board, tasks);
   const events = zeros && open ? followedEvents(report) : [];
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <div className="flex min-w-0 items-start gap-2">
         <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
         {went ? <span className="shrink-0">{went.says}</span> : null}
@@ -1768,7 +1755,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                     <span className="flex-1" />
                     {event.url ? (
                       <Anchor
-                        className={`${dashed} ${hit} shrink-0`}
+                        className={`${wordLink} ${hit} shrink-0`}
                         href={event.url}
                         title={`Open ${event.url}`}
                       >
@@ -2751,7 +2738,7 @@ function ToolStep({ item }: { item: Item }) {
     <span className="text-faint min-w-0 truncate">{toolDetail(detail)}</span>
   );
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <StepRow open={open} opens={!!detail} setOpen={setOpen}>
         <Mark status={item.status} />
         <span className="shrink-0 font-medium">{toolName(name)}</span>
@@ -2796,7 +2783,7 @@ function AdvisorStep({ item }: { item: Item }) {
   }
   const { name, detail } = item.kind;
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <StepRow
         open={open}
         opens={!!detail && item.status !== "failed"}
@@ -2867,7 +2854,7 @@ function Thought({
     counting
   );
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <button
         aria-expanded={open}
         className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
@@ -3014,10 +3001,10 @@ function CommandStep({ item }: { item: Item }) {
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <button
         aria-expanded={opens ? open : undefined}
-        className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+        className={stepButton}
         disabled={!opens}
         onClick={flip}
         type="button"

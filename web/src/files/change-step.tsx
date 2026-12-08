@@ -16,6 +16,27 @@ export const Folder = createContext<string | null>(null);
 // and quieter, the lines added and removed; its diff under it, open from the start.
 type Status = "running" | "done" | "failed" | "declined";
 
+// A step in the conversation (a tool, a command, a change, a thought): small muted words, its line over what it opens.
+export const step = "text-muted flex flex-col gap-2 text-[12px] leading-4";
+// A step's line as the button that opens it; a step with nothing more to show is disabled, and doesn't light.
+export const stepButton =
+  "group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5";
+
+// A step's mark in its 14 px column, on the line's first 16 px.
+export function Mark({
+  status,
+  icon,
+}: {
+  status: Status;
+  icon?: "brain" | "graduation-cap";
+}) {
+  return (
+    <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+      <StatusMark icon={icon} status={status} />
+    </span>
+  );
+}
+
 // A step's state as its mark (the Mac's StatusIcon): spinning, failed, declined, else done (or the step's own icon).
 export function StatusMark({
   status,
@@ -84,17 +105,15 @@ function FileRow({
   const { added, removed } = counts(change);
   const opens = !!change.diff;
   return (
-    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+    <div className={step}>
       <button
         aria-expanded={opens ? open : undefined}
-        className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+        className={stepButton}
         disabled={!opens}
         onClick={toggle}
         type="button"
       >
-        <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-          <StatusMark status={status} />
-        </span>
+        <Mark status={status} />
         <span className="shrink-0 font-medium">{verb}</span>
         <span className="min-w-0 truncate font-mono" title={path}>
           <span className="font-medium">{file}</span>
