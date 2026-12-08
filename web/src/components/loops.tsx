@@ -2,7 +2,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type FormEvent,
-  type KeyboardEvent,
   memo,
   type ReactNode,
   useCallback,
@@ -31,6 +30,7 @@ import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumbs,
   SearchField,
+  useSearchWords,
   useView,
   type View,
   ViewToggle,
@@ -82,7 +82,7 @@ const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
 // The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
 export function LoopsPage() {
   const { all, here, failed } = useLoops();
-  const [search, setSearch] = useState("");
+  const { search, change: type, clear, keys: key } = useSearchWords();
   const [view, setView] = useView();
   // An empty state draws the view it stands in for: its cards, or its rows.
   const shape: Ghost = view === "grid" ? "cards" : "rows";
@@ -94,15 +94,6 @@ export function LoopsPage() {
   // cards that never come were a flash before the empty page.
   const kept = useCount("loops", here?.length);
   const [bones] = useState(() => sample.slice(0, kept));
-  const type = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
-    []
-  );
-  const clear = useCallback(() => setSearch(""), []);
-  const key = useCallback(
-    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
-    []
-  );
   const startNaming = useCallback(() => setNaming(true), []);
   const stopNaming = useCallback(() => setNaming(false), []);
   const made = useCallback(

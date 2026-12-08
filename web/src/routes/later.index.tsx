@@ -1,12 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
@@ -20,7 +13,7 @@ import {
 } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { grows, Skeleton } from "../components/ui/skeleton";
-import { SearchField } from "../components/view";
+import { SearchField, useSearchWords } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -39,7 +32,7 @@ function LaterPage() {
   );
   const [bones] = useState(() => sample.slice(0, kept));
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const { search, change: type, clear, keys: key } = useSearchWords();
   const [unfolded, setUnfolded] = useState(false);
   const [writing, setWriting] = useState(false);
   const navigate = useNavigate();
@@ -53,15 +46,6 @@ function LaterPage() {
   }, [status]);
   const unfold = useCallback(() => setUnfolded((was) => !was), []);
   const write = useCallback(() => setWriting(true), []);
-  const type = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
-    []
-  );
-  const clear = useCallback(() => setSearch(""), []);
-  const key = useCallback(
-    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
-    []
-  );
   const saved = useCallback(
     (id: string) => navigate({ to: "/later/$id", params: { id } }),
     [navigate]

@@ -1,11 +1,4 @@
-import {
-  type ChangeEvent,
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { foundIn, workerCount } from "../lib/board";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
@@ -15,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 import { field, primary, rowList } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
+import { useSearchWords } from "./view";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
 // Unarchive, which brings it back with the workers that went with it. A worker archived on its own is folded under its
@@ -29,7 +23,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   // A refused unarchive, said on its row (back in the list): kept here, as the row itself went and came back.
   const [refused, setRefused] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState("");
+  const { search, change: type, clear } = useSearchWords();
   useEffect(() => {
     // Read again each time the link is back: an error from before goes once the list lands.
     if (status === "ready") {
@@ -53,11 +47,6 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
     }),
     [refused]
   );
-  const type = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
-    []
-  );
-  const clear = useCallback(() => setSearch(""), []);
 
   return (
     <>

@@ -1,9 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  type ChangeEvent,
   createContext,
   type DragEvent,
-  type KeyboardEvent,
   memo,
   type ReactNode,
   useCallback,
@@ -39,6 +37,7 @@ import {
   crumb,
   crumbs,
   SearchField,
+  useSearchWords,
   useView,
   type View,
   ViewToggle,
@@ -136,7 +135,7 @@ export function PadsPage({
 }) {
   const { here, trash, workspace, failed } = usePads();
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
+  const { search, change: type, clear, keys: key } = useSearchWords();
   const [view, setView] = useView();
   // An empty state draws the view it stands in for: its cards, or its rows.
   const shape: Ghost = view === "grid" ? "cards" : "rows";
@@ -160,15 +159,6 @@ export function PadsPage({
     return tried(setProblem, newPad(folder, workspace, go));
   }, [folder, workspace, go]);
   const openTop = useCallback(() => open(""), [open]);
-  const type = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
-    []
-  );
-  const clear = useCallback(() => setSearch(""), []);
-  const key = useCallback(
-    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
-    []
-  );
   const startNaming = useCallback(() => setNaming(true), []);
   const stopNaming = useCallback(() => setNaming(false), []);
   const dismiss = useCallback(() => setProblem(null), []);

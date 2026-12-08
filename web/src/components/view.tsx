@@ -1,4 +1,10 @@
-import { type ComponentProps, useCallback, useState } from "react";
+import {
+  type ChangeEvent,
+  type ComponentProps,
+  type KeyboardEvent,
+  useCallback,
+  useState,
+} from "react";
 import { Icon } from "./ui/icon";
 import { rowList, searchInput } from "./ui/look";
 
@@ -93,6 +99,21 @@ function ViewButton({
       />
     </button>
   );
+}
+
+/** A search field's words: what's typed, `change` for its input, `clear`, and `keys` for its keys (Escape clears). */
+export function useSearchWords() {
+  const [search, setSearch] = useState("");
+  const change = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
+    []
+  );
+  const clear = useCallback(() => setSearch(""), []);
+  const keys = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
+    []
+  );
+  return { search, change, clear, keys };
 }
 
 // The search field at a page's top right: a magnifier and the words typed, its label its placeholder.

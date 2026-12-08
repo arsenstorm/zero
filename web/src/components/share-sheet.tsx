@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ChangeEvent, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { haptic } from "../lib/app-shell";
 import { foundIn } from "../lib/board";
 import { drop, handTo, type Item, type Share, useShare } from "../lib/share";
@@ -10,6 +10,7 @@ import { StateIcon } from "./state-icon";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { button, field, primary, rowList } from "./ui/look";
 import { Spinner } from "./ui/spinner";
+import { useSearchWords } from "./view";
 
 // Share to Zero: what the iPhone app's share sheet handed the page (lib/share.ts), as the composer's own tiles, then
 // New task with them attached, or a task's box with them attached as a draft, not sent. Cancel drops them.
@@ -40,11 +41,7 @@ const reading = (items: Item[]) => items.some((i) => !(i.file || i.error));
 function Sheet({ share }: { share: Share }) {
   const navigate = useNavigate();
   const rows = useZero((s) => s.rows);
-  const [search, setSearch] = useState("");
-  const type = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
-    []
-  );
+  const { search, change: type } = useSearchWords();
   const { id, items } = share;
   const failed = items.filter((i) => i.error);
   // Off until every file is read (or failed), with why on hover.
