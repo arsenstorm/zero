@@ -3511,9 +3511,15 @@ const pairedBrowser = (want: string) => {
   return hit.key;
 };
 // `order` only once saved, as zerod: absent, the first connected is the default.
-const browserKept: { blocked: string[]; dialogs: boolean; order?: string[] } = {
+const browserKept: {
+  blocked: string[];
+  dialogs: boolean;
+  lookOnly: string[];
+  order?: string[];
+} = {
   blocked: ["bank.example"],
   dialogs: false,
+  lookOnly: [],
 };
 const pairedAt = new Map<string, number>();
 // Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
@@ -4319,6 +4325,19 @@ export const ops: Record<
     }
     if (Array.isArray(next.order)) {
       browserKept.order = next.order.map(String);
+    }
+    // Look only, merged per browser id as zerod does ({id: true|false}).
+    const look = next.lookOnly;
+    if (look && typeof look === "object" && !Array.isArray(look)) {
+      const set = new Set(browserKept.lookOnly);
+      for (const [id, on] of Object.entries(look)) {
+        if (on) {
+          set.add(id);
+        } else {
+          set.delete(id);
+        }
+      }
+      browserKept.lookOnly = [...set];
     }
     return browserKept;
   },

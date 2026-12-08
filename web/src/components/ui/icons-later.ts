@@ -15,6 +15,7 @@ import {
   Copy,
   CornerRightUp,
   Download,
+  Eye,
   FileSymlink,
   FileText,
   FolderDown,
@@ -87,6 +88,7 @@ import copyGlyph from "virtual:nucleo/copy-glyph";
 import copy from "virtual:nucleo/copy-outline";
 import downloadGlyph from "virtual:nucleo/download-glyph";
 import download from "virtual:nucleo/download-outline";
+import eye from "virtual:nucleo/eye-outline";
 import fileContent from "virtual:nucleo/file-content-outline";
 import fileLink from "virtual:nucleo/file-link-outline";
 import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
@@ -146,6 +148,7 @@ import type { LucideIcon } from "lucide-react";
 export const icons = {
   "arrow-left": [ArrowLeft, arrowLeft, null],
   "arrow-right": [ArrowRight, arrowRight, null],
+  eye: [Eye, eye, null],
   "media-stop": [Square, null, mediaStopGlyph],
   archive: [Archive, archive, archiveGlyph],
   command: [Command, command, null],

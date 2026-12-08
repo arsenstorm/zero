@@ -41,6 +41,8 @@ import { Skeleton } from "./ui/skeleton";
 interface Kept {
   blocked: string[];
   dialogs: boolean;
+  /** The browsers agents may only read in: never click, type or navigate (by id, as `browsers` rows). */
+  lookOnly?: string[];
   order?: string[];
 }
 interface Attached {
@@ -60,6 +62,8 @@ const sample: Device = {
   you: false,
 };
 const extension = (d: Device) => d.kind === "extension";
+const LOOK_HINT =
+  "Agents may read tabs you give them here, never click, type or navigate.";
 const connected = (a: Attached) => a.connected !== false;
 
 export function BrowsersSettings() {
@@ -107,8 +111,10 @@ export function BrowsersSettings() {
       }
       const next = { ...kept, ...given };
       setKept(next);
+      // Look only is saved per browser (saveLook): never the whole list from here.
+      const { lookOnly: _, ...rest } = next;
       try {
-        await zero.call("saveBrowserSettings", { browser: next });
+        await zero.call("saveBrowserSettings", { browser: rest });
         setError(null);
       } catch (e) {
         setKept(kept);
@@ -118,6 +124,35 @@ export function BrowsersSettings() {
     [kept]
   );
   const saveOrder = useCallback((order: string[]) => save({ order }), [save]);
+  // One browser's Look only, merged by zerod per id (saving the whole list could undo another device's change).
+  const saveLook = useCallback(
+    async (id: string, on: boolean) => {
+      if (!kept) {
+        return;
+      }
+      const was = kept;
+      const look = new Set(kept.lookOnly ?? []);
+      if (on) {
+        look.add(id);
+      } else {
+        look.delete(id);
+      }
+      setKept({ ...kept, lookOnly: [...look] });
+      try {
+        const back = (await zero.call("saveBrowserSettings", {
+          browser: { lookOnly: { [id]: on } },
+        })) as Kept | undefined;
+        if (back) {
+          setKept(back);
+        }
+        setError(null);
+      } catch (e) {
+        setKept(was);
+        setError(`Zero couldn't save it: ${errorText(e)}`);
+      }
+    },
+    [kept]
+  );
   const saveDialogs = useCallback(
     (dialogs: boolean) => save({ dialogs }),
     [save]
@@ -177,6 +212,8 @@ export function BrowsersSettings() {
                       )?.key === d.key
                     }
                     key={d.key}
+                    look={saveLook}
+                    lookOnly={!!k.lookOnly?.includes(d.key)}
                     order={saveOrder}
                     ordered={ordered}
                   />
@@ -225,6 +262,8 @@ function BrowserRow({
   ordered,
   attached,
   isDefault,
+  lookOnly,
+  look,
   order,
 }: {
   browser: Device;
@@ -232,6 +271,8 @@ function BrowserRow({
   ordered: Device[];
   attached: Attached[];
   isDefault: boolean;
+  lookOnly: boolean;
+  look: (id: string, on: boolean) => void;
   order: (keys: string[]) => void;
 }) {
   const on = attached.find((a) => a.id === d.key);
@@ -247,22 +288,37 @@ function BrowserRow({
     () => order(moved(ordered, d.key, 1)),
     [order, ordered, d.key]
   );
+  const toggleLook = useCallback(
+    () => look(d.key, !lookOnly),
+    [look, d.key, lookOnly]
+  );
   const items = (
     <>
+      <DropdownMenuItem onClick={toggleLook}>
+        <Icon name="eye" />
+        {lookOnly ? "Let agents act" : "Look only"}
+      </DropdownMenuItem>
       {!isDefault && (
         <DropdownMenuItem onClick={makeDefault}>
           <Icon name="circle-check" />
           Make default
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem disabled={at === 0} onClick={moveUp}>
-        <Icon name="arrow-up" />
-        Move up
-      </DropdownMenuItem>
-      <DropdownMenuItem disabled={at === ordered.length - 1} onClick={moveDown}>
-        <Icon className="rotate-180" name="arrow-up" />
-        Move down
-      </DropdownMenuItem>
+      {ordered.length > 1 && (
+        <>
+          <DropdownMenuItem disabled={at === 0} onClick={moveUp}>
+            <Icon name="arrow-up" />
+            Move up
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={at === ordered.length - 1}
+            onClick={moveDown}
+          >
+            <Icon className="rotate-180" name="arrow-up" />
+            Move down
+          </DropdownMenuItem>
+        </>
+      )}
     </>
   );
   const row = (
@@ -274,6 +330,14 @@ function BrowserRow({
       }
       title={d.name}
     >
+      {lookOnly ? (
+        <span
+          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+          title={LOOK_HINT}
+        >
+          Look only
+        </span>
+      ) : null}
       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
       {ordered.length > 1 && isDefault && (
         <span
@@ -285,9 +349,9 @@ function BrowserRow({
       )}
       <span
         aria-hidden
-        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
+        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"}`}
       />
-      {ordered.length > 1 && (
+      {
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${d.name}`}
@@ -297,7 +361,7 @@ function BrowserRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
-      )}
+      }
     </Row>
   );
   // With one browser, nothing to order: no menu.
