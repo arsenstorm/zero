@@ -973,6 +973,13 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
     let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
     assert_eq!(saved["ok"], false, "{saved}");
 
+    // A file that parses, its switch in another shape (the save op's own, written by hand): unreadable too.
+    std::fs::write(home.join("browser.json"), json!({"lookOnly": {"chrome-b": true}}).to_string()).unwrap();
+    let refused = client.call(json!({"id": 4, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    let saved = client.call(json!({"id": 5, "op": "saveBrowserSettings", "browser": {"dialogs": true}})).await;
+    assert_eq!(saved["ok"], false, "{saved}");
+
     std::fs::remove_file(home.join("browser.json")).unwrap();
     let saved = client.call(json!({"id": 3, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
     assert_eq!(saved["ok"], true, "{saved}");

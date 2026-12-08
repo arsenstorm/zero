@@ -292,6 +292,8 @@ pub struct Browsers {
     pinned: Mutex<Option<Pinned>>,
     /// Told whenever what `strip` answers may have changed (`on_change`): zerod's `browsers` notice.
     changed: std::sync::OnceLock<Changed>,
+    /// Held while the settings are read, changed and written (a save, a browser's kept switch), so neither loses the other's.
+    saving: Mutex<()>,
 }
 
 /// What is told of a change of the browsers (a browser came or went, a task's tabs, a stop, a take-over, a pick).
@@ -376,6 +378,7 @@ impl Browsers {
             gate: Mutex::new(None),
             pinned: Mutex::new(None),
             changed: Default::default(),
+            saving: Mutex::default(),
         })
     }
 
@@ -704,9 +707,18 @@ impl Browsers {
             )
         };
         match std::fs::read(&self.file) {
-            Ok(data) => serde_json::from_slice::<Value>(&data)
-                .map_err(|e| unreadable(e.to_string()))
-                .and_then(|settings| if settings.is_object() { Ok(settings) } else { Err(unreadable("not an object".into())) }),
+            Ok(data) => serde_json::from_slice::<Value>(&data).map_err(|e| unreadable(e.to_string())).and_then(|settings| {
+                // The switch's lists in any other shape would read as none: unreadable, as a damaged file is.
+                let ids =
+                    |key: &str| settings[key].is_null() || settings[key].as_array().is_some_and(|ids| ids.iter().all(Value::is_string));
+                if !settings.is_object() {
+                    Err(unreadable("not an object".into()))
+                } else if !ids("lookOnly") || !ids("letAct") {
+                    Err(unreadable("lookOnly isn't a list of browser ids".into()))
+                } else {
+                    Ok(settings)
+                }
+            }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
             Err(e) => Err(unreadable(e.to_string())),
         }
@@ -729,6 +741,7 @@ impl Browsers {
     /// (`letAct`) stands. The browser's word only turns it on.
     fn keep_look_only(&self, hello: &Value) {
         let Some(id) = hello["id"].as_str().filter(|id| !id.is_empty() && hello["lookOnly"] == true) else { return };
+        let _saving = self.saving.lock().unwrap();
         let Ok(mut settings) = self.read_settings() else { return };
         let listed = |key: &str| settings[key].as_array().is_some_and(|ids| ids.iter().any(|i| i == id));
         if listed("lookOnly") || listed("letAct") {
@@ -747,6 +760,7 @@ impl Browsers {
     /// Saves the settings given; those not given stay as they were. `lookOnly` is given by browser, `{"<id>": true}`,
     /// and kept as the list of those on; each connected browser it names is told its switch.
     pub fn save_settings(&self, given: &Value) -> Result<Value, String> {
+        let saving = self.saving.lock().unwrap();
         let mut settings = self.read_settings()?;
         for (key, empty) in [("blocked", json!([])), ("dialogs", json!(false)), ("lookOnly", json!([]))] {
             if settings[key].is_null() {
@@ -786,6 +800,7 @@ impl Browsers {
             settings["letAct"] = json!(acting);
         }
         self.write_settings(&settings)?;
+        drop(saving);
         for browser in self.state.lock().unwrap().browsers.iter().filter(|b| switched.contains_key(&b.id)) {
             let _ = browser.send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&settings, &browser.id)}));
         }
