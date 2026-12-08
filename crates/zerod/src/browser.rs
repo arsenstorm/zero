@@ -685,7 +685,8 @@ impl Browsers {
     /// use, and whether pages' dialogs are replaced in agents' tabs (experimental, off unless turned on).
     pub fn settings(&self) -> Value {
         // A file there but unreadable fails closed: every browser Look only ("*") until it's fixed or removed.
-        let mut settings = self.read_settings().unwrap_or_else(|_| json!({"lookOnly": ["*"]}));
+        // Its blocked sites unknown too: every site ("*"), so no page's address or title is told to a task.
+        let mut settings = self.read_settings().unwrap_or_else(|_| json!({"lookOnly": ["*"], "blocked": ["*"]}));
         if !settings["blocked"].is_array() {
             settings["blocked"] = json!([])
         }
@@ -702,7 +703,7 @@ impl Browsers {
     fn read_settings(&self) -> Result<Value, String> {
         let unreadable = |e: String| {
             format!(
-                "Zero's browser settings ({}) can't be read ({e}): every browser is Look only until the file is fixed or removed",
+                "Zero's browser settings ({}) can't be read ({e}): every browser is Look only and closed to agents until the file is fixed or removed",
                 self.file.display()
             )
         };
@@ -1077,6 +1078,8 @@ impl Browsers {
     /// sites go with it. browser_list and browser_select are answered here; files to upload are read here, so the
     /// extension gets their bytes.
     pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, args: Value) -> Result<Value, String> {
+        // An unread settings file: the user's blocked sites aren't known, so no call goes to any browser (Safari too).
+        self.read_settings()?;
         let consoles = consoles(&user_home());
         for url in urls(&args) {
             zero_console(url, &consoles)?;
@@ -1413,6 +1416,10 @@ pub fn blocked(url: &str, patterns: &[String]) -> bool {
     }
     patterns.iter().any(|pattern| {
         let site = pattern.trim().to_lowercase();
+        // "*": every site (the blocked sites of a settings file zerod can't read).
+        if site == "*" {
+            return true;
+        }
         let site = site.strip_prefix("*.").unwrap_or(&site);
         let site = site.split_once("://").map_or(site, |(_, s)| s);
         let site = site.split('/').next().unwrap_or("");

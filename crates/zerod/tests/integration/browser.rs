@@ -972,6 +972,16 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
     assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
     let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
     assert_eq!(saved["ok"], false, "{saved}");
+    // Its blocked sites unknown, no page is read either: every call refused, and every site counts as blocked ("*").
+    let refused = client.call(json!({"id": 6, "op": "browserCall", "tool": "browser_read", "args": {"tabId": 3}})).await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("can't be read")), "{refused}");
+    let read = client.call(json!({"id": 7, "op": "browserSettings"})).await;
+    assert_eq!(read["result"]["blocked"], json!(["*"]), "{read}");
+    assert!(zerod::browser::blocked("https://example.com/a", &["*".to_string()]));
+    assert_eq!(
+        zerod::browser::held_words(3, Some("Admin"), "https://admin.example.com/", &["*".to_string()]),
+        "The user took over tab 3. Don't act in it until they hand it back: work in another tab, or end your turn. Zero tells you when they hand it back."
+    );
 
     // A file that parses, its switch in another shape (the save op's own, written by hand): unreadable too.
     std::fs::write(home.join("browser.json"), json!({"lookOnly": {"chrome-b": true}}).to_string()).unwrap();
