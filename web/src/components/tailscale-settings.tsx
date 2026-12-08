@@ -103,6 +103,10 @@ export function TailscaleSettings() {
           </button>
         )}
       </Row>
+      <li className="text-muted py-2 text-[13px] text-pretty md:text-xs">
+        Zero for Chrome on your other machines connects to this Mac over
+        Tailscale while this is on, and through the relay when it isn't.
+      </li>
       {ts?.serving ? (
         <Row
           detail={
