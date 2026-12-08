@@ -4270,7 +4270,7 @@ fn already_running_says_how_to_pair_a_browser_with_the_zero_running() {
 /// A fake `tailscale` (never the user's own): `status --json` says this machine is `mac.tail1234.ts.net` with HTTPS
 /// certificates unless `no-https` is in its folder, `serve status --json` reads `serve.json`, and `serve` writes it.
 /// Every call is logged to `calls`.
-fn fake_tailscale(name: &str) -> std::path::PathBuf {
+pub(crate) fn fake_tailscale(name: &str) -> std::path::PathBuf {
     let dir = temp_dir(name);
     let program = dir.join("tailscale");
     let script = r#"#!/bin/sh
@@ -4297,7 +4297,7 @@ fn calls(program: &std::path::Path) -> String {
     std::fs::read_to_string(program.with_file_name("calls")).unwrap_or_default()
 }
 
-const TAILNET: &str = "mac.tail1234.ts.net";
+pub(crate) const TAILNET: &str = "mac.tail1234.ts.net";
 
 /// A request as Tailscale passes it on: its Host the tailnet name, X-Forwarded-For and -Host set.
 fn tailnet(extra: &[&str]) -> Vec<String> {
@@ -4365,8 +4365,9 @@ async fn tailscale_leaves_another_server_on_443_and_asks_for_https() {
     assert_eq!(tailscale.read().await["running"], false);
 }
 
-/// A tailnet request is never this Mac's page: its name only while Tailscale serves the bridge, no /link, no startup
-/// code, and a browser there is in only by a code a paired page made and its key proved after, bound to the ts.net origin.
+/// A tailnet request is never this Mac's page: its name only while Tailscale serves the bridge, /link for Zero for
+/// Chrome alone, no startup code, and a browser there is in only by a code a paired page made and its key proved after,
+/// bound to the ts.net origin.
 #[tokio::test]
 async fn a_tailnet_browser_pairs_only_by_a_code_made_for_it() {
     let (port, zerod) = served_with("ts-pair", Arc::new(zerod::integrations::Commands::default())).await;
@@ -4385,8 +4386,11 @@ async fn a_tailnet_browser_pairs_only_by_a_code_made_for_it() {
         let headers = vec![format!("Host: {name}"), "X-Forwarded-For: 100.64.0.7".into()];
         assert_eq!(http_as(port, "GET", "/", &headers, "").await.0, 403, "{name}");
     }
+    // Zero for Chrome's origin reaches the tailnet's /link (a paired key alone is served there: extension.rs); any
+    // other origin doesn't.
     let link = tailnet(&[&format!("Origin: chrome-extension://{}", zerod::browser::LINK_EXTENSION)]);
-    assert_eq!(http_as(port, "GET", "/link", &link, "").await.0, 403);
+    assert_eq!(http_as(port, "GET", "/link", &link, "").await.0, 400, "not a WebSocket");
+    assert_eq!(http_as(port, "GET", "/link", &tailnet(&[&origin]), "").await.0, 403);
     assert_eq!(http_as(port, "GET", "/pair", &tailnet(&[]), "").await.0, 404, "how to restart this Mac's zerod isn't the tailnet's");
 
     let browser = Browser::new();

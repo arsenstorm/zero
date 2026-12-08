@@ -337,7 +337,7 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::LINK_EXTENSION).as_str()) => {
             refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await
         }
-        ("GET", "/link") => link(web, stream, &head, early).await,
+        ("GET", "/link") => link(web, stream, &head, early, crate::tunnel::Door::Here).await,
         ("GET", _) if !named(head.header("host")) => redirect(&mut stream, port, &head.path).await,
         ("GET", _) => file(&web, &mut stream, &path).await,
         _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
@@ -345,8 +345,9 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
 }
 
 /// A request Tailscale passed on (tailscale.rs), from a browser elsewhere on the user's tailnet: served only while
-/// Tailscale serves this bridge, by this machine's own MagicDNS name, at https on 443. The page and its socket, and a
-/// pairing by a code a paired page made (never the startup code, nor Tailscale's word of who it is); none of the rest.
+/// Tailscale serves this bridge, by this machine's own MagicDNS name, at https on 443. The page and its socket, a
+/// pairing by a code a paired page made (never the startup code, nor Tailscale's word of who it is), and Zero for
+/// Chrome's link by a paired key; none of the rest.
 async fn tailnet(web: Arc<Web>, mut stream: TcpStream, head: Head, early: Vec<u8>) {
     let tailscale = &web.zerod.integrations.tailscale;
     let Some(name) = tailscale.name().filter(|name| [name.clone(), format!("{name}:443")].iter().any(|n| head.header("host") == Some(n)))
@@ -367,7 +368,11 @@ async fn tailnet(web: Arc<Web>, mut stream: TcpStream, head: Head, early: Vec<u8
         ("GET", "/pair") => {
             refuse(&mut stream, "404 Not Found", "Make a code in Settings › Devices on a page that's paired, under Tailscale").await
         }
-        ("GET", "/link") => refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await,
+        // Zero for Chrome on another machine, by a paired extension's key alone (tunnel::Door::Tailnet).
+        ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::LINK_EXTENSION).as_str()) => {
+            refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await
+        }
+        ("GET", "/link") => link(web, stream, &head, early, crate::tunnel::Door::Tailnet).await,
         ("GET", _) => file(&web, &mut stream, &path).await,
         _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
     }
@@ -573,7 +578,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
 /// Zero for Chrome's link build (build-dev/web/remote-browser.md): Noise over a WebSocket, each binary message one of
 /// the tunnel's frames, answered as a device's straight here (tunnel::answer_link). The origin keeps pages out; the
 /// handshake, with the key the extension paired by, is the proof.
-async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>) {
+async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>, door: crate::tunnel::Door) {
     let upgrade = head.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
     let Some(key) = head.header("sec-websocket-key").filter(|_| upgrade) else {
         return refuse(&mut stream, "400 Bad Request", "Not a WebSocket").await;
@@ -590,7 +595,7 @@ async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>)
     // The tunnel's side: frames to it, and its frames back as binary messages. Bounded as the relay's conns are.
     let (to_tunnel, frames) = mpsc::channel::<Vec<u8>>(1024);
     let (from_tunnel, mut outgoing) = mpsc::channel::<Vec<u8>>(1024);
-    let tunnel = tokio::spawn(crate::tunnel::answer_link(web.zerod.clone(), from_tunnel, frames));
+    let tunnel = tokio::spawn(crate::tunnel::answer_link(web.zerod.clone(), from_tunnel, frames, door));
     let (pongs, mut ponged) = mpsc::unbounded_channel::<Vec<u8>>();
     let writer = tokio::spawn(async move {
         loop {

@@ -743,7 +743,7 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     let _ = send.send(Message::Text(close));
                 }
             }
-            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false, false, false))),
+            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, Door::Relay))),
             Some(said) = from_conns.recv() => {
                 if send.send(Message::Text(said)).is_err() {
                     return ended("The relay closed the connection", up, limited);
@@ -910,7 +910,7 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
         *direct.entry(from).or_default() += 1;
     }
     let (send, frames) = framed(stream);
-    answer(zerod.clone(), send, frames, true, true, false).await;
+    answer(zerod.clone(), send, frames, Door::Port).await;
     let mut direct = tunnel.direct.lock().unwrap();
     if let Some(count) = direct.get_mut(&from) {
         *count -= 1;
@@ -1083,10 +1083,8 @@ fn check(hash: [u8; 32]) -> String {
 /// A device connecting, through the relay or straight here (`direct`): the handshake as the Mac, then a phone with a
 /// code paired at once, a Mac with a code left for both users to say Pair, a device known served. A known device with
 /// a code on offer pairs again (a new level, or the other side removed this one), rather than being served.
-/// `port`: on the direct path's port, from anyone on the LAN or the tailnet; there the standalone takes no join and
-/// pairs Macs alone (a page can't open a TCP connection to it).
-/// `here`: the device is on this machine (the extension's `/link`, on loopback alone), so its links go to the local page.
-async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool, port: bool, here: bool) {
+async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, door: Door) {
+    let (direct, here, paired_only) = (door != Door::Relay, door == Door::Here, door == Door::Tailnet);
     let tunnel = &zerod.integrations.tunnel;
     // The direct path's handshakes under way, tunnel's and mesh's alike: past SHAKING_DIRECT a new one is closed (each
     // address has PER_ADDRESS at most). The relay's are counted by its conns' side (`host`), which closes the oldest.
@@ -1100,6 +1098,16 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
     };
     let Some(opening) = first_frame(&mut frames).await else { return shaken() };
+    // The tailnet's `/link` serves a paired extension's key alone: no member, machine or phone of the mesh there.
+    let meshes = |o: &[u8]| {
+        crate::mesh::link::marked(o)
+            || crate::mesh::pair::marked(o)
+            || crate::mesh::phone::admitting_phone(o)
+            || crate::mesh::phone::linking_phone(o)
+    };
+    if paired_only && meshes(&opening) {
+        return shaken();
+    }
     // A member's link (its first frame marked, mesh/link.rs), this Mac's mesh node answering it.
     if let Some(node) = zerod.mesh.linking().filter(|_| crate::mesh::link::marked(&opening)) {
         let linked = crate::mesh::node::answering(&node, &opening, (send.clone(), frames)).await;
@@ -1162,7 +1170,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     // A browser joining by the Secret Key or a member's approval (join.rs): the standalone's only. Zero's own build ignores
     // message 1's payload, as before.
     if crate::own::isolated()
-        && !port
+        && matches!(door, Door::Relay | Door::Here)
         && let Some(way) = crate::join::way(&opening)
     {
         let shook = match tunnel.key() {
@@ -1203,9 +1211,11 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let devices = &zerod.integrations.devices;
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
-    let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
+    // Over the tailnet a code is neither taken nor spent: pairing stays on loopback and the relay.
+    let offer = hello.code.as_deref().filter(|_| !paired_only).and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
     // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
-    let allowed = |kind: Kind| !crate::own::isolated() || kind != Kind::Phone;
+    // Over the tailnet, Zero for Chrome alone.
+    let allowed = |kind: Kind| (!crate::own::isolated() || kind != Kind::Phone) && (!paired_only || kind == Kind::Extension);
     // A link refused after its handshake: one line in zerod's log, by the name kept for it or the one it said.
     let refused = |why: &str| {
         let kept = devices.list().into_iter().find(|d| d.key == device).map(|d| d.name);
@@ -1214,6 +1224,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let Some((level, meant)) = offer else {
         let kept = devices.list().into_iter().find(|d| d.key == device);
         match (&known, &kept) {
+            (Some(known), _) if !allowed(known.kind) && paired_only => refused("only Zero for Chrome links over the tailnet"),
             (Some(known), _) if !allowed(known.kind) => refused("a phone, which this build doesn't serve"),
             (None, Some(_)) => refused("its level is Never"),
             (None, None) => refused("a key this machine doesn't know, and no pair code taken"),
@@ -1245,7 +1256,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     if says_mac || says_browser || says_extension || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
         return refused("its hello's kind isn't its pair code's, or this build doesn't serve it");
     }
-    if port && crate::own::isolated() && kind != Kind::Mac {
+    if door == Door::Port && crate::own::isolated() && kind != Kind::Mac {
         return refused("a pair code on the direct path pairs a Mac alone in this build");
     }
     // A browser's name is its page's (its browser and system), an extension's what the user named it: plain text.
@@ -1291,9 +1302,24 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     serve(zerod, reader, writer, device, kind, via(direct), here).await
 }
 
-/// Zero for Chrome's link build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
-pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>) {
-    answer(zerod, send, frames, true, false, true).await
+/// Where a device's link came in, for `answer`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Door {
+    /// Through the relay.
+    Relay,
+    /// The direct path's port, from anyone on the LAN or the tailnet: there the standalone takes no join and pairs Macs
+    /// alone (a page can't open a TCP connection to it).
+    Port,
+    /// Zero for Chrome's `/link` on this machine's loopback: its links go to the local page.
+    Here,
+    /// Zero for Chrome's `/link` through Tailscale Serve, from another machine: a paired extension's key alone, served as a
+    /// relay link is (remote). No pairing, join or mesh there: the tailnet may hold others' shared devices.
+    Tailnet,
+}
+
+/// Zero for Chrome's link build (web.rs's `/link`), on this machine (`Here`) or over the tailnet (`Tailnet`).
+pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>, door: Door) {
+    answer(zerod, send, frames, door).await
 }
 
 fn via(direct: bool) -> &'static str {

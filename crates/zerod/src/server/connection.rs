@@ -698,8 +698,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             // The version of Zero for Chrome this zerod ships: an older link build reloads itself from the folder
             // the install put it in (scripts/install-zerod.sh, apps/chrome-link/link.js).
+            // And this Mac's tailnet name while Tailscale serves its bridge: a Chrome on another machine links there first.
             if request.id.is_some() {
-                let _ = out.send(json!({"id": request.id, "ok": true, "result": {"version": crate::browser::EXTENSION_VERSION}}));
+                let mut result = json!({"version": crate::browser::EXTENSION_VERSION});
+                if let Some(name) = zerod.integrations.tailscale.name() {
+                    result["tailnet"] = json!(name);
+                }
+                let _ = out.send(json!({"id": request.id, "ok": true, "result": result}));
             }
             continue;
         }

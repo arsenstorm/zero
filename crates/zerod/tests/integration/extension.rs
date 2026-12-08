@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
-use crate::standalone::{Socket, paired, served_with};
+use crate::standalone::{Socket, TAILNET, fake_tailscale, paired, served_with};
 use crate::tunnel::Phone;
 
 const NAME: &str = "Chrome on macOS";
@@ -34,8 +34,15 @@ async fn link_from(page: &mut Socket) -> zerod::tunnel::Invite {
 
 /// A WebSocket to `/link` with `headers`: its binary messages as frames, both ways. None: refused.
 async fn link_socket(port: u16, headers: &[String]) -> Option<(mpsc::UnboundedSender<Vec<u8>>, mpsc::UnboundedReceiver<Vec<u8>>)> {
+    link_socket_at(port, &format!("127.0.0.1:{port}"), headers).await
+}
+
+/// The same with `host` as its Host: the tailnet's name, with Tailscale's headers among `headers`.
+async fn link_socket_at(
+    port: u16, host: &str, headers: &[String],
+) -> Option<(mpsc::UnboundedSender<Vec<u8>>, mpsc::UnboundedReceiver<Vec<u8>>)> {
     let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let (send, mut receive) = zerod::websocket::over(stream, &format!("127.0.0.1:{port}"), "/link", headers).await.ok()?;
+    let (send, mut receive) = zerod::websocket::over(stream, host, "/link", headers).await.ok()?;
     let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
     let (arrived, frames) = mpsc::unbounded_channel::<Vec<u8>>();
     tokio::spawn(async move {
@@ -60,7 +67,24 @@ async fn link_socket(port: u16, headers: &[String]) -> Option<(mpsc::UnboundedSe
 
 /// The extension's end of a link: the handshake with the standalone's key pinned, `hello` in message 3.
 async fn extension(port: u16, theirs: [u8; 32], key: &zerod::noise::Key, hello: Value) -> Option<Phone> {
-    let (send, mut frames) = link_socket(port, &[extension_origin()]).await?;
+    shake(link_socket(port, &[extension_origin()]).await?, theirs, key, hello).await
+}
+
+/// The same handshake over the tailnet's `/link`, as Tailscale passes it on, with `origin`.
+async fn over_tailnet(port: u16, origin: &str, theirs: [u8; 32], key: &zerod::noise::Key, hello: Value) -> Option<Phone> {
+    shake(link_socket_at(port, TAILNET, &tailnet_headers(origin)).await?, theirs, key, hello).await
+}
+
+fn tailnet_headers(origin: &str) -> Vec<String> {
+    let mut headers = vec!["X-Forwarded-For: 100.64.0.7".to_string(), format!("X-Forwarded-Host: {TAILNET}")];
+    headers.extend((!origin.is_empty()).then(|| origin.to_string()));
+    headers
+}
+
+async fn shake(
+    (send, mut frames): (mpsc::UnboundedSender<Vec<u8>>, mpsc::UnboundedReceiver<Vec<u8>>), theirs: [u8; 32], key: &zerod::noise::Key,
+    hello: Value,
+) -> Option<Phone> {
     let mut handshake = zerod::noise::Handshake::new(true, key.clone());
     send.send(handshake.write(&[]).unwrap()).ok()?;
     let answer = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.ok()??;
@@ -768,4 +792,90 @@ async fn a_paired_extensions_popup_links_to_the_local_page_and_turns_look_only_o
     assert!(settings.starts_with("http://127.0.0.1:") && settings.ends_with("/settings/browsers"), "{links}");
     link.call(json!({"op": "browserLookOnlyOn"})).await.expect("its switch on");
     assert!(zerod.browsers.is_look_only(&device));
+}
+
+/// The standalone served on the tailnet (Tailscale's fake CLI serving its bridge), its page paired.
+async fn on_tailnet(name: &str) -> (u16, zerod::server::Zerod, Socket) {
+    let (port, zerod, page) = served_page(name).await;
+    zerod.integrations.tailscale.use_program(fake_tailscale(&format!("{name}-cli")));
+    zerod.integrations.tailscale.serve().await.expect("served on the tailnet");
+    (port, zerod, page)
+}
+
+/// The settings link the popup gets: the console's for a Chrome elsewhere, this machine's page for one here.
+async fn settings_link(link: &mut Phone) -> String {
+    let links = link.call(json!({"op": "browserLinks"})).await.expect("its links");
+    links["settings"].as_str().unwrap_or_else(|| panic!("{links}")).to_string()
+}
+
+/// Option A (build-dev/web/plan-browser-tailnet.md): a Chrome on another machine, paired already, links over the
+/// tailnet's `/link` by its key, and is served as a relay link is: remote, its links to the console. The attach
+/// answer names the tailnet only while Tailscale serves this bridge, so the extension learns it from zerod alone.
+#[tokio::test]
+async fn a_paired_chrome_elsewhere_links_over_the_tailnet_and_is_remote() {
+    let (port, zerod, mut page) = on_tailnet("ext-tailnet").await;
+    let (mut here, key, device) = paired_extension(port, &mut page).await;
+    let attached = here.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached here");
+    assert_eq!(attached["tailnet"], TAILNET, "{attached}");
+    assert!(settings_link(&mut here).await.starts_with("http://127.0.0.1:"), "here: this machine's page");
+    drop(here);
+
+    let theirs = zerod.integrations.tunnel.key().unwrap().public();
+    let origin = extension_origin();
+    let mut link = over_tailnet(port, &origin, theirs, &key, json!({"name": NAME, "kind": "extension"})).await.expect("the tailnet's link");
+    link.call(json!({"op": "hello"})).await.expect("served by its key over the tailnet");
+    link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached over the tailnet");
+    assert_eq!(connected(&zerod, &device).await["name"], NAME);
+    assert!(settings_link(&mut link).await.starts_with("https://console.withzero.dev"), "remote: the console");
+    drop(link);
+
+    // Served no more: the attach answer names no tailnet, and the name is no name of this server's.
+    zerod.integrations.tailscale.stop().await.unwrap();
+    let mut here = extension(port, theirs, &key, json!({"name": NAME, "kind": "extension"})).await.unwrap();
+    let attached = here.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached here");
+    assert_eq!(attached.get("tailnet"), None, "{attached}");
+    assert!(link_socket_at(port, TAILNET, &tailnet_headers(&origin)).await.is_none());
+}
+
+/// The user's tailnet has devices shared in from another account: being on it proves nothing. A client there that
+/// forges the extension's Origin is refused unless its key is a paired extension's: an unknown key is told it's
+/// forgotten and closed, a page's browser key and any other origin are refused too.
+#[tokio::test]
+async fn a_forged_extension_origin_with_no_paired_key_is_refused_on_the_tailnet() {
+    let (port, zerod, mut page) = on_tailnet("ext-tailnet-forged").await;
+    let theirs = link_from(&mut page).await.key;
+    let origin = extension_origin();
+    let mut stranger =
+        over_tailnet(port, &origin, theirs, &zerod::noise::Key::random(), json!({"name": "x", "kind": "extension"})).await.unwrap();
+    assert_eq!(stranger.line().await, Some(json!({"forgotten": true})));
+    assert!(stranger.closes(Duration::from_secs(5)).await, "then closed");
+
+    // A browser paired here (a page's key, kind Browser) is no extension: not served on this route.
+    let offered = zerod::tunnel::op(&zerod, "pairCode", json!({"level": "work", "kind": "browser"})).await.unwrap();
+    let code = zerod::tunnel::Invite::parse(offered["link"].as_str().unwrap()).unwrap().code;
+    let browser = zerod::noise::Key::random();
+    let mut paired_here = extension(port, theirs, &browser, json!({"name": "Laptop", "kind": "browser", "code": code})).await.unwrap();
+    paired_here.call(json!({"op": "hello"})).await.expect("a browser paired on loopback");
+    let mut wrong = over_tailnet(port, &origin, theirs, &browser, json!({"name": "Laptop", "kind": "browser"})).await.unwrap();
+    assert_eq!(wrong.call(json!({"op": "hello"})).await, Err("closed".into()));
+
+    let another = "Origin: chrome-extension://giejnhcegjmbeifdjmgonopallmoahje".to_string();
+    for other in [format!("Origin: https://{TAILNET}"), another, String::new()] {
+        assert!(link_socket_at(port, TAILNET, &tailnet_headers(&other)).await.is_none(), "{other}");
+    }
+}
+
+/// Pairing stays on loopback and the relay: a valid extension code sent over the tailnet pairs nothing and isn't
+/// spent there, so it still pairs on loopback after.
+#[tokio::test]
+async fn the_tailnet_link_pairs_nothing_and_spends_no_code() {
+    let (port, zerod, mut page) = on_tailnet("ext-tailnet-code").await;
+    let invite = link_from(&mut page).await;
+    let key = zerod::noise::Key::random();
+    let before = zerod.integrations.devices.list().len();
+    let mut tried = over_tailnet(port, &extension_origin(), invite.key, &key, hello(&invite.code)).await.unwrap();
+    assert_eq!(tried.call(json!({"op": "hello"})).await, Err("closed".into()));
+    assert_eq!(zerod.integrations.devices.list().len(), before, "nothing paired over the tailnet");
+    let mut here = extension(port, invite.key, &key, hello(&invite.code)).await.unwrap();
+    here.call(json!({"op": "hello"})).await.expect("the code still pairs on loopback");
 }
