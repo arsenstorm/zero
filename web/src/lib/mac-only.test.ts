@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dockNeeds, whereTo } from "./mac-only";
+import { chromeVars, dockNeeds, whereTo } from "./mac-only";
 import type { BoardRow } from "./zero";
 
 const menu = (item: string) => whereTo({ type: "menu", item });
@@ -11,6 +11,25 @@ test("the Mac's menu items: New Task, Settings, Back and Forward in history, Go 
   expect(menu("forward")).toBe("forward");
   expect(menu("find")).toBe("find");
   expect(menu("print")).toBeNull();
+});
+
+test("the window's chrome, as the app measured it, places the band; a broken one changes nothing", () => {
+  const lights = { x: 13, y: 13, width: 52, height: 12 };
+  expect(chromeVars({ type: "chrome", band: 38, lights })).toEqual({
+    "--band": "38px",
+    "--lights-end": "65px",
+    "--lights-mid": "19px",
+  });
+  expect(
+    chromeVars({ type: "chrome", band: 52, lights: { ...lights, x: 20.5 } })
+  ).toEqual({
+    "--band": "52px",
+    "--lights-end": "72.5px",
+    "--lights-mid": "19px",
+  });
+  expect(chromeVars({ type: "chrome", band: 38 })).toBeNull();
+  expect(chromeVars({ type: "chrome", band: "38px", lights })).toBeNull();
+  expect(chromeVars({ type: "chrome", band: -1, lights })).toBeNull();
 });
 
 test("a zero:// link opens a path of this page, never another site", () => {

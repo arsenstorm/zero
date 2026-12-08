@@ -126,7 +126,7 @@ if (
 // The mock's stand-in for Zero for Mac (`?mac=1`, kept for the tab): the same console bridge, and the app's events
 // fired from the console: zeroMac.menu("find"), zeroMac.menu("back"), zeroMac.go("/later"), zeroMac.open("s1"),
 // zeroMac.answer("a1", 0), zeroMac.answer("a1", undefined, "Later"), zeroMac.reply("s1", "Go on") (a notification's),
-// zeroMac.fullscreen(true), zeroMac.key(false) (the window in the back), zeroMac.pair() (within 3 s of the page's
+// zeroMac.fullscreen(true), zeroMac.chrome(52, 20) (the window measured another way), zeroMac.key(false) (the window in the back), zeroMac.pair() (within 3 s of the page's
 // needPair; zeroMac.pair("000000") for a code refused). Behind the page, a picture of a desktop as the window's
 // sidebar material blurs it, so the page's see-through places show.
 if (
@@ -139,17 +139,25 @@ if (
   (window as WithBridge).webkit = {
     messageHandlers: {
       zero: {
-        postMessage: (m) => console.info("zero mac ←", JSON.stringify(m)),
+        postMessage: (m) => {
+          console.info("zero mac ←", JSON.stringify(m));
+          // As the app: the window's chrome measured, after each ready.
+          if (m.type === "ready") {
+            setTimeout(() => tell({ type: "chrome", ...chrome }));
+          }
+        },
       },
     },
   };
   const tell = (detail: Record<string, unknown>) =>
     dispatchEvent(new CustomEvent("zero-shell", { detail }));
+  // Where the lights are painted and the band ends, sent as the app's `chrome`; zeroMac.chrome(52, 20) tries others.
+  const chrome = { band: 38, lights: { x: 13, y: 13, width: 52, height: 12 } };
   // The window's traffic lights, painted where the app's sit (centred in its 38 px compact band, 13 to 65 px in), gone
   // in full screen.
   const lights = document.createElement("div");
   lights.style.cssText =
-    "position:fixed;left:13px;top:13px;z-index:9999;display:flex;gap:8px;pointer-events:none";
+    "position:fixed;left:var(--fake-x,13px);top:var(--fake-y,13px);z-index:9999;display:flex;gap:8px;pointer-events:none";
   const desktop = document.createElement("div");
   desktop.style.cssText =
     "position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(120deg,#c56b3e,#3e6bc5 55%,#6bc59a);filter:blur(40px) saturate(0.6)";
@@ -179,6 +187,14 @@ if (
       go: (to: string) => tell({ type: "go", to }),
       open: (session: string) => tell({ type: "open", session }),
       fullscreen: (on: boolean) => tell({ type: "fullscreen", on }),
+      // Another band and lights' place (a regular toolbar's 52 px, lights 20 px in), as the app would measure them.
+      chrome: (band = 38, x = 13) => {
+        chrome.band = band;
+        chrome.lights = { x, y: band / 2 - 6, width: 52, height: 12 };
+        lights.style.setProperty("--fake-x", `${x}px`);
+        lights.style.setProperty("--fake-y", `${band / 2 - 6}px`);
+        tell({ type: "chrome", ...chrome });
+      },
       key: (on: boolean) => tell({ type: "key", on }),
       // The mock's code, as the app reads it from zerod after the page's needPair.
       pair: (code = "483920") => tell({ type: "pair", code }),

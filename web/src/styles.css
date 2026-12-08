@@ -739,12 +739,17 @@ html:is([data-app], [data-mac])
    page's title bar share a 38 px band at the top (a compact toolbar's, components/mac-band.tsx); the rail and the card
    start under it, and the app moves the window from its empty places. Full screen has no lights, and no band. */
 html[data-mac]:not([data-fullscreen]) [data-slot="sidebar-wrapper"] {
-  padding-top: 38px;
+  padding-top: var(--band);
 }
 /* Behind the page, the window's sidebar material (an NSVisualEffectView): the band, the rail and the margins show it
    under ZeroApp's tint (WorkspaceView's Theme.railTint); the task list and the card stay opaque. The body paints the
    tint once, as the page's canvas. */
 :root[data-mac] {
+  /* The band's height, where the traffic lights end and their middle: the app sends the real ones (its `chrome`,
+     lib/mac-only.ts); until then a compact toolbar's, as measured on the user's screen (2026-12-08). */
+  --band: 38px;
+  --lights-end: 65px;
+  --lights-mid: 19px;
   --shell: rgb(236 236 236 / 0.6);
   /* Selected words in the Mac's neutral grey (ZeroApp's Theme.selection; the body's selection: class). */
   --selection: rgb(209 209 209);

@@ -10,14 +10,16 @@ export default function MacBand({
   slot: (el: HTMLElement | null) => void;
 }) {
   return (
-    <div className="fixed inset-x-0 top-0 z-30 h-[38px]">
-      <div className="absolute top-[5px] left-[76px] flex gap-0.5">
+    // Laid out from the window's own measures (styles.css --band, --lights-end, --lights-mid): the buttons 11 px after
+    // the lights, everything centred on them.
+    <div className="fixed inset-x-0 top-0 z-30 h-(--band)">
+      <div className="absolute top-[calc(var(--lights-mid)-14px)] left-[calc(var(--lights-end)+11px)] flex gap-0.5">
         <Step by={-1} />
         <Step by={1} />
       </div>
       {/* From the page's left edge (the rail's 48 px, the sidebar, the card's stroke), clear of the buttons. */}
       <div
-        className="absolute inset-y-0 right-1 left-[max(142px,calc(49px+var(--sidebar-width)))] transition-[left] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] group-data-resizing/sidebar-wrapper:transition-none motion-reduce:transition-none"
+        className="absolute top-0 right-1 left-[max(calc(var(--lights-end)+77px),calc(49px+var(--sidebar-width)))] h-[calc(2*var(--lights-mid))] transition-[left] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] group-data-resizing/sidebar-wrapper:transition-none motion-reduce:transition-none"
         ref={slot}
       />
     </div>
