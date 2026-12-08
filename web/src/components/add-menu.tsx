@@ -81,6 +81,9 @@ export default function AddMenu({
   );
 }
 
+// A list to pick from in the menu (the folder's files, the scratchpads): a fixed height, so the menu never jumps.
+const pickList = "h-[264px] overflow-y-auto overscroll-contain";
+
 // Plain buttons in the menu's look: the row's fill on hover and on a key's focus (Base UI marks only its own items).
 const keyed =
   "hover:bg-menu-hover hover:text-menu-hot focus-visible:bg-menu-hover focus-visible:text-menu-hot";
@@ -183,10 +186,7 @@ function Files({
           </button>
         ) : null}
       </Header>
-      <ul
-        aria-label="Files"
-        className="h-[264px] overflow-y-auto overscroll-contain"
-      >
+      <ul aria-label="Files" className={pickList}>
         {problem ? (
           <li className="text-red px-2 py-2 text-[13px]">{problem}</li>
         ) : null}
@@ -290,10 +290,7 @@ function Pads({
           value={query}
         />
       </Header>
-      <ul
-        aria-label="Scratchpads"
-        className="h-[264px] overflow-y-auto overscroll-contain"
-      >
+      <ul aria-label="Scratchpads" className={pickList}>
         {!found.length && (
           <li
             className={`px-2 py-2 text-[13px] ${!list && problem ? "text-red" : "text-faint"}`}

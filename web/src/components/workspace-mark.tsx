@@ -127,3 +127,7 @@ export function WorkspaceMark({
 WorkspaceMark.Skeleton = () => (
   <SkeletonBox height={30} radius={8} width={30} />
 );
+
+// A pick of a workspace's icon or colour (New workspace, Edit): a square that rises when it's the one picked.
+export const pickCell =
+  "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";

@@ -9,6 +9,7 @@ import {
 } from "./ui/dialog";
 import { button, field, fieldLabel, primary } from "./ui/look";
 import {
+  pickCell,
   WorkspaceGlyph,
   workspaceColors,
   workspaceIcons,
@@ -106,9 +107,6 @@ export default function EditWorkspace({
   );
 }
 
-const cell =
-  "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
-
 function GlyphCell({
   icon,
   chosen,
@@ -123,7 +121,7 @@ function GlyphCell({
     <button
       aria-label={icon}
       aria-pressed={chosen}
-      className={cell}
+      className={pickCell}
       onClick={click}
       type="button"
     >
@@ -146,7 +144,7 @@ function ColorCell({
     <button
       aria-label={color || "No colour"}
       aria-pressed={chosen}
-      className={cell}
+      className={pickCell}
       onClick={click}
       type="button"
     >

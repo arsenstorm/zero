@@ -14,6 +14,7 @@ import {
 import { PhoneBar } from "../components/phone-bar";
 import { pageTitle, primary } from "../components/ui/look";
 import {
+  pickCell,
   WorkspaceGlyph,
   workspaceColors,
   workspaceIcons,
@@ -29,8 +30,6 @@ export const Route = createFileRoute("/workspaces/new")({
 
 const label = "px-0.5 text-[13px] font-medium text-muted md:text-xs";
 const well = "flex flex-wrap gap-1 rounded-xl bg-well p-1.5";
-const cell =
-  "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
 
 // A workspace zerod refused: its name, icon and colour, for the form the next time it opens.
 let refused: { name: string; glyph: string; color: string } | null = null;
@@ -127,7 +126,7 @@ function NewWorkspace() {
               <button
                 aria-label="No colour"
                 aria-pressed={!color}
-                className={cell}
+                className={pickCell}
                 onClick={noColor}
                 type="button"
               >
@@ -176,7 +175,7 @@ function IconCell({
     <button
       aria-label={icon.replace(NUMBER_SUFFIX, "").replaceAll("-", " ")}
       aria-pressed={chosen}
-      className={cell}
+      className={pickCell}
       onClick={click}
       type="button"
     >
@@ -205,7 +204,7 @@ function ColorCell({
     <button
       aria-label={name}
       aria-pressed={chosen}
-      className={cell}
+      className={pickCell}
       onClick={click}
       type="button"
     >
