@@ -482,7 +482,7 @@ function TaskPage() {
   }, []);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
   // Drawn with the name: a task the list knows has its ⋯ before its conversation is read, so nothing arrives after.
-  const menu = (conversation || own || row) && (
+  const menu = [conversation, own, row].some(Boolean) && (
     <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
   );
   const shows = showsConversation(conversation, away, !!missing);

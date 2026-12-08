@@ -159,14 +159,14 @@ const keepPlace = (
   task: string,
   el: HTMLElement,
   atEnd: boolean,
-  rows: Iterable<Element>
+  shown: Iterable<Element>
 ) => {
   places.delete(task);
   if (atEnd) {
     return;
   }
   const view = el.getBoundingClientRect().top;
-  for (const row of rows) {
+  for (const row of shown) {
     // An item's id, never one a menu or popup made for itself.
     const marked = row.id
       ? row
