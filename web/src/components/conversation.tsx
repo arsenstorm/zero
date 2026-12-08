@@ -152,6 +152,34 @@ const watchLive = (on: () => void) => {
     media.removeEventListener("change", on);
   };
 };
+// Where each task was left, read up its page: the first row in view that has an item's id, and how far under the
+// page's top it was. None at the end.
+const places = new Map<string, { id: string; at: number }>();
+const keepPlace = (
+  task: string,
+  el: HTMLElement,
+  atEnd: boolean,
+  rows: Iterable<Element>
+) => {
+  places.delete(task);
+  if (atEnd) {
+    return;
+  }
+  const view = el.getBoundingClientRect().top;
+  for (const row of rows) {
+    // An item's id, never one a menu or popup made for itself.
+    const marked = row.id
+      ? row
+      : [...row.querySelectorAll("[id]")].find(
+          (n) => !n.id.startsWith("base-ui")
+        );
+    const top = marked?.getBoundingClientRect().top;
+    if (marked && top !== undefined && top >= view) {
+      places.set(task, { id: marked.id, at: top - view });
+      return;
+    }
+  }
+};
 // Read out only in a tab in front, with motion allowed: hidden or reduced, everything shows at once.
 const isLive = () =>
   document.visibilityState === "visible" && !reduced().matches;
@@ -506,13 +534,6 @@ export function Conversation({
       return !failed;
     });
   }, [conversation.id, earlier, earlierError, hold]);
-  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in.
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, []);
   // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
   const target = useRouterState({ select: (s) => s.location.hash });
   const reached = useRef<string | null>(null);
@@ -667,6 +688,32 @@ export function Conversation({
       ? { row, top: row.getBoundingClientRect().top }
       : null;
   }, []);
+  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in; or, left read
+  // up the page, where it was (the Mac's ScrollMemory): its first row in view at the same height, before the paint.
+  // ponytail: a row let go since (zerod keeps a left task's newest page) opens at the end; jump to it as the rail does
+  // if far-up places matter.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    const place = places.get(conversation.id);
+    const row = place
+      ? document.querySelector(`#${CSS.escape(place.id)}`)
+      : null;
+    if (!(place && row && el.contains(row))) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    pinned.current = false;
+    nudge(
+      el,
+      row.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        place.at
+    );
+    mark();
+  }, [conversation.id, mark]);
   useEffect(() => {
     const el = scroller.current;
     const at = page.current;
@@ -837,6 +884,12 @@ export function Conversation({
       const below = el.scrollHeight - el.scrollTop - el.clientHeight;
       pinned.current = below < 40 && !later;
       mark();
+      keepPlace(
+        conversation.id,
+        el,
+        pinned.current,
+        page.current?.children ?? []
+      );
       onBelow?.(Math.max(0, below));
       // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
       if (lifting.current) {
@@ -847,7 +900,7 @@ export function Conversation({
         giveBack();
       }
     },
-    [later, mark, onBelow, giveBack]
+    [later, mark, onBelow, giveBack, conversation.id]
   );
   const retryEarlier = useCallback(() => setEarlierError(null), []);
   const toEnd = useCallback(async () => {
