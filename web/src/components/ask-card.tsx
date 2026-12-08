@@ -32,7 +32,7 @@ import {
 import { LinearChange, LinearTitle } from "./linear-write";
 import { Linked, RefsFor } from "./prose";
 import { Icon } from "./ui/icon";
-import { button, field, primary } from "./ui/look";
+import { button, field, primary, wordLink } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 
 const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
@@ -623,7 +623,7 @@ function About({ ask, said }: { ask: Ask; said?: string }) {
     <p className="text-muted text-[13px] text-pretty wrap-anywhere">
       About{" "}
       <Link
-        className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
+        className={wordLink}
         hash={ask.about.item}
         params={{ id: askTask(ask) }}
         // The ask it came from, for the conversation's way back to it ("Back to the ask").

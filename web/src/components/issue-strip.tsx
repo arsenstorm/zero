@@ -501,6 +501,10 @@ function Wash({ on, children }: { on?: boolean; children: ReactNode }) {
   );
 }
 
+// A cell's link (its ticket, its pull request): medium on a dashed underline, in the cell's own colour.
+const cellLink =
+  "decoration-muted relative shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]";
+
 // The ticket: a link where Zero knows its page (Linear's, by its team: zerod's linearTeams), else its name.
 function Ticket({ ticket, url }: { ticket: string; url: string | null }) {
   if (!url) {
@@ -511,11 +515,7 @@ function Ticket({ ticket, url }: { ticket: string; url: string | null }) {
     );
   }
   return (
-    <Anchor
-      className="decoration-muted relative shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
-      href={url}
-      title={url}
-    >
+    <Anchor className={cellLink} href={url} title={url}>
       {ticket}
     </Anchor>
   );
@@ -619,11 +619,7 @@ function Pr({ url }: { url: string }) {
   const [, repo, number] = url.match(PULL) ?? [];
   const label = repo ? `${repo}#${number}` : url;
   return (
-    <Anchor
-      className="decoration-muted relative shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
-      href={url}
-      title={url}
-    >
+    <Anchor className={cellLink} href={url} title={url}>
       {label}
     </Anchor>
   );

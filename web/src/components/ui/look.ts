@@ -93,3 +93,6 @@ export const searchInput =
 // A link in a property's words (AGENTS.md): medium weight on a dashed underline, no icon, no blue.
 export const propertyLink =
   "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+// The same in a conversation's or a card's smaller words: ink, its underline closer and darker.
+export const wordLink =
+  "text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150";

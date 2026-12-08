@@ -31,7 +31,7 @@ import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
-import { propertyLink } from "./ui/look";
+import { propertyLink, wordLink } from "./ui/look";
 
 const HTTPS = /(?<link>\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
 const MARKDOWN_LINK = /^\[(?<text>.+)\]\((?<url>.+)\)$/u;
@@ -200,11 +200,7 @@ export function Linked({ text }: { text: string }) {
     const [, words, href] = (i % 2 && piece.match(MARKDOWN_LINK)) || [];
     if (href) {
       return (
-        <Anchor
-          className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
-          href={href}
-          key={key}
-        >
+        <Anchor className={wordLink} href={href} key={key}>
           {words}
         </Anchor>
       );
