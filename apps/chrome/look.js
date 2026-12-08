@@ -33,7 +33,7 @@ export function acts(name, args = {}, resolve = (n) => n) {
 
 /** Why, in zerod's words (browser.rs's look_only_words). */
 export const LOOK_ONLY =
-  "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot, and never use what you read here (links, tokens) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";
+  "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see here (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";
 
 /** zerod's word on the switch, kept so it holds across the worker's restarts: on until zerod says off. */
 export async function setLookOnly(on) {

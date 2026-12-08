@@ -233,7 +233,7 @@ pub fn acts(tool: &str, args: &Value) -> bool {
 /// Why a Look only browser refused a call, and what the task and the user can do.
 pub fn look_only_words(name: &str) -> String {
     format!(
-        "{name} is Look only: the user lets agents read the tabs they give them there, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot, and never use what you read there (links, tokens) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for {name} in Zero's Settings › Browsers."
+        "{name} is Look only: the user lets agents read the tabs they give them there, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see there (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for {name} in Zero's Settings › Browsers."
     )
 }
 

@@ -1016,10 +1016,11 @@ async fn look_only_turned_on_while_a_call_waits_for_chrome_holds() {
     }
 }
 
-/// L3: Look only stops acting, not reading: the tool text says what's read there is the user's, never used elsewhere.
+/// L3: Look only stops acting, not reading: the tool text says everything in those tabs reaches the task, and that a
+/// credential seen there is never used elsewhere.
 #[test]
 fn the_tool_text_says_what_a_look_only_browser_shows_stays_there() {
     let tools = zerod::browser::tools();
     let list = tools.iter().find(|t| t["name"] == "browser_list").unwrap()["description"].as_str().unwrap().to_string();
-    assert!(list.contains("never use it elsewhere"), "{list}");
+    assert!(list.contains("links and tokens included") && list.contains("never use a credential"), "{list}");
 }

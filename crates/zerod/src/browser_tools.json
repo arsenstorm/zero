@@ -606,7 +606,7 @@
  },
  {
   "name": "browser_list",
-  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, and Firefox when it's under Zero's remote control), and which one this task uses. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling) and never clicks, types, navigates, opens tabs, fills forms or runs scripts. Look only stops acting there, not reading: what a task reads in those tabs (links, tokens in a page or an address, what a screenshot shows) is the user's, so never use it elsewhere (another browser, curl, a message) unless the user asks.",
+  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, and Firefox when it's under Zero's remote control), and which one this task uses. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling) and never clicks, types, navigates, opens tabs, fills forms or runs scripts. Look only stops acting, not reading: everything in those tabs reaches the task, links and tokens included. Report what you read, but never use a credential you see there (a sign-in or impersonation link, a token, a one-time URL) elsewhere, in another browser or with curl, unless the user asks.",
   "inputSchema": {
    "type": "object",
    "properties": {},
