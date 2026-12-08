@@ -51,13 +51,20 @@ export function TopBar({
   const slot = useContext(TitleSlot);
   let place = "h-[42px] shrink-0 px-5 pt-2 pb-1 max-md:hidden";
   if (slot) {
-    place = "h-full px-5";
+    place = "h-full pr-5";
   } else if (over) {
     place +=
       " pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto";
   }
   const bar = (
     <header className={`flex items-center gap-3 ${place}`} data-top-bar>
+      {/* In the band, ZeroApp's line between the sidebar and the title: over the sidebar's edge, the name 19 px past it. */}
+      {slot ? (
+        <span
+          aria-hidden
+          className="bg-stroke mr-[7px] -ml-px h-4 w-px shrink-0"
+        />
+      ) : null}
       <Skeleton
         className="min-w-0"
         data={title}

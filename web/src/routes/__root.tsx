@@ -308,7 +308,8 @@ function App() {
     <TooltipProvider>
       <TitleSlot.Provider value={band ? slot : null}>
         {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
-          window's edges. The Inbox and Settings have sidebars of their own. */}
+          window's edges; in Zero for Mac right under its band, as ZeroApp's. The Inbox and Settings have sidebars of their
+          own. */}
         {/* A phone on its side: clear of the notch and the corners at either end. */}
         <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
           {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
@@ -326,7 +327,7 @@ function App() {
           ) : null}
           <Rail />
           <Places />
-          <div className="md:border-stroke relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
+          <div className="md:border-stroke band:md:mt-0! relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
             {side}
             <main
               className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"

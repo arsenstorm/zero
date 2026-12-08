@@ -230,9 +230,10 @@ export function Rail() {
     color = workspaceColors[draft?.color ?? ""];
   }
 
+  // In Zero for Mac its first item 50 px from the window's top, as ZeroApp's Rail: 12 under the 38 px band.
   return (
     <Sidebar
-      className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden"
+      className="band:pt-3! relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden"
       ref={rail}
       render={<nav aria-label="Places" />}
     >
