@@ -8,7 +8,8 @@ import WebKit
     NSMenuItemValidation
 {
     static let shared = Shell()
-    /// The height of the window's top band (the compact toolbar's) where the page's empty places move the window.
+    /// The height of the window's top band (the compact toolbar's) where the page's empty places move the window, until
+    /// `chrome()` measures it.
     static let band = 38
     private(set) var home = Home.console
     /// The port zerod answered on at launch, when the home is its page (not the console, nor a `start` override).
@@ -220,6 +221,8 @@ import WebKit
             detail["lights"] = ["x": css(lights.minX), "y": css(lights.minY), "width": css(lights.width), "height": css(lights.height)]
         }
         tell(detail)
+        // The drag script's band, measured too.
+        view.evaluateJavaScript("window.__zeroBand = \(detail["band"] ?? Self.band)")
     }
 
     /// The mouse's side buttons: Back and Forward, as the View menu's (Back only where the page has somewhere to go).
@@ -383,7 +386,7 @@ import WebKit
     /// the press keeps it.
     private static let drag = """
         addEventListener("mousedown", (e) => {
-          if (e.button !== 0 || e.defaultPrevented || e.clientY > \(band) || !(e.target instanceof Element)) return;
+          if (e.button !== 0 || e.defaultPrevented || e.clientY > (window.__zeroBand ?? \(band)) || !(e.target instanceof Element)) return;
           if (e.target.closest("a,button,input,textarea,select,label,summary,[contenteditable]:not([contenteditable=false]),[role=button],[role=tab],[role=menuitem],[role=separator],[role=slider],[draggable=true]")) return;
           if (!["auto", "default"].includes(getComputedStyle(e.target).cursor)) return;
           window.webkit.messageHandlers.zero.postMessage({ type: e.detail === 2 ? "zoom" : "drag" });
