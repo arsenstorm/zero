@@ -19,6 +19,8 @@ const loaded = () => must(skullet, "Skullet");
 // time from saved HTML with style attributes, which the console's CSP (style-src 'self') refuses; the sample draws the
 // first skeleton instead.
 // ponytail: forgets every shape before each mount, as 0.0.3 has no switch; use remember={false} once Skullet ships it.
+// Nor does it save one: patches/skullet@0.0.3.patch drops the saver, which measured the whole content as it mounted,
+// 250 ms after each change (each streamed word) and as it left (190 ms to leave a day's lead).
 export const Skeleton = ((props) => {
   const [{ forgetShapes }, { Skeleton: Drawn }] = loaded();
   forgetShapes();

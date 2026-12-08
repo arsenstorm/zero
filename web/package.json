@@ -52,6 +52,7 @@
     "vite": "^8.4.0"
   },
   "patchedDependencies": {
-    "@pierre/diffs@1.7.2": "patches/@pierre%2Fdiffs@1.7.2.patch"
+    "@pierre/diffs@1.7.2": "patches/@pierre%2Fdiffs@1.7.2.patch",
+    "skullet@0.0.3": "patches/skullet@0.0.3.patch"
   }
 }
