@@ -847,6 +847,23 @@ async fn heard(browser: &mut Client) -> Value {
     }
 }
 
+/// An extension's hello is answered with the version of Zero for Chrome this zerod ships (the one its install put in
+/// ~/.local/share/zero/chrome): an older one reloads itself from that folder (apps/chrome-link/link.js).
+#[tokio::test]
+async fn an_attach_is_answered_with_the_extension_version_zerod_ships() {
+    let (_home, socket) = zerod("browser-shipped").await;
+    let mut a = attached(&socket, "chrome-a").await;
+    let answer = loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), a.lines.next_line()).await.expect("an answer").unwrap().unwrap();
+        let heard: Value = serde_json::from_str(&line).unwrap();
+        if heard["id"] == "attach" {
+            break heard;
+        }
+    };
+    assert!(!zerod::browser::EXTENSION_VERSION.is_empty());
+    assert_eq!(answer["result"], json!({"version": zerod::browser::EXTENSION_VERSION}), "{answer}");
+}
+
 /// A look-only browser hears its switch as it attaches and as the user changes it; zerod refuses an acting call before
 /// the browser hears it, saying why and what the user can do, and sends what looks with the switch on the task.
 #[tokio::test]

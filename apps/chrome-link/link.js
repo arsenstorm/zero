@@ -49,6 +49,26 @@ export async function newKey() {
   };
 }
 
+// Dotted versions, compared number by number ("0.10" is newer than "0.9"; a missing part is 0).
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++)
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
+/** zerod ships `shipped` in the folder this build is loaded from (scripts/install-zerod.sh): when it's newer than this
+ * build, Chrome reloads it from there. Once per version, kept, so a folder that wasn't updated never loops. */
+export async function reloadFor(shipped) {
+  if (!shipped || !newer(shipped, chrome.runtime.getManifest().version))
+    return false;
+  const { reloadedFor } = await chrome.storage.local.get("reloadedFor");
+  if (reloadedFor === shipped) return false;
+  await chrome.storage.local.set({ reloadedFor: shipped });
+  chrome.runtime.reload();
+  return true;
+}
+
 export function linkPort() {
   const heard = [];
   const gone = [];
@@ -153,6 +173,9 @@ export function linkPort() {
         why: message.why,
         site: message.site,
       };
+    // The hello's answer: the version zerod ships.
+    else if (message.id === "attach" && message.ok)
+      reloadFor(message.result?.version).catch(() => {});
     else if (message.id?.chrome !== undefined)
       shown = {
         type: "reply",

@@ -696,8 +696,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             for session in zerod.browsers.take_waiting() {
                 zerod.daemon.tell_from_zero(&session, "Zero for Chrome is connected again: carry on with the browser work.");
             }
+            // The version of Zero for Chrome this zerod ships: an older link build reloads itself from the folder
+            // the install put it in (scripts/install-zerod.sh, apps/chrome-link/link.js).
             if request.id.is_some() {
-                let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+                let _ = out.send(json!({"id": request.id, "ok": true, "result": {"version": crate::browser::EXTENSION_VERSION}}));
             }
             continue;
         }

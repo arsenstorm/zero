@@ -259,3 +259,49 @@ test("a call zerod refused reaches the worker as it does through the native host
     site: "bank.com",
   });
 });
+
+test("zerod's answer to the hello reloads an older build once per version it ships", async () => {
+  const { reloadFor } = await import("./link.js");
+  const stored = {};
+  let reloads = 0;
+  globalThis.chrome = {
+    runtime: {
+      getURL: (path) => path,
+      getManifest: () => ({ version: "0.8.0" }),
+      reload: () => (reloads += 1),
+    },
+    storage: {
+      local: {
+        get: async (key) => ({ [key]: stored[key] }),
+        set: async (values) => Object.assign(stored, values),
+      },
+    },
+  };
+  for (const same of ["0.8.0", "0.7.9", "0.10", undefined, ""])
+    expect(await reloadFor(same)).toBe(same === "0.10");
+  expect(reloads).toBe(1);
+  expect(await reloadFor("0.10")).toBe(false);
+  expect(await reloadFor("0.10.1")).toBe(true);
+  expect(reloads).toBe(2);
+});
+
+test("the hello's answer reaches the reload check", async () => {
+  await pair();
+  let up = null;
+  zerod = { up: true, handshaken: (socket) => (up = socket) };
+  let reloads = 0;
+  globalThis.chrome = {
+    runtime: {
+      getURL: (path) => path,
+      getManifest: () => ({ version: "0.8.0" }),
+      reload: () => (reloads += 1),
+    },
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+  };
+  const port = linkPort();
+  expect(await settled(port)).toBe("up");
+  up.say(encode({ id: "attach", ok: true, result: { version: "9.0.0" } }));
+  for (let i = 0; i < 100 && !reloads; i++)
+    await new Promise((done) => setTimeout(done, 1));
+  expect(reloads).toBe(1);
+});

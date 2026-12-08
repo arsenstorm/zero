@@ -28,6 +28,7 @@ export async function consoles() {
 export { recordBitrate };
 export const RECORD_BYTES = 40 << 20;
 
-/** zerod hands out its own build (extensionZip): the popup says so when that one is newer. */
+/** zerod hands out its own build (extensionZip): the popup says so when that one is newer. Loaded from the folder
+ * the install puts it in, this build reloads itself instead (link.js, reloadFor). */
 export const UPDATES =
-  "Download it in Zero's page, Settings › Browsers, and load it again in chrome://extensions.";
+  "On the Mac with Zero, load it unpacked from ~/.local/share/zero/chrome in chrome://extensions: it updates itself there. Elsewhere, download it in Zero's page, Settings › Browsers.";
