@@ -188,9 +188,11 @@ async fn main() {
     tokio::spawn(zerod::server::archive_completed(zerod.clone()));
     tokio::spawn(zerod::uses::follow(daemon.clone()));
     tokio::spawn(zerod::left::follow(daemon.clone()));
-    // The tunnel's direct path, for the user's own zerod only (a test's or Zero Dev's would take its port). Devices
-    // on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
-    if own && !zerod::own::isolated() {
+    // The tunnel's direct path, for the user's own zerod only, the standalone's too (a test's or Zero Dev's would take
+    // its port). Devices on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
+    // The standalone's tunnel runs only with `--relay` (serve_remote): its direct path with it, as the same switch.
+    let tunnel_runs = !zerod::own::STANDALONE || args.web.as_ref().is_some_and(|web| web.relay.is_some());
+    if own && zerod::own::direct_path() && tunnel_runs {
         let listening = zerod.clone();
         tokio::spawn(async move {
             // Tried again until it binds: in a graceful restart the zerod before may hold the port a moment longer.

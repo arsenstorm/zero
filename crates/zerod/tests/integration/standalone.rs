@@ -1579,16 +1579,6 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
     assert!(closed || closes(&mut stream).await, "a message past the cap closes it");
 }
 
-/// The standalone dials a linked Mac through its relay alone, never an address a hello gave (condition 6, job 24); Zero
-/// dials one on the user's own networks first.
-#[test]
-fn the_standalone_dials_no_address_a_hello_gave() {
-    for address in ["192.168.1.5", "10.0.0.2", "100.64.0.1", "fe80::1"] {
-        assert_eq!(zerod::tunnel::direct(address.parse().unwrap()), !zerod::own::isolated(), "{address}");
-    }
-    assert!(!zerod::tunnel::direct("127.0.0.1".parse().unwrap()) && !zerod::tunnel::direct("8.8.8.8".parse().unwrap()));
-}
-
 /// The isolation, as a standalone build has it.
 #[cfg(feature = "standalone")]
 pub(crate) mod isolated {
@@ -2770,6 +2760,36 @@ pub(crate) mod isolated {
             tokio::time::sleep(Duration::from_millis(10)).await
         }
         panic!("no join ask")
+    }
+
+    /// A join straight to the direct path's port (anyone on the Wi-Fi or the tailnet): never the join's (no record in
+    /// message 2, no ask); through the relay the same join asks.
+    #[tokio::test]
+    async fn a_join_straight_here_raises_no_ask() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = served_with("web-join-direct", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let _local = paired(port).await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        for way in [ASK_WAY, KEY_WAY] {
+            let mut stream = crate::tunnel::connect_from(&zerod, "10.9.2.1");
+            let mut handshake = zerod::noise::Handshake::new(true, zerod::noise::Key::random());
+            let first = handshake.write(way.as_bytes()).unwrap();
+            let mut framed = (first.len() as u16).to_be_bytes().to_vec();
+            framed.extend(first);
+            stream.write_all(&framed).await.unwrap();
+            let mut length = [0; 2];
+            stream.read_exact(&mut length).await.expect("the plain handshake's message 2");
+            let mut second = vec![0; u16::from_be_bytes(length) as usize];
+            stream.read_exact(&mut second).await.unwrap();
+            assert_eq!(handshake.read(&second).unwrap(), Vec::<u8>::new(), "{way}: no record of the network's");
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!zerod.inbox.open_asks().iter().any(|a| a.title == "A browser asks to join"), "no ask from straight here");
+        let _asking =
+            join(&relay, &mac, theirs, network, &zerod::noise::Key::random(), ASK_WAY, |_| json!({"name": "Laptop"})).await.unwrap();
+        joined_ask(&zerod).await;
     }
 
     /// 3a: a browser joins by the Secret Key, and by nothing less. With no Secret Key kept the Mac closes after

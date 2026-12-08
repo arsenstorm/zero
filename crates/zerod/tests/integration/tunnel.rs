@@ -1,7 +1,7 @@
 //! The devices' tunnel ended in zerod (tunnel.rs): phones and other Macs through a stand-in relay (plain ws://, the
 //! relay protocol of apps/relay), pairing with codes, both Macs saying Pair, the direct path, sealed pushes, and the
 //! app's own device ops.
-// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
+// Its tests of what the standalone lacks (phones, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "standalone", allow(unused_imports, dead_code))]
 
@@ -281,7 +281,7 @@ pub(crate) async fn relay_conn(relay: &Relay, mac: &str) -> Option<(mpsc::Unboun
 }
 
 /// The direct path: frames as a 2-byte length and the frame.
-async fn direct(address: std::net::SocketAddr, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+pub(crate) async fn direct(address: std::net::SocketAddr, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
     direct_over(TcpStream::connect(address).await.ok()?, theirs, key, hello).await
 }
 
@@ -635,7 +635,7 @@ async fn a_cancel_on_either_mac_saves_nothing() {
     }
 }
 
-// The standalone starts no direct path (main.rs: outside isolated builds only).
+// A phone's: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn the_direct_path_closes_strangers_and_serves_devices() {
@@ -845,13 +845,13 @@ pub(crate) fn direct_only(name: &str) -> (zerod::server::Zerod, Key) {
     (zerod, key)
 }
 
-/// A paired device's key, saved as zerod's.
+/// A paired device's key, saved as zerod's: a Mac, known by its key in either build.
 fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
     let key = Key::random();
     let device = zerod::devices::Device {
         key: base64(&key.public()),
         name: "Device".into(),
-        kind: zerod::devices::Kind::Phone,
+        kind: zerod::devices::Kind::Mac,
         level,
         added_at: 0,
         relay: None,
@@ -870,7 +870,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
 }
 
 /// A connection to the direct path from `from`, as the listener hands it over.
-fn connect_from(zerod: &zerod::server::Zerod, from: &str) -> DuplexStream {
+pub(crate) fn connect_from(zerod: &zerod::server::Zerod, from: &str) -> DuplexStream {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     tokio::spawn(zerod::tunnel::accept(zerod.clone(), theirs, from.parse().unwrap()));
     ours
@@ -900,8 +900,6 @@ async fn a_silent_direct_connection_is_closed_and_each_address_gets_four() {
     assert!(closed_after(&mut later, again).await >= Duration::from_secs(10), "closed, they no longer count");
 }
 
-// The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
     let (zerod, mac) = direct_only("tunnel-13");
@@ -927,7 +925,7 @@ async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
 }
 
 /// Someone on the café's Wi-Fi holding handshakes open on the direct path: the phones through the relay still get in.
-// The standalone starts no direct path (main.rs: outside isolated builds only).
+// A phone's: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn silent_direct_handshakes_leave_the_relays_phones_their_own() {
@@ -957,8 +955,6 @@ async fn a_message_of_two_lines_is_refused_whole() {
     assert!(!servers.to_string().contains("sneaky"), "{servers}");
 }
 
-// The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
     let (zerod, mac) = direct_only("tunnel-16");
@@ -993,8 +989,6 @@ async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
     drop(write);
 }
 
-// The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn a_device_that_reads_nothing_is_dropped() {
     let (zerod, mac) = direct_only("tunnel-17");

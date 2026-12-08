@@ -61,6 +61,8 @@ mod device_state;
 #[cfg(unix)]
 mod devices;
 #[cfg(unix)]
+mod direct_path;
+#[cfg(unix)]
 mod e2e;
 #[cfg(unix)]
 mod endings;

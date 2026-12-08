@@ -39,6 +39,8 @@ const DIRECT: usize = 64;
 /// Frames waiting either way on a link: past it, a device that doesn't keep up is dropped rather than kept in memory.
 /// Over the relay's burst (1000), so a burst from a device never fills it.
 const QUEUE: usize = 1024;
+/// A link through the relay is ended for a linked Mac's new addresses at most this often (run_link).
+const REDIAL: Duration = Duration::from_secs(5 * 60);
 /// How long a link may not take what it's sent before it's dropped.
 const STUCK: Duration = Duration::from_secs(30);
 /// On the direct path: an empty frame after this long with nothing said, and the link closed after QUIET with nothing
@@ -239,8 +241,8 @@ pub struct Tunnel {
     pub(crate) app_state: Mutex<Option<Value>>,
     /// The phones' notifications, decided here (alerts.rs), and where the app says the user is.
     pub(crate) alerting: Mutex<crate::alerts::Alerting>,
-    /// The direct path's port, once it listens: told to Macs pairing, so they come straight here.
-    port: Mutex<Option<u16>>,
+    /// Where the direct path listens, once it does: its port told to Macs pairing and linked, so they come straight here.
+    listening: Mutex<Option<SocketAddr>>,
     shaking_direct: AtomicUsize,
     /// The direct path's connections, by the address they're from.
     direct: Mutex<HashMap<IpAddr, usize>>,
@@ -270,7 +272,7 @@ impl Tunnel {
             app: Mutex::default(),
             app_state: Mutex::default(),
             alerting: Mutex::default(),
-            port: Mutex::new(None),
+            listening: Mutex::new(None),
             shaking_direct: AtomicUsize::new(0),
             direct: Mutex::default(),
             heard: AtomicI64::new(0),
@@ -307,8 +309,7 @@ impl Tunnel {
     /// A device link ended or refused, one line in zerod's log: its name, its key's first 6 characters (enough to
     /// match devices-seen.json), how it went and `what` happened. Never the key, nor a value it carried.
     pub(crate) fn link_ended(&self, name: &str, key: &str, via: &str, what: &str) {
-        let way = if via == "relay" { "through the relay" } else { "direct" };
-        let line = format!("a link with {name:?} ({}…) {way} {what}", key.chars().take(6).collect::<String>());
+        let line = link_line(name, key, via, what);
         eprintln!("zerod: {line}");
         let mut ended = self.ended.lock().unwrap();
         if ended.len() >= 20 {
@@ -319,8 +320,19 @@ impl Tunnel {
 
     /// A device link up, one line in zerod's log, as link_ended's: with its end, how long a device was without one.
     pub(crate) fn link_up(&self, name: &str, key: &str, via: &str) {
-        let way = if via == "relay" { "through the relay" } else { "direct" };
-        eprintln!("zerod: a link with {name:?} ({}…) {way} is up", key.chars().take(6).collect::<String>());
+        eprintln!("zerod: {}", link_line(name, key, via, "is up"));
+    }
+
+    fn port(&self) -> Option<u16> {
+        self.listening.lock().unwrap().map(|a| a.port())
+    }
+
+    /// Whether a Mac's link is dialled straight to `address`: direct's, on the direct path's PORT alone (a linked Mac
+    /// never picks a port to probe), and loopback while the direct path listens on loopback alone (a test's, as
+    /// `listen` lets one in).
+    pub fn dials(&self, address: SocketAddr) -> bool {
+        let on_loopback = self.listening.lock().unwrap().is_some_and(|a| a.ip().is_loopback());
+        (direct(address.ip()) && address.port() == PORT) || (address.ip().is_loopback() && on_loopback)
     }
 
     /// The last 20 lines link_ended said.
@@ -339,7 +351,7 @@ impl Tunnel {
             "relay": self.keys().map(|k| k.relay),
             "status": *self.status.lock().unwrap(),
             "links": {"direct": reached("direct"), "relay": reached("relay")},
-            "port": *self.port.lock().unwrap(),
+            "port": self.port(),
         })
     }
 
@@ -360,7 +372,7 @@ impl Tunnel {
             "status": *self.status.lock().unwrap(),
             "pairings": pairings,
             "links": *self.links.lock().unwrap(),
-            "port": *self.port.lock().unwrap(),
+            "port": self.port(),
             "phoneHeard": self.heard.load(Ordering::SeqCst),
         })
     }
@@ -731,7 +743,7 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     let _ = send.send(Message::Text(close));
                 }
             }
-            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false))),
+            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false, false))),
             Some(said) = from_conns.recv() => {
                 if send.send(Message::Text(said)).is_err() {
                     return ended("The relay closed the connection", up, limited);
@@ -869,7 +881,7 @@ async fn read_frame(read: &mut (impl AsyncRead + Unpin)) -> Option<Vec<u8>> {
 pub async fn listen(zerod: Zerod, address: &str) -> std::io::Result<SocketAddr> {
     let listener = TcpListener::bind(address).await?;
     let local = listener.local_addr()?;
-    *zerod.integrations.tunnel.port.lock().unwrap() = Some(local.port());
+    *zerod.integrations.tunnel.listening.lock().unwrap() = Some(local);
     tokio::spawn(async move {
         loop {
             let Ok((stream, from)) = listener.accept().await else {
@@ -898,7 +910,7 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
         *direct.entry(from).or_default() += 1;
     }
     let (send, frames) = framed(stream);
-    answer(zerod.clone(), send, frames, true).await;
+    answer(zerod.clone(), send, frames, true, true).await;
     let mut direct = tunnel.direct.lock().unwrap();
     if let Some(count) = direct.get_mut(&from) {
         *count -= 1;
@@ -909,9 +921,9 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
 }
 
 /// Whether a Mac's link is dialled straight to `address`: only one on the user's own networks (a hello's addresses
-/// could point anywhere), and never in the standalone, which dials its relay alone (remote.md).
+/// could point anywhere), and never from Zero Dev (own::direct_path).
 pub fn direct(address: IpAddr) -> bool {
-    !crate::own::isolated() && near(address)
+    crate::own::direct_path() && near(address)
 }
 
 /// Whether an address is on a network of the user's own: the LAN (private and link-local) or Tailscale
@@ -929,17 +941,62 @@ pub fn near(address: IpAddr) -> bool {
     }
 }
 
-/// This Mac's addresses on the user's own networks, with the direct path's port: none while it doesn't listen.
+/// This Mac's addresses on the user's own networks, with the direct path's port: none while it doesn't listen, and
+/// only loopback's while it listens there alone (a test's). Sorted, so the same addresses read the same.
 pub(crate) fn addresses(tunnel: &Tunnel) -> Vec<String> {
-    let Some(port) = *tunnel.port.lock().unwrap() else { return vec![] };
-    let Ok(printed) = std::process::Command::new("/sbin/ifconfig").output() else { return vec![] };
-    String::from_utf8_lossy(&printed.stdout)
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("inet ").or(line.trim().strip_prefix("inet6 ")))
-        .filter_map(|rest| rest.split_whitespace().next()?.parse::<IpAddr>().ok())
+    let Some(listening) = *tunnel.listening.lock().unwrap() else { return vec![] };
+    if listening.ip().is_loopback() {
+        return vec![listening.to_string()];
+    }
+    let mut addresses: Vec<String> = interfaces()
+        .into_iter()
         .filter(|ip| near(*ip) && !matches!(ip, IpAddr::V6(v6) if (v6.segments()[0] & 0xffc0) == 0xfe80))
-        .map(|ip| SocketAddr::new(ip, port).to_string())
-        .collect()
+        .map(|ip| SocketAddr::new(ip, listening.port()).to_string())
+        .collect();
+    addresses.sort();
+    addresses.dedup();
+    addresses
+}
+
+/// This machine's interfaces' addresses, macOS's and Linux's alike (ifconfig isn't on every Linux).
+#[cfg(unix)]
+fn interfaces() -> Vec<IpAddr> {
+    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs fills `list`, freed once below; each entry's address is read as its family says it is.
+    if unsafe { libc::getifaddrs(&mut list) } != 0 {
+        return vec![];
+    }
+    let (mut found, mut next) = (vec![], list);
+    while let Some(entry) = unsafe { next.as_ref() } {
+        if let Some(address) = unsafe { entry.ifa_addr.as_ref() } {
+            match i32::from(address.sa_family) {
+                libc::AF_INET => {
+                    let v4 = unsafe { &*(entry.ifa_addr as *const libc::sockaddr_in) };
+                    found.push(IpAddr::from(u32::from_be(v4.sin_addr.s_addr).to_be_bytes()))
+                }
+                libc::AF_INET6 => {
+                    let v6 = unsafe { &*(entry.ifa_addr as *const libc::sockaddr_in6) };
+                    found.push(IpAddr::from(v6.sin6_addr.s6_addr))
+                }
+                _ => {}
+            }
+        }
+        next = entry.ifa_next;
+    }
+    unsafe { libc::freeifaddrs(list) };
+    found
+}
+
+#[cfg(not(unix))]
+fn interfaces() -> Vec<IpAddr> {
+    vec![]
+}
+
+/// A device link's line in zerod's log: its name, its key's first 6 characters (enough to match devices-seen.json),
+/// which way it went and `what` happened. Never the key, nor a value it carried.
+pub fn link_line(name: &str, key: &str, via: &str, what: &str) -> String {
+    let way = if via == "relay" { "through the relay" } else { "direct" };
+    format!("a link with {name:?} ({}…) {way} {what}", key.chars().take(6).collect::<String>())
 }
 
 /// This machine's name: elsewhere than macOS, its host name.
@@ -1026,7 +1083,9 @@ fn check(hash: [u8; 32]) -> String {
 /// A device connecting, through the relay or straight here (`direct`): the handshake as the Mac, then a phone with a
 /// code paired at once, a Mac with a code left for both users to say Pair, a device known served. A known device with
 /// a code on offer pairs again (a new level, or the other side removed this one), rather than being served.
-async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool) {
+/// `port`: on the direct path's port, from anyone on the LAN or the tailnet; there the standalone takes no join and
+/// pairs Macs alone (a page can't open a TCP connection to it).
+async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool, port: bool) {
     let tunnel = &zerod.integrations.tunnel;
     // The direct path's handshakes under way, tunnel's and mesh's alike: past SHAKING_DIRECT a new one is closed (each
     // address has PER_ADDRESS at most). The relay's are counted by its conns' side (`host`), which closes the oldest.
@@ -1102,6 +1161,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     // A browser joining by the Secret Key or a member's approval (join.rs): the standalone's only. Zero's own build ignores
     // message 1's payload, as before.
     if crate::own::isolated()
+        && !port
         && let Some(way) = crate::join::way(&opening)
     {
         let shook = match tunnel.key() {
@@ -1184,6 +1244,9 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     if says_mac || says_browser || says_extension || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
         return refused("its hello's kind isn't its pair code's, or this build doesn't serve it");
     }
+    if port && crate::own::isolated() && kind != Kind::Mac {
+        return refused("a pair code on the direct path pairs a Mac alone in this build");
+    }
     // A browser's name is its page's (its browser and system), an extension's what the user named it: plain text.
     let name = match kind {
         Kind::Browser => crate::devices::plain_name(&hello.name).unwrap_or_else(|| "Browser".into()),
@@ -1229,7 +1292,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
 
 /// Zero for Chrome's link build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
 pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>) {
-    answer(zerod, send, frames, true).await
+    answer(zerod, send, frames, true, false).await
 }
 
 fn via(direct: bool) -> &'static str {
@@ -1521,7 +1584,7 @@ fn pending(
 /// A link to a Mac as one of its devices: straight to one of its addresses, else through its relay, the handshake
 /// checked against its key. How it went (direct, relay) with it.
 async fn dial(
-    keys: &Keys, relay: &str, mac: &str, theirs: [u8; 32], addresses: &[String], hello: &Hello,
+    tunnel: &Tunnel, keys: &Keys, relay: &str, mac: &str, theirs: [u8; 32], addresses: &[String], hello: &Hello,
 ) -> Result<(Reader, Writer, [u8; 32], &'static str), String> {
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let mut tried = String::from("No way through");
@@ -1529,7 +1592,7 @@ async fn dial(
     if crate::own::isolated() {
         allowed_relay(relay)?;
     }
-    let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| direct(a.ip()));
+    let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| tunnel.dials(*a));
     for address in addresses.map(Some).chain([None]) {
         let frames = match address {
             Some(address) => match tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(address)).await {
@@ -1603,7 +1666,7 @@ async fn peers(zerod: Zerod) {
 async fn keep_link(zerod: Zerod, mac: Device) {
     let tunnel = &zerod.integrations.tunnel;
     let Some(theirs) = unbase64(&mac.key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { return };
-    let mut wait = 5;
+    let (mut wait, mut redial_from) = (5, tokio::time::Instant::now());
     loop {
         // Read again each time: its addresses and relay as they are now, not as they were when it paired.
         let Some(mac) = zerod.integrations.devices.list().into_iter().find(|d| d.key == mac.key) else { return };
@@ -1611,10 +1674,16 @@ async fn keep_link(zerod: Zerod, mac: Device) {
             let hello = Hello { name: mac_name(), kind: Some(Kind::Mac), ..Hello::default() };
             let relay = mac.relay.clone().unwrap_or_else(|| keys.relay.clone());
             if let Ok((reader, writer, _, via)) =
-                dial(&keys, &relay, mac.mac.as_deref().unwrap_or(""), theirs, &mac.addresses, &hello).await
-                && run_link(&zerod, &mac.key, via, reader, writer).await
+                dial(tunnel, &keys, &relay, mac.mac.as_deref().unwrap_or(""), theirs, &mac.addresses, &hello).await
+                && run_link(&zerod, &mac.key, via, (&mac.addresses, redial_from), reader, writer).await
             {
                 wait = 5;
+                // Ended for addresses it said since (peerHello) that weren't tried: dialled again at once, straight,
+                // and not again for that reason before REDIAL.
+                if via == "relay" && straighter(&zerod, &mac.key, &mac.addresses) {
+                    redial_from = tokio::time::Instant::now() + REDIAL;
+                    continue;
+                }
             }
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
@@ -1626,7 +1695,14 @@ async fn keep_link(zerod: Zerod, mac: Device) {
 /// (peerHello): the other then knows whether trust is in effect, and a link gone dead (the other Mac slept) is
 /// noticed once it's quiet a minute. Linked once it answers (a Mac that removed this one closes the link after the
 /// handshake); from then on its sessions, board and asks are mirrored here (federation.rs). Whether it was linked.
-async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reader, mut writer: Writer) -> bool {
+/// A link through the relay ends once the Mac says addresses that weren't `tried` and could be dialled straight, so
+/// it's dialled again that way: once for each set it says, never over and over when its port stays closed, and from
+/// `redial_from` on (a Mac saying a new set every half minute doesn't keep this one redialling).
+async fn run_link(
+    zerod: &Zerod, key: &str, via: &'static str, (tried, redial_from): (&[String], tokio::time::Instant), mut reader: Reader,
+    mut writer: Writer,
+) -> bool {
+    let redial = || via == "relay" && tokio::time::Instant::now() >= redial_from && straighter(zerod, key, tried);
     let tunnel = &zerod.integrations.tunnel;
     let (lines, mut to_mac) = mpsc::channel::<Vec<u8>>(QUEUE);
     let mut sealing = tokio::spawn(async move {
@@ -1645,6 +1721,10 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
     loop {
         tokio::select! {
             _ = tick.tick() => {
+                // A set said while REDIAL held it back, acted on once it's over.
+                if redial() {
+                    break;
+                }
                 crate::federation::tick(zerod, key);
                 if live.is_some() {
                     share_signins(zerod, key, &lines)
@@ -1654,7 +1734,7 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
             notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines) },
             // A copy's token ran out here: the other's answer brings its holder's new one.
             _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines) },
-            changed = changed.changed() => if changed.is_err() { break },
+            changed = changed.changed() => if changed.is_err() || redial() { break },
             _ = &mut quiet => break,
             _ = &mut sealing => break,
             // The one reader: answers and events alike, never waiting on a client here (federation.rs broadcasts).
@@ -1667,6 +1747,8 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
                 let Some(said) = said else { continue };
                 if said["id"] == "link" {
                     if live.is_none() {
+                        let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_default();
+                        tunnel.link_up(&name, key, via);
                         tunnel.links.lock().unwrap().insert(key.to_string(), via);
                         live = Some(crate::device_state::up(zerod, key, via));
                         // An older zerod refuses peerHello and ignores `cap`: none of its tasks steered from here.
@@ -1689,7 +1771,11 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
             }
         }
         let Some(ours) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { break };
-        let said = json!({"id": "link", "op": "peerHello", "args": {"level": ours.level, "trusted": ours.trusted}});
+        // Where the direct path is reached now, read off the async threads: the other Mac dials it next time.
+        let integrations = zerod.integrations.clone();
+        let addresses = tokio::task::spawn_blocking(move || addresses(&integrations.tunnel)).await.unwrap_or_default();
+        let args = json!({"level": ours.level, "trusted": ours.trusted, "addresses": addresses});
+        let said = json!({"id": "link", "op": "peerHello", "args": args});
         if lines.send(said.to_string().into_bytes()).await.is_err() {
             break;
         }
@@ -1754,7 +1840,7 @@ pub async fn link_through<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zer
     let Some(theirs) = unbase64(&key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { return };
     let hello = Hello { name: mac_name(), kind: Some(Kind::Mac), ..Hello::default() };
     if let Ok((reader, writer, _)) = shake(ours, framed(stream), theirs, &hello).await {
-        run_link(&zerod, &key, via, reader, writer).await;
+        run_link(&zerod, &key, via, (&[], tokio::time::Instant::now()), reader, writer).await;
     }
 }
 
@@ -1765,9 +1851,12 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
         "peerHello" => {
             let theirs: crate::devices::Peer = serde_json::from_value(args.clone()).map_err(|e| format!("Not a peerHello: {e}"))?;
             let known = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).ok_or("No such device")?;
-            if known.theirs != Some(theirs) {
+            // Where its direct path is reached, as it says now (an older zerod says none: what was kept stays).
+            let addresses = args.get("addresses").map(said_addresses).unwrap_or_else(|| known.addresses.clone());
+            if known.theirs != Some(theirs) || known.addresses != addresses {
                 zerod.integrations.change_device(key, |device| {
                     device.theirs = Some(theirs);
+                    device.addresses = addresses;
                     Ok(())
                 })?;
                 let _ = zerod.notices.send("devices");
@@ -1807,7 +1896,8 @@ pub(crate) async fn tell_unpaired(zerod: Zerod, mac: Device) {
     let Some(theirs) = unbase64(&mac.key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { return };
     let hello = Hello { name: mac_name(), kind: Some(Kind::Mac), ..Hello::default() };
     let relay = mac.relay.clone().unwrap_or_else(|| keys.relay.clone());
-    let Ok((mut reader, mut writer, _, _)) = dial(&keys, &relay, mac.mac.as_deref().unwrap_or(""), theirs, &mac.addresses, &hello).await
+    let Ok((mut reader, mut writer, _, _)) =
+        dial(&zerod.integrations.tunnel, &keys, &relay, mac.mac.as_deref().unwrap_or(""), theirs, &mac.addresses, &hello).await
     else {
         return;
     };
@@ -1943,7 +2033,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         mac: Some(keys.mac.clone()),
         addresses: addresses(tunnel),
     };
-    let (mut reader, writer, hash, _) = dial(&keys, &invite.relay, &invite.mac, invite.key, &[], &hello).await?;
+    let (mut reader, writer, hash, _) = dial(tunnel, &keys, &invite.relay, &invite.mac, invite.key, &[], &hello).await?;
     let refused = "The other Mac refused the code: it's wrong, used already or expired";
     let first = tokio::time::timeout(Duration::from_secs(10), reader.line()).await.ok().flatten().ok_or(refused)?;
     let said: Value = serde_json::from_slice(&first).map_err(|_| refused)?;
@@ -1969,6 +2059,28 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);
     Ok(json!({"pairing": id, "check": check, "name": name, "shares": zerod.daemon.signins.shares()}))
+}
+
+/// A linked Mac's addresses as its peerHello says them: socket addresses alone, at most 16, sorted.
+fn said_addresses(said: &Value) -> Vec<String> {
+    let mut addresses: Vec<String> = said
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str()?.parse::<SocketAddr>().ok())
+        .take(16)
+        .map(|a| a.to_string())
+        .collect();
+    addresses.sort();
+    addresses.dedup();
+    addresses
+}
+
+/// Whether the Mac `key` says addresses now that weren't `tried` and one of them could be dialled straight.
+fn straighter(zerod: &Zerod, key: &str, tried: &[String]) -> bool {
+    let Some(mac) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { return false };
+    let tunnel = &zerod.integrations.tunnel;
+    mac.addresses != tried && mac.addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).any(|a| tunnel.dials(a))
 }
 
 /// An X25519 public key in base64.

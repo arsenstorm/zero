@@ -1,7 +1,7 @@
 //! The standalone: zerod built with the `standalone` feature (build-dev/web/DIRECTION.md), which is Zero since the cut. It
 //! keeps to ~/.zero and its own sockets, keeps its secrets in files there, and never touches the Keychain (but to read,
-//! read-only, Claude Code's item of an account folder of its own: signins.rs `claude_items`), launchd or
-//! the devices' port. `zerod serve` adds the web UI and its WebSocket bridge (web.rs).
+//! read-only, Claude Code's item of an account folder of its own: signins.rs `claude_items`) or launchd. It
+//! listens on the devices' port (direct_path). `zerod serve` adds the web UI and its WebSocket bridge (web.rs).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -9,10 +9,15 @@ use std::sync::OnceLock;
 /// This build is the standalone.
 pub const STANDALONE: bool = cfg!(feature = "standalone");
 
-/// A build beside the user's Zero (Zero Dev's or the standalone): nothing of the user's own, no Keychain, no LaunchAgent,
-/// no devices' port.
+/// A build beside the user's Zero (Zero Dev's or the standalone): nothing of the user's own, no Keychain, no LaunchAgent.
 pub const fn isolated() -> bool {
     cfg!(feature = "dev") || STANDALONE
+}
+
+/// The devices' direct path (tunnel.rs `listen`, `direct`): the user's own zerod's, the standalone's since it is Zero.
+/// Never Zero Dev's, which would take the port from the user's Zero.
+pub const fn direct_path() -> bool {
+    !cfg!(feature = "dev")
 }
 
 /// Zero's folder in `home` for this build: ~/.zero, or Zero Dev's ~/.zero-dev. The standalone build is Zero now and keeps
