@@ -681,8 +681,8 @@ impl Browsers {
     /// The user's settings for the browser: `{"blocked": ["*.bank.com", …], "dialogs": false}`, sites no task may
     /// use, and whether pages' dialogs are replaced in agents' tabs (experimental, off unless turned on).
     pub fn settings(&self) -> Value {
-        let mut settings: Value =
-            std::fs::read(&self.file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_else(|| json!({}));
+        // A file there but unreadable fails closed: every browser Look only ("*") until it's fixed or removed.
+        let mut settings = self.read_settings().unwrap_or_else(|_| json!({"lookOnly": ["*"]}));
         if !settings["blocked"].is_array() {
             settings["blocked"] = json!([])
         }
@@ -695,9 +695,33 @@ impl Browsers {
         settings
     }
 
-    /// Whether the user made browser `id` Look only (Settings › Browsers).
+    /// The settings file as it is: none is `{}`; one that can't be read or parsed is an error.
+    fn read_settings(&self) -> Result<Value, String> {
+        let unreadable = |e: String| {
+            format!(
+                "Zero's browser settings ({}) can't be read ({e}): every browser is Look only until the file is fixed or removed",
+                self.file.display()
+            )
+        };
+        match std::fs::read(&self.file) {
+            Ok(data) => serde_json::from_slice::<Value>(&data)
+                .map_err(|e| unreadable(e.to_string()))
+                .and_then(|settings| if settings.is_object() { Ok(settings) } else { Err(unreadable("not an object".into())) }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+            Err(e) => Err(unreadable(e.to_string())),
+        }
+    }
+
+    /// The settings written whole: to a file beside, then renamed over, so a read never sees half of them.
+    fn write_settings(&self, settings: &Value) -> Result<(), String> {
+        let part = self.file.with_extension("json.part");
+        std::fs::write(&part, serde_json::to_vec_pretty(settings).unwrap_or_default()).map_err(|e| e.to_string())?;
+        std::fs::rename(&part, &self.file).map_err(|e| e.to_string())
+    }
+
+    /// Whether the user made browser `id` Look only (Settings › Browsers), or every browser is ("*": settings unread).
     fn look_only(settings: &Value, id: &str) -> bool {
-        settings["lookOnly"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id))
+        settings["lookOnly"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id || i == "*"))
     }
 
     /// A browser that attached saying it kept Look only on (`hello`'s `lookOnly`), its id one the user never set: on.
@@ -705,7 +729,7 @@ impl Browsers {
     /// (`letAct`) stands. The browser's word only turns it on.
     fn keep_look_only(&self, hello: &Value) {
         let Some(id) = hello["id"].as_str().filter(|id| !id.is_empty() && hello["lookOnly"] == true) else { return };
-        let mut settings = self.settings();
+        let Ok(mut settings) = self.read_settings() else { return };
         let listed = |key: &str| settings[key].as_array().is_some_and(|ids| ids.iter().any(|i| i == id));
         if listed("lookOnly") || listed("letAct") {
             return;
@@ -713,7 +737,7 @@ impl Browsers {
         let mut on: Vec<Value> = settings["lookOnly"].as_array().cloned().unwrap_or_default();
         on.push(json!(id));
         settings["lookOnly"] = json!(on);
-        let _ = std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default());
+        let _ = self.write_settings(&settings);
     }
 
     pub fn is_look_only(&self, id: &str) -> bool {
@@ -723,7 +747,12 @@ impl Browsers {
     /// Saves the settings given; those not given stay as they were. `lookOnly` is given by browser, `{"<id>": true}`,
     /// and kept as the list of those on; each connected browser it names is told its switch.
     pub fn save_settings(&self, given: &Value) -> Result<Value, String> {
-        let mut settings = self.settings();
+        let mut settings = self.read_settings()?;
+        for (key, empty) in [("blocked", json!([])), ("dialogs", json!(false)), ("lookOnly", json!([]))] {
+            if settings[key].is_null() {
+                settings[key] = empty;
+            }
+        }
         if let Some(blocked) = given["blocked"].as_array() {
             let blocked: Vec<String> =
                 blocked.iter().filter_map(|b| b.as_str()).map(|b| b.trim().to_string()).filter(|b| !b.is_empty()).collect();
@@ -756,7 +785,7 @@ impl Browsers {
             settings["lookOnly"] = json!(on);
             settings["letAct"] = json!(acting);
         }
-        std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default()).map_err(|e| e.to_string())?;
+        self.write_settings(&settings)?;
         for browser in self.state.lock().unwrap().browsers.iter().filter(|b| switched.contains_key(&b.id)) {
             let _ = browser.send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&settings, &browser.id)}));
         }

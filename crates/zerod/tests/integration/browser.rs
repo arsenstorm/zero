@@ -958,3 +958,28 @@ async fn a_browser_that_kept_look_only_comes_back_look_only() {
     let mut b = attached_saying(&socket, json!({"id": "chrome-new", "name": "Chrome", "lookOnly": false})).await;
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": true}));
 }
+
+/// L2: a settings file zerod can't read (damaged by hand) fails closed: every browser is Look only, the browser list
+/// says so, and a save is refused rather than writing the switch away. A save writes a whole file (write and rename).
+#[tokio::test]
+async fn an_unreadable_settings_file_makes_every_browser_look_only() {
+    let (home, socket) = zerod("browser-look-only-damaged").await;
+    std::fs::write(home.join("browser.json"), "{\"lookOnly\": [\"chrome-a\"").unwrap();
+    let mut a = attached(&socket, "chrome-b").await;
+    assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": true}));
+    let mut client = Client::connect(&socket).await;
+    let refused = client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
+    assert_eq!(saved["ok"], false, "{saved}");
+
+    std::fs::remove_file(home.join("browser.json")).unwrap();
+    let saved = client.call(json!({"id": 3, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    let names: Vec<String> = std::fs::read_dir(&home)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with("browser"))
+        .collect();
+    assert_eq!(names, vec!["browser.json".to_string()], "no part file left");
+}
