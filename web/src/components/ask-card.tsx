@@ -16,6 +16,7 @@ import { haptic } from "../lib/app-shell";
 import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
+import { coarsePointer, narrow, reducedMotion } from "../lib/media";
 import { FILES, withFiles } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
@@ -75,7 +76,7 @@ export function AskCard({
       !(has && before) ||
       before.session !== session ||
       before.has ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
+      reducedMotion()
     ) {
       return;
     }
@@ -411,7 +412,7 @@ function Whole({ text, docked }: { text: string; docked?: boolean }) {
 function Folded({ title, text }: { title?: string; text: string }) {
   const [all, setAll] = useState(false);
   const lines = text.split("\n");
-  const fold = matchMedia("(max-width: 767px)").matches ? 4 : 8;
+  const fold = narrow() ? 4 : 8;
   // A line running past the box fades at its edge until scrolled to its end: what's cut off is still to read.
   const code = useRef<HTMLPreElement | null>(null);
   const [more, setMore] = useState(false);
@@ -1054,7 +1055,7 @@ function Password({ ask }: { ask: Ask }) {
           // Not "off", which password managers ignore: the Mac's password isn't saved under the console's site.
           autoComplete="new-password"
           // On touch it waits for a tap: the keyboard would rise over the card.
-          autoFocus={!coarse()}
+          autoFocus={!coarsePointer()}
           className={`${field} font-mono`}
           onChange={typed}
           spellCheck={false}
@@ -1256,7 +1257,7 @@ function Words({
       if (e.nativeEvent.isComposing) {
         return;
       }
-      if (e.key === "Enter" && !e.shiftKey && !coarse()) {
+      if (e.key === "Enter" && !e.shiftKey && !coarsePointer()) {
         e.preventDefault();
         send();
       } else if (e.key === "Escape") {
@@ -1315,7 +1316,7 @@ function Words({
           aria-label={placeholder}
           // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
           // the keyboard would rise over the card.
-          autoFocus={opened || !coarse()}
+          autoFocus={opened || !coarsePointer()}
           className="placeholder:text-faint block max-h-[8lh] min-h-5 w-full resize-none bg-transparent leading-5 outline-none focus-visible:outline-none pointer-coarse:min-h-6 pointer-coarse:leading-6"
           data-1p-ignore
           onChange={typed}
@@ -1365,5 +1366,3 @@ function Words({
     </form>
   );
 }
-
-const coarse = () => matchMedia("(pointer: coarse)").matches;

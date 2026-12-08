@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { narrow } from "../lib/media";
 import type { Machine } from "../lib/network";
 import type { Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
@@ -85,10 +86,7 @@ export function TasksMenu({
   const hideLeft = useCallback(() => setShowing(false), []);
   // One item: over the page, as the Mac's; a phone has no room for it, and opens the page.
   const showArchive = useCallback(
-    () =>
-      matchMedia("(min-width: 768px)").matches
-        ? setArchive(true)
-        : navigate({ to: "/archived" }),
+    () => (narrow() ? navigate({ to: "/archived" }) : setArchive(true)),
     [navigate]
   );
   const hideArchive = useCallback(() => setArchive(false), []);

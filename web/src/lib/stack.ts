@@ -1,6 +1,7 @@
 import type { AnyRouter, RouterOptions } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { inApp } from "./app-shell";
+import { reducedMotion } from "./media";
 
 type Slides = Extract<
   RouterOptions<AnyRouter["routeTree"], "never">["defaultViewTransition"],
@@ -83,12 +84,7 @@ export function stackSlide(): Slides | undefined {
       const still = quiet;
       ownBack = false;
       quiet = false;
-      if (
-        still ||
-        !fromLocation ||
-        !phone() ||
-        matchMedia("(prefers-reduced-motion: reduce)").matches
-      ) {
+      if (still || !fromLocation || !phone() || reducedMotion()) {
         return false;
       }
       const type = slide(fromLocation.pathname, toLocation.pathname, own);

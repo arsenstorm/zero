@@ -12,6 +12,7 @@ import {
 } from "react";
 import { usePane } from "../components/pane";
 import { Icon } from "../components/ui/icon";
+import { narrow } from "../lib/media";
 import { Diff, type Shown } from "./diff";
 import { Guarded } from "./guarded";
 import { quote, type Range, type Source, selected as textOf } from "./lines";
@@ -143,7 +144,7 @@ export default function FilesPanel({
     );
     setSelection(null);
     // On a phone the panel covers the composer: out of the way, so the quote is seen where it went.
-    if (matchMedia("(max-width: 767px)").matches) {
+    if (narrow()) {
       onClose();
     }
   };

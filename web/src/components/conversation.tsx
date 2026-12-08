@@ -32,6 +32,7 @@ import { stagedNotice } from "../lib/answers";
 import { useCopied } from "../lib/copy";
 import { keys, pressed } from "../lib/keys";
 import { askTitle } from "../lib/linear-write";
+import { reducedMotion } from "../lib/media";
 import {
   delivered,
   held,
@@ -569,7 +570,7 @@ export function Conversation({
     reached.current = target;
     pinned.current = false;
     words.scrollIntoView({ block: "center" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!reducedMotion()) {
       // Once the page is there: washed in over 0.2 s, held 1.4 s, gone over 0.6 s (the Mac's `lit`).
       words.animate(
         [
@@ -810,7 +811,7 @@ export function Conversation({
       room.current += short;
       page.current.style.minHeight = `${topEdge + el.clientHeight}px`;
     }
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = reducedMotion();
     // Until the slide is over (or 1.5 s, where the browser doesn't say).
     endLift.current?.();
     lifting.current = true;
@@ -876,10 +877,7 @@ export function Conversation({
           (raised ? 84 : 24);
         el.scrollTo({
           top: topEdge,
-          behavior:
-            loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches
-              ? "smooth"
-              : "auto",
+          behavior: loaded && !reducedMotion() ? "smooth" : "auto",
         });
       });
     },
@@ -923,10 +921,7 @@ export function Conversation({
     pinned.current = true;
     el.scrollTo({
       top: el.scrollHeight,
-      behavior:
-        later || matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
+      behavior: later || reducedMotion() ? "auto" : "smooth",
     });
   }, [fromAsk, later, session]);
 

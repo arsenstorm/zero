@@ -42,6 +42,7 @@ import { agents, startable } from "../lib/agents";
 import { haptic } from "../lib/app-shell";
 import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
+import { reducedMotion } from "../lib/media";
 import {
   held as heldMessage,
   pausedPlaceholder,
@@ -1069,9 +1070,7 @@ function Leaving({ shown, children }: { shown: boolean; children: ReactNode }) {
   const [going, setGoing] = useState(false);
   if (was !== shown) {
     setWas(shown);
-    setGoing(
-      !(shown || matchMedia("(prefers-reduced-motion: reduce)").matches)
-    );
+    setGoing(!(shown || reducedMotion()));
   }
   // Its own ease's end, not a row's hover fading inside it.
   const ended = useCallback(

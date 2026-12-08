@@ -24,6 +24,7 @@ import { insertAt } from "../lib/add";
 import { haptic } from "../lib/app-shell";
 import { onHanded, takeHanded } from "../lib/handed";
 import { keys, pressed } from "../lib/keys";
+import { coarsePointer } from "../lib/media";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import {
   COMMANDS,
@@ -932,8 +933,7 @@ function SendOrStop({
   );
 }
 
-const isTouch = () =>
-  typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+const isTouch = () => coarsePointer();
 const isApple = () =>
   typeof navigator !== "undefined" && MAC_IPHONE_IPAD.test(navigator.userAgent);
 const sendTipOf = (queue: boolean, mac: boolean) =>

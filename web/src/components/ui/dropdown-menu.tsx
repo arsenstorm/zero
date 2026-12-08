@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { inApp } from "../../lib/app-shell";
+import { coarsePointer } from "../../lib/media";
 import { Icon, IconFill } from "./icon";
 import { card, line, row } from "./look";
 
@@ -77,8 +78,6 @@ function DropdownMenuSeparator({
 // A row that opens a menu of its own beside it ("Move to folder ▸"). On a touch screen it drills in instead: the
 // submenu takes the menu's place, at its width and where it was, under a "‹ Move to folder" row back; the menu opens
 // at its top again next time.
-const coarse = () =>
-  typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
 // The menu's drill state, inside its popup, so it goes when the menu closes: the open submenu, and where it shows.
 interface Drilled {
@@ -130,7 +129,7 @@ function DropdownMenuSub({
 }: MenuPrimitive.SubmenuRoot.Props) {
   const id = useId();
   const [label, setLabel] = useState("");
-  if (!coarse()) {
+  if (!coarsePointer()) {
     return (
       <MenuPrimitive.SubmenuRoot {...props}>
         {children}

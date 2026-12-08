@@ -1,13 +1,11 @@
+import { reducedMotion } from "./media";
+
 // A name cut at its room's end glides to its end while the pointer rests on its row (the Mac's Marquee): after 0.8 s,
 // at about 30 px a second, fading out into the end of its room. Nothing for a name that fits, nor under reduced
 // motion. The answer stops it and puts the name back.
 export function glide(el: HTMLElement | null | undefined): () => void {
   const distance = el ? el.scrollWidth - el.clientWidth : 0;
-  if (
-    !el ||
-    distance <= 0 ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
+  if (!el || distance <= 0 || reducedMotion()) {
     return () => undefined;
   }
   // text-indent moves the line under the element's own clip, with no wrapper to add; the ellipsis gives way to a fade.

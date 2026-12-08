@@ -4,7 +4,9 @@
 // as they are, and keep nothing.
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useRef } from "react";
+import { narrow } from "./media";
 import { homeOf } from "./network";
+import { taskIn } from "./task-path";
 import {
   type BoardRow,
   placeOf,
@@ -13,8 +15,6 @@ import {
   type Workspace,
   zero,
 } from "./zero";
-
-const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -47,7 +47,7 @@ export function spaceOf(
     : (row.workspace ?? "zero");
 }
 
-const task = (path: string) => path.match(TASK_ID_PATH)?.[1];
+const task = taskIn;
 // New task's pages: the workspace's place when no task is.
 const fresh = (path: string) => path === "/" || path === "/new";
 // What a page does to its workspace's kept place: a task takes it; New task clears it. A phone's "/" is the tasks'
@@ -159,9 +159,7 @@ export function Places() {
     if (!fresh(at.pathname)) {
       return;
     }
-    if (
-      placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new"
-    ) {
+    if (placeAt(at.pathname, narrow()) === "new") {
       keep(current, null);
     }
     // Not while another page is on its way: the mark is this entry's, not the next one's.

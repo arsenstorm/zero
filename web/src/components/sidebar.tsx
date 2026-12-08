@@ -23,6 +23,7 @@ import {
   memoryTip,
 } from "../lib/details";
 import { glide } from "../lib/marquee";
+import { reducedMotion } from "../lib/media";
 import { awayLine, type Machine, useLeads } from "../lib/network";
 import {
   arrange,
@@ -48,6 +49,7 @@ import {
   workerState,
   workersCalling,
 } from "../lib/sidebar";
+import { taskIn } from "../lib/task-path";
 import {
   type BoardRow,
   joinAgain,
@@ -93,8 +95,6 @@ import {
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
 import { WorkspaceGlyph, WorkspaceMark } from "./workspace-mark";
-
-const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
 // pointer has rested 450 ms on a row.
@@ -198,7 +198,7 @@ export function Sidebar() {
   const byUrgency = byOrder(sort);
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({
-    select: (s) => s.location.pathname.match(TASK_ID_PATH)?.[1],
+    select: (s) => taskIn(s.location.pathname),
   });
   const at = open ? placeOf(tasks, open) : null;
   const shownSpace = workspaces.find((w) => w.id === current);
@@ -741,8 +741,7 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
       });
       for (const l of leads) {
         if (l !== row) {
-          l.style.transition = matchMedia("(prefers-reduced-motion: reduce)")
-            .matches
+          l.style.transition = reducedMotion()
             ? ""
             : "transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1)";
         }
@@ -808,7 +807,7 @@ function glideLeads(
   byId: Map<string, HTMLElement>,
   tops: Map<string, number>
 ) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (reducedMotion()) {
     return;
   }
   const easing = settle;

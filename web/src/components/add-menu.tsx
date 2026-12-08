@@ -8,6 +8,7 @@ import {
 } from "react";
 import { type Entry, type Folder, folder as listFolder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
+import { coarsePointer } from "../lib/media";
 import type { PadSummary } from "../lib/pads";
 import { FILES } from "../lib/tokens";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -281,7 +282,7 @@ function Pads({
         <input
           aria-label="Find a scratchpad"
           // Not on touch: a phone's keyboard would rise over the list.
-          autoFocus={!matchMedia("(pointer: coarse)").matches}
+          autoFocus={!coarsePointer()}
           className="placeholder:text-faint h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none md:text-[13px] pointer-coarse:text-base"
           data-1p-ignore
           onChange={type}

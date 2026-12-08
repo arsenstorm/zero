@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { coarsePointer } from "../lib/media";
 import {
   levelsOf,
   NO_OPENCODE_KEY,
@@ -68,8 +69,7 @@ export function Picker({
   const [shownKey, setShownKey] = useState(currentKey);
   const shown =
     groups.flatMap((g) => g.items).find((r) => r.key === shownKey) ?? current;
-  const coarse =
-    typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  const coarse = coarsePointer();
   const aim = useAim();
   const type = useCallback(
     (value: string, details: Combobox.Root.ChangeEventDetails) => {

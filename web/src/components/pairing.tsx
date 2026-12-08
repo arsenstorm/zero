@@ -19,6 +19,7 @@ import {
 import { inMac, PAIR_STEP, post } from "../lib/app-shell";
 import { useCopied } from "../lib/copy";
 import { joinAfterPasskey } from "../lib/join";
+import { coarsePointer } from "../lib/media";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { into, useKeeps } from "./join";
@@ -334,7 +335,7 @@ function WithCode() {
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (!matchMedia("(pointer: coarse)").matches) {
+    if (!coarsePointer()) {
       input.current?.focus();
     }
   }, []);
