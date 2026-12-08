@@ -348,6 +348,12 @@ impl Daemon {
         });
     }
 
+    /// How `id` stood when zerod last heard from it: what its next change is weighed against (a turn under way that
+    /// ends is reported, and so on). For checks to wait on, as zerod hears a busy machine's changes in its own time.
+    pub fn heard_as(&self, id: &str) -> Option<Attention> {
+        self.attention.lock().unwrap().get(id).copied()
+    }
+
     /// Something changed in `id`: a worker that has come to an end (or just got stuck) tells its lead, and a session
     /// between turns gets the word waiting for it. The session is read as it is now, which may be several events on
     /// from the one heard, so a worker can seem to go straight from waiting on the user to done: anything still under

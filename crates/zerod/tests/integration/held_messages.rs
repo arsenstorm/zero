@@ -6,8 +6,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::common::temp_dir;
-use crate::endings::{listening, turn};
+use crate::common::{eventually, temp_dir};
+use crate::endings::listening;
 use zerod::daemon::{Daemon, Options};
 use zerod::model::{Change, Item, ItemKind, ItemStatus, Provider, Status};
 
@@ -17,6 +17,7 @@ struct Team {
     fixer: String,
     verifier: String,
     sent: Arc<Mutex<String>>,
+    home: std::path::PathBuf,
 }
 
 /// A lead and two workers, the fixer and its verifier (labelled "verifier"), each between turns.
@@ -28,16 +29,78 @@ async fn team(name: &str) -> Team {
     let fixer = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
     let verifier = daemon.spawn(&lead, Provider::Claude, "verify it", Default::default()).unwrap();
     daemon.label(&verifier, Some("verifier"), None).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    for id in [&lead, &fixer, &verifier] {
-        idle(&daemon, id).await
+    // Each first turn begun (its prompt written), however long a busy machine takes: one that begins after it's set
+    // idle is mid-turn again, and takes its lead's words at once.
+    for prompt in ["lead", "fix it", "verify it"] {
+        let seen = format!("\"content\":\"{prompt}\"");
+        eventually(&format!("the prompt {prompt}"), || sent.lock().unwrap().contains(&seen)).await;
     }
-    Team { daemon, lead, fixer, verifier, sent }
+    let t = Team { daemon, lead, fixer, verifier, sent, home: home.join("zerod") };
+    settle(&t).await;
+    t
+}
+
+/// Each of the team between turns with nothing waiting for it: the workers' turns set idle end unanswered, which their
+/// lead hears, and hearing it starts a turn of its own, set idle in turn. Twice in a row, so nothing is on its way.
+async fn settle(t: &Team) {
+    let mut quiet = 0;
+    for _ in 0..500 {
+        let mut settled = true;
+        for id in [&t.lead, &t.fixer, &t.verifier] {
+            let session = t.daemon.session(id).unwrap();
+            if session.summary().status != Status::Idle {
+                session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+                settled = false;
+            }
+            if waiting(t, id).contains("\"text\"") {
+                settled = false;
+            }
+        }
+        quiet = if settled { quiet + 1 } else { 0 };
+        if quiet == 2 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the team never settled: {}", said(t));
+}
+
+/// What waits in `id`'s queue (pending.json), as kept.
+fn waiting(t: &Team, id: &str) -> String {
+    std::fs::read_to_string(t.home.join("sessions").join(id).join("pending.json")).unwrap_or_default()
+}
+
+/// What `id` was told: given to it, or queued for its next turn (it's in one yet). Read in this order, words moving from
+/// the queue to it in between are missed, never counted twice: counts are waited for (`eventually`).
+fn told(t: &Team, id: &str) -> String {
+    said(t) + &waiting(t, id)
 }
 
 async fn idle(daemon: &Daemon, id: &str) {
     daemon.session(id).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+/// Until zerod has heard `id` as `attention`.
+async fn heard(daemon: &Daemon, id: &str, attention: zerod::model::Attention) {
+    eventually(&format!("{id} heard as {attention:?}"), || daemon.heard_as(id) == Some(attention)).await
+}
+
+/// A turn: the user's message (or Zero's), the agent's answer, between turns again; each step heard before the next,
+/// so a busy machine never hears the turn only once it's over (and misses that it was one).
+async fn turn(session: &zerod::session::Session, daemon: &Daemon, n: usize, said: &str, answer: &str) {
+    session.change(Change::Status { status: Status::Working, turn: Some(format!("t{n}")), error: None });
+    heard(daemon, &session.id(), zerod::model::Attention::Working).await;
+    let item = |id: String, kind| Change::Item { item: Item { at: None, id, turn: None, kind, status: ItemStatus::Done } };
+    session.change(item(format!("u{n}"), ItemKind::User { text: said.into(), images: vec![], sent: None, delivery: None }));
+    session.change(item(format!("a{n}"), ItemKind::Agent { text: answer.into(), final_answer: true }));
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    // Heard as ended, or heard and acted on: Zero gave it its next words at once (sent back, woken), a turn again.
+    let id = session.id();
+    eventually("the turn's end heard", || {
+        daemon.heard_as(&id).is_some_and(|a| a != zerod::model::Attention::Working) || session.summary().status != Status::Idle
+    })
+    .await;
 }
 
 fn said(t: &Team) -> String {
@@ -49,19 +112,19 @@ async fn an_empty_turn_end_wakes_no_one() {
     // Two tasks waiting on each other would wake each other forever on turns that say nothing.
     let t = team("held-empty").await;
     let (fixing, verifying) = (t.daemon.session(&t.fixer).unwrap(), t.daemon.session(&t.verifier).unwrap());
-    turn(&fixing, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
-    turn(&verifying, 1, "verify it", &format!("[zero: waiting on {}]", t.fixer)).await;
+    turn(&fixing, &t.daemon, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
+    turn(&verifying, &t.daemon, 1, "verify it", &format!("[zero: waiting on {}]", t.fixer)).await;
     assert!(!said(&t).contains("which you wait on"), "{}", said(&t));
     // One that waits on no one, ending with nothing to say, still wakes the task waiting on it.
-    turn(&verifying, 2, "go on", "[zero: done]").await;
-    assert!(said(&t).contains("verifier, which you wait on, ended its turn: nothing"), "{}", said(&t));
+    turn(&verifying, &t.daemon, 2, "go on", "[zero: done]").await;
+    eventually("the fixer woken", || told(&t, &t.fixer).contains("verifier, which you wait on, ended its turn: nothing")).await;
 }
 
 #[tokio::test]
 async fn a_task_waiting_on_one_put_away_or_stopped_is_woken() {
     let t = team("held-archived").await;
     let fixing = t.daemon.session(&t.fixer).unwrap();
-    turn(&fixing, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
+    turn(&fixing, &t.daemon, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
     t.daemon.archive(&t.verifier).await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(said(&t).contains("verifier, which you wait on, was put away."), "{}", said(&t));
@@ -72,7 +135,7 @@ async fn a_task_waiting_on_one_put_away_or_stopped_is_woken() {
     t.daemon.label(&other, Some("checker"), None).unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     idle(&t.daemon, &other).await;
-    turn(&fixing, 2, "go on", "Asked the checker.\n\n[zero: waiting on checker]").await;
+    turn(&fixing, &t.daemon, 2, "go on", "Asked the checker.\n\n[zero: waiting on checker]").await;
     let checking = t.daemon.session(&other).unwrap();
     checking.change(Change::Status { status: Status::Working, turn: Some("c1".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -155,7 +218,7 @@ async fn the_users_own_message_lifts_their_stops_hold() {
     t.daemon.send(&t.fixer, zerod::session::Message::text("carry on"), zerod::session::ModelChoice::default()).await.unwrap();
     let why = t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap();
     assert_eq!(why, None, "the user wrote to it: nothing holds its lead's words");
-    turn(&fixing, 1, "carry on", "On it.").await;
+    turn(&fixing, &t.daemon, 1, "carry on", "On it.").await;
     assert!(said(&t).contains("lead: go on"), "{}", said(&t));
     assert!(!said(&t).contains("the user's next words"), "still held for the user: {}", said(&t));
     assert!(t.daemon.queued(&t.fixer).1, "and shown held");
@@ -262,8 +325,8 @@ async fn a_worker_waiting_on_its_lead_isnt_woken_by_its_turns() {
     // Its lead writes to it with zero send: the lead's turn ending is no news to it, or the two would ping-pong.
     let t = team("wait-lead").await;
     let (fixing, leading) = (t.daemon.session(&t.fixer).unwrap(), t.daemon.session(&t.lead).unwrap());
-    turn(&fixing, 1, "fix it", &format!("Asked my lead.\n\n[zero: waiting on {}]", t.lead)).await;
-    turn(&leading, 1, "go on", "Looked at the worker's question.\n\n[zero: waiting]").await;
+    turn(&fixing, &t.daemon, 1, "fix it", &format!("Asked my lead.\n\n[zero: waiting on {}]", t.lead)).await;
+    turn(&leading, &t.daemon, 1, "go on", "Looked at the worker's question.\n\n[zero: waiting]").await;
     assert!(!said(&t).contains("which you wait on"), "{}", said(&t));
 }
 
@@ -278,29 +341,29 @@ async fn a_leads_words_reach_a_worker_stopped_at_a_usage_limit() {
     let limit = "You've hit your usage limit. Try again at Dec 12th, 2026 10:20 PM.";
     let at_the_limit = |n: usize, said: String| {
         let fixing = fixing.clone();
+        let daemon = t.daemon.clone();
         async move {
             fixing.change(Change::Status { status: Status::Working, turn: Some(format!("l{n}")), error: None });
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            heard(&daemon, &fixing.id(), zerod::model::Attention::Working).await;
             let user = ItemKind::User { text: said, images: vec![], sent: None, delivery: None };
             fixing.change(Change::Item { item: Item { at: None, id: format!("lu{n}"), turn: None, kind: user, status: ItemStatus::Done } });
             fixing.change(Change::Failed { failure: Some(zerod::model::Failure::of(limit)) });
             fixing.change(Change::Status { status: Status::Idle, turn: None, error: None });
-            tokio::time::sleep(Duration::from_millis(300)).await;
+            heard(&daemon, &fixing.id(), zerod::model::Attention::Limited).await;
         }
     };
+    let limits = || told(&t, &t.lead).matches("hit a usage limit").count();
     at_the_limit(1, "go on".into()).await;
-    assert_eq!(said(&t).matches("hit a usage limit").count(), 1, "its lead heard: {}", said(&t));
+    eventually("its lead hears of the limit", || limits() == 1).await;
     // Zero's own event is a try too, as a task's word is; the limit still there, the lead hears nothing new.
     t.daemon.tell_from_zero(&t.fixer, "A pull request you follow changed");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(said(&t).contains("A pull request you follow changed"), "given to the worker: {}", said(&t));
+    eventually("Zero's event given to the worker", || said(&t).contains("A pull request you follow changed")).await;
     at_the_limit(2, zerod::model::from_line("zero", "A pull request you follow changed")).await;
-    assert_eq!(said(&t).matches("hit a usage limit").count(), 1, "the same news: {}", said(&t));
+    eventually("no news for its lead", || limits() == 1).await;
     assert_eq!(t.daemon.notify_from(&t.fixer, &t.lead, "The plan is raised: carry on").unwrap(), None, "not held");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(said(&t).contains("The plan is raised: carry on"), "given to the worker: {}", said(&t));
+    eventually("its lead's words given to the worker", || said(&t).contains("The plan is raised: carry on")).await;
     at_the_limit(3, zerod::model::from_line(&t.lead, "The plan is raised: carry on")).await;
-    assert_eq!(said(&t).matches("hit a usage limit").count(), 2, "its lead hears the limit is still there: {}", said(&t));
+    eventually("its lead hears the limit is still there", || limits() == 2).await;
 }
 
 #[tokio::test]
@@ -311,7 +374,7 @@ async fn words_for_a_worker_at_a_usage_limit_with_a_reset_say_why_they_wait() {
     let fixing = t.daemon.session(&t.fixer).unwrap();
     let limit = zerod::model::Usage { limited: true, resets_at: Some(zerod::now() + 3_600), ..Default::default() };
     fixing.change(Change::Usage { usage: limit });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    eventually("the worker at its limit", || fixing.summary().attention() == zerod::model::Attention::Limited).await;
     let held = t.daemon.notify_from(&t.fixer, &t.lead, "Are you there?").unwrap();
     assert!(held.as_deref().is_some_and(|why| why.contains("usage limit") && why.contains("resets")), "{held:?}");
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -324,12 +387,15 @@ async fn a_worker_woken_again_after_its_leads_words_isnt_reported_twice() {
     // news for the lead. Only a turn that failed on the lead's words is said again.
     let t = team("held-no-repeat").await;
     let fixing = t.daemon.session(&t.fixer).unwrap();
-    turn(&fixing, 1, &zerod::model::from_line(&t.lead, "go on"), "Still on it.\n\n[zero: waiting]").await;
+    turn(&fixing, &t.daemon, 1, &zerod::model::from_line(&t.lead, "go on"), "Still on it.\n\n[zero: waiting]").await;
+    let reports = || told(&t, &t.lead).matches("is waiting: Still on it.").count();
+    eventually("its lead hears the first turn", || reports() == 1).await;
     fixing.change(Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    heard(&t.daemon, &t.fixer, zerod::model::Attention::Working).await;
     fixing.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    eventually("its end heard", || t.daemon.heard_as(&t.fixer) != Some(zerod::model::Attention::Working)).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(said(&t).matches("is waiting: Still on it.").count(), 1, "{}", said(&t));
+    assert_eq!(reports(), 1, "and only that: {}", told(&t, &t.lead));
 }
 
 #[tokio::test]
