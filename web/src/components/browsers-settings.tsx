@@ -465,6 +465,8 @@ interface Zip {
 }
 // Read once a page load: the file is large, and Skullet draws the section twice (its sample, then the page).
 let zipOnce: Promise<Zip> | null = null;
+// Where Zero's install keeps Zero for Chrome on its Mac: a folder that never moves, updated in place.
+const FOLDER = "~/.local/share/zero/chrome";
 
 function ChromeExtension() {
   const status = useZero((s) => s.status);
@@ -495,6 +497,9 @@ function ChromeExtension() {
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }, [zip]);
   const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
+  // On the Mac Zero runs on (its own page, not through the relay): the extension's fixed folder, which updates itself.
+  // A Chrome on another machine still loads the download.
+  const here = useZero((s) => !s.relayed);
   // A non-breaking space until it's read: the row keeps its height.
   const offTitle = off ? "Not in this Zero" : "\u00a0";
   return (
@@ -514,12 +519,23 @@ function ChromeExtension() {
       </Row>
       <li className="px-4 py-3">
         <ol className="text-muted flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-pretty">
-          <li>Download it with the button above, and unzip it.</li>
+          {here ? null : (
+            <li>Download it with the button above, and unzip it.</li>
+          )}
           <li>
             Open <span className={code}>chrome://extensions</span> and turn on
             Developer mode.
           </li>
-          <li>Click Load unpacked, and pick the unzipped folder.</li>
+          {here ? (
+            <li>
+              Click Load unpacked, and pick{" "}
+              <span className={`${code} break-all`}>{FOLDER}</span> (in the
+              picker, press ⌘⇧G and paste the path). Once only: it updates
+              itself from there.
+            </li>
+          ) : (
+            <li>Click Load unpacked, and pick the unzipped folder.</li>
+          )}
           <li>
             Make sure its ID is{" "}
             <span className={`${code} break-all`}>
