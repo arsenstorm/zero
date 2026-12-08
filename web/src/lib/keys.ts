@@ -95,10 +95,10 @@ export const keys = {
     does: "Previous task in the list",
     chord: { key: "ArrowUp", alt: true },
   },
-  // On a Mac only, as the Mac app's: elsewhere Alt with a digit is the browser's own (its tabs).
+  // On a Mac only: elsewhere Ctrl with a digit is the browser's own (its tabs).
   workspace: {
     does: "Show a workspace, by its place in the rail (on a Mac)",
-    label: "⌥ 1–9",
+    label: "⌃ 1–9",
   },
   searchBefore: {
     does: "Settings search: the result before",
@@ -118,12 +118,11 @@ export const keys = {
   },
 } satisfies Record<string, Shortcut>;
 
-// The workspace ⌥1 to ⌥9 shows (keys.workspace), from 0, or null: Option alone held, the digit by its key's place, as
-// with Option it types another character ("¡"). Never in a field (`typing`): there the key types that character (a
-// German keyboard's [ ] | { } are ⌥5 to ⌥9).
-export function workspaceDigit(e: Pressed, typing = false): number | null {
+// The workspace ⌃1 to ⌃9 shows (keys.workspace), from 0, or null: Control alone held, the digit by its key's place.
+// ⌃ with a digit types nothing on any layout, so it works in a field too (⌥ typed ¡ or a German [ ] | { }).
+export function workspaceDigit(e: Pressed): number | null {
   const digit = DIGIT.exec(e.code);
-  return digit && !typing && e.altKey && !(e.metaKey || e.ctrlKey || e.shiftKey)
+  return digit && e.ctrlKey && !(e.metaKey || e.altKey || e.shiftKey)
     ? Number(digit[1]) - 1
     : null;
 }

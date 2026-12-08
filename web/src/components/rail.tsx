@@ -90,8 +90,8 @@ export function Rail() {
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
 
-  // ⌥1 to ⌥9 show the first nine workspaces, on a Mac only (lib/keys.ts); never while a field has the
-  // focus: there ⌥ with a digit types a character.
+  // ⌃1 to ⌃9 show the first nine workspaces, on a Mac only (lib/keys.ts), in a field too (⌃ with a digit types
+  // nothing).
   const showRef = useRef(show);
   showRef.current = show;
   useEffect(() => {
@@ -99,12 +99,7 @@ export function Rail() {
       return;
     }
     const key = (e: KeyboardEvent) => {
-      const at = workspaceDigit(
-        e,
-        !!(e.target as Element | null)?.closest?.(
-          "input, textarea, select, [contenteditable]"
-        )
-      );
+      const at = workspaceDigit(e);
       const to = at === null ? null : zero.state.workspaces[at];
       // A place with no workspace: the key is not the rail's.
       if (!to) {
@@ -432,7 +427,7 @@ const RailTile = memo(function WorkspaceTile({
           onPointerDown={down}
           onPointerMove={moving}
           onPointerUp={drop}
-          shortcut={mac && index < 9 ? `⌥${index + 1}` : undefined}
+          shortcut={mac && index < 9 ? `⌃${index + 1}` : undefined}
           size="rail"
           tooltip={w.name}
         >

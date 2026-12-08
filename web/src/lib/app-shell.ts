@@ -24,7 +24,7 @@ type Message =
   | { type: "needPair" }
   // Zero for Mac's Dock menu: the tasks waiting on the user, in the sidebar's order; `id` what `open` opens.
   | { type: "needs"; tasks: { id: string; title: string }[] }
-  // Zero for Mac's ⌘1-9 and ⌥1-9: how many tasks the sidebar lists and how many workspaces the rail has.
+  // Zero for Mac's ⌘1-9 and ⌃1-9: how many tasks the sidebar lists and how many workspaces the rail has.
   | { type: "counts"; tasks: number; workspaces: number };
 interface Bridge {
   postMessage: (message: Message) => void;

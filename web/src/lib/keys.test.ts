@@ -53,21 +53,19 @@ test("a chord matches its own keys only, ⌘ on a Mac and Ctrl elsewhere", () =>
   ).toBe(true);
 });
 
-test("Option with a digit names a workspace by its place; no other key held", () => {
-  expect(workspaceDigit(key("¡", "Digit1", { altKey: true }))).toBe(0);
-  expect(workspaceDigit(key("ª", "Digit9", { altKey: true }))).toBe(8);
+test("Control with a digit names a workspace by its place; no other key held", () => {
+  expect(workspaceDigit(key("1", "Digit1", { ctrlKey: true }))).toBe(0);
+  expect(workspaceDigit(key("9", "Digit9", { ctrlKey: true }))).toBe(8);
   expect(workspaceDigit(key("1", "Digit1"))).toBeNull();
+  // ⌥ no longer switches: it types a character on every layout.
+  expect(workspaceDigit(key("¡", "Digit1", { altKey: true }))).toBeNull();
   expect(
-    workspaceDigit(key("⁄", "Digit1", { altKey: true, shiftKey: true }))
+    workspaceDigit(key("!", "Digit1", { ctrlKey: true, shiftKey: true }))
   ).toBeNull();
   expect(
-    workspaceDigit(key("1", "Digit1", { altKey: true, metaKey: true }))
+    workspaceDigit(key("1", "Digit1", { ctrlKey: true, metaKey: true }))
   ).toBeNull();
-  expect(workspaceDigit(key("º", "Digit0", { altKey: true }))).toBeNull();
-  // In a field the key types its character, on every layout.
-  expect(workspaceDigit(key("[", "Digit5", { altKey: true }), true)).toBeNull();
-  expect(workspaceDigit(key("¡", "Digit1", { altKey: true }), true)).toBeNull();
-  expect(workspaceDigit(key("[", "Digit5", { altKey: true }))).toBe(4);
+  expect(workspaceDigit(key("0", "Digit0", { ctrlKey: true }))).toBeNull();
 });
 
 test("keys are written as the platform writes them", () => {

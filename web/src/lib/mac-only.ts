@@ -205,7 +205,7 @@ function windowState(root: HTMLElement, detail: Shell | undefined) {
   }
 }
 
-/** ⌘1 to ⌘9 (a task listed) and ⌥1 to ⌥9 (a workspace), from the app's menu: opened. False for another event. */
+/** ⌘1 to ⌘9 (a task listed) and ⌃1 to ⌃9 (a workspace), from the app's menu: opened. False for another event. */
 function digit(
   detail: Shell | undefined,
   navigate: ReturnType<typeof useNavigate>,
@@ -222,7 +222,7 @@ function digit(
     return true;
   }
   if (detail.item === "workspace") {
-    // As the rail's ⌥1 to ⌥9 (rail.tsx): the workspace at that place, at its kept page.
+    // As the rail's ⌃1 to ⌃9 (rail.tsx): the workspace at that place, at its kept page.
     const to = atDigit(zero.state.workspaces, detail.index);
     if (to) {
       pick(navigate, path, to.id);
