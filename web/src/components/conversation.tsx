@@ -1143,7 +1143,7 @@ function WayDown({
   return (
     <button
       aria-label={back ? undefined : "Go to the latest"}
-      className={`way-down arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      className={`way-down arrive border-stroke bg-composer text-ink hover:bg-selected absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
       data-docked={docked || undefined}
       onClick={onClick}
       title={back ? undefined : "Go to the latest"}
@@ -1240,7 +1240,7 @@ function ReplyChip({
   }
   return (
     <button
-      className="border-stroke bg-card text-ink shadow-float hover:bg-hover absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
+      className="border-stroke bg-composer text-ink shadow-float hover:bg-selected absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
       onClick={reply}
       // The selection stays as the pointer comes down on it.
       onPointerDown={keepSelection}
@@ -2471,7 +2471,7 @@ function Table({
               <span key={key}>{c}</span>
             ))}
           </div>
-          <div className="bg-card rounded-[10px]">
+          <div className="bg-composer rounded-[10px]">
             {tableRows.length === 0 && (
               <p className="text-muted py-4 text-center text-sm">
                 Nothing in it
@@ -2922,7 +2922,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
       return <Thought at={item.at} text={kind.text} until={until} />;
     case "plan":
       return (
-        <pre className="border-stroke bg-card text-ink rounded-xl border p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap">
+        <pre className="border-stroke bg-composer text-ink rounded-xl border p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap">
           {kind.text}
         </pre>
       );
