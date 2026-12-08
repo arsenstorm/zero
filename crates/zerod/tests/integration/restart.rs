@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::common::temp_dir;
+use crate::common::{eventually, temp_dir};
 use zerod::daemon::{Daemon, Runtime};
 use zerod::model::*;
 
@@ -708,7 +708,12 @@ async fn a_stopped_daemon_leaves_no_agent_process() {
         assert!(!home.join("zerod/sessions").join(id).join("agent.json").exists(), "its record goes with it, at once");
     }
     assert!(gone(command).await, "the agent's command, in a group of its own, ended with the daemon");
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Its output ends once its processes have gone, and zerod hears it offline then: on a busy machine, well after.
+    // Hearing it is where a wake would start an agent again; any such start shows within the moment after.
+    for id in [&id, &other] {
+        eventually(&format!("{id} heard offline"), || daemon.heard_as(id) == Some(Attention::Offline)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
     for id in [&id, &other] {
         assert!(!daemon.session(id).unwrap().is_attached(), "none started again");
     }
