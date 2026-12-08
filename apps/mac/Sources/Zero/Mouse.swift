@@ -1,9 +1,10 @@
 import AppKit
+import ShellRules
 
 /// What the mouse does that the page can't see: its side buttons (3 back, 4 forward, on release) and swipes step as a
 /// browser's do, as View › Back and Forward; and the last left press, which a `drag` from the page moves the window from.
 /// An app-wide monitor, as WebKit's own inner view takes the window's mouse events, not the web view. Side buttons
-/// are swallowed, press and release, so WebKit and the page never see them: one press, one step.
+/// are swallowed, press and release, so WebKit and the page never see them: one press, one step. And ⌥1 to ⌥9.
 @MainActor enum Mouse {
     private(set) static var pressed: NSEvent?
 
@@ -22,6 +23,13 @@ import AppKit
             // with three fingers): +x back, -x forward, as WebKit's own swipe takes them; one step each, a 0 nothing.
             case .swipe:
                 if event.deltaX != 0 { Shell.shared.step(event.deltaX > 0 ? "back" : "forward") }
+                return nil
+            // ⌥1 to ⌥9: the rail's workspaces, before WebKit, so a field never types ¡™£ for them (workspaceKey).
+            case .keyDown:
+                let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
+                guard let index = workspaceKey(keyCode: event.keyCode, optionAlone: held == .option, typed: event.characters)
+                else { return event }
+                Shell.shared.go("workspace", index)
                 return nil
             default: break
             }

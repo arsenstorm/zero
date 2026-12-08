@@ -20,6 +20,7 @@ import WebKit
     private var queued: [[String: Any]] = []
     /// The tasks that need the user, as the page last said (`needs`): the Dock menu's.
     private(set) var needs: [(id: String, title: String)] = []
+    private var counts = (tasks: 0, workspaces: 0)
     private var ready = false
     private var hasParent = false
     private var saving: [ObjectIdentifier: URL] = [:]
@@ -124,6 +125,8 @@ import WebKit
             waiting.forEach(tell)
             chrome()
         case "parent": hasParent = body["has"] as? Bool == true
+        // How many tasks the sidebar lists and workspaces the rail has: the Tasks and Workspaces items past them grey.
+        case "counts": counts = (body["tasks"] as? Int ?? 0, body["workspaces"] as? Int ?? 0)
         case "needs":
             needs = (body["tasks"] as? [[String: Any]] ?? []).prefix(10).compactMap { task in
                 guard let id = task["id"] as? String, !id.isEmpty else { return nil }
@@ -193,6 +196,19 @@ import WebKit
         tell(["type": "menu", "item": name])
     }
 
+    @objc func indexed(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String else { return }
+        go(name, item.tag)
+    }
+
+    /// The page's `index`th task or workspace (-1: the last), when it has one there.
+    func go(_ name: String, _ index: Int) {
+        guard ready, Self.has(index, of: name == "task" ? counts.tasks : counts.workspaces) else { return }
+        tell(["type": "menu", "item": name, "index": index])
+    }
+
+    private static func has(_ index: Int, of count: Int) -> Bool { index == -1 ? count > 0 : index < count }
+
     @objc func reload(_ item: NSMenuItem) { view?.reload() }
 
     // The text size, kept for the next launch.
@@ -240,6 +256,9 @@ import WebKit
         case #selector(smaller(_:)): return TextSize.next(size, by: -1) != nil
         case #selector(actualSize(_:)): return size != 1
         default: break
+        }
+        if item.action == #selector(indexed(_:)) {
+            return ready && Self.has(item.tag, of: item.representedObject as? String == "task" ? counts.tasks : counts.workspaces)
         }
         guard item.action == #selector(menu(_:)) else { return true }
         return ready && (item.representedObject as? String != "back" || hasParent)

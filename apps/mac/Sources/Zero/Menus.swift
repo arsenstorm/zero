@@ -48,6 +48,12 @@ import AppKit
             page("Back", "back", "["),
             page("Forward", "forward", "]"),
             .separator(),
+            // ⌘1 to ⌘8 the sidebar's tasks top to bottom, ⌘9 the last, as a browser's tabs; ⌥1 to ⌥9 the rail's
+            // workspaces (the key itself is Mouse's, so a field never types it; the items show it and take clicks).
+            sub("Tasks", (0..<8).map { indexed("Task \($0 + 1)", "task", $0, "\($0 + 1)", .command) }
+                + [indexed("Last Task", "task", -1, "9", .command)]),
+            sub("Workspaces", (0..<9).map { indexed("Workspace \($0 + 1)", "workspace", $0, "\($0 + 1)", .option) }),
+            .separator(),
             target(NSMenuItem(title: "Reload Page", action: #selector(Shell.reload(_:)), keyEquivalent: "r")),
             .separator(),
             key(NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"), [.command, .control]),
@@ -97,6 +103,14 @@ import AppKit
     private static func page(_ title: String, _ name: String, _ key: String) -> NSMenuItem {
         let item = target(NSMenuItem(title: title, action: #selector(Shell.menu(_:)), keyEquivalent: key))
         item.representedObject = name
+        return item
+    }
+
+    /// An item for the page's `index`th task or workspace (-1: the last).
+    private static func indexed(_ title: String, _ name: String, _ index: Int, _ key: String, _ mask: NSEvent.ModifierFlags) -> NSMenuItem {
+        let item = self.key(target(NSMenuItem(title: title, action: #selector(Shell.indexed(_:)), keyEquivalent: key)), mask)
+        item.representedObject = name
+        item.tag = index
         return item
     }
 
