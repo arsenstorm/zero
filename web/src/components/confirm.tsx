@@ -4,6 +4,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import { button, danger } from "./ui/look";
@@ -57,14 +58,14 @@ export function Confirm({
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose className={button} disabled={busy} ref={cancel}>
             Cancel
           </DialogClose>
           <button className={danger} disabled={busy} onClick={go} type="button">
             {action}
           </button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

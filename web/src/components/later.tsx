@@ -19,6 +19,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import {
@@ -104,14 +105,14 @@ export function NewNote({
               value={artifact}
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button className={primary} disabled={!note.trim()} type="submit">
               Create
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -149,12 +150,12 @@ export function DeleteNote({
             It goes at once: Later has no trash.
           </DialogDescription>
         </div>
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose className={button}>Cancel</DialogClose>
           <button className={danger} onClick={remove} type="button">
             Delete
           </button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

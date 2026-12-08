@@ -6,7 +6,13 @@ import {
   useCallback,
   useState,
 } from "react";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from "./ui/dialog";
 import { button, field, primary } from "./ui/look";
 
 function selectAll(e: FocusEvent<HTMLInputElement>) {
@@ -82,7 +88,7 @@ export function NameDialog({
               {error}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
@@ -93,7 +99,7 @@ export function NameDialog({
             >
               {label}
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

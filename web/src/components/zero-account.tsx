@@ -76,6 +76,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -2240,14 +2241,14 @@ function FormDialog({
               type={complete === "email" ? "email" : "password"}
             />
           ))}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button className={primary} type="submit">
               {action}
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -2371,7 +2372,7 @@ function Again({
             </>
           )}
           <Alert said={error} />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
@@ -2390,7 +2391,7 @@ function Again({
                 Continue
               </button>
             )}
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

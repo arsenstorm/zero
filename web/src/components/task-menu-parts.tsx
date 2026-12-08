@@ -54,6 +54,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import {
@@ -951,7 +952,7 @@ export function TaskDialogs({
               Zero couldn't {verb} it: {error}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} disabled={busy} ref={cancel}>
               Cancel
             </DialogClose>
@@ -963,7 +964,7 @@ export function TaskDialogs({
             >
               {verbLabels[verb]}
             </button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -1047,7 +1048,7 @@ function PairDialog({
             Zero couldn't introduce them: {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose className={button} disabled={busy}>
             Cancel
           </DialogClose>
@@ -1059,7 +1060,7 @@ function PairDialog({
           >
             Work together
           </button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

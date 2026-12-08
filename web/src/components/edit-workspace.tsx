@@ -1,6 +1,12 @@
 import { type ChangeEvent, type FormEvent, useCallback, useState } from "react";
 import type { Workspace } from "../lib/zero";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from "./ui/dialog";
 import { button, field, fieldLabel, primary } from "./ui/look";
 import {
   WorkspaceGlyph,
@@ -86,14 +92,14 @@ export default function EditWorkspace({
             </>
           )}
 
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button className={primary} disabled={!name.trim()} type="submit">
               Save
             </button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

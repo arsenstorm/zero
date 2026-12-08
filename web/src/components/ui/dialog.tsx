@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { type ComponentProps, useSyncExternalStore } from "react";
 import { must } from "../../lib/must";
 
@@ -61,4 +62,16 @@ const DialogTitle = (props: ComponentProps<Parts["DialogTitle"]>) => {
   return <Title {...props} />;
 };
 
-export { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle };
+// A dialog's buttons at its foot, at the end: Cancel, then its one main action.
+const DialogFooter = ({ className, ...props }: ComponentProps<"div">) => (
+  <div className={cn("flex justify-end gap-2", className)} {...props} />
+);
+
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+};

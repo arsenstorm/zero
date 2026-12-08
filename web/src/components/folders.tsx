@@ -13,6 +13,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -294,7 +295,7 @@ function AddFolder({
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <DialogClose className={button} disabled={busy}>
             Cancel
           </DialogClose>
@@ -309,7 +310,7 @@ function AddFolder({
               Add {name ? `“${name}”` : "folder"}
             </span>
           </button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
