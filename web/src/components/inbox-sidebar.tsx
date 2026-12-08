@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { plain } from "../lib/plain";
+import { useOpenOnPress } from "../lib/press";
 import { answered } from "../lib/rail";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
@@ -23,6 +24,7 @@ import { Skeleton, useRead } from "./ui/skeleton";
 
 // The Inbox's own sidebar, as the Mac's: what waits on the user, what they answered, and each agent with asks waiting.
 export function InboxSidebar() {
+  const openOnPress = useOpenOnPress();
   const asks = useZero((s) => s.asks);
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
@@ -76,7 +78,7 @@ export function InboxSidebar() {
         <LinkLine />
       </SidebarHeader>
       <SidebarGroup>
-        <SidebarMenu>
+        <SidebarMenu onPointerDown={openOnPress}>
           <SidebarMenuItem>
             <SidebarMenuButton
               isActive={place === "waiting"}
@@ -149,6 +151,7 @@ export function InboxSidebar() {
             <SidebarMenu
               aria-label="Agents"
               className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3"
+              onPointerDown={openOnPress}
               ref={fades}
             >
               {[...agents].map(([id, count]) => (

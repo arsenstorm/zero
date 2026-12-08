@@ -11,6 +11,7 @@ import { useDraft } from "../lib/draft";
 import { mac, workspaceDigit } from "../lib/keys";
 import { useLeads } from "../lib/network";
 import { usePick } from "../lib/places";
+import { useOpenOnPress } from "../lib/press";
 import {
   byCli,
   dropAt,
@@ -71,6 +72,7 @@ function markedAt(path: string, current: string) {
 // the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.
 export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const openOnPress = useOpenOnPress();
   const workspaces = useZero((s) => s.workspaces);
   const status = useZero((s) => s.status);
   const bones = Number(useShape("workspaces", workspaces.length, "3"));
@@ -238,6 +240,7 @@ export function Rail() {
       render={<nav aria-label="Places" />}
     >
       <SidebarMenuButton
+        onPointerDown={openOnPress}
         render={<Link aria-label="Inbox" data-mark="inbox" to="/inbox" />}
         size="rail"
         tooltip="Inbox"
@@ -287,6 +290,7 @@ export function Rail() {
       </Skeleton>
       <SidebarMenuButton
         className="text-muted hover:text-ink data-[status=active]:text-ink transition-colors duration-150"
+        onPointerDown={openOnPress}
         render={
           <Link
             aria-label="New workspace"
@@ -308,6 +312,7 @@ export function Rail() {
       <SidebarFooter className="items-center gap-1.5">
         <RailUsage />
         <SidebarMenuButton
+          onPointerDown={openOnPress}
           render={
             <Link aria-label="Settings" data-mark="settings" to="/settings" />
           }
@@ -533,6 +538,7 @@ function RailUsage() {
   const accounts = useZero((s) => s.accounts);
   const status = useZero((s) => s.status);
   const now = useNow();
+  const openOnPress = useOpenOnPress();
   const [open, setOpen] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
@@ -572,6 +578,7 @@ function RailUsage() {
         onBlur={close}
         onClick={close}
         onFocus={focused}
+        onPointerDown={openOnPress}
         to="/agents"
       >
         <UsageRing cli={first.signin.cli} now={now} usage={first.usage} />

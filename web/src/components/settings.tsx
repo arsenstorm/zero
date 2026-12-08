@@ -31,6 +31,7 @@ import {
   setOpensIn,
   useOpenLinks,
 } from "../lib/open-with";
+import { useOpenOnPress } from "../lib/press";
 import {
   archiveChoices,
   archiveOf,
@@ -300,6 +301,7 @@ function useSearch() {
 // what it finds in their place, by page.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const openOnPress = useOpenOnPress();
   const account = useAccountLine();
   const { query, setQuery, found, picked: choice, onKeyDown } = useSearch();
   const item = (to: string, title: string, icon: IconName | null) => (
@@ -318,7 +320,7 @@ export function SettingsSidebar() {
     found.map(({ page: pageName, entries }, i) => (
       <SidebarGroup className={i ? "mt-3" : undefined} key={pageName}>
         <SidebarGroupLabel>{pageTitles[pageName]}</SidebarGroupLabel>
-        <SidebarMenu>
+        <SidebarMenu onPointerDown={openOnPress}>
           {entries.map((e) => (
             <SidebarMenuItem key={e.id} ref={e === choice ? inView : undefined}>
               <SidebarMenuButton
@@ -353,7 +355,7 @@ export function SettingsSidebar() {
         <>
           {account !== null && (
             <SidebarGroup>
-              <SidebarMenu>
+              <SidebarMenu onPointerDown={openOnPress}>
                 {item(accountPage.to, account, "circle-user")}
               </SidebarMenu>
             </SidebarGroup>
@@ -366,7 +368,7 @@ export function SettingsSidebar() {
               key={g.title}
             >
               <SidebarGroupLabel>{g.title}</SidebarGroupLabel>
-              <SidebarMenu>
+              <SidebarMenu onPointerDown={openOnPress}>
                 {g.pages.map((p) => item(p.to, p.title, p.icon))}
               </SidebarMenu>
             </SidebarGroup>

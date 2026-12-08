@@ -37,6 +37,7 @@ import {
 } from "../lib/order";
 import { usePick } from "../lib/places";
 import { plain } from "../lib/plain";
+import { pressOpens, useOpenOnPress } from "../lib/press";
 import { needsYouIn } from "../lib/rail";
 import { useShape } from "../lib/shape";
 import {
@@ -237,6 +238,7 @@ export function Sidebar() {
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
   const navigate = useNavigate();
+  const openOnPress = useOpenOnPress();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
@@ -414,7 +416,10 @@ export function Sidebar() {
       </SidebarHeader>
       <SidebarGroup className="app:px-4">
         {/* In the app, an iOS inset group. */}
-        <SidebarMenu className="app:bg-cell app:gap-0 app:overflow-hidden app:rounded-[10px]">
+        <SidebarMenu
+          className="app:bg-cell app:gap-0 app:overflow-hidden app:rounded-[10px]"
+          onPointerDown={openOnPress}
+        >
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton
@@ -983,17 +988,11 @@ const Lead = memo(function LeadRow({
       if (drop && id === session) {
         dragLead(e, drop);
       }
-      // A task opens as the mouse's button goes down, as the Mac's row (on its release, the switch waits out the
-      // click). The link still opens it for the keyboard, a finger, and a click with a key held (a new tab).
-      // Where its link goes: a lead with a card waiting under it opens that card.
-      const link = (e.target as HTMLElement).closest("a");
-      if (
-        e.pointerType === "mouse" &&
-        e.button === 0 &&
-        !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) &&
-        link
-      ) {
-        navigate({ href: link.getAttribute("href") ?? "" });
+      // A task opens on the press (lib/press.ts), where its link goes: a lead with a card waiting under it opens
+      // that card.
+      const href = pressOpens(e);
+      if (href) {
+        navigate({ href });
       }
     },
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
