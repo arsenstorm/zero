@@ -134,6 +134,9 @@ export interface Conversation {
   signin?: string | null;
   stalled?: string | null;
   status: SessionStatus;
+  // This page's own mark of a change streamed in (a new number each, from `stepped`); none on what a read put in
+  // place (a snapshot, a reread, a page). Only what streams in is read out (lib/playback); a read shows at once.
+  step?: number;
   stuck?: string | null;
   // While it's open in the terminal on zerod's machine (model.rs Opened): the CLI's process there.
   terminal?: { id: string; mark: number } | null;
@@ -2558,7 +2561,8 @@ class Zero {
     if (change.type === "rewound") {
       this.set({ newer: { ...this.truth.newer, [session]: 0 } });
     }
-    const next = apply({ ...held, seq }, change);
+    stepped += 1;
+    const next = apply({ ...held, seq, step: stepped }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);
   }
 
@@ -3948,6 +3952,8 @@ const RECENT = 40;
 // A conversation held across a new link (relinked): no count zerod's answers or changes are compared with. A new
 // task's drawing has its own, -2.
 const UNCOUNTED = -1;
+// The last change streamed in, across every conversation (Conversation `step`).
+let stepped = 0;
 // The tasks left lately whose newest page stays, for a page drawn at once when opened again (40 items each).
 const LATELY = 8;
 // The pictures this page keeps, in characters of their data URLs (a byte each): 50 MB.

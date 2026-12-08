@@ -224,12 +224,18 @@ export function Conversation({
   // A turn stopped on an approval is still its turn.
   const working =
     conversation.status === "working" || conversation.status === "waiting";
-  // What's on screen is what playback has reached: opened (or shown again) it's all there; what comes after is read
-  // out at a steady pace. Given here, told to the other views once this is drawn (flush).
+  // What's on screen is what playback has reached: opened, shown again or read in again, it's all there; what streams
+  // in after is read out at a steady pace. Given here, told to the other views once this is drawn (flush).
   const [own] = useState(() => new Playback());
   const playback = given ?? own;
   const live = useSyncExternalStore(watchLive, isLive, notLive);
-  playback.update(conversation.items, conversation.id, live, clock());
+  playback.update(
+    conversation.items,
+    conversation.id,
+    live,
+    clock(),
+    conversation.step
+  );
   playback.sending(
     sending.map((s) => s.id),
     clock()

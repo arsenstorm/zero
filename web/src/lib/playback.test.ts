@@ -35,8 +35,16 @@ class Player {
     this.items = items;
     this.give();
   }
+  // The last change streamed in (Conversation `step`): each give is one.
+  step = 0;
   give(more: Item[] = []) {
     this.items = [...this.items, ...more];
+    this.step += 1;
+    this.playback.update([...this.items], "c", true, this.t, this.step);
+  }
+  // What a read put in place (a reload, a task come back to, a link back): no change streamed it in.
+  reread(items: Item[]) {
+    this.items = items;
     this.playback.update([...this.items], "c", true, this.t);
   }
   // Ticks at 30 a second for `seconds`.
@@ -321,4 +329,52 @@ test("views are told of a tick, and of zerod's items only on flush", () => {
   expect(told).toBe(1);
   player.play(0.2);
   expect(told).toBeGreaterThan(1);
+});
+
+test("what a read puts in place shows whole, without fading", () => {
+  // Come back to a task that ran meanwhile: its newest page held from before, then zerod's with what came since.
+  const player = new Player([yours("u1"), words("a1", 100)]);
+  player.reread([...player.items, step("s1"), yours("u2"), words("a2", 2000)]);
+  expect(player.shown).toEqual(["u1", "a1", "s1", "u2", "a2"]);
+  expect(player.playback.playing).toBe(false);
+  expect(player.playback.readout("a2")?.done).toBe(true);
+  expect(player.playback.readout("a2")?.runs).toEqual([]);
+});
+
+test("a read again while the same step shows whole", () => {
+  const player = new Player([yours("u1")]);
+  player.give([words("a1", 2000)]);
+  player.play(0.5);
+  const before = player.read("a1");
+  expect(before).toBeLessThan(1999);
+  // A link back: zerod's page again, the conversation's last step as it was.
+  player.playback.update(
+    [...player.items, step("s1")],
+    "c",
+    true,
+    player.t,
+    player.step
+  );
+  expect(player.playback.count).toBe(3);
+  expect(player.read("a1")).toBe(1999);
+  // The rest at once: only the words read out before it still finish fading in.
+  const runs = player.playback.readout("a1")?.runs ?? [];
+  expect(runs.every((r) => r.at < before)).toBe(true);
+  player.play(1);
+  expect(player.playback.readout("a1")?.done).toBe(true);
+});
+
+test("opened mid-answer, only the words streamed in after fade in", () => {
+  const player = new Player([yours("u1"), words("a1", 500, false)]);
+  const before = player.read("a1");
+  expect(before).toBeGreaterThan(0);
+  player.items = [yours("u1"), words("a1", 1000, false)];
+  player.step += 1;
+  player.playback.update(player.items, "c", true, player.t, player.step);
+  player.play(0.1);
+  const runs = player.playback.readout("a1")?.runs ?? [];
+  expect(runs.length).toBeGreaterThan(0);
+  expect(Math.min(...runs.map((r) => r.at))).toBeGreaterThanOrEqual(before);
+  player.play(5);
+  expect(player.read("a1")).toBe(999);
 });

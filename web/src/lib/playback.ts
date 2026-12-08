@@ -2,8 +2,9 @@
 // someone can follow. An answer is read out word by word, and what came after it (the next turn's message, its steps,
 // an ask answered, an event) waits until it's read, then steps out a beat at a time. The more is waiting, the faster it
 // goes, so the page keeps a couple of seconds behind at most; far behind, it shows the rest at once. Your own message
-// never waits: it shows at once, and whatever is before it with it. Opened, it shows what's there as it is; no history
-// is replayed. Times are in seconds.
+// never waits: it shows at once, and whatever is before it with it. Only what streams in while the page shows it is
+// read out: opened, shown again, or read in again (a reload, a task come back to, a link back), it shows what's there
+// as it is, and no history is replayed. Times are in seconds.
 
 import { from, spoken } from "./words";
 import type { Item } from "./zero";
@@ -101,6 +102,8 @@ export class Playback {
   private sent = new Set<string>();
   private items: Item[] = [];
   private conversation: string | null = null;
+  // The step of the last change streamed in that was given (Conversation `step`).
+  private step: number | undefined;
   // The last item shown: where the conversation's items are, however many come in above.
   private through: string | null = null;
   // When each item first came.
@@ -170,8 +173,17 @@ export class Playback {
     return next.kind.type !== "user";
   }
 
-  // zerod's items now. Another conversation, or one not on screen (`live` false), is shown whole.
-  update(items: Item[], conversation: string, live: boolean, now: number) {
+  // zerod's items now, `step` the last change streamed into them. Another conversation, one not on screen (`live`
+  // false), or items no change streamed in (a read put them in place: `step` as before, or none) are shown whole.
+  update(
+    items: Item[],
+    conversation: string,
+    live: boolean,
+    now: number,
+    step?: number
+  ) {
+    const streamed = step !== undefined && step !== this.step;
+    this.step = step;
     if (
       conversation === this.conversation &&
       live &&
@@ -194,6 +206,22 @@ export class Playback {
       const fresh = items.findIndex((i) => !this.came.has(i.id));
       this.count = fresh < 0 ? items.length : fresh;
     }
+    this.arrived(items, now);
+    const yours = items.findLastIndex((i) => this.justSent(i));
+    if (opening || !live || !streamed) {
+      this.show(items.length - 1, now, false);
+    } else if (yours >= this.count) {
+      // Yours just sent shows at once, and whatever is before it with it, fading in. One queued while it worked
+      // (sent on by zerod as the turn ended) waits its turn, as anything else does.
+      this.show(yours, now, true);
+    } else if (items.length - this.count > CROWD) {
+      this.show(items.length - 1, now, true);
+    }
+    this.settle(now);
+  }
+
+  // When each item first came, and how long the answer being read has grown.
+  private arrived(items: Item[], now: number) {
     for (const item of items) {
       if (!this.came.has(item.id)) {
         this.came.set(item.id, now);
@@ -208,17 +236,6 @@ export class Playback {
       }
       reading.total = total;
     }
-    const yours = items.findLastIndex((i) => this.justSent(i));
-    if (opening || !live) {
-      this.show(items.length - 1, now, false);
-    } else if (yours >= this.count) {
-      // Yours just sent shows at once, and whatever is before it with it, fading in. One queued while it worked
-      // (sent on by zerod as the turn ended) waits its turn, as anything else does.
-      this.show(yours, now, true);
-    } else if (items.length - this.count > CROWD) {
-      this.show(items.length - 1, now, true);
-    }
-    this.settle(now);
   }
 
   // A message just sent from this page (not yet zerod's): it shows at once, and everything before it, fading in.
