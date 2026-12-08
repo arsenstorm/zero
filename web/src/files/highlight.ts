@@ -11,11 +11,30 @@ export const prepare = (lang: string, theme: "light" | "dark") =>
     langs: [lang],
   }).then(() => undefined);
 
+type Lines = ReturnType<
+  NonNullable<ReturnType<typeof getHighlighterIfLoaded>>["codeToTokens"]
+>["tokens"];
+// Blocks coloured lately, so a task opened again draws its code without reading it again (a day's lead: a fifth of
+// the time to open). The oldest go first past the cap; a block streaming in fills it with its passing states.
+const coloured = new Map<string, Lines>();
+const KEEP = 400;
+
 // Its lines as coloured words, at once, or null while the language or theme is still loading.
 export function tokens(code: string, lang: string, theme: "light" | "dark") {
+  const key = `${theme} ${lang} ${code}`;
+  const had = coloured.get(key);
+  if (had) {
+    return had;
+  }
   const highlighter = getHighlighterIfLoaded({ theme: themeOf(theme), lang });
-  return (
+  const lines =
     highlighter?.codeToTokens(code, { lang, theme: themeOf(theme) }).tokens ??
-    null
-  );
+    null;
+  if (lines) {
+    coloured.set(key, lines);
+    if (coloured.size > KEEP) {
+      coloured.delete(coloured.keys().next().value as string);
+    }
+  }
+  return lines;
 }
