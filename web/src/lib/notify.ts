@@ -11,9 +11,8 @@ import {
   ownAsk,
 } from "./alerts";
 import { inMac } from "./app-shell";
+import { taskIn } from "./task-path";
 import { type BoardRow, useZero, zero } from "./zero";
-
-const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 // Chrome's notifications from an open page (the Web Notifications API): no service worker, so none while no Zero page
 // is open. Told only while the user isn't looking at this page; one per task (its tag), replaced by its next, closed
@@ -177,7 +176,7 @@ export function useNotifications() {
 
   // Seen: the task's page open (its own notification closes), or the inbox (the asks' close).
   useEffect(() => {
-    const opened = path.match(TASK_ID_PATH)?.[1];
+    const opened = taskIn(path);
     if (opened) {
       const id = decodeURIComponent(opened);
       close(id);

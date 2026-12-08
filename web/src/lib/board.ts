@@ -1,6 +1,6 @@
+import { taskIn } from "./task-path";
 import { type BoardRow, type BoardState, type Summary, teamOf } from "./zero";
 
-const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 const NO_SESSION_SUCH_TASK =
   /^No (?<missing>session|such task)\b|\barchived\b/iu;
 
@@ -47,7 +47,7 @@ export function sections(rows: BoardRow[], workspace: string) {
 
 // Whether the page open goes with a task put away (archived): its own page, or one of its workers'.
 export function goesWith(path: string, id: string, tasks: Summary[]) {
-  const open = path.match(TASK_ID_PATH)?.[1];
+  const open = taskIn(path);
   return (
     !!open && (open === id || teamOf(tasks, id).some((t) => t.id === open))
   );

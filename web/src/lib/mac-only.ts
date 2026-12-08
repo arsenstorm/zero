@@ -14,6 +14,7 @@ import { pick } from "./places";
 import { answered, replied } from "./shell-answers";
 import { leadOpens } from "./sidebar";
 import { follow, step } from "./steps";
+import { taskIn } from "./task-path";
 import { placeOf, zero } from "./zero";
 
 // Zero for Mac's own code, loaded only in its window (lib/app-shell's useAppShell): no browser downloads it.
@@ -70,7 +71,6 @@ export function dockNeeds(board: Board, sort: Sort) {
     });
 }
 
-const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 /**
  * ⌘1 to ⌘9's tasks: the sidebar's rows top to bottom as it lists them now (the keyboard walk's taskOrder: the
  * workspace shown, its sort and machine, workers where shown), each by what its row opens (a lead with a worker's card,
@@ -78,7 +78,7 @@ const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
  */
 export function digitTasks(board: Board, view: View, path: string) {
   const { tasks, workspace, workspaces } = board;
-  const open = path.match(TASK_ID_PATH)?.[1];
+  const open = taskIn(path);
   const at = open ? placeOf(tasks, open) : null;
   const leads = leadsOf(board);
   return taskOrder({
