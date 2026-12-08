@@ -550,7 +550,7 @@ function TaskPage() {
           <div
             // Over the page's end, not under it: as it grows it covers more, and the page and its rail stay where
             // they are. Its height is the page's room under its last row (--foot), with the words fading out under it.
-            className="group/foot absolute inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:bottom-0 before:-z-10 before:[background:linear-gradient(to_bottom,transparent,var(--page)_24px)] md:px-9 md:pb-4"
+            className="group/foot absolute inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:[background:linear-gradient(to_bottom,transparent,var(--page)_24px)] md:px-9 md:pb-4"
             ref={foot}
             style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
           >

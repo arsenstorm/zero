@@ -691,6 +691,21 @@ a[x-apple-data-detectors] {
    over it), and the browser's strip over that card (36 px more, measured). Docked, it comes once the card has folded
    (the fold's 220 ms), never through the sliding stack, and steps aside while that card is open under the pointer or
    a focus, which would rise over it. */
+/* The words fade out under the composer (t.$id.tsx's foot) and any card docked on it: the fade reaches over the card,
+   to its folded height when folded (--dock less --fold, ask-card.tsx), so no line shows beside a folded card. */
+.group\/foot::before {
+  top: calc(-1 * (var(--dock, 0px) + 24px));
+  transition: top 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.group\/foot[data-up]::before {
+  top: calc(-1 * (var(--dock, 0px) - var(--fold, 0px) + 24px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .group\/foot::before {
+    transition: none;
+  }
+}
+
 .way-down {
   bottom: calc(var(--foot, 0px) + 12px);
 }
