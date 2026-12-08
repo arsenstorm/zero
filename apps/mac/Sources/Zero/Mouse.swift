@@ -1,7 +1,7 @@
 import AppKit
 
-/// What the mouse does that the page can't see: its side buttons (3 back, 4 forward) step as a browser's do, on
-/// release, as View › Back and Forward; and the last left press, which a `drag` from the page moves the window from.
+/// What the mouse does that the page can't see: its side buttons (3 back, 4 forward, on release) and swipes step as a
+/// browser's do, as View › Back and Forward; and the last left press, which a `drag` from the page moves the window from.
 /// An app-wide monitor, as WebKit's own inner view takes the window's mouse events, not the web view. Side buttons
 /// are swallowed, press and release, so WebKit and the page never see them: one press, one step.
 @MainActor enum Mouse {
@@ -17,6 +17,11 @@ import AppKit
             case .otherMouseUp:
                 guard let name = side(event) else { return event }
                 Shell.shared.step(name)
+                return nil
+            // A mouse whose software turns its side buttons into swipes (and a trackpad set to swipe between pages
+            // with three fingers): +x back, -x forward, as WebKit's own swipe takes them; one step each, a 0 nothing.
+            case .swipe:
+                if event.deltaX != 0 { Shell.shared.step(event.deltaX > 0 ? "back" : "forward") }
                 return nil
             default: break
             }
