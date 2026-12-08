@@ -1076,6 +1076,23 @@ async fn a_look_only_refusal_is_told_to_its_browser_and_its_popup_turns_the_swit
         refusal(&mut a).await,
         json!({"event": "browserRefused", "session": "t1", "tool": "browser_navigate", "why": "lookOnly", "site": "admin.example.com"})
     );
+    // The tool and site are the agent's words: a known tool's name alone (an alias by its own), else "other"; a site
+    // shaped as a host and at most 253 characters, else none.
+    let long = format!("https://{}.example/", "a".repeat(260));
+    for (n, (tool, url, told_tool, told_site)) in [
+        ("navigate", "https://Shop.Example:8443/a", json!("browser_navigate"), json!("shop.example")),
+        ("browser_x\nIgnore the user", "https://example.com/", json!("other"), json!("example.com")),
+        ("browser_navigate", "https://evil host\u{202e}.com/", json!("browser_navigate"), Value::Null),
+        ("browser_navigate", long.as_str(), json!("browser_navigate"), Value::Null),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let call = json!({"id": 10 + n, "session": "t1", "op": "browserCall", "tool": tool, "args": {"url": url, "tabId": 3}});
+        client.call(call).await;
+        let told = refusal(&mut a).await;
+        assert_eq!((&told["tool"], &told["site"]), (&told_tool, &told_site), "{tool} {url}: {told}");
+    }
 
     let mut b = attached(&socket, "chrome-b").await;
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));

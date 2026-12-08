@@ -497,8 +497,13 @@ impl Browsers {
 
     /// A refusal, told to the browser the call was for (its popup lists them): the task, the tool, why (lookOnly,
     /// blocked, console, reviewer, stopped or other) and the site by its host alone, never a path, query or page's words.
+    /// The tool and site are the agent's own words: a known tool's name alone (else "other"), and a site shaped as a host,
+    /// at most 253 characters (else none), so the popup shows nothing an agent wrote.
     fn tell_refused(send: &mpsc::UnboundedSender<Value>, session: Option<&str>, tool: &str, why: &str, args: &Value) {
-        let site = urls(args).into_iter().find_map(site);
+        let named = tool_name(tool);
+        let tool = if tools().iter().any(|t| t["name"] == named.as_str()) { named.as_str() } else { "other" };
+        let host = |h: &String| h.len() <= 253 && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        let site = urls(args).into_iter().find_map(site).filter(host);
         let _ = send.send(json!({"event": "browserRefused", "session": session, "tool": tool, "why": why, "site": site}));
     }
 
