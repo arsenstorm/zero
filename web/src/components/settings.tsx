@@ -90,11 +90,14 @@ import {
   control,
   dangerSoft,
   field,
+  fieldLabel,
   ghost,
   group,
   iconButton,
+  pageTitle,
   primary,
   propertyLink,
+  searchInput,
 } from "./ui/look";
 import {
   picked,
@@ -199,7 +202,7 @@ function useAccountLine() {
 }
 
 // The search's field, the sidebar's and the phone list's, as the pads' sidebar has it: Esc or × clears it.
-function SearchField({
+function SettingsSearch({
   query,
   setQuery,
   onKeyDown,
@@ -223,7 +226,7 @@ function SearchField({
       <input
         aria-label="Search settings"
         autoComplete="off"
-        className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        className={searchInput}
         data-1p-ignore
         onChange={type}
         onKeyDown={key}
@@ -347,7 +350,11 @@ export function SettingsSidebar() {
         <LinkLine />
       </SidebarHeader>
       <div className="icons:hidden flex px-3 pb-2">
-        <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
+        <SettingsSearch
+          onKeyDown={onKeyDown}
+          query={query}
+          setQuery={setQuery}
+        />
       </div>
       {query.trim() ? (
         results
@@ -427,7 +434,11 @@ export function SettingsList() {
   return (
     <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
       <div className="flex">
-        <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
+        <SettingsSearch
+          onKeyDown={onKeyDown}
+          query={query}
+          setQuery={setQuery}
+        />
       </div>
       {query.trim() ? (
         results
@@ -506,9 +517,7 @@ export function Frame({
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
-            {title}
-          </h1>
+          <h1 className={`${pageTitle} max-md:hidden`}>{title}</h1>
           <Said error={error} retry={retry} />
           {children}
         </div>
@@ -1353,7 +1362,7 @@ function Thresholds({
               />
             </div>
           )}
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className={fieldLabel}>
             Never stop commands containing
             <input
               className={field}

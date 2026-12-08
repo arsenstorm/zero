@@ -26,10 +26,11 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { button, field, iconButton, primary } from "./ui/look";
+import { Page } from "./ui/page";
 import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumbs,
-  searchField,
+  SearchField,
   useView,
   type View,
   ViewToggle,
@@ -171,26 +172,17 @@ export function LoopsPage() {
     listing = <EmptyState ghost={shape} title="No loops yet" waiting />;
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-6 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+    <>
+      <Page className="gap-6" width="wide">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <h1 className={`${crumbs} max-md:hidden`}>Loops</h1>
-          <label className={searchField}>
-            <Icon className="size-3.5 shrink-0" name="magnifier" />
-            <input
-              aria-label="Search loops"
-              autoComplete="off"
-              className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
-              data-1p-ignore
-              disabled={!here?.length}
-              onChange={type}
-              onKeyDown={key}
-              placeholder="Search loops"
-              spellCheck={false}
-              type="search"
-              value={search}
-            />
-          </label>
+          <SearchField
+            disabled={!here?.length}
+            label="Search loops"
+            onChange={type}
+            onKeyDown={key}
+            value={search}
+          />
           <ViewToggle set={setView} view={view} />
           <button
             aria-label="New loop"
@@ -203,12 +195,12 @@ export function LoopsPage() {
           </button>
         </div>
         {listing}
-      </div>
+      </Page>
       {naming ? (
         <NewLoop loops={all ?? []} made={made} onClose={stopNaming} />
       ) : null}
       {deleting ? <DeleteLoop name={deleting} onClose={stopDeleting} /> : null}
-    </div>
+    </>
   );
 }
 

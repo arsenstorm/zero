@@ -33,11 +33,12 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { iconButton } from "./ui/look";
+import { Page } from "./ui/page";
 import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumb,
   crumbs,
-  searchField,
+  SearchField,
   useView,
   type View,
   ViewToggle,
@@ -284,141 +285,130 @@ export function PadsPage({
   }
   return (
     <Problem.Provider value={setProblem}>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-6 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            {/* The page's name, then the folders down to the one open: more than two, the ones between in a ⋯'s menu. */}
-            <nav
-              aria-label="Folder"
-              className={`${crumbs} ${folder ? "max-md:w-full" : "max-md:hidden"}`}
-            >
-              {folder ? (
-                <button
-                  className={`${crumb} shrink-0`}
-                  onClick={openTop}
-                  type="button"
-                >
-                  Scratchpads
-                </button>
-              ) : (
-                <h1>Scratchpads</h1>
-              )}
-              {trail.length > 2 && (
-                <>
-                  <Icon
-                    className="text-faint size-3 shrink-0"
-                    name="chevron-right"
-                  />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label="Folders between"
-                      className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover relative flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden"
-                    >
-                      <Icon className="size-4" name="dots" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {trail.slice(0, -2).map((f) => (
-                        <FolderItem folder={f} key={f} open={open} />
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              )}
-              {trail.slice(trail.length > 2 ? -2 : 0).map((f, i, shown) => (
-                <span className="flex min-w-0 items-center gap-1.5" key={f}>
-                  <Icon
-                    className="text-faint size-3 shrink-0"
-                    name="chevron-right"
-                  />
-                  {i < shown.length - 1 ? (
-                    <FolderCrumb folder={f} open={open} />
-                  ) : (
-                    <h1 className="truncate">{nameOf(f)}</h1>
-                  )}
-                </span>
-              ))}
-            </nav>
-            <label className={searchField}>
-              <Icon className="size-3.5 shrink-0" name="magnifier" />
-              <input
-                aria-label="Search scratchpads"
-                autoComplete="off"
-                className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
-                data-1p-ignore
-                disabled={!here?.pads.length}
-                onChange={type}
-                onKeyDown={key}
-                placeholder="Search scratchpads"
-                spellCheck={false}
-                type="search"
-                value={search}
-              />
-            </label>
-            <ViewToggle set={setView} view={view} />
-            <div className="flex">
+      <Page className="gap-6" width="wide">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+          {/* The page's name, then the folders down to the one open: more than two, the ones between in a ⋯'s menu. */}
+          <nav
+            aria-label="Folder"
+            className={`${crumbs} ${folder ? "max-md:w-full" : "max-md:hidden"}`}
+          >
+            {folder ? (
               <button
-                aria-label="New folder"
-                className={iconButton}
-                onClick={startNaming}
-                title="New folder"
+                className={`${crumb} shrink-0`}
+                onClick={openTop}
                 type="button"
               >
-                <Icon className="size-4" name="folder-plus" />
+                Scratchpads
               </button>
-              <button
-                aria-label="New scratchpad"
-                className={`${iconButton} md:-mr-2`}
-                onClick={create}
-                title="New scratchpad"
-                type="button"
-              >
-                <Icon className="size-4" name="compose" />
-              </button>
-            </div>
-          </div>
-          {problem ? (
-            <p
-              className="bg-well text-red flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]"
-              role="alert"
-            >
-              <span className="min-w-0 flex-1">{problem}</span>
-              <button
-                aria-label="Dismiss"
-                className="text-muted hover:text-ink transition-colors duration-150"
-                onClick={dismiss}
-                type="button"
-              >
-                <Icon className="size-3" name="xmark" />
-              </button>
-            </p>
-          ) : null}
-          {listed}
-          {!(words || folder) && trash.length > 0 && (
-            <section aria-label="Trash" className="flex flex-col gap-3">
-              <button
-                aria-expanded={trashOpen}
-                className="text-muted hover:text-ink flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
-                onClick={toggleTrash}
-                type="button"
-              >
+            ) : (
+              <h1>Scratchpads</h1>
+            )}
+            {trail.length > 2 && (
+              <>
                 <Icon
-                  className={`size-3.5 transition-transform duration-150 ${trashOpen ? "" : "-rotate-90"}`}
-                  name="chevron-down"
+                  className="text-faint size-3 shrink-0"
+                  name="chevron-right"
                 />
-                Trash
-                <span className="tabular-nums">{trash.length}</span>
-              </button>
-              {trashOpen ? (
-                <ul aria-label="Trash" className={look.list}>
-                  {trash.map((p) => (
-                    <Trashed key={p.id} look={look} pad={p} />
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label="Folders between"
+                    className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover relative flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden"
+                  >
+                    <Icon className="size-4" name="dots" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {trail.slice(0, -2).map((f) => (
+                      <FolderItem folder={f} key={f} open={open} />
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+            {trail.slice(trail.length > 2 ? -2 : 0).map((f, i, shown) => (
+              <span className="flex min-w-0 items-center gap-1.5" key={f}>
+                <Icon
+                  className="text-faint size-3 shrink-0"
+                  name="chevron-right"
+                />
+                {i < shown.length - 1 ? (
+                  <FolderCrumb folder={f} open={open} />
+                ) : (
+                  <h1 className="truncate">{nameOf(f)}</h1>
+                )}
+              </span>
+            ))}
+          </nav>
+          <SearchField
+            disabled={!here?.pads.length}
+            label="Search scratchpads"
+            onChange={type}
+            onKeyDown={key}
+            value={search}
+          />
+          <ViewToggle set={setView} view={view} />
+          <div className="flex">
+            <button
+              aria-label="New folder"
+              className={iconButton}
+              onClick={startNaming}
+              title="New folder"
+              type="button"
+            >
+              <Icon className="size-4" name="folder-plus" />
+            </button>
+            <button
+              aria-label="New scratchpad"
+              className={`${iconButton} md:-mr-2`}
+              onClick={create}
+              title="New scratchpad"
+              type="button"
+            >
+              <Icon className="size-4" name="compose" />
+            </button>
+          </div>
         </div>
-      </div>
+        {problem ? (
+          <p
+            className="bg-well text-red flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]"
+            role="alert"
+          >
+            <span className="min-w-0 flex-1">{problem}</span>
+            <button
+              aria-label="Dismiss"
+              className="text-muted hover:text-ink transition-colors duration-150"
+              onClick={dismiss}
+              type="button"
+            >
+              <Icon className="size-3" name="xmark" />
+            </button>
+          </p>
+        ) : null}
+        {listed}
+        {!(words || folder) && trash.length > 0 && (
+          <section aria-label="Trash" className="flex flex-col gap-3">
+            <button
+              aria-expanded={trashOpen}
+              className="text-muted hover:text-ink flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
+              onClick={toggleTrash}
+              type="button"
+            >
+              <Icon
+                className={`size-3.5 transition-transform duration-150 ${trashOpen ? "" : "-rotate-90"}`}
+                name="chevron-down"
+              />
+              Trash
+              <span className="tabular-nums">{trash.length}</span>
+            </button>
+            {trashOpen ? (
+              <ul aria-label="Trash" className={look.list}>
+                {trash.map((p) => (
+                  <Trashed key={p.id} look={look} pad={p} />
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        )}
+      </Page>
       {naming ? (
         <NewFolder made={open} onClose={stopNaming} parent={folder} />
       ) : null}

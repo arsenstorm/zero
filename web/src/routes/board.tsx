@@ -3,6 +3,8 @@ import { EmptyState, emptyAction } from "../components/empty-state";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { TaskMenu, TaskRowMenu } from "../components/task-menu";
+import { pageTitle } from "../components/ui/look";
+import { Page } from "../components/ui/page";
 import {
   needsOf,
   placeLine,
@@ -29,37 +31,33 @@ function Board() {
   return (
     <div className="relative flex h-full flex-col">
       <PhoneBar title="All tasks" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
-            All tasks
-          </h1>
-          {ready && !empty ? (
-            <Table head places={places} rows={running} title="Running" />
-          ) : (
-            // No tasks at all, or none kept from last time while zerod is read: in the rest of the page, over the
-            // table's ghost.
-            <EmptyState
-              detail="Each task is an agent at work on one thing you asked."
-              ghost="rows"
-              title="No tasks yet"
-              waiting={!ready}
-            >
-              <Link className={emptyAction} to="/new">
-                New task
-              </Link>
-            </EmptyState>
-          )}
-          {offline.length > 0 && (
-            <Table
-              head={!running.length}
-              places={places}
-              rows={offline}
-              title="Not running"
-            />
-          )}
-        </div>
-      </div>
+      <Page className="gap-8" width="wide">
+        <h1 className={`${pageTitle} max-md:hidden`}>All tasks</h1>
+        {ready && !empty ? (
+          <Table head places={places} rows={running} title="Running" />
+        ) : (
+          // No tasks at all, or none kept from last time while zerod is read: in the rest of the page, over the
+          // table's ghost.
+          <EmptyState
+            detail="Each task is an agent at work on one thing you asked."
+            ghost="rows"
+            title="No tasks yet"
+            waiting={!ready}
+          >
+            <Link className={emptyAction} to="/new">
+              New task
+            </Link>
+          </EmptyState>
+        )}
+        {offline.length > 0 && (
+          <Table
+            head={!running.length}
+            places={places}
+            rows={offline}
+            title="Not running"
+          />
+        )}
+      </Page>
     </div>
   );
 }

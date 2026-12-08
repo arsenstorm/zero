@@ -14,7 +14,8 @@ import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { CrumbLink, TopBar } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
-import { ghost } from "../components/ui/look";
+import { ghost, pageTitle } from "../components/ui/look";
+import { pageColumn } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
@@ -237,10 +238,12 @@ function LoopView({ name }: { name: string }) {
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={loop} label="Loading the loop" sample={sample}>
           {(l) => (
-            <article className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
+            <article className={pageColumn("detail", "gap-4")}>
               <header className="flex flex-col gap-1.5">
                 <div className="flex items-start gap-3">
-                  <h1 className="line-clamp-2 min-w-0 flex-1 text-[28px] leading-tight font-semibold break-all">
+                  <h1
+                    className={`${pageTitle} line-clamp-2 min-w-0 flex-1 break-all`}
+                  >
                     @{l.name}
                   </h1>
                   <CopyName name={l.name} />

@@ -1,5 +1,6 @@
-import { useCallback, useState } from "react";
+import { type ComponentProps, useCallback, useState } from "react";
 import { Icon } from "./ui/icon";
+import { rowList, searchInput } from "./ui/look";
 
 // A page's items as a grid of cards or a list of rows: the user's choice, kept in this browser, one for every such page.
 export type View = "grid" | "list";
@@ -35,7 +36,7 @@ export const views = {
     cover: "absolute inset-0 rounded-2xl outline-none",
   },
   list: {
-    list: "divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke md:-mx-4",
+    list: `${rowList} md:-mx-4`,
     item: `group/row relative flex h-[52px] items-center gap-3 px-4 transition-[background-color] duration-150 hover:bg-hover active:bg-hover md:h-[41px] ${focus}`,
     icon: "size-4 text-muted",
     title: "min-w-0 truncate text-[15px] md:text-sm",
@@ -94,9 +95,29 @@ function ViewButton({
   );
 }
 
-// The search field at a page's top right.
-export const searchField =
+// The search field at a page's top right: a magnifier and the words typed, its label its placeholder.
+const searchField =
   "flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-3 text-muted has-disabled:opacity-50 has-focus-visible:ring-[1.5px] has-focus-visible:ring-ink/70 md:ml-auto md:h-8 md:w-[280px] md:flex-none";
+export function SearchField({
+  label,
+  ...input
+}: { label: string } & Omit<ComponentProps<"input">, "className">) {
+  return (
+    <label className={searchField}>
+      <Icon className="size-3.5 shrink-0" name="magnifier" />
+      <input
+        aria-label={label}
+        autoComplete="off"
+        className={searchInput}
+        data-1p-ignore
+        placeholder={label}
+        spellCheck={false}
+        type="search"
+        {...input}
+      />
+    </label>
+  );
+}
 
 // A page's name where its heading was, as the first of a trail.
 export const crumbs =

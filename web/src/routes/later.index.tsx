@@ -11,9 +11,16 @@ import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
-import { field, ghost, iconButton } from "../components/ui/look";
+import {
+  field,
+  ghost,
+  iconButton,
+  pageTitle,
+  rowList,
+} from "../components/ui/look";
+import { Page } from "../components/ui/page";
 import { grows, Skeleton } from "../components/ui/skeleton";
-import { searchField } from "../components/view";
+import { SearchField } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -98,56 +105,45 @@ function LaterPage() {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[832px] flex-col gap-4 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <div className="flex items-center justify-between max-md:hidden">
-            <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
-            <button className={ghost} onClick={write} type="button">
-              <Icon className="size-4" name="compose" />
-              New note
-            </button>
-          </div>
-          {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
-          <div className="flex items-center gap-2 md:hidden">
-            <label className={searchField}>
-              <Icon className="size-3.5 shrink-0" name="magnifier" />
-              <input
-                aria-label="Search Later"
-                autoComplete="off"
-                className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
-                data-1p-ignore
-                onChange={type}
-                onKeyDown={key}
-                placeholder="Search Later"
-                spellCheck={false}
-                type="search"
-                value={search}
-              />
-            </label>
-            <button
-              aria-label="New note"
-              className={iconButton}
-              onClick={write}
-              title="New note"
-              type="button"
-            >
-              <Icon className="size-4" name="compose" />
-            </button>
-          </div>
-          <input
-            aria-label="Search Later"
-            autoComplete="off"
-            className={`${field} max-md:hidden`}
-            data-1p-ignore
+      <Page className="gap-4" width="list">
+        <div className="flex items-center justify-between max-md:hidden">
+          <h1 className={pageTitle}>Later</h1>
+          <button className={ghost} onClick={write} type="button">
+            <Icon className="size-4" name="compose" />
+            New note
+          </button>
+        </div>
+        {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
+        <div className="flex items-center gap-2 md:hidden">
+          <SearchField
+            label="Search Later"
             onChange={type}
-            placeholder="Search"
-            spellCheck={false}
-            type="search"
+            onKeyDown={key}
             value={search}
           />
-          {listing}
+          <button
+            aria-label="New note"
+            className={iconButton}
+            onClick={write}
+            title="New note"
+            type="button"
+          >
+            <Icon className="size-4" name="compose" />
+          </button>
         </div>
-      </div>
+        <input
+          aria-label="Search Later"
+          autoComplete="off"
+          className={`${field} max-md:hidden`}
+          data-1p-ignore
+          onChange={type}
+          placeholder="Search"
+          spellCheck={false}
+          type="search"
+          value={search}
+        />
+        {listing}
+      </Page>
       <NewNote onOpenChange={setWriting} onSaved={saved} open={writing} />
     </div>
   );
@@ -256,10 +252,7 @@ function laterLine(item: LaterItem) {
 
 function Items({ label, items }: { label: string; items: LaterItem[] }) {
   return (
-    <ul
-      aria-label={label}
-      className="divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border"
-    >
+    <ul aria-label={label} className={rowList}>
       {items.map((item) => (
         <li key={item.id}>
           <LaterRowMenu item={item}>

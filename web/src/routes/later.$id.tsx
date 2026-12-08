@@ -7,7 +7,8 @@ import { PhoneBar } from "../components/phone-bar";
 import { Prose } from "../components/prose";
 import { CrumbLink, TopBar } from "../components/top-bar";
 import { Anchor } from "../components/ui/anchor";
-import { primary } from "../components/ui/look";
+import { pageTitle, primary } from "../components/ui/look";
+import { Page } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -94,35 +95,33 @@ function Item({ id }: { id: string }) {
         menu={menu}
         title={missing ? "Note" : (item?.note ?? null)}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
-          {missing ? (
-            <EmptyState
-              detail={missing}
-              ghost="text"
-              role="alert"
-              title="Zero can't open this note"
-            >
-              <Link className={emptyAction} to="/later">
-                Later
-              </Link>
-            </EmptyState>
-          ) : (
-            // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
-            <Skeleton data={item} label="Loading the note" sample={sample}>
-              {(shown) => (
-                <Note
-                  done={!!done}
-                  navigate={navigate}
-                  shown={shown}
-                  suggested={!!suggested}
-                  waiting={waiting}
-                />
-              )}
-            </Skeleton>
-          )}
-        </div>
-      </div>
+      <Page className="gap-4" width="detail">
+        {missing ? (
+          <EmptyState
+            detail={missing}
+            ghost="text"
+            role="alert"
+            title="Zero can't open this note"
+          >
+            <Link className={emptyAction} to="/later">
+              Later
+            </Link>
+          </EmptyState>
+        ) : (
+          // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
+          <Skeleton data={item} label="Loading the note" sample={sample}>
+            {(shown) => (
+              <Note
+                done={!!done}
+                navigate={navigate}
+                shown={shown}
+                suggested={!!suggested}
+                waiting={waiting}
+              />
+            )}
+          </Skeleton>
+        )}
+      </Page>
     </div>
   );
 }
@@ -197,7 +196,7 @@ function NoteHead({ shown, done, suggested, waiting }: Shown) {
   return (
     <div className="flex flex-col gap-2">
       <h1
-        className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
+        className={`${pageTitle} text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
       >
         {shown.note}
       </h1>

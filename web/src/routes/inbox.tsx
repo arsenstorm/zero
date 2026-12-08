@@ -13,6 +13,8 @@ import { TaskLinkMenu } from "../components/task-menu";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
+import { pageTitle } from "../components/ui/look";
+import { Page } from "../components/ui/page";
 import { Skeleton, useRead } from "../components/ui/skeleton";
 import { askTitle } from "../lib/linear-write";
 import { machineName, onMac, useMacNames } from "../lib/network";
@@ -108,7 +110,7 @@ function InboxPage() {
   if (search.show === "answered") {
     const done = answered(all);
     return (
-      <Page sub="Answered" title="Answered">
+      <InboxShell sub="Answered" title="Answered">
         {done.length > 0 ? (
           <Table label="Answered">
             {done.map((ask) => (
@@ -141,7 +143,7 @@ function InboxPage() {
             title="Nothing answered yet"
           />
         )}
-      </Page>
+      </InboxShell>
     );
   }
 
@@ -150,7 +152,7 @@ function InboxPage() {
   );
   const open = asks.find((a) => a.id === (picked ?? search.ask)) ?? asks[0];
   return (
-    <Page
+    <InboxShell
       sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
       title={
         search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"
@@ -179,7 +181,7 @@ function InboxPage() {
           title="You're all caught up"
         />
       )}
-    </Page>
+    </InboxShell>
   );
 }
 
@@ -269,7 +271,7 @@ function AskRow({
 
 // `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as
 // the heading doesn't show there; back goes to the Inbox.
-function Page({
+function InboxShell({
   title,
   sub,
   children,
@@ -289,14 +291,10 @@ function Page({
       ) : (
         <PhoneBar title="Inbox" />
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[832px] flex-col px-3 pt-6 pb-10 md:px-9 md:pt-10">
-          <h1 className="px-2 text-[28px] leading-tight font-semibold max-md:hidden md:px-0">
-            {title}
-          </h1>
-          {children}
-        </div>
-      </div>
+      <Page className="pt-6" width="list">
+        <h1 className={`${pageTitle} px-2 max-md:hidden md:px-0`}>{title}</h1>
+        {children}
+      </Page>
     </div>
   );
 }
