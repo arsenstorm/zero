@@ -190,6 +190,53 @@ pub fn site(url: &str) -> Option<String> {
     (!host.is_empty()).then_some(host)
 }
 
+/// Claude in Chrome's names for the tools, as the extension takes them (tools.js's ALIASES); any other without the
+/// prefix gets it.
+fn tool_name(tool: &str) -> String {
+    let named = match tool {
+        "tabs_context_mcp" => "browser_tabs",
+        "tabs_create_mcp" => "browser_tab_new",
+        "tabs_close_mcp" => "browser_tab_close",
+        "navigate" => "browser_navigate",
+        "computer" => "browser_computer",
+        "read_page" => "browser_read",
+        "find" => "browser_find",
+        "get_page_text" => "browser_text",
+        "form_input" => "browser_form",
+        "javascript_tool" => "browser_js",
+        "read_console_messages" => "browser_console",
+        "read_network_requests" => "browser_network",
+        "resize_window" => "browser_resize",
+        "file_upload" => "browser_upload",
+        other => other,
+    };
+    if named.starts_with("browser_") { named.to_string() } else { format!("browser_{named}") }
+}
+
+/// Whether a call acts in the browser (or opens a tab of the task's own), which a Look only browser refuses: everything
+/// but reading a page, its screenshots, zoom and scrolling, its console and network, recording it, and giving a tab back.
+/// A batch acts if any step does; a tool not named here acts. apps/chrome/look.js says the same.
+pub fn acts(tool: &str, args: &Value) -> bool {
+    match tool_name(tool).as_str() {
+        "browser_batch" => {
+            args["actions"].as_array().into_iter().flatten().any(|step| acts(step["name"].as_str().unwrap_or(""), &step["input"]))
+        }
+        // The extension opens a tab for any createIfEmpty that isn't false.
+        "browser_tabs" => !matches!(args["createIfEmpty"], Value::Null | Value::Bool(false)),
+        "browser_computer" => !matches!(args["action"].as_str(), Some("screenshot" | "zoom" | "scroll" | "scroll_to" | "wait")),
+        "browser_read" | "browser_find" | "browser_text" | "browser_console" | "browser_network" | "browser_record"
+        | "browser_tab_close" | "browser_list" | "browser_select" => false,
+        _ => true,
+    }
+}
+
+/// Why a Look only browser refused a call, and what the task and the user can do.
+pub fn look_only_words(name: &str) -> String {
+    format!(
+        "{name} is Look only: the user lets agents read the tabs they give them there, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot. If the task must act, ask the user to do that step themselves, or to turn Look only off for {name} in Zero's Settings › Browsers."
+    )
+}
+
 #[derive(Default)]
 struct State {
     browsers: Vec<Browser>,
@@ -642,10 +689,23 @@ impl Browsers {
         if !settings["dialogs"].is_boolean() {
             settings["dialogs"] = json!(false)
         }
+        if !settings["lookOnly"].is_array() {
+            settings["lookOnly"] = json!([])
+        }
         settings
     }
 
-    /// Saves the settings given; those not given stay as they were.
+    /// Whether the user made browser `id` Look only (Settings › Browsers).
+    fn look_only(settings: &Value, id: &str) -> bool {
+        settings["lookOnly"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id))
+    }
+
+    pub fn is_look_only(&self, id: &str) -> bool {
+        Self::look_only(&self.settings(), id)
+    }
+
+    /// Saves the settings given; those not given stay as they were. `lookOnly` is given by browser, `{"<id>": true}`,
+    /// and kept as the list of those on; each connected browser it names is told its switch.
     pub fn save_settings(&self, given: &Value) -> Result<Value, String> {
         let mut settings = self.settings();
         if let Some(blocked) = given["blocked"].as_array() {
@@ -660,7 +720,22 @@ impl Browsers {
         if let Some(order) = given["order"].as_array() {
             settings["order"] = json!(order.iter().filter_map(|k| k.as_str()).collect::<Vec<_>>());
         }
+        let switched = given["lookOnly"].as_object().cloned().unwrap_or_default();
+        if !switched.is_empty() {
+            let mut on: Vec<String> = serde_json::from_value(settings["lookOnly"].clone()).unwrap_or_default();
+            for (id, wanted) in &switched {
+                on.retain(|i| i != id);
+                if wanted.as_bool().ok_or("lookOnly: each browser's id, true or false")? {
+                    on.push(id.clone());
+                }
+            }
+            settings["lookOnly"] = json!(on);
+        }
         std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default()).map_err(|e| e.to_string())?;
+        for browser in self.state.lock().unwrap().browsers.iter().filter(|b| switched.contains_key(&b.id)) {
+            let _ = browser.send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&settings, &browser.id)}));
+        }
+        self.changed(!switched.is_empty());
         Ok(settings)
     }
 
@@ -681,6 +756,8 @@ impl Browsers {
         for (session, light) in &state.lights {
             let _ = send.send(json!({"event": "browserState", "session": session, "state": light}));
         }
+        // Its Look only switch, on or off, before any call: the extension keeps it and refuses acting calls itself too.
+        let _ = send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&self.settings(), &id)}));
         let version = hello["version"].as_str().unwrap_or("").to_string();
         if name == "Firefox"
             && let Some(firefox) = self.firefox.lock().unwrap().as_ref()
@@ -892,6 +969,8 @@ impl Browsers {
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
         let name = |b: &Browser| names.as_ref().and_then(|n| n(&b.id)).unwrap_or_else(|| b.name.clone());
         let choice = self.choice(&state, session, None);
+        let settings = self.settings();
+        let look_only = |id: &str| Self::look_only(&settings, id);
         let used = match &choice {
             Choice::Use(id) | Choice::Gone(id, _) => Some(id.clone()),
             _ if names.is_some() => None,
@@ -900,11 +979,14 @@ impl Browsers {
         let mut rows: Vec<Value> = state
             .browsers
             .iter()
-            .map(|b| json!({"id": b.id, "name": name(b), "version": b.version, "used": Some(&b.id) == used.as_ref(), "connected": true}))
+            .map(|b| {
+                let used = Some(&b.id) == used.as_ref();
+                json!({"id": b.id, "name": name(b), "version": b.version, "used": used, "connected": true, "lookOnly": look_only(&b.id)})
+            })
             .collect();
         // In the standalone, a task's pick (or the default) that isn't connected is listed too, so the page can say so.
         if let Choice::Gone(id, name) = &choice {
-            rows.push(json!({"id": id, "name": name, "version": "", "used": true, "connected": false}));
+            rows.push(json!({"id": id, "name": name, "version": "", "used": true, "connected": false, "lookOnly": look_only(id)}));
         }
         json!(rows)
     }
@@ -1012,6 +1094,14 @@ impl Browsers {
                 return Err("Zero for Chrome isn't connected, though Zero opened Chrome (its extension may be off, or Chrome hasn't finished starting). End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to check Chrome has the Zero extension on (Zero's Settings › Browsers).".into());
             };
             let (send, to) = (browser.send.clone(), browser.id.clone());
+            // Look only: refused here, before the browser hears it; what looks goes with the switch (the extension's check).
+            let look_only = Self::look_only(&settings, &to);
+            if look_only && acts(tool, &args) {
+                let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
+                let name = names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone());
+                return Err(look_only_words(&name));
+            }
+            task["lookOnly"] = json!(look_only);
             if let Some(session) = session.filter(|s| !s.is_empty()) {
                 state.driven.insert((to.clone(), session.to_string()));
             }
@@ -1195,6 +1285,8 @@ async fn relay<W: AsyncWrite + Unpin>(
                     json!({"type": "state", "session": message["session"], "state": message["state"]})
                 } else if message["event"] == "browserControl" {
                     json!({"type": "control", "session": message["session"], "action": message["action"]})
+                } else if message["event"] == "browserLookOnly" {
+                    json!({"type": "lookOnly", "on": message["on"]})
                 } else if let Some(id) = message["id"].get("chrome") {
                     json!({"type": "reply", "id": id, "ok": message["ok"], "result": message["result"], "error": message["error"]})
                 } else { continue };

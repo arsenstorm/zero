@@ -1,0 +1,46 @@
+// Look only (Zero's Settings › Browsers): a browser the user lets agents read, never act in. zerod refuses an acting
+// call before it gets here (browser.rs's `acts`, the same list); this is the extension's own check, on top of it.
+
+/** Whether a call acts (or opens a tab of the task's own): everything but reading a page, its screenshots, zoom and
+ * scrolling, its console and network, recording it, and giving a tab back. A batch acts if any step does; a tool not
+ * named here acts. `name` as run() resolves it (tools.js's ALIASES, the browser_ prefix). */
+export function acts(name, args = {}, resolve = (n) => n) {
+  switch (name) {
+    case "browser_batch":
+      return (args.actions || []).some(({ name: step, input }) =>
+        acts(resolve(step), input || {}, resolve)
+      );
+    case "browser_tabs":
+      return !!args.createIfEmpty;
+    case "browser_computer":
+      return !["screenshot", "zoom", "scroll", "scroll_to", "wait"].includes(
+        args.action
+      );
+    case "browser_read":
+    case "browser_find":
+    case "browser_text":
+    case "browser_console":
+    case "browser_network":
+    case "browser_record":
+    case "browser_tab_close":
+    case "browser_list":
+    case "browser_select":
+      return false;
+    default:
+      return true;
+  }
+}
+
+/** Why, in zerod's words (browser.rs's look_only_words). */
+export const LOOK_ONLY =
+  "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";
+
+/** zerod's word on the switch, kept so it holds across the worker's restarts: on until zerod says off. */
+export async function setLookOnly(on) {
+  await chrome.storage.local.set({ lookOnly: !!on });
+}
+
+export async function lookOnly() {
+  const { lookOnly = false } = await chrome.storage.local.get("lookOnly");
+  return lookOnly;
+}

@@ -112,6 +112,8 @@ async fn a_tasks_call_reaches_the_extension_and_its_answer_comes_back() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // Its Look only switch first, off unless the user turned it on, relayed by the native host.
+    assert_eq!(unframe(&mut extension).await, json!({"type": "lookOnly", "on": false}));
     let asked = tokio::spawn(async move {
         let reply = client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
         (client, reply)
@@ -277,6 +279,7 @@ async fn chrome_hears_when_a_tasks_state_changes() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    assert_eq!(unframe(&mut extension).await["type"], "lookOnly");
     // What zerod's follower says when a session's light changes, as it would.
     let reply = client.call(json!({"id": 1, "op": "browserState", "session": "s1", "browser": {"state": "blocked"}})).await;
     assert_eq!(reply["ok"], true, "{reply}");
@@ -358,11 +361,11 @@ async fn saving_one_browser_setting_keeps_the_others() {
     let (_home, socket) = zerod("browser-settings").await;
     let mut client = Client::connect(&socket).await;
     let read = client.call(json!({"id": 1, "op": "browserSettings"})).await;
-    assert_eq!(read["result"], json!({"blocked": [], "dialogs": false}));
+    assert_eq!(read["result"], json!({"blocked": [], "dialogs": false, "lookOnly": []}));
     client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
     client.call(json!({"id": 3, "op": "saveBrowserSettings", "browser": {"dialogs": true}})).await;
     let read = client.call(json!({"id": 4, "op": "browserSettings"})).await;
-    assert_eq!(read["result"], json!({"blocked": ["bank.com"], "dialogs": true}));
+    assert_eq!(read["result"], json!({"blocked": ["bank.com"], "dialogs": true, "lookOnly": []}));
 }
 
 /// Zero's own consoles (DIRECTION.md, the user's own ops): the browser tools never open, read or act on them. The
@@ -445,6 +448,7 @@ async fn zeros_own_pages_are_refused_to_the_browser_tools() {
         tokio::spawn(
             async move { client.call(json!({"id": "r", "op": "browserCall", "tool": "browser_read", "args": {"tabId": 3}})).await },
         );
+    assert_eq!(unframe(&mut extension).await["type"], "lookOnly", "its switch, as it attached");
     let call = unframe(&mut extension).await;
     assert_eq!(call["tool"], "browser_read", "the first call the extension got: {call}");
     let consoles: Vec<String> = serde_json::from_value(call["task"]["zero"].clone()).unwrap();
@@ -764,4 +768,156 @@ fn an_uploaded_file_says_its_own_type() {
     ] {
         assert_eq!(zerod::browser::upload_type(&format!("/tmp/some folder/{name}")), kind, "{name}");
     }
+}
+
+/// Look only (the user, 2026-12-08): a browser whose switch is on is read, never acted in. What only looks passes; what
+/// acts (or opens a tab of the task's own) doesn't, a batch by any step of it; an unknown tool counts as acting.
+#[test]
+fn look_only_lets_through_what_only_looks() {
+    use zerod::browser::acts;
+    let looks = [
+        ("browser_tabs", json!({})),
+        ("browser_tabs", json!({"createIfEmpty": false})),
+        ("browser_read", json!({"tabId": 1})),
+        ("browser_find", json!({"tabId": 1, "query": "x"})),
+        ("browser_text", json!({"tabId": 1})),
+        ("browser_console", json!({"tabId": 1})),
+        ("browser_network", json!({"tabId": 1})),
+        ("browser_record", json!({"tabId": 1, "action": "start"})),
+        ("browser_tab_close", json!({"tabId": 1})),
+        ("browser_list", json!({})),
+        ("browser_computer", json!({"action": "screenshot", "tabId": 1})),
+        ("browser_computer", json!({"action": "zoom", "tabId": 1})),
+        ("browser_computer", json!({"action": "scroll", "tabId": 1})),
+        ("browser_computer", json!({"action": "scroll_to", "tabId": 1})),
+        ("browser_computer", json!({"action": "wait", "tabId": 1})),
+        ("get_page_text", json!({"tabId": 1})),
+        (
+            "browser_batch",
+            json!({"actions": [{"name": "browser_read", "input": {}}, {"name": "computer", "input": {"action": "screenshot"}}]}),
+        ),
+    ];
+    for (tool, args) in looks {
+        assert!(!acts(tool, &args), "{tool} {args} only looks");
+    }
+    let act = [
+        ("browser_tabs", json!({"createIfEmpty": true})),
+        ("browser_tabs", json!({"createIfEmpty": 1})),
+        ("browser_tabs", json!({"createIfEmpty": "yes"})),
+        ("browser_tab_new", json!({})),
+        ("browser_navigate", json!({"url": "example.com"})),
+        ("browser_navigate", json!({"url": "back"})),
+        ("browser_form", json!({})),
+        ("browser_js", json!({"text": "1"})),
+        ("browser_upload", json!({})),
+        ("browser_dialog", json!({"accept": false})),
+        ("browser_resize", json!({})),
+        ("browser_compare", json!({})),
+        ("navigate", json!({"url": "example.com"})),
+        ("something_new", json!({})),
+        ("browser_batch", json!({"actions": [{"name": "browser_read", "input": {}}, {"name": "navigate", "input": {"url": "x"}}]})),
+    ];
+    for (tool, args) in act {
+        assert!(acts(tool, &args), "{tool} {args} acts");
+    }
+    for action in ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag", "type", "key", "nothing"] {
+        assert!(acts("browser_computer", &json!({"action": action})), "browser_computer {action} acts");
+    }
+}
+
+/// The browser's next line that isn't a light (browserState).
+async fn heard(browser: &mut Client) -> Value {
+    loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), browser.lines.next_line()).await.expect("a line").unwrap().unwrap();
+        let heard: Value = serde_json::from_str(&line).unwrap();
+        if heard["event"] != "browserState" && heard["id"] != "attach" {
+            return heard;
+        }
+    }
+}
+
+/// A look-only browser hears its switch as it attaches and as the user changes it; zerod refuses an acting call before
+/// the browser hears it, saying why and what the user can do, and sends what looks with the switch on the task.
+#[tokio::test]
+async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
+    let (home, socket) = zerod("browser-look-only").await;
+    std::fs::write(home.join("browser.json"), json!({"lookOnly": ["chrome-a"]}).to_string()).unwrap();
+    let mut a = attached(&socket, "chrome-a").await;
+    assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": true}), "told as it attaches");
+    let mut client = Client::connect(&socket).await;
+    for _ in 0..50 {
+        let listed = client.call(json!({"id": "l", "op": "browsers"})).await;
+        if listed["result"].as_array().is_some_and(|b| !b.is_empty()) {
+            assert_eq!(listed["result"][0]["lookOnly"], true, "the browser list says it: {listed}");
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let refused =
+        client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com", "tabId": 3}})).await;
+    let why = refused["error"].as_str().unwrap_or_default();
+    assert!(why.contains("Look only") && why.contains("Settings › Browsers"), "{refused}");
+    let refused = client.call(json!({"id": 2, "op": "browserCall", "tool": "browser_tabs", "args": {"createIfEmpty": true}})).await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+
+    // What only looks goes through, the switch with it: the browser hears it next, not the refused calls.
+    let asked = tokio::spawn(async move {
+        let reply = client.call(json!({"id": 3, "op": "browserCall", "tool": "browser_read", "args": {"tabId": 3}})).await;
+        (client, reply)
+    });
+    let call = next_call(&mut a).await;
+    assert_eq!((call["tool"].as_str(), &call["task"]["lookOnly"]), (Some("browser_read"), &json!(true)));
+    send(&mut a, json!({"op": "browserAnswer", "browser": {"call": call["call"], "result": {"content": []}}})).await;
+    let (mut client, reply) = asked.await.unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+
+    // Another browser, not Look only, still takes what acts; picking the Look only one again refuses it again.
+    let mut b = attached(&socket, "chrome-b").await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
+    let picked = client
+        .call(json!({"id": 10, "session": "t1", "op": "browserCall", "tool": "browser_select", "args": {"browser": "chrome-b"}}))
+        .await;
+    assert_eq!(picked["ok"], true, "{picked}");
+    let asked = tokio::spawn(async move {
+        let reply = client
+            .call(json!({"id": 11, "session": "t1", "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}}))
+            .await;
+        (client, reply)
+    });
+    let call = next_call(&mut b).await;
+    assert_eq!((call["tool"].as_str(), &call["task"]["lookOnly"]), (Some("browser_navigate"), &json!(false)));
+    send(&mut b, json!({"op": "browserAnswer", "browser": {"call": call["call"], "result": {"content": []}}})).await;
+    let (mut client, reply) = asked.await.unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    client.call(json!({"id": 12, "session": "t1", "op": "browserCall", "tool": "browser_select", "args": {"browser": "chrome-a"}})).await;
+    let refused = client
+        .call(json!({"id": 13, "session": "t1", "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}}))
+        .await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+
+    // Turned off by the user: the browser hears it, and an acting call reaches it again.
+    let saved = client.call(json!({"id": 4, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-a": false}}})).await;
+    assert_eq!(saved["result"]["lookOnly"], json!([]), "{saved}");
+    assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": false}));
+    let asked = tokio::spawn(async move {
+        client.call(json!({"id": 5, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await
+    });
+    let call = next_call(&mut a).await;
+    assert_eq!((call["tool"].as_str(), &call["task"]["lookOnly"]), (Some("browser_navigate"), &json!(false)));
+    asked.abort();
+}
+
+/// Look only is the user's to set (saveBrowserSettings is the app's alone): an agent's `zero` can't turn it off.
+#[tokio::test]
+async fn an_agent_cant_turn_look_only_off() {
+    let (home, socket) = zerod_as("browser-look-only-agent", false, |_| {}).await;
+    std::fs::write(home.join("browser.json"), json!({"lookOnly": ["chrome-a"]}).to_string()).unwrap();
+    let mut client = Client::connect(&socket).await;
+    let refused = client.call(json!({"id": 1, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-a": false}}})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let settings: Value = serde_json::from_slice(&std::fs::read(home.join("browser.json")).unwrap()).unwrap();
+    assert_eq!(settings["lookOnly"], json!(["chrome-a"]));
+    // Nor the browser itself, over its link: an extension's device makes no settings op at any level.
+    use zerod::devices::{Kind, Level, grants_on};
+    assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings"));
 }

@@ -203,9 +203,15 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
             let url = asked["url"].as_str().filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or("A web page's tab")?;
             let url: String = url.chars().filter(|c| !c.is_whitespace() && !c.is_control()).take(2000).collect();
             let title = asked["title"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| "Untitled".into());
-            let text = format!(
-                "The user gave you a Chrome tab to use: tab {tab}, \"{title}\" ({url}). Use it with the browser_ tools; browser_tab_close gives it back."
-            );
+            let text = if zerod.browsers.is_look_only(id) {
+                format!(
+                    "The user gave you a Chrome tab to read: tab {tab}, \"{title}\" ({url}). This browser is Look only: read it with browser_read, browser_text, browser_find or a screenshot, never act in it; browser_tab_close gives it back."
+                )
+            } else {
+                format!(
+                    "The user gave you a Chrome tab to use: tab {tab}, \"{title}\" ({url}). Use it with the browser_ tools; browser_tab_close gives it back."
+                )
+            };
             zerod.daemon.notify_from(&session, "zero", &text)?;
             zerod.browsers.drive(id, &session);
             Ok(Value::Null)

@@ -8,6 +8,7 @@ import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
 import { floor, guarded } from "./floor.js";
 import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
+import { setLookOnly } from "./look.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
@@ -110,6 +111,8 @@ async function received(message) {
     setLight(message.session, message.state).catch(() => {});
   } else if (message.type === "control") {
     controlled(message.session, message.action).catch(() => {});
+  } else if (message.type === "lookOnly") {
+    setLookOnly(message.on).catch(() => {});
   } else if (message.type === "reply") {
     const waiting = replies.get(message.id);
     replies.delete(message.id);

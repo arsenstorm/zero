@@ -3,6 +3,7 @@
 // and the consoles this extension always refuses. Zero's lists only add to it.
 
 import { consoles } from "./flavour.js";
+import { lookOnly } from "./look.js";
 
 /** Zero's hosted console: refused in every build, as the extension's own pages are. */
 export const CONSOLES = ["console.withzero.dev"];
@@ -30,6 +31,8 @@ export async function guarded(task) {
   const own = [...CONSOLES, ...(pages ? [pages] : []), ...(await consoles())];
   return {
     ...task,
+    // Look only as zerod said it with the call, or as it said it last: either one holds.
+    lookOnly: task.lookOnly === true || (await lookOnly()),
     blocked: [...(task.blocked || []), ...(kept.blocked || [])],
     zero: [...(task.zero || []), ...own],
   };

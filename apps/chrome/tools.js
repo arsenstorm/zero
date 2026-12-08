@@ -29,6 +29,7 @@ import {
 } from "./tabs.js";
 import { RECORD_BYTES, recordBitrate } from "./flavour.js";
 import { STOPPED, heldTabs, isStopped } from "./control.js";
+import { LOOK_ONLY, acts } from "./look.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -65,12 +66,15 @@ const ALIASES = {
   browser_batch: "browser_batch",
 };
 
+const resolve = (tool = "") =>
+  ALIASES[tool] || (tool.startsWith("browser_") ? tool : "browser_" + tool);
+
 export async function run(tool, args, task) {
-  const name =
-    ALIASES[tool] || (tool.startsWith("browser_") ? tool : "browser_" + tool);
+  const name = resolve(tool);
   const handler = TOOLS[name];
   if (!handler) throw new Error(`No tool ${tool}`);
   if (await isStopped(task)) throw new Error(STOPPED);
+  if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);
   // What the page's dialogs asked meanwhile, where they're stand-ins: told with the tool's own answer.
@@ -622,6 +626,10 @@ const TOOLS = {
       await newTab(task, "about:blank", window);
       tabs = await tabsOf(task);
     }
+    if (!tabs.length && task.lookOnly)
+      return text(
+        "This task has no tabs here. This browser is Look only: a task reads only the tabs the user gives it, and opens none. Ask the user to give you the tab to read (the Zero extension's popup), or end your turn."
+      );
     if (!tabs.length)
       return text(
         "This task has no tabs yet: browser_tab_new opens one, or browser_tabs with createIfEmpty."

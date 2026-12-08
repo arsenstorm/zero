@@ -142,6 +142,8 @@ export function linkPort() {
         session: message.session,
         action: message.action,
       };
+    else if (message.event === "browserLookOnly")
+      shown = { type: "lookOnly", on: message.on };
     else if (message.id?.chrome !== undefined)
       shown = {
         type: "reply",

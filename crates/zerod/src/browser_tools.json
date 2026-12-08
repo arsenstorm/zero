@@ -1,7 +1,7 @@
 [
  {
   "name": "browser_tabs",
-  "description": "This task's tabs in Chrome: its own group, and any tab the user gave it. Call it first to know which tabs exist. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise.",
+  "description": "This task's tabs in Chrome: its own group, and any tab the user gave it. Call it first to know which tabs exist. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise. In a Look only browser (browser_list), only the tabs the user gave it, and no tab is opened.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -606,7 +606,7 @@
  },
  {
   "name": "browser_list",
-  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, and Firefox when it's under Zero's remote control), and which one this task uses.",
+  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, and Firefox when it's under Zero's remote control), and which one this task uses. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling) and never clicks, types, navigates, opens tabs, fills forms or runs scripts.",
   "inputSchema": {
    "type": "object",
    "properties": {},

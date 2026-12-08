@@ -217,3 +217,17 @@ test("an up link that hears nothing back ends", async () => {
   expect(end).toBeTruthy();
   expect(kept).toBeTruthy();
 });
+
+test("zerod's Look only switch reaches the worker as it does through the native host", async () => {
+  await pair();
+  let up = null;
+  zerod = { up: true, handshaken: (socket) => (up = socket) };
+  const port = linkPort();
+  const heard = [];
+  port.onMessage.addListener((message) => heard.push(message));
+  expect(await settled(port)).toBe("up");
+  up.say(encode({ event: "browserLookOnly", on: true }));
+  for (let i = 0; i < 100 && !heard.length; i++)
+    await new Promise((done) => setTimeout(done, 1));
+  expect(heard).toContainEqual({ type: "lookOnly", on: true });
+});

@@ -117,7 +117,8 @@ export async function tabsOf(task) {
     const tab = await exists((i) => chrome.tabs.get(i), Number(id));
     if (tab) given.push({ ...tab, given: true });
   }
-  return [...own, ...given];
+  // Look only: the tabs the user gave the task, none it opened (before the switch went on, say).
+  return task.lookOnly ? given : [...own, ...given];
 }
 
 /** How many tabs each task has open here (its groups' and those given it), by session: zerod's strip shows a task's
