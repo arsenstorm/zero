@@ -886,6 +886,42 @@ test("a new task's drawing gives way to zerod's copy: one row, one task, one fir
   expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual(["u1"]);
 });
 
+test("a new task's first message stays drawn until zerod has it, then once", async () => {
+  truth({ rows: [], tasks: [], conversations: {} });
+  const sent = made();
+  const { id, started } = zero.startTask("Hi", null, "claude", {
+    permissions: "auto",
+  });
+  sent[0].resolve({ session: id });
+  await started;
+  const change = (
+    zero as unknown as { change: (s: string, seq: number, c: unknown) => void }
+  ).change.bind(zero);
+  change(id, 1, { type: "status", status: "starting" });
+  await tick();
+  // zerod's copy before its agent took the prompt (Claude Code is given its MCP servers first): no items yet.
+  sent[1].resolve({
+    conversation: {
+      id,
+      provider: "claude",
+      cwd: "/",
+      status: "starting",
+      approvals: [],
+      seq: 1,
+      items: [],
+    },
+  });
+  await tick();
+  expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual([
+    `${id}-prompt`,
+  ]);
+  change(id, 2, {
+    type: "item",
+    item: { id: "u1", kind: { type: "user", text: "Hi" }, status: "done" },
+  });
+  expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual(["u1"]);
+});
+
 test("a finished ask removed from the Inbox goes at once; refused, it comes back", async () => {
   const ask = (id: string) => ({
     id,

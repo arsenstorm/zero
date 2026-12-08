@@ -76,6 +76,10 @@ export class Readout {
 const isYours = (item: Item) =>
   item.kind.type === "user" && !from(item.kind.text);
 
+// A message's words, for one of the user's.
+const wordsOf = (item: Item) =>
+  item.kind.type === "user" ? item.kind.text : null;
+
 const sameItems = (a: Item[], b: Item[]) =>
   a.length === b.length && a.every((item, n) => item === b[n]);
 
@@ -195,6 +199,7 @@ export class Playback {
     if (opening) {
       this.reset(conversation);
     }
+    this.replaced(items, now);
     this.items = items;
     const at = this.through
       ? items.findLastIndex((i) => i.id === this.through)
@@ -353,6 +358,21 @@ export class Playback {
 
   // Yours just sent from this page: zerod's copy of a message whose Sending id it keeps. Never by its words: one
   // queued with the same words waits its turn.
+  // The last item shown gone, and in its place one of yours with its words (a new task's first message as the page drew
+  // it, then zerod's own): the same message, shown as it was, not played again as new.
+  private replaced(items: Item[], now: number) {
+    const gone = this.items.find((i) => i.id === this.through);
+    if (!(gone && isYours(gone)) || items.some((i) => i.id === gone.id)) {
+      return;
+    }
+    const same = items.find(
+      (i) => isYours(i) && !this.came.has(i.id) && wordsOf(i) === wordsOf(gone)
+    );
+    if (same) {
+      this.came.set(same.id, this.came.get(gone.id) ?? now);
+    }
+  }
+
   private justSent(item: Item) {
     return (
       isYours(item) &&

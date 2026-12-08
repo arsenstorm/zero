@@ -2458,6 +2458,19 @@ class Zero {
       };
       earlier = Math.max(0, earlier - overlap);
     }
+    // A task started here: its first message as drawn stays until zerod has its own (zerod records it only once the
+    // agent takes it, after its MCP servers), then goes, so the message never blinks out nor shows twice.
+    const drawn = `${conversation.id}-prompt`;
+    const prompt = held?.items.find((i) => i.id === drawn);
+    if (prompt) {
+      const rest = conversation.items.filter((i) => i.id !== drawn);
+      conversation = {
+        ...conversation,
+        items: rest.some((i) => i.kind.type === "user")
+          ? rest
+          : [prompt, ...rest],
+      };
+    }
     // Not going on from what was held (a gap while away, a rewind's cut): the kept outline may miss marks, so it's read
     // again. outline.ts extend takes the items held as unbroken since it was read.
     const newest = held?.items.at(-1)?.id;

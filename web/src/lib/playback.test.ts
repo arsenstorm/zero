@@ -289,6 +289,14 @@ test("a message from elsewhere with the same words waits too", () => {
   expect(player.shown).not.toContain("u2");
 });
 
+test("a message drawn here, replaced by zerod's copy, stays shown", () => {
+  // A new task's first message as the page drew it, then zerod's own under its id, the drawing gone.
+  const player = new Player([yours("t-prompt")]);
+  player.items = [yours("u1")];
+  player.give();
+  expect(player.shown).toEqual(["u1"]);
+});
+
 test("a queued message comes once the last words have faded in", () => {
   const player = new Player([yours("u1")]);
   player.give([words("a1", 100), yours("u2", "queue-1")]);
