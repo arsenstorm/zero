@@ -2,11 +2,19 @@ import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { ASK, needsYou } from "./alerts";
 import { openGoTo, openTarget, post } from "./app-shell";
 import { machines } from "./network";
-import { byOrder, onView, type Sort, viewNow } from "./order";
+import {
+  byOrder,
+  onView,
+  type Sort,
+  taskOrder,
+  type View,
+  viewNow,
+} from "./order";
+import { pick } from "./places";
 import { answered, replied } from "./shell-answers";
 import { leadOpens } from "./sidebar";
 import { follow, step } from "./steps";
-import { zero } from "./zero";
+import { placeOf, zero } from "./zero";
 
 // Zero for Mac's own code, loaded only in its window (lib/app-shell's useAppShell): no browser downloads it.
 
@@ -17,6 +25,7 @@ import { zero } from "./zero";
 interface Shell {
   ask?: unknown;
   band?: unknown;
+  index?: unknown;
   item?: unknown;
   lights?: unknown;
   on?: unknown;
@@ -31,17 +40,19 @@ type Board = Pick<
   typeof zero.state,
   "rows" | "tasks" | "workspace" | "workspaces" | "macSpaces"
 >;
+// Every machine's leads, as the sidebar's useLeads has them.
+const leadsOf = ({ rows, tasks, workspaces, macSpaces }: Board) => [
+  ...rows.filter((r) => !r.device),
+  ...machines(rows, tasks, [], macSpaces, workspaces).flatMap((m) => m.leads),
+];
 /**
  * The Dock menu's tasks: those waiting on the user (a worker's ask counted as its lead's), in the sidebar's order (the
  * workspace shown first, as sorted there, then the others' by the same sort), each by its row's name and what its row
  * opens (a worker's page where its card waits, else the Inbox on that card; `ask-<id>` for the app's `open`).
  */
 export function dockNeeds(board: Board, sort: Sort) {
-  const { rows, tasks, workspace, workspaces, macSpaces } = board;
-  const leads = [
-    ...rows.filter((r) => !r.device),
-    ...machines(rows, tasks, [], macSpaces, workspaces).flatMap((m) => m.leads),
-  ];
+  const { tasks, workspace, workspaces } = board;
+  const leads = leadsOf(board);
   const here = (r: (typeof leads)[number]) =>
     (r.workspace ?? "zero") === workspace;
   const order = workspaces.find((w) => w.id === workspace)?.tasks;
@@ -59,9 +70,47 @@ export function dockNeeds(board: Board, sort: Sort) {
     });
 }
 
-// Told once linked, then on each change of the list (the board, or the sidebar's sort).
+const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
+/**
+ * ⌘1 to ⌘9's tasks: the sidebar's rows top to bottom as it lists them now (the keyboard walk's taskOrder: the
+ * workspace shown, its sort and machine, workers where shown), each by what its row opens (a lead with a worker's card,
+ * that card). `path`: the page open, whose lead shows its worker though folded.
+ */
+export function digitTasks(board: Board, view: View, path: string) {
+  const { tasks, workspace, workspaces } = board;
+  const open = path.match(TASK_ID_PATH)?.[1];
+  const at = open ? placeOf(tasks, open) : null;
+  const leads = leadsOf(board);
+  return taskOrder({
+    rows: leads,
+    tasks,
+    workspace,
+    view,
+    holding: at?.lead,
+    keep: at?.holder,
+    lead: at?.lead ?? open,
+    order: workspaces.find((w) => w.id === workspace)?.tasks,
+  }).map((id) => {
+    const lead = leads.find((r) => r.session === id);
+    return lead
+      ? leadOpens(lead, tasks).to
+      : ({ to: "/t/$id", params: { id } } as const);
+  });
+}
+
+/** The item at a digit's place: 0 the first, -1 the last; nothing past the end or for an index that isn't one. */
+export function atDigit<T>(list: T[], index: unknown): T | undefined {
+  if (!Number.isInteger(index) || (index as number) < -1) {
+    return;
+  }
+  return list.at(index as number);
+}
+
+// Told once linked, then on each change (the board, the sidebar's view, the page open: its worker shows): the Dock's
+// list and the digits' counts.
 let toldNeeds: string | null = null;
-function tellNeeds() {
+let toldCounts: string | null = null;
+function tell(path: string) {
   if (zero.state.status !== "ready") {
     return;
   }
@@ -70,6 +119,15 @@ function tellNeeds() {
   if (key !== toldNeeds) {
     toldNeeds = key;
     post({ type: "needs", tasks });
+  }
+  const counts = {
+    tasks: digitTasks(zero.state, viewNow(), path).length,
+    workspaces: zero.state.workspaces.length,
+  };
+  const now = JSON.stringify(counts);
+  if (now !== toldCounts) {
+    toldCounts = now;
+    post({ type: "counts", ...counts });
   }
 }
 
@@ -147,6 +205,33 @@ function windowState(root: HTMLElement, detail: Shell | undefined) {
   }
 }
 
+/** ⌘1 to ⌘9 (a task listed) and ⌥1 to ⌥9 (a workspace), from the app's menu: opened. False for another event. */
+function digit(
+  detail: Shell | undefined,
+  navigate: ReturnType<typeof useNavigate>,
+  path: string
+) {
+  if (detail?.type !== "menu") {
+    return false;
+  }
+  if (detail.item === "task") {
+    const to = atDigit(digitTasks(zero.state, viewNow(), path), detail.index);
+    if (to) {
+      navigate(to);
+    }
+    return true;
+  }
+  if (detail.item === "workspace") {
+    // As the rail's ⌥1 to ⌥9 (rail.tsx): the workspace at that place, at its kept page.
+    const to = atDigit(zero.state.workspaces, detail.index);
+    if (to) {
+      pick(navigate, path, to.id);
+    }
+    return true;
+  }
+  return false;
+}
+
 let told = false;
 /** The app's events heard, then `ready` told (once a load): what useAppShell starts in Zero for Mac. */
 export function shell(
@@ -154,9 +239,10 @@ export function shell(
   router: AnyRouter
 ) {
   const root = document.documentElement;
+  const path = () => router.state.location.pathname;
   const heard = (e: Event) => {
     const { detail } = e as CustomEvent<Shell>;
-    if (windowState(root, detail)) {
+    if (windowState(root, detail) || digit(detail, navigate, path())) {
       return;
     }
     if (detail?.type === "open") {
@@ -185,12 +271,15 @@ export function shell(
     told = true;
     post({ type: "ready" });
   }
-  tellNeeds();
-  const board = zero.subscribe(tellNeeds);
-  const view = onView(tellNeeds);
+  const again = () => tell(path());
+  again();
+  const board = zero.subscribe(again);
+  const view = onView(again);
+  const page = router.subscribe("onResolved", again);
   return () => {
     board();
     view();
+    page();
     unfollow();
     removeEventListener("zero-shell", heard);
   };

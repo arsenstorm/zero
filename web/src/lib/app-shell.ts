@@ -23,7 +23,9 @@ type Message =
   // Zero for Mac: this page isn't paired yet; the app answers with zerod's code (`pair`, components/pairing.tsx).
   | { type: "needPair" }
   // Zero for Mac's Dock menu: the tasks waiting on the user, in the sidebar's order; `id` what `open` opens.
-  | { type: "needs"; tasks: { id: string; title: string }[] };
+  | { type: "needs"; tasks: { id: string; title: string }[] }
+  // Zero for Mac's ⌘1-9 and ⌥1-9: how many tasks the sidebar lists and how many workspaces the rail has.
+  | { type: "counts"; tasks: number; workspaces: number };
 interface Bridge {
   postMessage: (message: Message) => void;
 }
@@ -183,7 +185,9 @@ if (
   });
   Object.assign(window, {
     zeroMac: {
-      menu: (item: string) => tell({ type: "menu", item }),
+      // zeroMac.menu("task", 0) opens the first task listed (-1 the last), zeroMac.menu("workspace", 1) the 2nd workspace.
+      menu: (item: string, index?: number) =>
+        tell({ type: "menu", item, index }),
       go: (to: string) => tell({ type: "go", to }),
       open: (session: string) => tell({ type: "open", session }),
       fullscreen: (on: boolean) => tell({ type: "fullscreen", on }),

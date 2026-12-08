@@ -102,25 +102,30 @@ function keep(workspace: string, id: string | null) {
 
 // A workspace picked (the rail, a phone's selector): one history entry, to its kept place. The workspace shown changes
 // as that page comes (usePlaces), never before it: no task of another workspace beside the new one's list.
+export function pick(
+  navigate: ReturnType<typeof useNavigate>,
+  path: string,
+  workspace: string
+) {
+  const to = whereTo(
+    workspace,
+    { workspace: zero.state.workspace, path },
+    kept(),
+    zero.state
+  );
+  if (!to) {
+    return;
+  }
+  if (to === "new") {
+    navigate({ to: "/", state: { workspace } });
+  } else {
+    navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
+  }
+}
 export function usePick() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  return (workspace: string) => {
-    const to = whereTo(
-      workspace,
-      { workspace: zero.state.workspace, path },
-      kept(),
-      zero.state
-    );
-    if (!to) {
-      return;
-    }
-    if (to === "new") {
-      navigate({ to: "/", state: { workspace } });
-    } else {
-      navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
-    }
-  };
+  return (workspace: string) => pick(navigate, path, workspace);
 }
 
 // Once, in the app as drawn (mounted, paired: before that the router holds "/" whatever the address). As a page
