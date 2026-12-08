@@ -983,3 +983,28 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
         .collect();
     assert_eq!(names, vec!["browser.json".to_string()], "no part file left");
 }
+
+/// L4: the user turns Look only on while a call waits for Chrome to open: the call is refused once Chrome is there,
+/// never sent on the switch as it was before.
+#[tokio::test(start_paused = true)]
+async fn look_only_turned_on_while_a_call_waits_for_chrome_holds() {
+    let browsers = zerod::browser::Browsers::open(&temp_dir("browser-look-only-wait"));
+    let (chrome, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let opener = browsers.clone();
+    let chrome = std::sync::Mutex::new(Some(chrome));
+    browsers.set_launcher(Arc::new(move || {
+        let (opener, send) = (opener.clone(), chrome.lock().unwrap().take());
+        tokio::spawn(async move {
+            opener.save_settings(&json!({"lookOnly": {"c1": true}})).unwrap();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            if let Some(send) = send {
+                opener.attach(&json!({"id": "c1", "name": "Chrome"}), send);
+            }
+        });
+    }));
+    let refused = browsers.call(Some("s1"), json!({}), "browser_navigate", json!({"url": "example.com"})).await;
+    assert!(refused.as_ref().is_err_and(|e| e.contains("Look only")), "{refused:?}");
+    while let Ok(message) = heard.try_recv() {
+        assert_ne!(message["event"], "browserCall", "{message}");
+    }
+}

@@ -1150,7 +1150,8 @@ impl Browsers {
             };
             let (send, to) = (browser.send.clone(), browser.id.clone());
             // Look only: refused here, before the browser hears it; what looks goes with the switch (the extension's check).
-            let look_only = Self::look_only(&settings, &to);
+            // Read again: the user may have turned it on while the call waited for Chrome to open.
+            let look_only = Self::look_only(&self.settings(), &to);
             if look_only && acts(tool, &args) {
                 let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
                 let name = names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone());

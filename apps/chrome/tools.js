@@ -29,7 +29,7 @@ import {
 } from "./tabs.js";
 import { RECORD_BYTES, recordBitrate } from "./flavour.js";
 import { STOPPED, heldTabs, isStopped } from "./control.js";
-import { LOOK_ONLY, acts } from "./look.js";
+import { LOOK_ONLY, acts, lookOnly } from "./look.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -74,7 +74,9 @@ export async function run(tool, args, task) {
   const handler = TOOLS[name];
   if (!handler) throw new Error(`No tool ${tool}`);
   if (await isStopped(task)) throw new Error(STOPPED);
-  if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
+  // The kept switch read for each call and each step of a batch: one turned on mid-batch stops it at its next step.
+  if (acts(name, args, resolve) && (task.lookOnly || (await lookOnly())))
+    throw new Error(LOOK_ONLY);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);
   // What the page's dialogs asked meanwhile, where they're stand-ins: told with the tool's own answer.

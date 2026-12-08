@@ -431,3 +431,24 @@ test("the control: without Look only the same calls aren't refused for it", asyn
     )
   ).not.toContain("Look only");
 });
+
+test("Look only turned on while a batch runs: it stops at its next step", async () => {
+  tab.url = "https://example.com/";
+  setTimeout(() => (lookOnly = true), 50);
+  const result = await run(
+    "browser_batch",
+    {
+      actions: [
+        {
+          name: "browser_computer",
+          input: { tabId: 7, action: "wait", duration: 0.2 },
+        },
+        { name: "navigate", input: { tabId: 7, url: "https://example.com/b" } },
+      ],
+    },
+    looking
+  );
+  expect(result.isError).toBe(true);
+  expect(result.content.at(-1).text).toContain("Look only");
+  expect(touched.filter((t) => t.startsWith("chrome.tabs.update"))).toEqual([]);
+});
