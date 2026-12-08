@@ -740,7 +740,8 @@ impl Browsers {
     /// A browser paired again comes back under a new id, so its switch holds; the user's own "Let agents act" for an id
     /// (`letAct`) stands. The browser's word only turns it on.
     fn keep_look_only(&self, hello: &Value) {
-        let Some(id) = hello["id"].as_str().filter(|id| !id.is_empty() && hello["lookOnly"] == true) else { return };
+        // "*" is every browser (an unread file's): never a browser's own id.
+        let Some(id) = hello["id"].as_str().filter(|id| !id.is_empty() && *id != "*" && hello["lookOnly"] == true) else { return };
         let _saving = self.saving.lock().unwrap();
         let Ok(mut settings) = self.read_settings() else { return };
         let listed = |key: &str| settings[key].as_array().is_some_and(|ids| ids.iter().any(|i| i == id));
@@ -788,6 +789,9 @@ impl Browsers {
             // Those the user let act: a browser's own kept switch doesn't turn them on again (keep_look_only).
             let mut acting: Vec<String> = serde_json::from_value(settings["letAct"].clone()).unwrap_or_default();
             for (id, wanted) in &switched {
+                if id == "*" {
+                    return Err("lookOnly: each browser by its own id, never \"*\"".into());
+                }
                 on.retain(|i| i != id);
                 acting.retain(|i| i != id);
                 if wanted.as_bool().ok_or("lookOnly: each browser's id, true or false")? {

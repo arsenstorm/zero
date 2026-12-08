@@ -1024,3 +1024,17 @@ fn the_tool_text_says_what_a_look_only_browser_shows_stays_there() {
     let list = tools.iter().find(|t| t["name"] == "browser_list").unwrap()["description"].as_str().unwrap().to_string();
     assert!(list.contains("links and tokens included") && list.contains("never use a credential"), "{list}");
 }
+
+/// A browser can't say "*" (every browser) as its id to turn the switch on for all of them: its kept word is for itself.
+#[tokio::test]
+async fn a_browser_saying_its_id_is_every_browser_keeps_nothing() {
+    let (_home, socket) = zerod("browser-look-only-star").await;
+    let _star = attached_saying(&socket, json!({"id": "*", "name": "Chrome", "lookOnly": true})).await;
+    let mut b = attached(&socket, "chrome-b").await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
+    let mut client = Client::connect(&socket).await;
+    let read = client.call(json!({"id": 1, "op": "browserSettings"})).await;
+    assert_eq!(read["result"]["lookOnly"], json!([]), "{read}");
+    let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"lookOnly": {"*": true}}})).await;
+    assert_eq!(saved["ok"], false, "a save names browsers by their ids, never \"*\": {saved}");
+}
