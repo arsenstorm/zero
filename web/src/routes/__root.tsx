@@ -125,8 +125,9 @@ const Pairing = lazy(() =>
   import("../components/pairing").then((m) => ({ default: m.Pairing }))
 );
 
-// Go to (⌘K): its code on the first ask.
-const GoToPalette = lazy(() => import("../components/go-to"));
+// Go to (⌘K): its code read at idle with the pages' (App), else on the first ask.
+const goToCode = () => import("../components/go-to");
+const GoToPalette = lazy(goToCode);
 
 // ⌘K (Ctrl+K) anywhere but where it means something already: a field that handles it itself (the pad editor's link)
 // has taken it by then. Zero for Mac's View › Go To opens it always (lib/mac-only.ts).
@@ -231,6 +232,7 @@ function App() {
         for (const route of Object.values(router.routesById)) {
           router.loadRouteChunk(route)?.catch(() => undefined);
         }
+        goToCode().catch(() => undefined);
         for (const read of [zero.laterList, zero.padsList, zero.loopsList]) {
           read().catch(() => undefined);
         }
