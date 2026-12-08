@@ -371,10 +371,11 @@ impl Decider {
     }
 
     /// The pushes due again at `now`, taken out to be tried (`again` if refused once more). A task's that was cleared
-    /// since goes; a quiet clear always stays.
+    /// since goes; a quiet clear always stays, and so does a Terminal push (terminal.rs: no task's, never cleared).
     pub fn retries(&mut self, now: i64) -> Vec<Retry> {
         let pushed = &self.pushed;
-        self.retrying.retain(|r| r.push["quiet"] == true || r.push["collapse"].as_str().is_some_and(|id| pushed.contains(id)));
+        let kept = |id: &str| pushed.contains(id) || id.starts_with(crate::terminal::PUSHED);
+        self.retrying.retain(|r| r.push["quiet"] == true || r.push["collapse"].as_str().is_some_and(kept));
         let (due, later) = std::mem::take(&mut self.retrying).into_iter().partition(|r| r.next <= now);
         self.retrying = later;
         due

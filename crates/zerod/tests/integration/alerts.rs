@@ -546,6 +546,20 @@ fn a_refused_push_is_tried_again_a_minute_on_then_each_wait_twice_the_last_until
     assert_eq!(decider.retries(560_000).len(), 1);
 }
 
+/// A Terminal push (terminal.rs) is no task's: its collapse id is its own, never on the board, and nothing clears it.
+/// Refused, it is tried again a minute on, as a task's, never dropped at the next tick: it is the user's only alarm
+/// that someone opened a shell on their Mac.
+#[test]
+fn a_refused_terminal_push_is_tried_again() {
+    let mut decider = Decider::default();
+    decider.refused(json!({"collapse": "terminal-opened-1796677383000-0", "token": "a"}), 1_000);
+    assert!(decider.retries(30_000).is_empty(), "not a minute yet");
+    let due = decider.retries(61_000);
+    assert_eq!(due.len(), 1, "dropped before its retry");
+    decider.again(due.into_iter().next().unwrap(), 61_000);
+    assert_eq!(decider.retries(181_000).len(), 1, "dropped before its second retry");
+}
+
 #[test]
 fn a_newer_push_for_a_task_replaces_its_older_retry() {
     let mut decider = Decider::default();

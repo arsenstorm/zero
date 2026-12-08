@@ -295,6 +295,9 @@ fn name_of(zerod: &Zerod, key: &str) -> String {
     zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map_or("A device".into(), |d| d.name)
 }
 
+/// How each Terminal push's collapse id starts: no task's, so the alerts' retries know to keep it (Decider::retries).
+pub const PUSHED: &str = "terminal-";
+
 /// A notification on the user's phones and pages (tunnel::push), sealed for each: what a terminal did, so one the user
 /// didn't open is seen at once, not when they next read the inbox. It goes as the task alerts go (alerts::send): a
 /// push the relay refuses is tried again, and one the relay can't send goes to the app's key, where there is one. A
@@ -302,7 +305,7 @@ fn name_of(zerod: &Zerod, key: &str) -> String {
 /// takes the place of an earlier one (an open) on the phone.
 fn push(zerod: &Zerod, event: &str, text: String) {
     static SENT: AtomicU64 = AtomicU64::new(0);
-    let collapse = format!("terminal-{event}-{}-{}", crate::now_ms(), SENT.fetch_add(1, Ordering::Relaxed));
+    let collapse = format!("{PUSHED}{event}-{}-{}", crate::now_ms(), SENT.fetch_add(1, Ordering::Relaxed));
     let zerod = zerod.clone();
     tokio::spawn(async move {
         let aps =
