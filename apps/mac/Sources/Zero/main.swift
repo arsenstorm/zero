@@ -91,8 +91,15 @@ import UserNotifications
     func windowDidBecomeKey(_ note: Notification) { Shell.shared.tell(["type": "key", "on": true]) }
     func windowDidResignKey(_ note: Notification) { Shell.shared.tell(["type": "key", "on": false]) }
 
-    func windowDidEnterFullScreen(_ note: Notification) { Shell.shared.tell(["type": "fullscreen", "on": true]) }
-    func windowDidExitFullScreen(_ note: Notification) { Shell.shared.tell(["type": "fullscreen", "on": false]) }
+    func windowDidEnterFullScreen(_ note: Notification) {
+        Shell.shared.tell(["type": "fullscreen", "on": true])
+        Shell.shared.chrome()
+    }
+
+    func windowDidExitFullScreen(_ note: Notification) {
+        Shell.shared.tell(["type": "fullscreen", "on": false])
+        Shell.shared.chrome()
+    }
 }
 
 MainActor.assumeIsolated {

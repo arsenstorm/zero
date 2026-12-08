@@ -119,6 +119,7 @@ import WebKit
             let waiting = queued
             queued = []
             waiting.forEach(tell)
+            chrome()
         case "parent": hasParent = body["has"] as? Bool == true
         case "needs":
             needs = (body["tasks"] as? [[String: Any]] ?? []).prefix(10).compactMap { task in
@@ -200,6 +201,31 @@ import WebKit
         guard let size, let view else { return }
         view.pageZoom = size
         UserDefaults.standard.set(size, forKey: "textSize")
+        chrome()
+    }
+
+    /// The window's own chrome as the page measures it, so it lines its title bar up with it instead of guessing:
+    /// `band`, the toolbar band's height (0 in full screen), and `lights`, the traffic lights' frame from close to
+    /// zoom, in CSS pixels from the page's top-left (points over the text size). On ready, on a text size, in and out
+    /// of full screen.
+    func chrome() {
+        guard ready, let view, let window = view.window else { return }
+        let zoom = max(Double(view.pageZoom), 0.1)
+        let css = { (points: CGFloat) in (Double(points) / zoom * 2).rounded() / 2 }
+        var detail: [String: Any] = ["type": "chrome", "band": css(max(window.frame.height - window.contentLayoutRect.maxY, 0))]
+        if let close = window.standardWindowButton(.closeButton), let zoomButton = window.standardWindowButton(.zoomButton),
+            !close.isHidden, close.superview != nil
+        {
+            let lights = view.convert(close.convert(close.bounds, to: nil).union(zoomButton.convert(zoomButton.bounds, to: nil)), from: nil)
+            detail["lights"] = ["x": css(lights.minX), "y": css(lights.minY), "width": css(lights.width), "height": css(lights.height)]
+        }
+        tell(detail)
+    }
+
+    /// The mouse's side buttons: Back and Forward, as the View menu's (Back only where the page has somewhere to go).
+    func step(_ name: String) {
+        guard ready, name != "back" || hasParent else { return }
+        tell(["type": "menu", "item": name])
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -389,6 +415,25 @@ final class WebView: WKWebView {
     override func mouseDown(with event: NSEvent) {
         pressed = event
         super.mouseDown(with: event)
+    }
+
+    // A mouse's side buttons (3 back, 4 forward) step as a browser's do, on release. WebKit hands the page no useful
+    // button for them, so the page never sees them: one press, one step.
+    override func otherMouseDown(with event: NSEvent) {
+        if Self.side(event) == nil { super.otherMouseDown(with: event) }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard let name = Self.side(event) else { return super.otherMouseUp(with: event) }
+        Shell.shared.step(name)
+    }
+
+    private static func side(_ event: NSEvent) -> String? {
+        switch event.buttonNumber {
+        case 3: "back"
+        case 4: "forward"
+        default: nil
+        }
     }
 
     private static let browser: Set<String> = [
