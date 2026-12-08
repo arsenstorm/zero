@@ -14,6 +14,9 @@ export const NOT_CONNECTED =
   "Open Zero, and turn the browser on in Settings › Agents.";
 export const PAIR_PAGE = null;
 
+/** This Chrome's pairing, for the popup: none to have here (null); the link build's is false or what it paired as. */
+export const paired = async () => null;
+
 /** Consoles this build refuses beyond the floor's own: none, zerod names its own. */
 export const consoles = async () => [];
 

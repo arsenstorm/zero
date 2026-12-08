@@ -3,151 +3,524 @@
   <head>
     <meta charset="utf-8">
     <style>
-      body {
-        margin: 0;
-        width: 300px;
-        font:
-          13px -apple-system,
-          BlinkMacSystemFont,
-          "Segoe UI",
-          sans-serif;
-        color: #1c1c1e;
-        background: #fff;
+      /* Zero's tokens (the console's web/src/styles.css), light and dark by the system's setting. */
+      :root {
+        --menu: rgb(255 255 255);
+        --menu-text: rgb(47 47 49);
+        --menu-line: rgb(240 240 240);
+        --menu-hover: rgb(241 241 241);
+        --menu-icon: rgb(91 92 94);
+        --raised: oklch(0.965 0 0);
+        --stroke: rgb(227 227 227);
+        --ink: oklch(0.2 0 0);
+        --muted: oklch(0.5 0 0);
+        --faint: oklch(0.62 0 0);
+        --chip: rgb(237 237 237);
+        --chip-hover: rgb(226 226 226);
+        --seg-on: rgb(255 255 255);
+        --knob: oklch(0.2 0 0);
+        --on-knob: oklch(1 0 0);
+        --green: oklch(0.53 0.15 150);
+        --blue: rgb(0 136 255);
+        --blue-text: rgb(3 97 186);
+        --teal: rgb(0 195 208);
+        --teal-text: rgb(5 112 120);
+        --orange: rgb(255 141 40);
+        --orange-text: rgb(156 79 0);
+        --red: rgb(255 56 60);
+        --red-text: rgb(194 0 28);
+        --purple: rgb(203 48 224);
+        --purple-text: rgb(166 3 186);
+        --focus: oklch(0.2 0 0 / 0.55);
+        color-scheme: light dark;
       }
       @media (prefers-color-scheme: dark) {
-        body {
-          color: #f2f2f7;
-          background: #1c1c1e;
+        :root {
+          --menu: rgb(33 33 34);
+          --menu-text: rgb(229 230 233);
+          --menu-line: rgb(48 49 52);
+          --menu-hover: rgb(50 50 52);
+          --menu-icon: rgb(156 157 160);
+          --raised: rgb(44 44 46);
+          --stroke: rgb(61 61 61);
+          --ink: oklch(0.94 0 0);
+          --muted: oklch(0.7 0 0);
+          --faint: oklch(0.58 0 0);
+          --chip: rgb(56 56 58);
+          --chip-hover: rgb(70 70 72);
+          --seg-on: rgb(80 80 82);
+          --knob: oklch(0.94 0 0);
+          --on-knob: oklch(0.2 0 0);
+          --green: oklch(0.7 0.14 150);
+          --blue: rgb(0 145 255);
+          --blue-text: rgb(71 163 255);
+          --teal: rgb(0 210 224);
+          --teal-text: rgb(0 210 224);
+          --orange: rgb(255 146 48);
+          --orange-text: rgb(255 146 48);
+          --red: rgb(255 66 69);
+          --red-text: rgb(255 112 105);
+          --purple: rgb(219 52 242);
+          --purple-text: rgb(235 94 255);
+          --focus: oklch(1 0 0 / 0.6);
         }
-        .task:hover {
-          background: #2c2c2e !important;
-        }
-        .muted {
-          color: #98989f !important;
-        }
       }
-      header {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 14px 8px;
-        font-weight: 600;
-        font-size: 14px;
+      * {
+        box-sizing: border-box;
       }
-      .state {
-        margin-left: auto;
-        font-weight: 500;
-        font-size: 12px;
+      body {
+        margin: 0;
+        width: 352px;
+        padding: 6px;
+        font:
+          450 13px / 1.4 -apple-system,
+          BlinkMacSystemFont,
+          "SF Pro Text",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: var(--menu-text);
+        background: var(--menu);
+        -webkit-font-smoothing: antialiased;
       }
-      .state.on {
-        color: #34c759;
+      /* Drawn whole, then shown: nothing arrives after the first paint. */
+      body:not(.drawn) {
+        visibility: hidden;
       }
-      .state.off {
-        color: #ff3b30;
+      [hidden] {
+        display: none !important;
       }
-      .muted {
-        color: #6e6e73;
-        font-size: 12px;
-        padding: 0 14px 8px;
-        line-height: 1.4;
+      svg {
+        flex: none;
+        display: block;
       }
-      h2 {
-        font-size: 12px;
-        font-weight: 600;
-        margin: 6px 14px 4px;
-        color: #6e6e73;
-      }
-      .list {
-        padding: 0 6px 8px;
-        max-height: 320px;
-        overflow: auto;
-      }
-      .task {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        text-align: left;
-        border: 0;
-        background: none;
-        padding: 7px 8px;
-        border-radius: 8px;
+      button {
         font: inherit;
         color: inherit;
+        border: 0;
+        background: none;
         cursor: pointer;
       }
-      .task:hover {
-        background: #f2f2f7;
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 1px;
       }
-      .task .title {
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 6px 0 10px;
+        font-weight: 600;
+        font-size: 13.5px;
+        color: var(--ink);
+      }
+      .head .pill {
+        margin-left: auto;
+      }
+      .label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 28px;
+        padding: 0 10px;
+        font-size: 11.5px;
+        font-weight: 550;
+        color: var(--muted);
+      }
+      .say {
+        margin: 0;
+        padding: 2px 10px 8px;
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .sep {
+        height: 1px;
+        margin: 6px -6px;
+        background: var(--menu-line);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 550;
+        white-space: nowrap;
+        color: var(--muted);
+        background: var(--chip);
+      }
+      .pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .pill.green {
+        color: var(--green);
+        background: color-mix(in oklch, var(--green) 13%, transparent);
+      }
+      .pill.blue {
+        color: var(--blue-text);
+        background: color-mix(in oklch, var(--blue) 12%, transparent);
+      }
+      .pill.teal {
+        color: var(--teal-text);
+        background: color-mix(in oklch, var(--teal) 12%, transparent);
+      }
+      .pill.orange {
+        color: var(--orange-text);
+        background: color-mix(in oklch, var(--orange) 12%, transparent);
+      }
+      .pill.red {
+        color: var(--red-text);
+        background: color-mix(in oklch, var(--red) 12%, transparent);
+      }
+      .pill.purple {
+        color: var(--purple-text);
+        background: color-mix(in oklch, var(--purple) 12%, transparent);
+      }
+      /* A task using this Chrome: a card a step above the popup (radius 10 in its 6 px inset: concentric with 16). */
+      .task {
+        margin: 0 4px 6px;
+        padding: 10px 10px 8px 12px;
+        border-radius: 10px;
+        background: var(--raised);
+        color: var(--ink);
+      }
+      .t1 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 550;
+      }
+      .t1 .grow {
         flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mark {
+        width: 14px;
+        height: 14px;
+        display: flex;
+        color: var(--muted);
+      }
+      .mark.blue {
+        color: var(--blue);
+      }
+      .mark.teal {
+        color: var(--teal);
+      }
+      .mark.red {
+        color: var(--red);
+      }
+      .mark.orange {
+        color: var(--orange);
+      }
+      .spin {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        border-radius: 50%;
+        border: 2px solid color-mix(in oklch, var(--muted) 30%, transparent);
+        border-top-color: var(--muted);
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spin {
+          animation: none;
+        }
+      }
+      .step {
+        height: 18px;
+        margin: 4px 0 0 22px;
+        color: var(--muted);
+        font-size: 12.5px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      /* Hidden stays hidden: a flex rule below would show it. */
-      [hidden] {
-        display: none !important;
+      .step.bad {
+        color: var(--red-text);
       }
-      .floor {
+      .acts {
         display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 0 14px 12px;
+        gap: 4px;
+        margin: 8px 0 0 16px;
       }
-      .floor label {
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 9px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 550;
+        white-space: nowrap;
+        color: var(--ink);
+        background: var(--chip);
+        transition:
+          background-color 150ms,
+          filter 150ms;
+      }
+      .btn:hover {
+        background: var(--chip-hover);
+      }
+      .btn.fill {
+        color: var(--on-knob);
+        background: var(--knob);
+      }
+      .btn.fill:hover {
+        background: var(--knob);
+      }
+      .btn.fill:active {
+        filter: brightness(0.9);
+      }
+      .btn.danger {
+        color: var(--red-text);
+        background: color-mix(in oklch, var(--red) 10%, transparent);
+      }
+      .btn.danger:hover {
+        background: color-mix(in oklch, var(--red) 16%, transparent);
+      }
+      .btn.danger svg {
+        width: 11px;
+        height: 11px;
+      }
+      /* Zero's selector, drawn in place: its button, then its rows. */
+      .pick {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 8px;
+        width: calc(100% - 8px);
+        height: 32px;
+        margin: 0 4px 6px;
+        padding: 0 8px 0 10px;
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 1px var(--stroke);
+        color: var(--ink);
+        text-align: left;
+        transition: background-color 150ms;
       }
-      .floor select,
-      .floor textarea {
-        font: inherit;
-        color: inherit;
-        background: transparent;
-        border: 1px solid #c7c7cc;
+      .pick:hover,
+      .pick[aria-expanded="true"] {
+        background: var(--menu-hover);
+      }
+      .pick .grow {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pick svg {
+        color: var(--menu-icon);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: calc(100% - 8px);
+        height: 32px;
+        margin: 0 4px;
+        padding: 0 10px 0 8px;
+        border-radius: 8px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .row:hover {
+        background: var(--menu-hover);
+        color: var(--ink);
+      }
+      .row .grow {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .tick {
+        width: 16px;
+        color: var(--menu-icon);
+      }
+      .rows {
+        padding-bottom: 6px;
+      }
+      /* The agents switch: Act, Look only, Off. */
+      .seg {
+        display: flex;
+        gap: 2px;
+        margin: 2px 4px 6px;
+        padding: 2px;
+        border-radius: 9px;
+        background: var(--chip);
+      }
+      .seg button {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        height: 26px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--muted);
+        transition:
+          background-color 150ms,
+          color 150ms;
+      }
+      .seg button:hover {
+        color: var(--ink);
+      }
+      .seg button[aria-pressed="true"] {
+        color: var(--ink);
+        background: var(--seg-on);
+        box-shadow:
+          0 0 0 0.5px rgb(0 0 0 / 0.08),
+          0 1px 2px rgb(0 0 0 / 0.08);
+      }
+      /* Dimmed by its words, not its opacity, which its tooltip would take too. */
+      .seg button[aria-disabled="true"] {
+        color: color-mix(in oklch, var(--muted) 45%, transparent);
+        cursor: default;
+      }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        margin-right: -4px;
+        padding: 0 4px;
         border-radius: 6px;
-        padding: 4px 6px;
+        color: var(--muted);
+        font-size: 11.5px;
+        font-weight: 550;
       }
-      .floor textarea {
+      .icon-btn:hover {
+        color: var(--ink);
+        background: var(--menu-hover);
+      }
+      .icon-btn[aria-pressed="true"] {
+        color: var(--ink);
+      }
+      textarea {
+        display: block;
+        width: calc(100% - 8px);
+        margin: 0 4px 6px;
+        min-height: 56px;
+        padding: 6px 10px;
         resize: vertical;
-        min-height: 48px;
+        border: 0;
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 1px var(--stroke);
+        font:
+          12.5px / 1.45 ui-monospace,
+          "SF Mono",
+          Menlo,
+          monospace;
+        color: var(--ink);
+        background: transparent;
       }
-      .task .tick {
-        color: #f97316;
-        font-weight: 700;
+      /* Zero's one tooltip: light words on a dark pill in either theme, above what it's about. */
+      [data-tip] {
+        position: relative;
+      }
+      [data-tip]:hover::after {
+        content: attr(data-tip);
+        position: absolute;
+        bottom: calc(100% + 6px);
+        left: 0;
+        z-index: 1;
+        width: max-content;
+        max-width: 240px;
+        padding: 6px 10px;
+        border-radius: 9px;
+        border: 1px solid rgb(255 255 255 / 0.08);
+        background: rgb(43 43 43);
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 450;
+        line-height: 16px;
+        text-align: left;
+        white-space: normal;
+        pointer-events: none;
+      }
+      #hour[data-tip]:hover::after {
+        left: auto;
+        right: 0;
+      }
+      .foot {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 10px 4px;
+        font-size: 11.5px;
+        color: var(--faint);
       }
     </style>
   </head>
   <body>
-    <header>Zero <span class="state" id="state"></span></header>
-    <button class="task" id="pair" hidden></button>
-    <p class="muted" id="about"></p>
-    <p class="muted" id="update" hidden></p>
-    <h2 id="heading" hidden>Give this tab to a task</h2>
-    <div class="list" id="tasks"></div>
-    <h2>This Chrome</h2>
-    <div class="floor">
-      <label
-        >Agents may use it
-        <select id="agents">
-          <option value="on">On</option>
-          <option value="hour">On for 1 hour</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-      <label for="blocked" id="sites" class="muted" style="padding: 0" hidden
-        >Sites agents never open here, one a line</label
-      >
+    <div class="head">
+      <span id="mark"></span>Zero <span class="pill" id="state"></span>
+    </div>
+    <div id="away" hidden></div>
+    <div id="here" hidden>
+      <div class="label" id="tasks-label">In this Chrome</div>
+      <div id="tasks"></div>
+      <p class="say" id="none" hidden>
+        No task uses this Chrome now. Agents open their own tabs; give one this
+        tab below.
+      </p>
+      <div id="update" hidden></div>
+      <div id="tab-part">
+        <div class="label">This tab</div>
+        <p class="say" id="not-web" hidden>
+          Open a web page to give it to a task.
+        </p>
+        <button
+          class="pick"
+          id="pick"
+          type="button"
+          aria-expanded="false"
+          hidden
+        ></button>
+        <div class="rows" id="rows" hidden></div>
+      </div>
+    </div>
+    <div class="sep"></div>
+    <div class="label">
+      <span>Agents in this Chrome</span>
+      <button class="icon-btn" id="hour" type="button"></button>
+    </div>
+    <div class="seg" role="group" aria-label="Agents in this Chrome">
+      <button type="button" id="act">Act</button>
+      <button type="button" id="look"></button>
+      <button type="button" id="off">Off</button>
+    </div>
+    <div id="sites" hidden>
+      <div class="label">
+        <label for="blocked">Sites agents never open here, one a line</label>
+      </div>
       <textarea
         id="blocked"
         rows="3"
         placeholder="bank.com"
         spellcheck="false"
-        hidden
       ></textarea>
     </div>
+    <div class="foot"><span id="who"></span><span id="version"></span></div>
     <script src="popup.js" type="module"></script>
   </body>
 </html>

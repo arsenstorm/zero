@@ -12,6 +12,9 @@ export const NOT_CONNECTED =
   "Pair this Chrome with Zero: in Zero's page, Settings › Devices › Add a browser extension, then paste its link here.";
 export const PAIR_PAGE = "pair.html";
 
+/** This Chrome's pairing, for the popup: false until it's paired, then what it paired as (its name). */
+export const paired = async () => (await pairing.get()) || false;
+
 /** The popup keeps this Chrome's blocked sites: zerod may be on another machine. */
 export const OWN_SITES = true;
 
