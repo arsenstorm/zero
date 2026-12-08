@@ -5,7 +5,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { inApp } from "../lib/app-shell";
@@ -63,7 +62,9 @@ const sample: Device = {
 };
 const extension = (d: Device) => d.kind === "extension";
 const LOOK_HINT =
-  "Agents may read tabs you give them here, never click, type or navigate.";
+  "Agents read everything in the tabs you give them, links and tokens included, and can use it elsewhere. Look only stops them acting, not reading.";
+// zerod couldn't read the settings file: every browser is Look only, and saving is refused (its words say why).
+const ALL = "*";
 const connected = (a: Attached) => a.connected !== false;
 
 export function BrowsersSettings() {
@@ -78,21 +79,17 @@ export function BrowsersSettings() {
     () => zero.answered<Attached[]>("browsers")?.filter(connected) ?? []
   );
   const [error, setError] = useState<string | null>(null);
-  // A read refused is said and asked again with the others, so the page's bones are never there for good.
-  const unread = useRef<boolean>(true);
-  // Which extensions are connected now: read again when zerod says its browsers changed.
+  // Read again whenever zerod says its browsers changed: which are connected, and the settings, as zerod may turn a
+  // browser's Look only on by itself (one paired again that kept it). A read refused is said and asked again then.
   useBrowsersRead(() => {
-    if (unread.current) {
-      zero.readKept<Kept>("browserSettings").then(
-        (k) => {
-          unread.current = false;
-          setKept(k);
-          return setError(null);
-        },
-        (e) =>
-          setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
-      );
-    }
+    zero.readKept<Kept>("browserSettings").then(
+      (k) => {
+        setKept(k);
+        return setError(null);
+      },
+      (e) =>
+        setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
+    );
     zero.readKept<Device[]>("devices").then(
       (d) => setExtensions(d.filter(extension)),
       () => setExtensions([])
@@ -213,7 +210,11 @@ export function BrowsersSettings() {
                     }
                     key={d.key}
                     look={saveLook}
-                    lookOnly={!!k.lookOnly?.includes(d.key)}
+                    lookOnly={
+                      !!(
+                        k.lookOnly?.includes(d.key) || k.lookOnly?.includes(ALL)
+                      )
+                    }
                     order={saveOrder}
                     ordered={ordered}
                   />
