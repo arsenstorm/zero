@@ -742,3 +742,14 @@ async fn a_links_end_detaches_its_browser() {
     }
     panic!("still attached after its link ended: {}", zerod.browsers.list(None));
 }
+
+/// Look only kept by the extension (L1): a browser paired again comes back with a new key, and zerod has no word for
+/// it; the extension's own word in its hello turns the switch on, never off.
+#[tokio::test]
+async fn a_paired_extension_that_kept_look_only_comes_back_look_only() {
+    let (port, zerod, mut page) = served_page("ext-look-only").await;
+    let (mut link, _, device) = paired_extension(port, &mut page).await;
+    link.call(json!({"op": "browserAttach", "browser": {"version": "1", "lookOnly": true}})).await.ok();
+    connected(&zerod, &device).await;
+    assert!(zerod.browsers.is_look_only(&device), "{}", zerod.browsers.settings());
+}

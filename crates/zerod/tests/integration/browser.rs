@@ -925,3 +925,36 @@ async fn an_agent_cant_turn_look_only_off() {
     use zerod::devices::{Kind, Level, grants_on};
     assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings"));
 }
+
+/// A browser's attach, saying of itself what `hello` says (its id, its kept Look only).
+async fn attached_saying(socket: &std::path::Path, hello: Value) -> Client {
+    let mut browser = Client::connect(socket).await;
+    let attach = json!({"id": "attach", "op": "browserAttach", "browser": hello});
+    browser.write.write_all(format!("{attach}\n").as_bytes()).await.unwrap();
+    browser
+}
+
+/// L1: a browser zerod has no word for (paired again: a new id) that kept Look only on comes back Look only; the
+/// user's own "Let agents act" for an id stands over a kept switch said after it.
+#[tokio::test]
+async fn a_browser_that_kept_look_only_comes_back_look_only() {
+    let (_home, socket) = zerod("browser-look-only-kept").await;
+    let mut a = attached_saying(&socket, json!({"id": "chrome-new", "name": "Chrome", "lookOnly": true})).await;
+    assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": true}));
+    let mut client = Client::connect(&socket).await;
+    let read = client.call(json!({"id": 1, "op": "browserSettings"})).await;
+    assert_eq!(read["result"]["lookOnly"], json!(["chrome-new"]), "{read}");
+
+    // The user lets agents act; the extension, away meanwhile, comes back still saying on: the user's word stands.
+    drop(a);
+    client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-new": false}}})).await;
+    let mut a = attached_saying(&socket, json!({"id": "chrome-new", "name": "Chrome", "lookOnly": true})).await;
+    assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": false}));
+    let read = client.call(json!({"id": 3, "op": "browserSettings"})).await;
+    assert_eq!(read["result"]["lookOnly"], json!([]), "{read}");
+
+    // And on again by the user, then off by the extension's word: never, its word only turns it on.
+    client.call(json!({"id": 4, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-new": true}}})).await;
+    let mut b = attached_saying(&socket, json!({"id": "chrome-new", "name": "Chrome", "lookOnly": false})).await;
+    assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": true}));
+}

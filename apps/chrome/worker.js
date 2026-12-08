@@ -8,7 +8,7 @@ import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
 import { floor, guarded } from "./floor.js";
 import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
-import { setLookOnly } from "./look.js";
+import { lookOnly, setLookOnly } from "./look.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
@@ -54,6 +54,8 @@ async function connect() {
     retry();
   });
   const id = await deviceId();
+  // Its kept Look only: paired again (a new key), zerod has no word for it, and this keeps it on (it never turns it off).
+  const kept = await lookOnly();
   // Ended (and maybe another opened) while the id was read.
   if (port !== opened) return;
   port.postMessage({
@@ -61,6 +63,7 @@ async function connect() {
     id,
     name: BROWSER,
     version: chrome.runtime.getManifest().version,
+    lookOnly: kept,
   });
   wait = 1000;
   countTabs();

@@ -70,7 +70,7 @@ globalThis.chrome = {
   },
   storage: {
     local: {
-      get: () => Promise.resolve({ device: "chrome-test" }),
+      get: () => Promise.resolve({ device: "chrome-test", lookOnly: true }),
       set: (values) => (stored.push(values), Promise.resolve()),
     },
   },
@@ -89,7 +89,12 @@ const alarm = async () => {
 test("a port that ends is opened again; one that never comes up is replaced on the second alarm", async () => {
   await settle();
   expect(opened.length).toBe(1);
-  expect(opened[0].sent[0]).toMatchObject({ type: "hello", id: "chrome-test" });
+  // Its kept Look only goes with its hello, so a browser paired again (a new key) comes back Look only.
+  expect(opened[0].sent[0]).toMatchObject({
+    type: "hello",
+    id: "chrome-test",
+    lookOnly: true,
+  });
 
   opened[0].end("Zero isn't reachable on this machine: is it running?");
   await new Promise((done) => setTimeout(done, 1100));

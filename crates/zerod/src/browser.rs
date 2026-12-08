@@ -700,6 +700,22 @@ impl Browsers {
         settings["lookOnly"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id))
     }
 
+    /// A browser that attached saying it kept Look only on (`hello`'s `lookOnly`), its id one the user never set: on.
+    /// A browser paired again comes back under a new id, so its switch holds; the user's own "Let agents act" for an id
+    /// (`letAct`) stands. The browser's word only turns it on.
+    fn keep_look_only(&self, hello: &Value) {
+        let Some(id) = hello["id"].as_str().filter(|id| !id.is_empty() && hello["lookOnly"] == true) else { return };
+        let mut settings = self.settings();
+        let listed = |key: &str| settings[key].as_array().is_some_and(|ids| ids.iter().any(|i| i == id));
+        if listed("lookOnly") || listed("letAct") {
+            return;
+        }
+        let mut on: Vec<Value> = settings["lookOnly"].as_array().cloned().unwrap_or_default();
+        on.push(json!(id));
+        settings["lookOnly"] = json!(on);
+        let _ = std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default());
+    }
+
     pub fn is_look_only(&self, id: &str) -> bool {
         Self::look_only(&self.settings(), id)
     }
@@ -726,13 +742,19 @@ impl Browsers {
         let switched = given["lookOnly"].as_object().cloned().unwrap_or_default();
         if !switched.is_empty() {
             let mut on: Vec<String> = serde_json::from_value(settings["lookOnly"].clone()).unwrap_or_default();
+            // Those the user let act: a browser's own kept switch doesn't turn them on again (keep_look_only).
+            let mut acting: Vec<String> = serde_json::from_value(settings["letAct"].clone()).unwrap_or_default();
             for (id, wanted) in &switched {
                 on.retain(|i| i != id);
+                acting.retain(|i| i != id);
                 if wanted.as_bool().ok_or("lookOnly: each browser's id, true or false")? {
                     on.push(id.clone());
+                } else {
+                    acting.push(id.clone());
                 }
             }
             settings["lookOnly"] = json!(on);
+            settings["letAct"] = json!(acting);
         }
         std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default()).map_err(|e| e.to_string())?;
         for browser in self.state.lock().unwrap().browsers.iter().filter(|b| switched.contains_key(&b.id)) {
@@ -751,6 +773,7 @@ impl Browsers {
 
     /// A Chrome came: what it said of itself, and where calls for it go. Its id.
     pub fn attach(&self, hello: &Value, send: mpsc::UnboundedSender<Value>) -> String {
+        self.keep_look_only(hello);
         let mut state = self.state.lock().unwrap();
         state.next += 1;
         let id = hello["id"].as_str().filter(|id| !id.is_empty()).map(String::from).unwrap_or_else(|| format!("chrome-{}", state.next));
