@@ -1312,19 +1312,26 @@ async fn the_relay_out_of_reach_is_tried_every_15_s_at_most() {
 
 /// A relay that takes the connection and then says nothing (the network gone mid-handshake) is given up on, so the
 /// link tries again rather than waiting for good.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_relay_silent_after_connecting_is_given_up() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    let (accepted, connected) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let (held, _) = listener.accept().await.unwrap();
+        let _ = accepted.send(());
         std::future::pending::<()>().await;
         drop(held);
     });
-    let opened = tokio::time::timeout(Duration::from_secs(60), zerod::tunnel::open(&format!("ws://127.0.0.1:{port}"), "/mac/someone", &[]))
-        .await
-        .expect("still waiting after a minute");
-    assert!(opened.unwrap_err().contains("didn't answer"));
+    let opening =
+        tokio::spawn(async move { zerod::tunnel::open(&format!("ws://127.0.0.1:{port}"), "/mac/someone", &[]).await.map(|_| ()) });
+    // The connect is real I/O: time is paused only once it's made, so a loaded machine can't skip the clock past the
+    // connect's own 10 s and fail it as unreachable; what's waited out is the handshake's.
+    connected.await.unwrap();
+    tokio::time::pause();
+    let opened = tokio::time::timeout(Duration::from_secs(60), opening).await.expect("still waiting after a minute").unwrap();
+    let why = opened.unwrap_err();
+    assert!(why.contains("didn't answer"), "{why}");
 }
 
 /// The peer's close, with its code and reason, arrives before the socket ends: the relay's "Replaced" tells another
