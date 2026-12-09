@@ -394,7 +394,8 @@ asks.push({
   command: "bench run spec/checkout_spec.rb --seed 4821",
   terms:
     "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
-  review: "Zero's reviewer: it judges only commands in the task's own folder",
+  review:
+    "Zero's reviewer: it judges only commands in the task's own repository",
   options: ["Run", "Reject", "Something else…"],
   state: "waiting",
   output: "",
@@ -411,6 +412,40 @@ asks.push({
   terms:
     "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
   review: "`bash` runs other programs: Zero asks you about these",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-held", host: "mac" },
+  createdAt: iso(minutes(2)),
+});
+// A build tool's run, which the reviewer never allows: its card still offers a rule (the user's word runs it).
+asks.push({
+  id: "ask-build",
+  kind: "run",
+  title: "Run a command",
+  body: "To migrate the test database.",
+  command: "make db-migrate",
+  terms:
+    "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  review:
+    "`make` runs the task's own code: Zero asks you about these, unless your rule names it",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-held", host: "mac" },
+  createdAt: iso(minutes(2)),
+});
+// Git told to change its config: never offered as a rule.
+asks.push({
+  id: "ask-git",
+  kind: "run",
+  title: "Run a command",
+  body: "To stop git paging its output.",
+  command: "git config core.pager cat",
+  terms:
+    "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  review:
+    "git told to run a program, or to change its config: Zero asks you about these",
   options: ["Run", "Reject", "Something else…"],
   state: "waiting",
   output: "",

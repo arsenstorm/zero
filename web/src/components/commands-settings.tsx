@@ -108,6 +108,7 @@ const how = [
   "Always ask: a command with these words in order gets a card, and it wins over Run without asking. `git push` also catches `git --no-pager push` and `/usr/bin/git push`. A program reached another way, such as an alias, a script or a link, is left to Zero's reviewer.",
   "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always gets a card.",
   "With no rule, Zero's reviewer decides for tasks on Claude Code. Codex and OpenCode tasks always get a card.",
+  "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`), as it runs the task's own code. To run one with no card, add it to Run without asking.",
 ];
 function HowRulesWork() {
   return (

@@ -64,19 +64,117 @@ export function plainWords(command: string): string[] | null {
     : null;
 }
 
-// Programs that run other programs or code of their own, as zerod lists them (run_rules.rs LAUNCHERS): a command that
-// starts with one always gets a card, and zerod refuses a rule for it.
+// Programs that run other programs or code of their own, copied from run_rules.rs LAUNCHERS: a command that starts
+// with one always gets a card, and zerod refuses a rule for it.
 const LAUNCHERS = new Set([
-  ...["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh", "ash"],
-  ...["busybox", "env", "xargs", "exec", "eval", "source", ".", "command"],
-  ...["builtin", "nohup", "time", "timeout", "nice", "ionice", "sudo", "doas"],
-  ...["su", "sg", "chroot", "caffeinate", "script", "watch", "stdbuf"],
-  ...["unbuffer", "setsid", "flock", "arch", "xcrun", "sandbox-exec"],
-  ...["launchctl", "open", "screen", "tmux", "expect", "parallel", "ssh"],
-  ...["perl", "python", "ruby", "irb", "node", "nodejs", "deno", "bun", "php"],
-  ...["lua", "luajit", "tclsh", "wish", "osascript", "swift", "awk", "gawk"],
-  ...["mawk", "nawk", "npx", "bunx", "pnpx", "uvx", "pipx", "java", "jshell"],
-  ...["lldb", "gdb", "dtrace"],
+  "sh",
+  "bash",
+  "zsh",
+  "dash",
+  "ksh",
+  "mksh",
+  "fish",
+  "csh",
+  "tcsh",
+  "ash",
+  "busybox",
+  "env",
+  "xargs",
+  "exec",
+  "eval",
+  "source",
+  ".",
+  "command",
+  "builtin",
+  "nohup",
+  "time",
+  "timeout",
+  "nice",
+  "ionice",
+  "sudo",
+  "doas",
+  "su",
+  "sg",
+  "chroot",
+  "caffeinate",
+  "script",
+  "watch",
+  "stdbuf",
+  "unbuffer",
+  "setsid",
+  "flock",
+  "arch",
+  "xcrun",
+  "sandbox-exec",
+  "launchctl",
+  "open",
+  "screen",
+  "tmux",
+  "expect",
+  "parallel",
+  "ssh",
+  "perl",
+  "python",
+  "ruby",
+  "irb",
+  "node",
+  "nodejs",
+  "deno",
+  "bun",
+  "php",
+  "lua",
+  "luajit",
+  "tclsh",
+  "wish",
+  "osascript",
+  "swift",
+  "awk",
+  "gawk",
+  "mawk",
+  "nawk",
+  "npx",
+  "bunx",
+  "pnpx",
+  "uvx",
+  "pipx",
+  "java",
+  "jshell",
+  "lldb",
+  "gdb",
+  "dtrace",
+  "-",
+  "noglob",
+  "nocorrect",
+  "repeat",
+  "coproc",
+  "vim",
+  "nvim",
+  "emacs",
+  "rscript",
+  "julia",
+  "elixir",
+  "pwsh",
+  "nix",
+  "mise",
+  "direnv",
+  "op",
+  "doppler",
+  "aws-vault",
+]);
+// Git's words that make it run a program (run_rules.rs GIT_RUNS), and its subcommands that run what they're given or
+// change its config (GIT_SUBCOMMANDS).
+const GIT_RUNS = ["pack", "exec", "pager", "ext-diff", "output", "textconv"];
+const GIT_SUBCOMMANDS = new Set([
+  "config",
+  "bisect",
+  "submodule",
+  "rebase",
+  "filter-branch",
+  "difftool",
+  "mergetool",
+  "credential",
+  "daemon",
+  "instaweb",
 ]);
 const GIT_ELSEWHERE = [
   "--git-dir",
@@ -90,24 +188,28 @@ const part = (word: string) =>
   word.replace(TRAILING_SLASHES, "").split("/").at(-1)?.toLowerCase() ?? "";
 
 // Whether a plain command runs what Zero can't read (run_rules.rs `launches`): a shell, an interpreter or a launcher
-// (`python3.12` as `python`), or git sent to another folder or config before its subcommand.
+// (`python3.12` as `python`); git sent to another folder or config before its subcommand; or git told to run a
+// program or change its config.
 export function launches(words: string[]): boolean {
   const program = part(words[0] ?? "");
   if (LAUNCHERS.has(program) || LAUNCHERS.has(program.replace(VERSION, ""))) {
     return true;
   }
-  const options = words.slice(1);
-  const end = options.findIndex((w) => !w.startsWith("-"));
+  return program === "git" && gitRuns(words.slice(1));
+}
+
+function gitRuns(args: string[]) {
+  const end = args.findIndex((w) => !w.startsWith("-"));
+  const options = end < 0 ? args : args.slice(0, end);
+  const moves = (w: string) =>
+    w.startsWith("-c") ||
+    w.startsWith("-C") ||
+    GIT_ELSEWHERE.some((o) => w.startsWith(o));
+  const runs = (w: string) =>
+    w === "-O" || GIT_RUNS.some((r) => w.toLowerCase().includes(r));
+  const subcommand = end < 0 ? "" : args[end].toLowerCase();
   return (
-    program === "git" &&
-    options
-      .slice(0, end < 0 ? undefined : end)
-      .some(
-        (w) =>
-          w.startsWith("-c") ||
-          w.startsWith("-C") ||
-          GIT_ELSEWHERE.some((o) => w.startsWith(o))
-      )
+    options.some(moves) || args.some(runs) || GIT_SUBCOMMANDS.has(subcommand)
   );
 }
 
