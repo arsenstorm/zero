@@ -109,6 +109,8 @@ const how = [
   "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always gets a card.",
   "With no rule, Zero's reviewer decides for tasks on Claude Code. Codex and OpenCode tasks always get a card.",
   "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`), as it runs the task's own code. To run one with no card, add it to Run without asking.",
+  "In a task that started with no repository, git doesn't work inside the task's folder for a command a rule runs.",
+  "A `git commit` that a rule runs skips your git hooks.",
 ];
 function HowRulesWork() {
   return (
