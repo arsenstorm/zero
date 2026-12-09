@@ -97,3 +97,9 @@ import Testing
         #expect(home == Home.console && port == nil)
     }
 }
+
+@Test func theConsoleIsOfferedAfterThirtySecondsOnThisMacsPageOnly() {
+    #expect(!Home.offersConsole(local: true, waited: 29))
+    #expect(Home.offersConsole(local: true, waited: 30))
+    #expect(!Home.offersConsole(local: false, waited: 300))
+}

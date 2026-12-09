@@ -28,6 +28,8 @@ import WebKit
     private var visited: NSKeyValueObservation?
     /// A zero:// link that launched the app, opened once the page is there.
     private var pending: URL?
+    /// Since when this Mac's page hasn't answered: nil once it has, or with the console as the home.
+    private var unansweredSince: Date?
 
     /// The page in its view, loading: this Mac's own when zerod serves here, else the console (`Home`).
     func start() async -> NSView {
@@ -283,6 +285,11 @@ import WebKit
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         if action.shouldPerformDownload { return .download }
         guard let url = action.request.url, action.targetFrame?.isMainFrame != false else { return .allow }
+        // The waiting screen's button, and only while it shows: the console as the home, on the user's click.
+        if url == Home.toConsole {
+            if unansweredSince != nil { useConsole(webView) }
+            return .cancel
+        }
         if place(of: url, home: home) == .inside { return .allow }
         open(url)
         return .cancel
@@ -303,6 +310,17 @@ import WebKit
 
     // MARK: Loading
 
+    // This Mac's page answered: no longer waited for.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let url = webView.url, Home.sameOrigin(url, home) { unansweredSince = nil }
+    }
+
+    /// The console as the home, from the waiting screen's button: its page from now on, kept as the next launch's.
+    private func useConsole(_ webView: WKWebView) {
+        (home, localPort, unansweredSince) = (Home.console, nil, nil)
+        webView.load(URLRequest(url: Home.console))
+    }
+
     // A page loaded again says "ready" again.
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         ready = false
@@ -315,17 +333,25 @@ import WebKit
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(webView, error) }
 
-    /// Not loaded (zerod not up yet, no network): said in the window, and tried again, never another page instead.
+    /// Not loaded (zerod not up yet, no network): said in the window, and tried again, never another page by itself.
+    /// This Mac's page unanswered for 30 s, the window offers the console too (`Home.offersConsole`).
     private func failed(_ webView: WKWebView, _ error: Error) {
         let error = error as NSError
         // Cancelled by a newer load, or turned into a download: not a failure.
         if error.code == NSURLErrorCancelled || (error.domain == "WebKitErrorDomain" && error.code == 102) { return }
         let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? home
         let local = url.host == "zero.localhost"
+        if local { unansweredSince = unansweredSince ?? .now }
+        let offer = Home.offersConsole(local: local, waited: Date.now.timeIntervalSince(unansweredSince ?? .now))
         webView.loadHTMLString(
-            Self.waiting(local ? "Zero isn't answering on this Mac yet." : "The console can't be reached.", error.localizedDescription),
+            Self.waiting(
+                local ? "Zero isn't answering on this Mac yet." : "The console can't be reached.", error.localizedDescription, console: offer),
             baseURL: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { webView.load(URLRequest(url: url)) }
+        // Tried again while it is still the home: not once the console was taken instead.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if Home.sameOrigin(url, home) { webView.load(URLRequest(url: url)) }
+        }
     }
 
     // The page's process ended (memory, a crash): loaded again rather than left blank.
@@ -420,13 +446,14 @@ import WebKit
         document.head.append(Object.assign(document.createElement("style"), { textContent: "html,body{overscroll-behavior:none}" }));
         """
 
-    private static func waiting(_ title: String, _ detail: String) -> String {
+    private static func waiting(_ title: String, _ detail: String, console: Bool = false) -> String {
         let escape = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
+        let button = console ? "<p><button onclick=\"location.href='\(Home.toConsole.absoluteString)'\">Open the console</button></p>" : ""
         return """
             <!doctype html><meta name="color-scheme" content="light dark"><style>
             body{font:13px -apple-system;margin:0;height:100vh;display:grid;place-content:center;text-align:center;
-            -webkit-user-select:none;cursor:default}p{margin:4px 0}.d{opacity:.55}</style>
-            <p>\(escape(title))</p><p class="d">Trying again. \(escape(detail))</p>
+            -webkit-user-select:none;cursor:default}p{margin:4px 0}.d{opacity:.55}button{margin-top:12px;font:inherit}</style>
+            <p>\(escape(title))</p><p class="d">Trying again. \(escape(detail))</p>\(button)
             """
     }
 }

@@ -30,6 +30,16 @@ public enum Home {
         return (local(port: port), port)
     }
 
+    /// How long this Mac's page may not answer before the waiting screen also offers the console (its button: never a
+    /// switch by itself).
+    public static let consoleAfter: TimeInterval = 30
+
+    /// Whether the waiting screen offers the console: this Mac's page unanswered for `consoleAfter` (`waited`).
+    public static func offersConsole(local: Bool, waited: TimeInterval) -> Bool { local && waited >= consoleAfter }
+
+    /// The waiting screen's button: loaded, it takes the console as the home, on the user's click alone.
+    public static let toConsole = URL(string: "zero-shell:console")!
+
     /// Where the app opens: the page the user was last on (`saved`), when it is the home's own; else the home.
     public static func reopen(_ saved: String?, home: URL) -> URL {
         guard let url = saved.flatMap(URL.init(string:)), sameOrigin(url, home) else { return home }
