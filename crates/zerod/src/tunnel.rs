@@ -563,6 +563,8 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let key = key.ok_or("Which device?")?;
             let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key);
             let gone = gone.ok_or("Not a browser or phone paired with Zero")?;
+            // Who asked, by its key's first 6 characters: a removal the user didn't mean is traced to a device.
+            eprintln!("zerod: {:?} removed by {}…", gone.name, own.chars().take(6).collect::<String>());
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
             let knew = crate::account::removed(zerod, &gone);

@@ -311,3 +311,25 @@ async fn the_secret_key_is_kept_once_checked() {
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(home.join("account.json")).unwrap().contains(SYMBOLS), "never in account.json");
 }
+
+/// The kept Secret Key handed again with another endorsement of it: a join by that key from another browser (the
+/// endorsement's bytes can differ between browsers). The same key: no new one is set, nothing noted, no device loses
+/// its mark of the key (the reboot of 2026-12-09, build-dev/web/brief-reboot-signins.md).
+#[tokio::test]
+async fn the_kept_key_with_another_endorsement_is_the_same_key() {
+    let (zerod, _, mut browser, _relay) = browser("account-same-key", true).await;
+    let home = zerod.daemon.home().to_path_buf();
+    let (admit, endorsement) = (
+        "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=",
+        "STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==",
+    );
+    // Kept as another browser endorsed it: the same admit key and account, other bytes.
+    let other = json!({"admit": admit, "endorsement": base64(&[3; 64]), "email": "user@example.com"});
+    std::fs::write(home.join("account.json"), other.to_string()).unwrap();
+    let pair =
+        json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement, "email": "user@example.com", "secretKey": SYMBOLS});
+    assert_eq!(browser.call(pair).await.unwrap(), Value::Null);
+    assert!(notices(&zerod).is_empty(), "no new key: {:?}", notices(&zerod));
+    assert_eq!(kept_secret_key(&home), Some((admit.to_string(), endorsement.to_string())), "the checked endorsement kept");
+    assert_eq!(zerod::account::kept_key(&home).as_deref(), Some(SYMBOLS));
+}

@@ -231,8 +231,11 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, by: &str) 
             if symbols.is_some_and(|symbols| admit_of(symbols) != admit) {
                 return Err("That Secret Key doesn't open its admit key".into());
             }
-            // The very pair kept already (asked again after its answer was lost): kept, and nothing to allow.
-            if kept_secret_key(home).is_some_and(|(a, e)| a == admit && e == endorsement) && kept_account(home).as_deref() == Some(&email) {
+            // The key kept already (asked again after its answer was lost, or handed by a browser that joined with it):
+            // the same admit key is the same Secret Key, whatever the endorsement's bytes (they can differ between
+            // browsers). The one just checked is kept; nothing is new, so no mark goes and nothing is noted.
+            if kept_secret_key(home).is_some_and(|(a, _)| a == admit) && kept_account(home).as_deref() == Some(&email) {
+                keep(home, &json!({"admit": admit, "endorsement": endorsement, "email": email}))?;
                 if symbols.is_some() {
                     keep_key(home, symbols)?;
                     // The device that sent the key itself knows it, as one that read it does.

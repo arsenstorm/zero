@@ -1199,6 +1199,8 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "removeDevice" => {
             let key = request.key.as_deref().ok_or("Which device?")?;
             let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key);
+            // On zerod's socket (an app, or an agent's command): said so, as a page's removal names its device.
+            eprintln!("zerod: {:?} removed by a client of zerod's socket", gone.as_ref().map(|d| d.name.as_str()));
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
             if let Some(gone) = &gone {
