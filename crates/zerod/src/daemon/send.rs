@@ -56,6 +56,12 @@ impl Daemon {
         (list, held)
     }
 
+    /// Whether any words wait for `id`, reports and other tasks' too (`queued` shows the user's alone): a task they
+    /// resume isn't put away as finished.
+    pub fn words_wait(&self, id: &str) -> bool {
+        self.pending.lock().unwrap().get(id).is_some_and(|list| !list.is_empty())
+    }
+
     /// Every session's queue, for the board.
     pub fn queues(&self) -> HashMap<String, (Vec<Queued>, bool)> {
         let held = self.held.lock().unwrap();
@@ -264,9 +270,10 @@ impl Daemon {
     /// One at a time per session: a second resume (the app warming it as the user types, their message arriving)
     /// waits for the first and finds its agent running, rather than starting another.
     pub async fn resume(&self, id: &str) -> Result<(), String> {
-        let session = self.session(id)?;
         let lock = self.resuming.lock().unwrap().entry(id.to_string()).or_default().clone();
         let _one = lock.lock().await;
+        // Looked up once it's this one's turn: put away meanwhile, its folder is in the archive and it isn't resumed.
+        let session = self.session(id)?;
         if session.is_attached() {
             return Ok(());
         }

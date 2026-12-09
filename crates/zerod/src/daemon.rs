@@ -888,6 +888,9 @@ impl Daemon {
     /// Whether a worker finished (its last turn ended on an answer, not waiting, asked or between steps) and its lead
     /// has had that report: a message from it in the lead's conversation since, not one still queued there.
     pub fn finished(&self, worker: &str) -> bool {
+        if self.words_wait(worker) {
+            return false;
+        }
         let Some(conversation) = self.get(worker).filter(|c| c.ended() == Attention::Done) else { return false };
         let answered =
             conversation.items.iter().rev().find(|i| matches!(i.kind, ItemKind::Agent { final_answer: true, .. })).and_then(|i| i.at);

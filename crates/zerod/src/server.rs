@@ -928,7 +928,8 @@ pub async fn archive_completed(zerod: Zerod) {
         };
         let board = zerod.board();
         let due = crate::board::due_to_archive(&board, now, settings.archive_after(), &said);
-        for id in due.into_iter().filter(|id| !settings.archive_once_read() || zerod.daemon.has_read(id)) {
+        let due = due.into_iter().filter(|id| !zerod.daemon.words_wait(id));
+        for id in due.filter(|id| !settings.archive_once_read() || zerod.daemon.has_read(id)) {
             if let Err(error) = zerod.daemon.archive(&id).await {
                 eprintln!("zerod: couldn't archive completed {id}: {error}")
             }

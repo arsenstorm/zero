@@ -1188,6 +1188,31 @@ async fn a_message_to_an_archived_worker_brings_it_back() {
     assert_eq!(w.daemon.resolve("nothing").unwrap_err(), "No task nothing");
 }
 
+/// A finished worker its lead writes to again (`zero send` brings it back from the archive) isn't finished while those
+/// words wait for it: the sweep that puts finished workers away took it back to the archive as it resumed to hear them,
+/// its folder gone from under the start (2026-12-09).
+#[tokio::test]
+async fn a_worker_its_leads_words_wait_for_isnt_finished() {
+    let w = world("leads-words-wait");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    let led = lead_runtime(&w).await;
+    led.said("user", 1).await;
+    let worker = finished_worker(&w, &lead).await;
+    led.say(turn_ends());
+    led.said("user", 2).await;
+    for _ in 0..200 {
+        if w.daemon.finished(&worker) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(w.daemon.finished(&worker), "reported");
+    w.daemon.archive(&worker).await.unwrap();
+    // No await between: its resume hasn't begun, as a sweep can find it.
+    w.daemon.notify_from(&worker, &lead, "One more thing").unwrap();
+    assert!(!w.daemon.finished(&worker), "its lead's words wait for it");
+}
+
 /// A worker's limit as its CLI says it: the account's window full until `resets`, and the turn ended on it.
 fn limited(seen: &Seen, resets: i64) {
     seen.say(json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": resets,
