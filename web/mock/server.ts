@@ -394,12 +394,27 @@ asks.push({
   command: "bench run spec/checkout_spec.rb --seed 4821",
   terms:
     "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
-  review:
-    "Zero's reviewer: it runs a script from the task's own folder, which the agent may have written",
+  review: "Zero's reviewer: it judges only commands in the task's own folder",
   options: ["Run", "Reject", "Something else…"],
   state: "waiting",
   output: "",
   agent: { name: "zerod-s-spec", host: "mac" },
+  createdAt: iso(minutes(2)),
+});
+// A launcher's run: never without a card, zerod's reason naming the program.
+asks.push({
+  id: "ask-launcher",
+  kind: "run",
+  title: "Run a command",
+  body: "To rename the tables with the migration script.",
+  command: "bash scripts/rename-tables.sh",
+  terms:
+    "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  review: "`bash` runs other programs: Zero asks you about these",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-held", host: "mac" },
   createdAt: iso(minutes(2)),
 });
 // One Zero ran by the user's rule, no card (inbox.rs `review`): the Inbox's Answered list and the task's line say so.

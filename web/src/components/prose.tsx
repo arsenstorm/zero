@@ -223,11 +223,15 @@ export function Linked({ text }: { text: string }) {
   });
 }
 
-// Zero's own line with a command in backticks ("Ran by your rule `bench`"): the command in mono.
+// Zero's own line with a command in backticks ("Ran by your rule `bench`"): the command as the conversation's inline
+// code (.prose-zero code), on a tint of the text so it shows on any fill.
 export function Ticked({ text }: { text: string }) {
   return withKeys(text.split("`")).map(({ key, item: piece }, i) =>
     i % 2 ? (
-      <code className="font-mono text-[0.92em]" key={key}>
+      <code
+        className="bg-ink/[0.07] rounded-[4px] box-decoration-clone px-[0.3em] py-[0.1em] font-mono text-[0.88em]"
+        key={key}
+      >
         {piece}
       </code>
     ) : (

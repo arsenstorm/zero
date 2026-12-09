@@ -747,7 +747,7 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
   return (
     <>
       {command}
-      {!docked && ask.kind === "run" && ask.terms && (
+      {!docked && ask.kind === "run" && (ask.terms || ask.review) && (
         <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
           <span
             aria-hidden
@@ -756,10 +756,10 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
             <Icon className="size-4" name="lock" />
           </span>
           <span className="flex flex-col gap-1">
-            {ask.terms}
+            {ask.terms ? <span>{ask.terms}</span> : null}
             {ask.review ? (
               <span className="text-muted">
-                <Ticked text={ask.review} />
+                <Review text={ask.review} />
               </span>
             ) : null}
           </span>
@@ -831,16 +831,15 @@ function DockedFoot(props: FootProps) {
   const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
   return (
     <>
-      {ask.kind === "run" && ask.terms ? (
+      {ask.kind === "run" && (ask.terms || ask.review) ? (
         <p className="text-muted flex items-start gap-1.5 text-xs text-pretty wrap-anywhere">
           {lock}
-          <span>
-            {ask.terms}
+          <span className="flex flex-col gap-0.5">
+            {ask.terms ? <span>{ask.terms}</span> : null}
             {ask.review ? (
-              <>
-                {" "}
-                <Ticked text={ask.review} />
-              </>
+              <span>
+                <Review text={ask.review} />
+              </span>
             ) : null}
           </span>
         </p>
@@ -962,6 +961,13 @@ function Options({
     );
   }
   return <ol className={rows}>{items}</ol>;
+}
+
+// Why Zero asks about this run, said as a sentence: zerod's reason ("`bash` runs other programs: …") ends with none.
+const END = /[.!?]$/u;
+function Review({ text }: { text: string }) {
+  const said = text.trim();
+  return <Ticked text={END.test(said) ? said : `${said}.`} />;
 }
 
 // The run rule a plain run's card offers: its first words, in its task's workspace. None for another Mac's run (its

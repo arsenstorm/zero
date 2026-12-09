@@ -6,12 +6,20 @@ import {
   useRef,
   useState,
 } from "react";
-import type { RunRule, RunRules } from "../lib/run-rules";
+import { launches, type RunRule, type RunRules } from "../lib/run-rules";
 import { outcome, type SettingsChange } from "../lib/settings";
 import { type SettingId, setting } from "../lib/settings-index";
 import { useZero, zero } from "../lib/zero";
 import { EmptyState } from "./empty-state";
-import { Choice, Frame, Row, Section, useSettings } from "./settings";
+import { Ticked } from "./prose";
+import {
+  Choice,
+  Frame,
+  headingText,
+  Row,
+  Section,
+  useSettings,
+} from "./settings";
 import {
   Dialog,
   DialogClose,
@@ -40,6 +48,8 @@ const lists: [Kind, SettingId][] = [
   ["ask", "askRules"],
 ];
 const EVERY = "";
+const LAUNCHER =
+  "A shell, an interpreter or a launcher runs other programs: Zero always asks about it";
 const UNREADABLE = "Zero can't read your rules now. Every command asks.";
 const none: RunRules = { ask: [], run: [] };
 const SPACES = /\s+/u;
@@ -52,11 +62,8 @@ export function CommandsSettings() {
   return (
     <Frame error={error} retry={retry} title="Commands">
       <p className="text-muted px-1 text-sm text-pretty md:-mt-4 md:px-0">
-        Run without asking: a command that starts with these words runs with no
-        card. Always ask: a command with these words anywhere gets a card,
-        before Run without asking is checked. A command that chains, pipes or
-        redirects gets a card. These rules guide Zero, they aren't a lock: an
-        agent can still word a command another way.
+        An agent's command runs on your Mac after you approve it on a card.
+        These rules let some commands run with no card, and keep others on one.
       </p>
       {!retry && (
         <Skeleton data={settings} label="Loading the rules" sample={{}}>
@@ -85,12 +92,38 @@ export function CommandsSettings() {
                     rules={rules}
                   />
                 ) : null}
+                <HowRulesWork />
               </div>
             );
           }}
         </Skeleton>
       )}
     </Frame>
+  );
+}
+
+// What each list does and where it stops, in the words zerod decides by (run_rules.rs `decide`).
+const how = [
+  "Run without asking: a command that starts with these words runs with no card. It runs whatever the command runs, so a script, Makefile or file in the task's folder is the task's to write.",
+  "Always ask: a command with these words in order gets a card, and it wins over Run without asking. `git push` also catches `git --no-pager push` and `/usr/bin/git push`. A program reached another way, such as an alias, a script or a link, is left to Zero's reviewer.",
+  "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always gets a card.",
+  "With no rule, Zero's reviewer decides for tasks on Claude Code. Codex and OpenCode tasks always get a card.",
+];
+function HowRulesWork() {
+  return (
+    <section
+      aria-label="How rules work"
+      className="flex flex-col gap-2 px-1 md:px-0"
+    >
+      <h2 className={headingText}>How rules work</h2>
+      <ul className="text-muted flex list-disc flex-col gap-1.5 pl-4 text-sm text-pretty">
+        {how.map((line) => (
+          <li key={line}>
+            <Ticked text={line} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -211,6 +244,8 @@ function AddRule({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tidy = words.trim().split(SPACES).join(" ");
+  // zerod keeps no run rule for a shell, an interpreter or a launcher: said here before it's sent.
+  const refused = kind === "run" && !!tidy && launches(tidy.split(" "));
   const submit = useCallback(
     async (e: FormEvent) => {
       e.preventDefault();
@@ -277,7 +312,12 @@ function AddRule({
             <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
-            <button className={primary} disabled={busy || !tidy} type="submit">
+            <button
+              className={primary}
+              disabled={busy || !tidy || refused}
+              title={refused ? LAUNCHER : undefined}
+              type="submit"
+            >
               Add rule
             </button>
           </DialogFooter>

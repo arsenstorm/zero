@@ -12,15 +12,17 @@ export interface RunRules {
   run: RunRule[];
 }
 
-// What a shell would chain, pipe, redirect, expand or escape, as zerod refuses it (run_rules.rs `plain`).
-const NOT_PLAIN = /[;&|$`<>\n\r\\(){}]/u;
-const ASSIGNS = /^[A-Za-z0-9_]+=/u;
+// What zerod reads as one plain command (run_rules.rs `plain`), by an allowlist: ASCII letters and digits, blanks,
+// quotes and `_ - . / : , @ % + =`. Nothing else, so nothing chains, pipes, redirects, expands or escapes.
+const PLAIN = /^[A-Za-z0-9 \t'"_\-./:,@%+=]*$/u;
 const SUBCOMMAND = /^[A-Za-z0-9_:-]+$/u;
+const VERSION = /[0-9.]+$/u;
+const TRAILING_SLASHES = /\/+$/u;
 
 // A command's words when it is one plain command, quotes removed, as zerod splits it; null for any other (always a
-// card, whatever the rules say).
+// card, whatever the rules say). No `=` in the first word (an assignment) and no word starting with `=`.
 export function plainWords(command: string): string[] | null {
-  if (NOT_PLAIN.test(command)) {
+  if (!PLAIN.test(command)) {
     return null;
   }
   const words: string[] = [];
@@ -54,14 +56,66 @@ export function plainWords(command: string): string[] | null {
   if (started) {
     words.push(word);
   }
-  return words.length && !ASSIGNS.test(words[0]) ? words : null;
+  const [first] = words;
+  return first !== undefined &&
+    !first.includes("=") &&
+    !words.some((w) => w.startsWith("="))
+    ? words
+    : null;
+}
+
+// Programs that run other programs or code of their own, as zerod lists them (run_rules.rs LAUNCHERS): a command that
+// starts with one always gets a card, and zerod refuses a rule for it.
+const LAUNCHERS = new Set([
+  ...["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh", "ash"],
+  ...["busybox", "env", "xargs", "exec", "eval", "source", ".", "command"],
+  ...["builtin", "nohup", "time", "timeout", "nice", "ionice", "sudo", "doas"],
+  ...["su", "sg", "chroot", "caffeinate", "script", "watch", "stdbuf"],
+  ...["unbuffer", "setsid", "flock", "arch", "xcrun", "sandbox-exec"],
+  ...["launchctl", "open", "screen", "tmux", "expect", "parallel", "ssh"],
+  ...["perl", "python", "ruby", "irb", "node", "nodejs", "deno", "bun", "php"],
+  ...["lua", "luajit", "tclsh", "wish", "osascript", "swift", "awk", "gawk"],
+  ...["mawk", "nawk", "npx", "bunx", "pnpx", "uvx", "pipx", "java", "jshell"],
+  ...["lldb", "gdb", "dtrace"],
+]);
+const GIT_ELSEWHERE = [
+  "--git-dir",
+  "--work-tree",
+  "--exec-path",
+  "--config-env",
+  "--namespace",
+];
+// A word's last path part, lower case, as zerod compares programs.
+const part = (word: string) =>
+  word.replace(TRAILING_SLASHES, "").split("/").at(-1)?.toLowerCase() ?? "";
+
+// Whether a plain command runs what Zero can't read (run_rules.rs `launches`): a shell, an interpreter or a launcher
+// (`python3.12` as `python`), or git sent to another folder or config before its subcommand.
+export function launches(words: string[]): boolean {
+  const program = part(words[0] ?? "");
+  if (LAUNCHERS.has(program) || LAUNCHERS.has(program.replace(VERSION, ""))) {
+    return true;
+  }
+  const options = words.slice(1);
+  const end = options.findIndex((w) => !w.startsWith("-"));
+  return (
+    program === "git" &&
+    options
+      .slice(0, end < 0 ? undefined : end)
+      .some(
+        (w) =>
+          w.startsWith("-c") ||
+          w.startsWith("-C") ||
+          GIT_ELSEWHERE.some((o) => w.startsWith(o))
+      )
+  );
 }
 
 // What "Always run commands starting with …" keeps: the first word, and the second when it reads as a subcommand
-// (`bench run`, `git log`), never a flag or a path. Null for a command that isn't plain.
+// (`bench run`, `git log`), never a flag or a path. Null for a command that isn't plain or that launches others.
 export function firstWords(command: string): string | null {
   const words = plainWords(command);
-  if (!words) {
+  if (!words || launches(words)) {
     return null;
   }
   const [first, second] = words;
