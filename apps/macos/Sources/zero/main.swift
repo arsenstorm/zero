@@ -17,10 +17,13 @@ func usage(help: Bool = false) -> Never {
                        left out, the card shows your words just before the ask
                        an option ending with "…" asks the user for text; the answer is then "label: text"
           zero approve "what you want to do" [--body "details"] [--code 'command or snippet']   (Yes / Reject / Something else…)
-          zero run     'command' --why "what you need the output for" [--cwd DIR] [--title T] [--allow PREFIX]
+          zero run     'command' --why "what you need the output for" [--cwd DIR] [--title T]
                        runs on the user's Mac after they press Run; a script file's contents are shown to them
-                       --allow: the command is PREFIX and one file path (a read-only query run with a different file each
-                       time); the user can allow that kind for the rest of the task, and later ones run without asking
+                       Zero may run it at once, no card: by the user's rule, or when Zero's reviewer judges it safe for
+                       the task; the answer then starts "Zero ran your command" and says by what. Only one plain command
+                       can (letters, digits, spaces, quotes, _ - . / : , @ % + = alone; no leading NAME=), never a shell,
+                       interpreter or launcher (sh, python, env, sudo…) or git -c/-C. The reviewer judges only commands
+                       in the task's own folder, for a task on Claude Code, and reads the command alone, never --why
                        from a worker (a task under a lead), ask, approve and run go to its lead as its messages, not
                        to the user: Zero says so (exit code 5: nothing answered or run), and the answer comes as a message
           zero note    "where you are now" [--waiting] [--needs "what the user should do, when they can"]

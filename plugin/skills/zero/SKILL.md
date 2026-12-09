@@ -66,6 +66,8 @@ Blocking is the default because you need the answer to continue. When you cannot
 
 `zero run` executes the exact command in an interactive zsh on their Mac after they press one key, so their PATH, version managers and tools apply. Use it for reads they alone can perform, and whenever a command you need was blocked or denied. Never print a command for them to paste, and never stop because a command was refused: ask with `zero run`. Never put a write to production in a `run`; ask for approval of the plan instead and let them run that themselves. One command per ask. Pass `--cwd` so relative paths resolve where you mean.
 
+Zero may run it at once, with no card: by the user's own rule for that command, or when Zero's reviewer judges it safe and needed for the task. The answer then starts "Zero ran your command" and says by what ("Ran by your rule `bench`" or "Approved by Zero's reviewer: …"), and the user sees that line in the task's conversation. Only one plain command runs this way: letters, digits, spaces, quotes and `_ - . / : , @ % + =` alone, so anything chained, piped, redirected, expanded or globbed (`;`, `&&`, `|`, `>`, `$`, `*`, `~`) is always a card, and so is a leading `NAME=`. So is a shell, interpreter or launcher (`sh`, `python`, `node`, `env`, `xargs`, `sudo`…) and git with `-c` or `-C`. The reviewer judges only commands in your task's own folder, and only for a task on Claude Code. It reads the command alone, never your `--why`. If it declines, the user gets the card with its reason.
+
 When the command is a script file (`sh path/to/script.sh`), Zero shows them its contents, so they can read what they approve. Never offer a command you haven't checked exists: a missing script comes back as exit 126 and wastes their approval.
 
 `--why` is required: one sentence on what the output is for and what you will do with it. Why: they are about to run something on their own machine; a command without a reason is one they cannot judge, so they reject it.
@@ -94,7 +96,7 @@ If the user typed the prompt in your terminal (Zero tells you so at the start of
 
 ## Working from a brief
 
-If a lead agent started you from a BRIEF, FIX, REVIEW or TEST file, report to that lead the way the brief says, not to the user: no Zero notes, no `[zero: …]` endings. In Zero, a worker's `zero ask`, `zero run` and `zero approve` make no card: Zero gives each to your lead as your message, tells you so, and exits 5 (nothing answered or run). Wait for its answer, which comes as a message. Why: the user shouldn't have to open a lead to find the worker that needs something; the lead decides and batches what reaches them.
+If a lead agent started you from a BRIEF, FIX, REVIEW or TEST file, report to that lead the way the brief says, not to the user: no Zero notes, no `[zero: …]` endings. In Zero, a worker's `zero ask`, `zero run` and `zero approve` make no card: Zero gives each to your lead as your message, tells you so, and exits 5 (nothing answered or run). A run Zero runs at once (the user's rule, or its reviewer) runs for you too, without your lead. Wait for its answer, which comes as a message. Why: the user shouldn't have to open a lead to find the worker that needs something; the lead decides and batches what reaches them.
 
 ## Leading workers
 
