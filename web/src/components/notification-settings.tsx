@@ -48,7 +48,7 @@ export function NotificationsSection() {
   );
   const blocked = permission === "blocked" || permission === "unsupported";
   return (
-    <Section title="Notifications">
+    <Section title="Notifications" untitled>
       <Row
         detail="In this browser, while you're away from this page."
         title="Show notifications"

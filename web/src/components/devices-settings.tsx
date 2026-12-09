@@ -298,8 +298,20 @@ function Members({ machines }: { machines: boolean }) {
   const bones = Number(
     useShape(words.shape, listed && listed.length + (old.length ? 1 : 0), "2")
   );
+  const addButton = (
+    <button className={ghost} onClick={add} type="button">
+      <Icon className="size-4" name="plus" />
+      {words.add}
+    </button>
+  );
+  // Its one section named as the page (Machines): no heading of its own, its Add on the page's heading line.
+  const untitled = words.section === words.title;
   return (
-    <Frame error={error} title={words.title}>
+    <Frame
+      actions={untitled ? addButton : undefined}
+      error={error}
+      title={words.title}
+    >
       {knew ? <KnewKey name={knew} /> : null}
       <Lately />
       <Skeleton
@@ -317,13 +329,9 @@ function Members({ machines }: { machines: boolean }) {
       >
         {(list) => (
           <Section
-            accessory={
-              <button className={ghost} onClick={add} type="button">
-                <Icon className="size-4" name="plus" />
-                {words.add}
-              </button>
-            }
+            accessory={addButton}
             title={words.section}
+            untitled={untitled}
           >
             {list.map(line)}
             {!(list.length || old.length) && (

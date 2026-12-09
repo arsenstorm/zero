@@ -2048,7 +2048,7 @@ function AccountSection({
   const askCode = useCallback(() => ask("code"), [ask]);
   const askKey = useCallback(() => ask("key"), [ask]);
   return (
-    <Section title="Account">
+    <Section title="Account" untitled>
       <Row detail="Signed in" title={email}>
         {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
         <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
