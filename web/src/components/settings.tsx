@@ -131,13 +131,15 @@ import { useWorkspaceMenu } from "./workspace-menu";
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
 // aren't zerod's.
 
-// Settings' pages, each named by what it's for (its line under its name): what's yours, then what agents use, then
+// Settings' pages, each named by what it's for: what's yours, then what agents use, then
 // what's kept and repair. Each setting is on one page alone (build-dev/web/settings-audit.md). The Zero account is the
 // line over them.
+// No line under a page's name in the sidebar or the phone's list (the user, 2026-12-09): the name alone. The lines stay
+// in settings-index for the search.
 const page = (to: keyof typeof pageTitles, icon: IconName) => ({
   to,
   title: pageTitles[to],
-  line: pageLines[to] ?? "",
+  line: "",
   icon,
 });
 export const groups = [
@@ -240,7 +242,7 @@ export function SettingsSearch() {
   );
 }
 
-// A page's place in the sidebar: its name, and under it what it's for.
+// A page's place in the sidebar: its name (the account's has the e-mail under it).
 const clearQuery = () => setSettingsQuery("");
 function PageItem({
   to,
@@ -258,7 +260,7 @@ function PageItem({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="h-auto min-h-11 items-center py-1.5"
+        className={line ? "h-auto min-h-11 items-center py-1.5" : undefined}
         isActive={on}
         onClick={clearQuery}
         render={<Link to={to} />}
@@ -370,7 +372,7 @@ export function SettingsList({ notice }: { notice?: string }) {
   );
 }
 
-// A page in the phone's list: its name, what it's for, and the way in.
+// A page in the phone's list: its name and the way in (the account's has the e-mail under it).
 function PageLink({
   to,
   title,
@@ -384,7 +386,10 @@ function PageLink({
 }) {
   return (
     <li>
-      <Link className="flex min-h-14 items-center gap-3 py-1.5" to={to}>
+      <Link
+        className={`flex items-center gap-3 py-1.5 ${line ? "min-h-14" : "min-h-12"}`}
+        to={to}
+      >
         <PageIcon icon={icon} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-medium">{title}</span>
