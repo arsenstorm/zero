@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { file as bunFile, spawnSync } from "bun";
 
-const BUDGET = 315;
+const BUDGET = 316;
 // bun test sets NODE_ENV=test, which would build React for development.
 const web = `${import.meta.dir}/..`;
 const icons =

@@ -86,8 +86,7 @@ export function digitTasks(board: Board, view: View, path: string) {
     tasks,
     workspace,
     view,
-    holding: at?.lead,
-    keep: at?.holder,
+    path: at?.path,
     lead: at?.lead ?? open,
     order: workspaces.find((w) => w.id === workspace)?.tasks,
   }).map((id) => {

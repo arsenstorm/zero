@@ -22,12 +22,12 @@ test("a lead's workers, oldest first; theirs aren't its", () => {
   ]);
 });
 
-test("where a task sits: under its lead, held by its direct worker's row", () => {
+test("where a task sits: under its lead, by the rows from its lead's worker down to it", () => {
   expect(placeOf(tasks, "b-lead")).toBeNull();
-  expect(placeOf(tasks, "c-one")).toEqual({ lead: "b-lead", holder: "c-one" });
+  expect(placeOf(tasks, "c-one")).toEqual({ lead: "b-lead", path: ["c-one"] });
   expect(placeOf(tasks, "e-deeper")).toEqual({
     lead: "b-lead",
-    holder: "c-one",
+    path: ["c-one", "d-deep", "e-deeper"],
   });
   expect(placeOf(tasks, "unknown")).toBeNull();
 });

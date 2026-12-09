@@ -138,8 +138,7 @@ export function useTaskSteps(id: string) {
     tasks,
     workspace,
     view,
-    holding: placeOf(tasks, id)?.lead,
-    keep: placeOf(tasks, id)?.holder,
+    path: placeOf(tasks, id)?.path,
     lead: placeOf(tasks, id)?.lead ?? id,
     order,
   });

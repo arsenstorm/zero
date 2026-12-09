@@ -66,7 +66,7 @@ test("by name when sorted so", () => {
   ).toEqual(["idle-new", "idle-old", "needs", "theirs"]);
 });
 
-test("a lead's workers under it when opened; folded, only the one holding the open task; a worker's worker never", () => {
+test("a lead's workers under it when opened; folded, only the ones on the way to the open task", () => {
   const opened = taskOrder({
     rows,
     tasks,
@@ -87,10 +87,26 @@ test("a lead's workers under it when opened; folded, only the one holding the op
       tasks,
       workspace: "zero",
       view: view(),
-      holding: "needs",
-      keep: "w-b",
+      path: ["w-b"],
     })
   ).toEqual(["needs", "w-b", "theirs", "idle-new", "idle-old"]);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      workspace: "zero",
+      view: view({ opened: new Set(["needs", "w-a"]) }),
+    })
+  ).toEqual(["needs", "w-a", "deep", "w-b", "theirs", "idle-new", "idle-old"]);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      workspace: "zero",
+      view: view(),
+      path: ["w-a", "deep"],
+    })
+  ).toEqual(["needs", "w-a", "deep", "theirs", "idle-new", "idle-old"]);
 });
 
 test('one machine picked: its leads alone; this one\'s as "here"', () => {

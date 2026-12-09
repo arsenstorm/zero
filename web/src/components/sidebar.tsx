@@ -293,10 +293,9 @@ export function Sidebar() {
     [press]
   );
   // The task open, however it was opened (a link, the Inbox, a workspace picked): its row brought into view, no
-  // further than needed and clear of the list's soft ends (the rows' scroll margins). A worker's worker has no row: the worker that holds it.
-  // Once its row is drawn: the list read (not its samples), and its workspace the one shown (another Mac's rows always
-  // are).
-  const openRow = at?.holder ?? open;
+  // further than needed and clear of the list's soft ends (the rows' scroll margins). Once its row is drawn: the list
+  // read (not its samples), and its workspace the one shown (another Mac's rows always are).
+  const openRow = open;
   const openLead = rows.find((r) => r.session === (at?.lead ?? open));
   const rowShown = read && !!openRow && !(openLead && elsewhere(openLead));
   useEffect(() => {
@@ -326,16 +325,15 @@ export function Sidebar() {
     <Lead
       arrange={isElsewhere ? undefined : drop}
       elsewhere={isElsewhere}
-      holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
       isOpen={open === row.session}
-      keep={at?.lead === row.session ? at.holder : null}
       key={row.session}
       lead={row}
       mac={machineOf.get(row.device ?? "")}
+      opened={opened}
+      path={at?.lead === row.session ? at.path.join(" ") : ""}
       seen={seen}
-      shown={opened.has(row.session)}
       tasks={tasks}
       toggle={toggleOpened}
     />
@@ -915,8 +913,7 @@ const afloat =
   "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg duration-150";
 
 // A lead and, shown, its workers, a row each on a branch from under its title, with no gap between them: the branch
-// runs unbroken. `holder`: the worker row that holds a
-// worker's worker open (it has no row of its own).
+// runs unbroken. A worker's own workers the same, one step further in.
 interface Hover {
   enter: (e: PointerEvent<HTMLElement>, id: string) => void;
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
@@ -931,9 +928,8 @@ const Lead = memo(function LeadRow({
   elsewhere,
   mac,
   tasks,
-  shown,
-  keep,
-  holder,
+  opened,
+  path,
   holding,
   isOpen,
   toggle,
@@ -947,11 +943,11 @@ const Lead = memo(function LeadRow({
   // Another machine's: muted while it is away, as last seen; away or paused, since or until when on its state's tip.
   mac?: Machine;
   tasks: Summary[];
-  // Its workers unfolded: the user's own choice, never forced by a worker being open.
-  shown: boolean;
-  // Folded, the worker the open task is under still shows (alone), until the user leaves it.
-  keep: string | null;
-  holder: string | null;
+  // The tasks whose workers are unfolded: the user's own choice, never forced by a worker being open.
+  opened: ReadonlySet<string>;
+  // The worker rows from it down to the open task, space-separated: folded, they still show (alone) until the user
+  // leaves it.
+  path: string;
   // One of its workers is open: with the sidebar's icons (workers hidden), the lead shows it.
   holding: boolean;
   // Its own page open: lit, as its link may open a worker's card instead.
@@ -964,11 +960,10 @@ const Lead = memo(function LeadRow({
   const away = !!mac?.away;
   const offline = mac ? awayLine(mac) : null;
   const workers = workersOf(tasks, lead.session);
-  const listed = shown ? workers : workers.filter((w) => w.id === keep);
+  const shown = opened.has(lead.session);
   // A card waiting under it, at any depth: the row needs the user, and opens that card (the oldest) directly.
   const { called, to } = leadOpens(lead, tasks);
   const { session } = lead;
-  const toggleWorkers = useCallback(() => toggle(session), [toggle, session]);
   const on = (id: string) => ({
     onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
     onPointerLeave: hover.leave,
@@ -1007,12 +1002,7 @@ const Lead = memo(function LeadRow({
                 said(seen(lead.session))
               }
             />
-            {workers.length > 0 && (
-              <span
-                aria-hidden
-                className="icons:hidden w-5 shrink-0 md:w-[18px]"
-              />
-            )}
+            {workers.length > 0 && chevronRoom}
             <StateIcon
               state={called ? "needsYou" : shownState(lead)}
               why={called ? called.words : (offline ?? plain(why(lead)))}
@@ -1021,66 +1011,159 @@ const Lead = memo(function LeadRow({
           </SidebarMenuButton>
           {workers.length > 0 && (
             // In its room before the state, outside the row's link so its click is its own.
-            <SidebarMenuAction
-              aria-expanded={shown}
-              aria-label={
-                shown
-                  ? `Hide ${lead.task}'s workers`
-                  : `Show ${lead.task}'s workers`
-              }
-              className="app:right-[70px] right-[42px] md:right-[29px]"
-              onClick={toggleWorkers}
-              title={shown ? "Hide its workers" : "Show its workers"}
-            >
-              <Icon
-                className={`size-3 transition-transform duration-150 md:size-2.5 ${shown ? "" : "-rotate-90"}`}
-                name="chevron-down"
-              />
-            </SidebarMenuAction>
+            <WorkersChevron
+              id={session}
+              name={lead.task}
+              shown={shown}
+              toggle={toggle}
+            />
           )}
         </div>
       </TaskRowMenu>
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
-      {listed.length > 0 && (
-        <SidebarMenu
-          aria-label={`${lead.task}'s workers`}
-          className="icons:hidden gap-0"
-        >
-          {listed.map((worker, n) => {
-            const member = lead.team?.find((m) => m.session === worker.id);
-            return (
-              <SidebarMenuItem key={worker.id}>
-                <TaskRowMenu id={worker.id} name={nameOf(worker)}>
-                  <SidebarMenuButton
-                    aria-current={holder === worker.id ? "true" : undefined}
-                    className="data-[status=active]:bg-selected aria-[current=true]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none"
-                    render={
-                      <Link
-                        draggable={false}
-                        params={{ id: worker.id }}
-                        to="/t/$id"
-                      />
-                    }
-                    size="task"
-                    {...on(worker.id)}
-                  >
-                    <Branch last={n === listed.length - 1} />
-                    <Name name={nameOf(worker)} said={said(seen(worker.id))} />
-                    <StateIcon
-                      state={workerState(lead, member, worker)}
-                      why={member && plain(why(lead, member))}
-                    />
-                    {placeChevron}
-                  </SidebarMenuButton>
-                </TaskRowMenu>
-              </SidebarMenuItem>
-            );
-          })}
-        </SidebarMenu>
-      )}
+      <Workers
+        hover={on}
+        lead={lead}
+        name={lead.task}
+        opened={opened}
+        parent={session}
+        path={path}
+        rails={[]}
+        seen={seen}
+        tasks={tasks}
+        toggle={toggle}
+      />
     </SidebarMenuItem>
   );
 });
+
+// A task's workers shown under it, a row each on its branch; one with workers of its own opens them under it, one
+// step further in, its chevron as a lead's. Folded, only the one on the way to the open task. `rails`: for each worker
+// above, whether its branch runs on past these rows.
+function Workers({
+  lead,
+  parent,
+  name,
+  tasks,
+  opened,
+  path,
+  rails,
+  toggle,
+  hover: on,
+  seen,
+}: {
+  lead: BoardRow;
+  parent: string;
+  name: string;
+  tasks: Summary[];
+  opened: ReadonlySet<string>;
+  path: string;
+  rails: { id: string; on: boolean }[];
+  toggle: (task: string) => void;
+  hover: (id: string) => object;
+  seen: (id: string) => Seen | null;
+}) {
+  const all = opened.has(parent);
+  const way = path.split(" ");
+  const listed = workersOf(tasks, parent).filter(
+    (w) => all || way.includes(w.id)
+  );
+  if (!listed.length || rails.length > 20) {
+    return null;
+  }
+  return (
+    <SidebarMenu
+      aria-label={`${name}'s workers`}
+      className="icons:hidden gap-0"
+    >
+      {listed.map((worker, n) => {
+        const member = lead.team?.find((m) => m.session === worker.id);
+        const own = workersOf(tasks, worker.id).length;
+        const shown = opened.has(worker.id);
+        const last = n === listed.length - 1;
+        const named = nameOf(worker);
+        return (
+          <SidebarMenuItem key={worker.id}>
+            <TaskRowMenu id={worker.id} name={named} workers={own}>
+              <div className="group/row relative select-none">
+                <SidebarMenuButton
+                  className="data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none"
+                  render={
+                    <Link
+                      draggable={false}
+                      params={{ id: worker.id }}
+                      to="/t/$id"
+                    />
+                  }
+                  size="task"
+                  {...on(worker.id)}
+                >
+                  <Branch last={last} rails={rails} />
+                  <Name name={named} said={said(seen(worker.id))} />
+                  {own > 0 && chevronRoom}
+                  <StateIcon
+                    state={workerState(lead, member, worker)}
+                    why={member && plain(why(lead, member))}
+                  />
+                  {placeChevron}
+                </SidebarMenuButton>
+                {own > 0 && (
+                  <WorkersChevron
+                    id={worker.id}
+                    name={named}
+                    shown={shown}
+                    toggle={toggle}
+                  />
+                )}
+              </div>
+            </TaskRowMenu>
+            <Workers
+              hover={on}
+              lead={lead}
+              name={named}
+              opened={opened}
+              parent={worker.id}
+              path={path}
+              rails={[...rails, { id: worker.id, on: !last }]}
+              seen={seen}
+              tasks={tasks}
+              toggle={toggle}
+            />
+          </SidebarMenuItem>
+        );
+      })}
+    </SidebarMenu>
+  );
+}
+
+// A worker's chevron for its own workers, as a lead's.
+function WorkersChevron({
+  id,
+  name,
+  shown,
+  toggle,
+}: {
+  id: string;
+  name: string;
+  shown: boolean;
+  toggle: (task: string) => void;
+}) {
+  const flip = useCallback(() => toggle(id), [toggle, id]);
+  return (
+    <SidebarMenuAction
+      aria-expanded={shown}
+      aria-label={shown ? `Hide ${name}'s workers` : `Show ${name}'s workers`}
+      className="app:right-[70px] right-[42px] md:right-[29px]"
+      onClick={flip}
+      title={shown ? "Hide its workers" : "Show its workers"}
+    >
+      <Icon
+        className={`size-3 transition-transform duration-150 md:size-2.5 ${shown ? "" : "-rotate-90"}`}
+        name="chevron-down"
+      />
+    </SidebarMenuAction>
+  );
+}
 
 // A workspace in the phone's picker at the list's head: a tap shows it.
 function WorkspaceItem({
@@ -1131,16 +1214,34 @@ function Name({ name, said: saying }: { name: string; said: string }) {
 }
 
 // The line from under the lead's title down to this worker and across to its title; it runs on past one not last.
-function Branch({ last }: { last: boolean }) {
+function Branch({
+  last,
+  rails = [],
+}: {
+  last: boolean;
+  rails?: { id: string; on: boolean }[];
+}) {
   return (
-    <span aria-hidden className="relative h-full w-7 shrink-0">
-      <span
-        className={`bg-muted/35 absolute top-0 left-3.5 w-px ${last ? "h-1/2" : "h-full"}`}
-      />
-      <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5" />
-    </span>
+    <>
+      {/* A step above: its line runs on while that worker has more rows below. */}
+      {rails.map((r) => (
+        <span aria-hidden className={step} key={r.id}>
+          {r.on ? <span className={`${line} h-full`} /> : null}
+        </span>
+      ))}
+      <span aria-hidden className={step}>
+        <span className={`${line} ${last ? "h-1/2" : "h-full"}`} />
+        <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5" />
+      </span>
+    </>
   );
 }
+const step = "relative h-full w-7 shrink-0";
+const line = "bg-muted/35 absolute top-0 left-3.5 w-px";
+// Room for a chevron before a row's state, outside its link.
+const chevronRoom = (
+  <span aria-hidden className="icons:hidden w-5 shrink-0 md:w-[18px]" />
+);
 
 // Atop the Tasks list while the machine is short of memory (zerod's `memory`, as the Mac's MemoryNotice): what holds it,
 // by app, with its total. Read every 30 s, 10 s while short. Zero stops nothing itself.

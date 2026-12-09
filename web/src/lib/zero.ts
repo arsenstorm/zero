@@ -4106,23 +4106,23 @@ export const teamOf = (tasks: Summary[], lead: string): Summary[] =>
 export const workersOf = (tasks: Summary[], lead: string) =>
   tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
 
-// Where a task sits in the sidebar: the lead whose row it's under, and the worker row that holds it (itself, or for a
-// worker's worker, the direct worker it's under). None for a lead.
+// Where a task sits in the sidebar: the lead whose row it's under, and the worker rows from that lead's down to it
+// (shown though folded, so its own row shows). None for a lead.
 export function placeOf(
   tasks: Summary[],
   id: string
-): { lead: string; holder: string } | null {
+): { lead: string; path: string[] } | null {
   const parent = (of: string) => tasks.find((t) => t.id === of)?.parent;
-  let holder = id;
+  const path = [id];
   for (
     let lead = parent(id), steps = 0;
     lead && steps < 50;
     lead = parent(lead), steps += 1
   ) {
     if (!parent(lead)) {
-      return { lead, holder };
+      return { lead, path };
     }
-    holder = lead;
+    path.unshift(lead);
   }
   return null;
 }

@@ -144,32 +144,33 @@ export function leadsHere(
 }
 
 // The rows top to bottom, with the rail (a wider screen): every machine's leads in the workspace shown (useLeads), as
-// the sidebar lists them; a lead's workers under it when opened, or, folded, only the one holding the open task. A
-// worker's worker has no row (its holder shows it), so it isn't in the list.
+// the sidebar lists them; a task's workers under it when opened (at any depth), or, folded, only those on the way to
+// the open task.
 export function taskOrder(o: {
   rows: BoardRow[];
   tasks: Summary[];
   workspace: string;
   view: View;
-  // The open task's lead, and its worker the open task is under: folded, that one worker still shows.
-  holding?: string | null;
-  keep?: string | null;
+  // The worker rows from the open task's lead down to it (placeOf): folded, they still show.
+  path?: string[];
   // The lead whose row is held in place: the open task's own, or its lead's.
   lead?: string | null;
   // The workspace's leads as dragged (its `tasks`), for the Manual sort.
   order?: string[];
 }): string[] {
   const ids: string[] = [];
-  const add = (row: BoardRow) => {
-    ids.push(row.session);
-    const all = o.view.opened.has(row.session);
-    if (all || o.holding === row.session) {
-      for (const w of workersOf(o.tasks, row.session)) {
-        if (all || w.id === o.keep) {
-          ids.push(w.id);
-        }
+  const under = (parent: string, depth: number) => {
+    const all = o.view.opened.has(parent);
+    for (const w of workersOf(o.tasks, parent)) {
+      if ((all || o.path?.includes(w.id)) && depth < 50) {
+        ids.push(w.id);
+        under(w.id, depth + 1);
       }
     }
+  };
+  const add = (row: BoardRow) => {
+    ids.push(row.session);
+    under(row.session, 0);
   };
   leadsHere(
     o.rows,
