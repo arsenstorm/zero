@@ -817,21 +817,15 @@ html[data-mac] :is(.prose-zero, .pad-text) a[href] {
 html[data-mac] :is(a, img):not([draggable="true"]) {
   -webkit-user-drag: none;
 }
-/* The window in the back (the app's key event, lib/mac-only.ts), as Mail's: the selected row lighter, the state blues
-   (Needs you) and selected words gone quiet. The material behind dims by itself. */
+/* The window in the back (the app's key event, lib/mac-only.ts), as Mail's: the selected row and selected words gone
+   quiet. The state blues stay blue: they say what needs the user. The material behind dims by itself. */
 :root[data-mac][data-inactive] {
   --selected: rgb(243 243 243);
   --selection: rgb(226 226 226);
-  --blue: oklch(0.6 0.05 255);
-  --state-blue: rgb(140 160 180);
-  --state-blue-text: rgb(100 115 130);
 }
 :root[data-mac][data-inactive][data-theme="dark"] {
   --selected: rgb(48 48 48);
   --selection: rgb(70 70 70);
-  --blue: oklch(0.65 0.05 250);
-  --state-blue: rgb(105 120 135);
-  --state-blue-text: rgb(140 155 170);
 }
 
 /* A finger on a control darkens it at once (app-shell.ts's touchstart listener lets iOS show :active), over its own
