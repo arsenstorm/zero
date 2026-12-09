@@ -86,6 +86,16 @@ pub struct Peer {
 }
 
 impl Device {
+    /// Its name as notes say it: a browser's with what it is there, as the pages name it, so Zero's page in a Chrome and
+    /// Zero for Chrome there never read alike.
+    pub fn named(&self) -> String {
+        match self.kind {
+            Kind::Browser => format!("{} (Zero's page)", self.name),
+            Kind::Extension => format!("{} (Zero for Chrome)", self.name),
+            Kind::Mac | Kind::Phone => self.name.clone(),
+        }
+    }
+
     /// Trust in effect: both switches on, Owner both ways.
     pub fn in_effect(&self) -> bool {
         // Paired zerod to zerod (`mac`), never a device that said it's a Mac.

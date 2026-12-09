@@ -137,7 +137,7 @@ pub fn removed(zerod: &Zerod, gone: &crate::devices::Device) -> bool {
             zerod,
             format!(
                 "{} was removed. It could know this Mac's Secret Key, so it can join again with it: set a new Secret Key in Settings › Account.",
-                gone.name
+                gone.named()
             ),
         );
     }

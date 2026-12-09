@@ -513,6 +513,8 @@ async fn a_removed_devices_pick_falls_back_to_the_default() {
     chrome(&zerod, &a);
     assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()));
     assert_eq!(page.call("removeDevice", json!({"key": a})).await["ok"], true);
+    let notes: Vec<String> = zerod.inbox.asks().into_iter().map(|a| a.body).collect();
+    assert!(notes.iter().any(|n| n.contains("removed Chrome on M4 (Zero for Chrome).")), "named with its kind: {notes:?}");
     chrome(&zerod, &b);
     assert_eq!(served(&zerod, "s1", "s1").await, Ok(b.clone()));
 }

@@ -2715,14 +2715,14 @@ pub(crate) mod isolated {
         let removed = local.call("removeDevice", json!({"key": zerod::images::base64(&key.public())})).await;
         assert_eq!(removed["result"]["knewKey"], true, "{removed}");
         assert!(
-            notes(&zerod).iter().any(|n| n.starts_with("Phone was removed") && n.contains("set a new Secret Key")),
+            notes(&zerod).iter().any(|n| n.starts_with("Phone (Zero's page) was removed") && n.contains("set a new Secret Key")),
             "{:?}",
             notes(&zerod)
         );
         let device = zerod.integrations.devices.list().into_iter().find(|d| d.name == "Laptop").unwrap();
         let removed = local.call("removeDevice", json!({"key": device.key})).await;
         assert_eq!(removed["result"]["knewKey"], true, "it read the key above: {removed}");
-        assert!(notes(&zerod).iter().any(|n| n.starts_with("Laptop was removed")), "{:?}", notes(&zerod));
+        assert!(notes(&zerod).iter().any(|n| n.starts_with("Laptop (Zero's page) was removed")), "{:?}", notes(&zerod));
 
         // D: the page reads again: said once for it, the rest logged.
         let reads = |zerod: &zerod::server::Zerod| notes(zerod).iter().filter(|n| n.contains("read this Mac's Secret Key")).count();

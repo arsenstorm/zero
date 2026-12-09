@@ -503,7 +503,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "renameDevice")
             {
                 let (asked, name) = (request.key.as_deref(), request.name.as_deref());
-                let named = |key: &str| zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name);
+                let named = |key: &str| zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.named());
                 let gone = asked.filter(|_| request.op == "removeDevice").and_then(named);
                 let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name);
                 match (answer.is_ok(), request.op.as_str()) {
