@@ -37,6 +37,9 @@ import Testing
         place(of: URL(string: "zero://pair?relay=wss://relay.withzero.dev&mac=m&key=k&code=c")!, home: home)
             == .load(URL(string: "http://zero.localhost:47300/#relay=wss://relay.withzero.dev&mac=m&key=k&code=c")!))
     #expect(place(of: URL(string: "zero://later/x")!, home: home) == .page("/later/x"))
+    #expect(place(of: URL(string: "zero://settings/agentBrowsers")!, home: home) == .page("/settings?row=agentBrowsers"))
+    #expect(place(of: URL(string: "zero://settings")!, home: home) == .page("/settings"))
+    #expect(place(of: URL(string: "zero://settings/a&b=c")!, home: home) == .drop)
     #expect(place(of: URL(string: "zero://other/x")!, home: home) == .drop)
 }
 

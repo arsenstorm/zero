@@ -85,6 +85,12 @@ func zeroLink(_ url: URL, home: URL) -> Place? {
         let id = url.path.split(separator: "/").first.map(String.init) ?? ""
         guard !id.isEmpty, let kind = url.host else { return nil }
         return .page("/\(kind == "pad" ? "pads" : "later")/\(id)" + (url.fragment.map { "#\($0)" } ?? ""))
+    // zero://settings/<id>: the page's setting by its stable id (web/src/lib/settings-index.ts), a plain name only.
+    case "settings":
+        let id = url.path.split(separator: "/").first.map(String.init) ?? ""
+        guard !id.isEmpty else { return .page("/settings") }
+        guard id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+        return .page("/settings?row=\(id)")
     case "pair":
         guard let fields = url.query, !fields.isEmpty, var parts = URLComponents(url: home, resolvingAgainstBaseURL: false)
         else { return nil }
