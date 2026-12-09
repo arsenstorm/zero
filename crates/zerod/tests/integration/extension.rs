@@ -464,6 +464,20 @@ async fn the_default_is_the_first_in_the_users_order_and_never_another() {
     assert_eq!((&woken["used"], &woken["connected"]), (&json!(true), &json!(true)), "{woken}");
 }
 
+/// With no order (the user, 2026-12-09), a Look only Chrome is never the default while one that acts is connected:
+/// it attached first, yet a new task's first call goes to the other.
+#[tokio::test]
+async fn with_no_order_a_look_only_chrome_is_never_the_default() {
+    let (zerod, _page, a, b) = two_chromes("pick-look-only", "Chrome on M4", "Chrome on M1").await;
+    zerod.browsers.save_settings(&json!({"lookOnly": {b.clone(): true}})).unwrap();
+    chrome(&zerod, &b);
+    chrome(&zerod, &a);
+    assert_eq!(served(&zerod, "s3", "s3").await, Ok(a.clone()));
+    // Alone, it is still the default: a look goes to it (what acts is refused there as Look only).
+    zerod.browsers.detach(&a);
+    assert_eq!(served(&zerod, "s4", "s4").await, Ok(b.clone()));
+}
+
 #[tokio::test]
 async fn a_worker_takes_its_leads_browser() {
     let (zerod, _page, a, b) = two_chromes("pick-worker", "Chrome on M4", "Chrome on M1").await;

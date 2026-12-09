@@ -452,7 +452,7 @@ impl Browsers {
     }
 
     /// In the standalone, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
-    /// order, else the first connected. A pick whose device was removed counts as none.
+    /// order, else the first connected that isn't Look only, else the first connected. A pick whose device was removed counts as none.
     fn choice(&self, state: &State, session: Option<&str>, lead: Option<&str>) -> Choice {
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
         let Some(names) = names else { return Choice::Nothing };
@@ -464,11 +464,13 @@ impl Browsers {
         match picked.or_else(|| order.iter().find(paired)) {
             Some(id) if connected(id) => Choice::Use(id.clone()),
             Some(id) => Choice::Gone(id.clone(), names(id).unwrap_or_default()),
-            None => state
-                .browsers
-                .iter()
-                .find(|b| is_default(b) && names(&b.id).is_some())
-                .map_or(Choice::Nothing, |b| Choice::Use(b.id.clone())),
+            // No order: the first that acts, before a Look only one (the user, 2026-12-09).
+            None => {
+                let settings = self.settings();
+                let usable = || state.browsers.iter().filter(|b| is_default(b) && names(&b.id).is_some());
+                let acting = usable().find(|b| !Self::look_only(&settings, &b.id));
+                acting.or_else(|| usable().next()).map_or(Choice::Nothing, |b| Choice::Use(b.id.clone()))
+            }
         }
     }
 
