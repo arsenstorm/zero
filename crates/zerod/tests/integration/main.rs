@@ -198,6 +198,7 @@ mod replies;
 mod restart;
 #[cfg(unix)]
 mod rewind;
+mod run_rules;
 #[cfg(unix)]
 mod schedules;
 #[cfg(unix)]

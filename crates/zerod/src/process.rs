@@ -98,7 +98,10 @@ pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::mode
         .env_clear()
         .envs(environment(std::env::vars(), id))
         .envs(crate::git::variables(cwd))
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        // A review whose time ran out (run_rules.rs) leaves nothing running. ponytail: the shell alone; a CLI it
+        // started as a child of its own lives on.
+        .kill_on_drop(true);
     match shell.output().await {
         Ok(output) => {
             let printed = String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr);

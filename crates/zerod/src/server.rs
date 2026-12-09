@@ -180,6 +180,9 @@ struct Request {
     slack_posts: Option<bool>,
     #[serde(rename = "linearChanges")]
     linear_changes: Option<bool>,
+    /// configure: the user's rules for runs (run_rules.rs), kept in the vault too.
+    #[serde(rename = "runRules")]
+    run_rules: Option<crate::run_rules::RunRules>,
     #[serde(flatten)]
     settings: Settings,
 }
@@ -551,6 +554,154 @@ pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
         }
         Some(told)
     }));
+}
+
+/// A run is decided before any card (Inbox::review): the user's rules, kept in the vault, then Zero's reviewer. Only a
+/// Zero task's, with a folder: its workspace, folder and profile are what's judged; any other's is a card.
+pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<crate::integrations::Integrations>) {
+    let (daemon, integrations) = (Arc::downgrade(daemon), Arc::downgrade(integrations));
+    let reviews = Arc::new(crate::run_rules::Reviews::default());
+    inbox.review_runs(Arc::new(move |ask| {
+        let (daemon, integrations, reviews) = (daemon.upgrade(), integrations.upgrade(), reviews.clone());
+        Box::pin(async move {
+            use crate::inbox::Review;
+            let (Some(daemon), Some(integrations)) = (daemon, integrations) else { return Review::None };
+            let task = ask.agent.reference.as_deref().filter(|_| ask.agent.runtime.as_deref() == Some("zerod"));
+            let Some(conversation) = task.and_then(|id| daemon.get(id)) else { return Review::None };
+            // Judged and run in the one folder: a run without one would start in zerod's.
+            let Some(cwd) = ask.cwd.clone() else { return Review::Card("No folder given: Zero asks you about these".into()) };
+            let command = ask.command.clone().unwrap_or_default();
+            let workspace = daemon.workspace_of(&conversation);
+            let review = || review_run(&daemon, &conversation, &command, &cwd, &reviews);
+            crate::run_rules::decide(integrations.run_rules(), &command, &workspace, review).await
+        })
+    }));
+}
+
+/// Zero's reviewer on one command: only in the task's own folder, one at a time and a bounded number an hour for a
+/// task, its verdict bound to this review's token.
+async fn review_run(
+    daemon: &Daemon, conversation: &crate::model::Conversation, command: &str, cwd: &str, reviews: &crate::run_rules::Reviews,
+) -> Result<String, String> {
+    if !crate::run_rules::inside(cwd, &conversation.cwd) {
+        return Err("it judges only commands in the task's own folder".into());
+    }
+    let _reviewing = reviews.start(&conversation.id)?;
+    let token: String = crate::noise::random::<16>().iter().map(|b| format!("{b:02x}")).collect();
+    let (asker, asked) = asked(daemon, conversation);
+    let limits = format!("{:?}", conversation.permissions);
+    let prompt = crate::run_rules::review_prompt(asker, &asked, command, cwd, &limits, &token);
+    let (exit, printed) = ask_reviewer(daemon, conversation, &prompt).await?;
+    crate::run_rules::verdict(exit, &printed, &token)
+}
+
+/// What a reviewer is told the task was asked, and by whom: a worker's words are its lead's brief as much as the user's.
+pub(crate) fn asked(daemon: &Daemon, conversation: &crate::model::Conversation) -> (&'static str, String) {
+    let asker = if conversation.parent.is_some() { "its lead (another agent) or the user" } else { "the user" };
+    (asker, browser::users_words(daemon, conversation))
+}
+
+/// Zero's reviewer asked `prompt`: what it printed and how it ended. A copy of Claude Code of zerod's own, verified as
+/// Anthropic's, started bare (run_rules::reviewer) under a profile of its own that writes only its own folder, from an
+/// empty folder of its own, its config folder zerod's: all under zerod's home, which every task's profile refuses. The
+/// task's own account when it runs on Claude Code; none other is borrowed, as which account bills a task is the user's.
+pub(crate) async fn ask_reviewer(
+    daemon: &Daemon, conversation: &crate::model::Conversation, prompt: &str,
+) -> Result<(Option<i32>, String), String> {
+    // A dev zerod never starts an agent's CLI on its own: it would run under the dev home, or reach the user's account.
+    if cfg!(feature = "dev") || !cfg!(target_os = "macos") {
+        return Err("this Zero has no reviewer".into());
+    }
+    if conversation.provider != Provider::Claude {
+        return Err(format!("it runs on Claude Code, and this task runs on {}", conversation.provider.title()));
+    }
+    let review = daemon.home().join("review");
+    let hex = || crate::noise::random::<16>().iter().map(|b| format!("{b:02x}")).collect::<String>();
+    /// Gone with the review, however it ends (its time running out drops it).
+    struct Folder(std::path::PathBuf);
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let folder = Folder(review.join(format!("work-{}", hex())));
+    let config = review.join("claude");
+    for made in [&folder.0, &config] {
+        std::fs::create_dir_all(made).map_err(|e| format!("couldn't make its folder: {e}"))?;
+    }
+    let real = std::fs::canonicalize(&review).map_err(|e| e.to_string())?;
+    let profile = review.join("reviewer.sb");
+    std::fs::write(&profile, reviewer_profile(&real)).map_err(|e| e.to_string())?;
+    let copy = tokio::task::spawn_blocking(move || claude_copy(&real)).await.map_err(|e| e.to_string())??;
+    let account = crate::process::SESSION_ENV.lock().unwrap().get(&conversation.id).cloned().unwrap_or_default();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let (argv, env) = crate::run_rules::reviewer(&copy, &config, &account, &home, &crate::signins::claude_user());
+    let mut child = tokio::process::Command::new("/usr/bin/sandbox-exec")
+        .arg("-f")
+        .arg(&profile)
+        .args(&argv)
+        .current_dir(&folder.0)
+        .env_clear()
+        .envs(env)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("it didn't start: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        use tokio::io::AsyncWriteExt;
+        stdin.write_all(prompt.as_bytes()).await.map_err(|e| e.to_string())?;
+    }
+    let output = child.wait_with_output().await.map_err(|e| e.to_string())?;
+    let printed = String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr);
+    Ok((output.status.code(), printed))
+}
+
+/// The reviewer's profile: reads as the user can, writes only its own folder, devices and temporary files.
+fn reviewer_profile(review: &std::path::Path) -> String {
+    let quoted = serde_json::to_string(&review.to_string_lossy()).unwrap_or_default();
+    format!(
+        "(version 1)\n(allow default)\n(deny file-write* file-link)\n(allow file-write* file-link (subpath {quoted}) (subpath \"/dev\") \
+         (subpath \"/private/var/folders\") (subpath \"/private/tmp\"))\n"
+    )
+}
+
+/// Claude Code's code requirement: Anthropic's signature, as Apple's chain vouches for it.
+const CLAUDE_CODE: &str =
+    "anchor apple generic and identifier \"com.anthropic.claude-code\" and certificate leaf[subject.OU] = \"Q6L2SF6YDW\"";
+
+/// The reviewer's own copy of the user's Claude Code, in `review`/bin: copied from where the login PATH finds it (a
+/// clone on APFS), then checked as Anthropic's signed code, so neither a program a task put on PATH nor one it changed
+/// in place is ever run as the reviewer. Checked once a zerod; older copies removed.
+fn claude_copy(review: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    static CHECKED: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+    let found = crate::adapter::program_on(crate::adapter::login_path(), "claude").ok_or("Claude Code isn't installed")?;
+    let real = std::fs::canonicalize(found).map_err(|e| e.to_string())?;
+    let version = real.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let bin = review.join("bin");
+    let copy = bin.join(format!("claude-{version}"));
+    let mut checked = CHECKED.lock().unwrap();
+    if checked.as_ref() == Some(&copy) && copy.exists() {
+        return Ok(copy);
+    }
+    std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
+    let part = bin.join(format!("claude-{version}.part"));
+    let _ = std::fs::remove_file(&part);
+    std::fs::copy(&real, &part).map_err(|e| format!("couldn't copy Claude Code: {e}"))?;
+    std::fs::rename(&part, &copy).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    if !crate::peer::signed_as(&copy, CLAUDE_CODE) {
+        let _ = std::fs::remove_file(&copy);
+        return Err("the Claude Code found isn't signed by Anthropic".into());
+    }
+    for old in std::fs::read_dir(&bin).into_iter().flatten().flatten() {
+        if old.path() != copy {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
+    *checked = Some(copy.clone());
+    Ok(copy)
 }
 
 /// Asks linked to their task's conversation (about.rs): what each is about read from it, moved to the answer its turn
@@ -1031,6 +1182,7 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             let writes = zerod.integrations.writes();
             settings["slackPosts"] = json!(writes.slack_posts);
             settings["linearChanges"] = json!(writes.linear_changes);
+            settings["runRules"] = json!(zerod.integrations.run_rules());
             Ok(settings)
         }
         // The agents' signing key, taken from a file the user chose: its public half back, for GitHub.
@@ -1040,6 +1192,9 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
         }
         "configure" => {
             zerod.integrations.set_writes(request.slack_posts, request.linear_changes)?;
+            if let Some(rules) = request.run_rules {
+                zerod.integrations.set_run_rules(rules)?;
+            }
             configure(zerod, request.settings)
         }
         other => unknown(other),

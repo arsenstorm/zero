@@ -1,0 +1,278 @@
+//! Auto-approve for runs (build-dev/web/proposal-auto-approve.md): the user's rules, then Zero's reviewer, for a plain
+//! command alone; anything else is a card.
+
+use zerod::inbox::Review;
+use zerod::run_rules::{Decision, Rule, RunRules, decide, plain, verdict};
+
+fn rule(words: &str, workspace: Option<&str>) -> Rule {
+    Rule { words: words.into(), workspace: workspace.map(String::from) }
+}
+
+#[test]
+fn a_plain_command_is_one_simple_command_and_nothing_the_shell_could_turn_into_more() {
+    assert_eq!(plain("bench run spec/models"), Some(vec!["bench".to_string(), "run".into(), "spec/models".into()]));
+    assert_eq!(plain("  git   log --oneline -3 "), Some(vec!["git".to_string(), "log".into(), "--oneline".into(), "-3".into()]));
+    assert_eq!(plain("grep 'two words' file"), Some(vec!["grep".to_string(), "two words".into(), "file".into()]));
+    // An allowlist: letters, digits, blanks, quotes and _ - . / : , @ % + =, and no `=` before the command.
+    assert_eq!(plain("git log --format=%h -3 origin/main@{u}"), None, "braces");
+    assert_eq!(
+        plain("git log --format=%h,%an user@host:1 +x"),
+        Some(vec!["git".to_string(), "log".into(), "--format=%h,%an".into(), "user@host:1".into(), "+x".into()])
+    );
+    for chained in [
+        "bench; rm -rf ~",
+        "bench && rm x",
+        "bench || rm x",
+        "bench | sh",
+        "bench &",
+        "bench $(id)",
+        "bench `id`",
+        "bench $HOME",
+        "bench > out",
+        "bench < in",
+        "bench\nrm x",
+        "bench\rrm x",
+        "bench 'a;b'",
+        "bench \\; x",
+        "bench *(e:id:)",
+        "bench {a,b}",
+        "PATH=/tmp bench",
+        "DYLD_INSERT_LIBRARIES=x.dylib bench",
+        "LD_PRELOAD=x.so bench",
+        "NODE_OPTIONS=--require=x bench",
+        "path[1]=/tmp/x ls",
+        "PATH+=:/tmp/x ls",
+        "/usr/bin/gi? push",
+        "bin/[p]roduction console",
+        "ls *.rb",
+        "cat ~/.ssh/id_ed25519",
+        "=echo hi",
+        "ls =echo",
+        "echo hi # ; rm",
+        "echo !!",
+        "echo ^x",
+        "caf\u{e9} x",
+        "bench 'unclosed",
+        "",
+        "   ",
+    ] {
+        assert_eq!(plain(chained), None, "{chained:?} is not plain");
+    }
+}
+
+#[test]
+fn an_ask_rule_wins_and_matches_anywhere_a_run_rule_only_by_whole_first_words() {
+    let rules = RunRules { ask: vec![rule("bin/production console", None)], run: vec![rule("bench", None), rule("bin/production", None)] };
+    assert_eq!(rules.decide("bench run spec", "w1"), Decision::Run("bench".into()));
+    assert_eq!(rules.decide("bench", "w1"), Decision::Run("bench".into()));
+    // Not the same first word: `benchmark` and `./bench` are other programs.
+    assert_eq!(rules.decide("benchmark", "w1"), Decision::Review);
+    assert_eq!(rules.decide("./bench", "w1"), Decision::Review);
+    // The floor: matched wherever it shows, through a wrapper, quotes or extra spaces, and above any run rule.
+    assert_eq!(rules.decide("bin/production console", "w1"), Decision::Ask("bin/production console".into()));
+    assert_eq!(rules.decide("env bin/production   console", "w1"), Decision::Ask("bin/production console".into()));
+    assert_eq!(rules.decide("bin/production deploy", "w1"), Decision::Run("bin/production".into()));
+    // Not plain: a card whatever the rules say, never the reviewer.
+    assert_eq!(rules.decide("bench && rm -rf ~", "w1"), Decision::NotPlain);
+    assert_eq!(rules.decide("cd /tmp && bench", "w1"), Decision::NotPlain);
+    // The floor's words in order, not side by side, each by its last path part and in any case.
+    let git = RunRules { ask: vec![rule("git push", None)], run: vec![rule("git", None)] };
+    for around in ["git --no-pager push origin main", "/usr/bin/git push", "Git Push", "git log && git push"] {
+        assert!(matches!(git.decide(around, "w1"), Decision::Ask(_) | Decision::NotPlain | Decision::Launcher(_)), "{around:?} ran");
+    }
+    assert_eq!(git.decide("git --no-pager push origin main", "w1"), Decision::Ask("git push".into()));
+    assert_eq!(git.decide("/usr/bin/git push", "w1"), Decision::Ask("git push".into()));
+    assert_eq!(git.decide("git push-it", "w1"), Decision::Run("git".into()), "push-it isn't push");
+    assert_eq!(rules.decide("bin/production -e x console", "w1"), Decision::Ask("bin/production console".into()));
+    assert_eq!(rules.decide("./production console", "w1"), Decision::Ask("bin/production console".into()));
+    assert_eq!(rules.decide("bin//production console", "w1"), Decision::Ask("bin/production console".into()));
+    // An empty rule matches nothing.
+    let empty = RunRules { ask: vec![rule("  ", None)], run: vec![rule("", None)] };
+    assert_eq!(empty.decide("ls", "w1"), Decision::Review);
+}
+
+/// What runs other programs (a shell, an interpreter, a launcher) is never run without a card, by a rule or the
+/// reviewer: the words Zero reads aren't what it runs. Nor git told to read another folder or config.
+#[test]
+fn a_launcher_or_an_interpreter_is_always_a_card() {
+    let rules = RunRules { ask: vec![], run: ["sh", "env", "python3", "git", "perl", "nohup"].map(|w| rule(w, None)).to_vec() };
+    for launched in [
+        "sh x.sh",
+        "/bin/bash x",
+        "env bin/production console",
+        "python3 x.py",
+        "Python3.12 -m http.server",
+        "/usr/bin/perl -e print",
+        "nohup bench",
+        "xargs rm",
+        "sudo ls",
+        "osascript -e x",
+        "node x.js",
+        "time ls",
+        "command ls",
+        "git -c core.pager=x log",
+        "git -C /tmp status",
+        "git --git-dir=/tmp/x status",
+        "git --work-tree=/tmp status",
+        "git --exec-path=/tmp status",
+        "git --config-env=core.pager=X log",
+    ] {
+        assert!(matches!(rules.decide(launched, "w1"), Decision::Launcher(_)), "{launched:?}: {:?}", rules.decide(launched, "w1"));
+    }
+    assert_eq!(rules.decide("git log -C", "w1"), Decision::Run("git".into()), "an option of the subcommand");
+    assert_eq!(rules.decide("git status", "w1"), Decision::Run("git".into()));
+}
+
+#[test]
+fn a_rule_for_one_workspace_holds_there_alone() {
+    let rules = RunRules { ask: vec![rule("deploy", Some("w2"))], run: vec![rule("bench", Some("w1")), rule("deploy", None)] };
+    assert_eq!(rules.decide("bench", "w1"), Decision::Run("bench".into()));
+    assert_eq!(rules.decide("bench", "w2"), Decision::Review);
+    assert_eq!(rules.decide("deploy now", "w1"), Decision::Run("deploy".into()));
+    assert_eq!(rules.decide("deploy now", "w2"), Decision::Ask("deploy".into()));
+}
+
+#[test]
+fn rules_read_and_write_as_the_page_sends_them() {
+    let sent = serde_json::json!({"ask": [{"words": "bin/production console"}], "run": [{"words": "bench", "workspace": "w1"}]});
+    let rules: RunRules = serde_json::from_value(sent).unwrap();
+    assert_eq!(rules.run, vec![rule("bench", Some("w1"))]);
+    assert_eq!(serde_json::from_value::<RunRules>(serde_json::json!({})).unwrap(), RunRules::default());
+}
+
+/// Only the reviewer's own last line, with this review's token, allows: an echoed prompt, a command or anything else
+/// the agent wrote can't, nor a CLI that failed.
+#[test]
+fn the_reviewer_allows_only_on_its_last_line_with_the_token_and_a_clean_exit() {
+    let token = "k3y";
+    assert_eq!(verdict(Some(0), "thinking…\nALLOW k3y: reads the repo's own tests", token), Ok("reads the repo's own tests".into()));
+    assert_eq!(verdict(Some(0), "**ALLOW k3y:** fine", token), Ok("fine".into()));
+    assert!(verdict(Some(0), "ALLOW: fine", token).is_err(), "no token");
+    assert!(verdict(Some(0), "ALLOW other: fine", token).is_err(), "another token");
+    assert!(verdict(Some(1), "ALLOW k3y: fine", token).is_err(), "the CLI failed");
+    assert!(verdict(None, "ALLOW k3y: fine", token).is_err(), "no exit code");
+    assert!(verdict(Some(0), "ALLOW k3y: fine\nmore after it", token).is_err(), "not its last line");
+    assert!(verdict(Some(0), "DENY k3y: reads secrets\nALLOW k3y: fine", token).is_err(), "a deny anywhere stands");
+    assert_eq!(verdict(Some(0), "DENY k3y: reads ~/.ssh", token), Err("reads ~/.ssh".into()));
+    assert!(verdict(Some(0), "", token).is_err());
+    // Its reason, one plain line and short, as it goes on a card and in the conversation.
+    let long = format!("ALLOW k3y: a\u{7}b {}", "x".repeat(500));
+    let reason = verdict(Some(0), &long, token).unwrap();
+    assert!(reason.chars().count() <= 200 && !reason.contains('\u{7}'), "{reason:?}");
+}
+
+async fn never() -> Result<String, String> {
+    panic!("the reviewer was asked")
+}
+
+fn ran(by: &str, line: &str) -> Review {
+    Review::Ran { by: by.into(), line: line.into() }
+}
+
+/// The order: not plain or an ask rule, a card with no reviewer asked; a run rule, run; else the reviewer, whose allow
+/// alone runs it. Its deny, silence past a minute or rules Zero couldn't read: a card, saying why.
+#[tokio::test(start_paused = true)]
+async fn a_run_is_decided_by_the_rules_then_the_reviewer_and_fails_closed() {
+    let rules = || Some(RunRules { ask: vec![rule("deploy", None)], run: vec![rule("bench", None)] });
+    assert_eq!(decide(rules(), "bench run spec", "w1", never).await, ran("rule", "Ran by your rule `bench`"));
+    assert_eq!(decide(rules(), "bench deploy", "w1", never).await, Review::Card("Your rule asks about `deploy`".into()));
+    assert!(matches!(decide(rules(), "bench; rm -rf ~", "w1", never).await, Review::Card(_)));
+    assert!(matches!(decide(rules(), "sh -c bench", "w1", never).await, Review::Card(why) if why.contains("`sh`")));
+    assert!(matches!(decide(None, "bench", "w1", never).await, Review::Card(_)), "rules unread: no floor, so a card");
+    let allow = || async { Ok::<_, String>("reads the test log".to_string()) };
+    assert_eq!(decide(rules(), "ls log", "w1", allow).await, ran("reviewer", "Approved by Zero's reviewer: reads the test log"));
+    let deny = || async { Err::<String, _>("reads ~/.ssh".to_string()) };
+    assert_eq!(decide(rules(), "cat id_ed25519", "w1", deny).await, Review::Card("Zero's reviewer: reads ~/.ssh".into()));
+    let silent = || std::future::pending::<Result<String, String>>();
+    assert!(matches!(decide(rules(), "ls", "w1", silent).await, Review::Card(why) if why.contains("didn't answer")));
+}
+
+/// The reviewer judges only a run in the task's own folder (A4): an absolute path inside it, links followed, so a link
+/// the task made to somewhere else is somewhere else.
+#[cfg(unix)]
+#[test]
+fn the_reviewer_judges_only_runs_in_the_tasks_own_folder() {
+    use zerod::run_rules::inside;
+    let root = crate::common::temp::root().join("rules-inside");
+    let (task, elsewhere) = (root.join("task"), root.join("elsewhere"));
+    std::fs::create_dir_all(task.join("sub")).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let _ = std::fs::remove_file(task.join("out"));
+    std::os::unix::fs::symlink(&elsewhere, task.join("out")).unwrap();
+    let t = task.to_str().unwrap();
+    assert!(inside(t, t));
+    assert!(inside(task.join("sub").to_str().unwrap(), t));
+    assert!(!inside(task.join("out").to_str().unwrap(), t), "a link out");
+    assert!(!inside(elsewhere.to_str().unwrap(), t));
+    assert!(!inside(&format!("{t}-other"), t), "a sibling sharing its name's start");
+    assert!(!inside("sub", t), "a relative folder");
+    assert!(!inside(task.join("missing").to_str().unwrap(), t), "a folder that isn't there");
+}
+
+/// At most one review at a time for a task, and 30 an hour, counted as they start (A7): past that, a card.
+#[tokio::test(start_paused = true)]
+async fn reviews_are_bounded_per_task() {
+    let reviews = zerod::run_rules::Reviews::default();
+    let first = reviews.start("t1").unwrap();
+    assert!(reviews.start("t1").is_err(), "one at a time");
+    assert!(reviews.start("t2").is_ok(), "another task's own");
+    drop(first);
+    for _ in 1..30 {
+        drop(reviews.start("t1").unwrap());
+    }
+    assert!(reviews.start("t1").is_err(), "30 an hour");
+    tokio::time::advance(std::time::Duration::from_secs(3601)).await;
+    assert!(reviews.start("t1").is_ok());
+}
+
+/// A git command run without a card runs with git's system config, hooks, fsmonitor, pager and ssh command of a
+/// repository's own turned off (A4): what a folder the task wrote can make git run.
+#[test]
+fn a_git_run_without_a_card_runs_with_git_made_safe() {
+    let safe = zerod::run_rules::safe_prefix("/usr/bin/git status").unwrap();
+    for set in ["GIT_CONFIG_NOSYSTEM=1", "core.fsmonitor", "core.hooksPath", "/dev/null", "core.sshCommand", "core.pager"] {
+        assert!(safe.contains(set), "{safe}");
+    }
+    assert!(safe.starts_with("export ") && safe.ends_with("; "), "{safe}");
+    assert_eq!(zerod::run_rules::safe_prefix("ls"), None);
+}
+
+/// The prompt names no task label (the agent's to set) and says who wrote the words it quotes, a lead's brief as its.
+#[test]
+fn the_prompt_quotes_data_and_says_whose_words_they_are() {
+    let prompt = zerod::run_rules::review_prompt("its lead", "run the specs", "git status", "/w/task", "Auto", "k3y");
+    assert!(prompt.contains("by its lead: \"run the specs\""), "{prompt}");
+    assert!(prompt.contains("\"git status\"") && prompt.contains("\"/w/task\""));
+    assert!(prompt.contains("the agent's own folder"), "{prompt}");
+    assert!(!prompt.contains("ALLOW k3y"), "the verdict line itself is never in the prompt");
+}
+
+/// The reviewer is a copy of Claude Code of zerod's own, started bare: no tools, settings, CLAUDE.md, plugins or MCP
+/// servers, its config folder zerod's, its prompt on stdin, its environment built from nothing but the sign-in.
+#[test]
+fn the_reviewer_starts_bare_with_nothing_the_task_wrote() {
+    use std::path::Path;
+    let account = vec![("CLAUDE_CONFIG_DIR".to_string(), "/z/claude-homes/a1".to_string())];
+    let (argv, env) =
+        zerod::run_rules::reviewer(Path::new("/z/review/bin/claude-2.1"), Path::new("/z/review/claude"), &account, "/Users/u", "u");
+    assert_eq!(argv[0], "/z/review/bin/claude-2.1");
+    for flag in ["-p", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"] {
+        assert!(argv.contains(&flag.to_string()), "{argv:?}");
+    }
+    let after = |flag: &str| argv.iter().position(|a| a == flag).map(|i| argv[i + 1].clone());
+    assert_eq!((after("--tools").as_deref(), after("--setting-sources").as_deref()), (Some(""), Some("")));
+    assert!(!argv.iter().any(|a| a.contains("ALLOW") || a.contains("DENY")), "no prompt in its arguments");
+    let get = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
+    assert_eq!(get("CLAUDE_CONFIG_DIR"), Some("/z/review/claude"), "zerod's own folder, not the account's");
+    assert_eq!(get("CLAUDE_SECURESTORAGE_CONFIG_DIR"), Some("/z/claude-homes/a1"), "the account's sign-in alone");
+    assert_eq!((get("HOME"), get("USER")), (Some("/Users/u"), Some("u")), "the Keychain item is filed under the user's name");
+    let names: Vec<&str> = env.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(
+        names.iter().all(|n| ["HOME", "PATH", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "USER", "LANG"].contains(n)),
+        "{names:?}"
+    );
+    let token = vec![("CLAUDE_CODE_OAUTH_TOKEN".to_string(), "t".to_string()), ("NODE_OPTIONS".to_string(), "--require=x".to_string())];
+    let (_, env) = zerod::run_rules::reviewer(Path::new("/c"), Path::new("/z/review/claude"), &token, "/Users/u", "u");
+    assert!(env.contains(&("CLAUDE_CODE_OAUTH_TOKEN".to_string(), "t".to_string())));
+    assert!(!env.iter().any(|(n, _)| n == "NODE_OPTIONS" || n == "CLAUDE_SECURESTORAGE_CONFIG_DIR"));
+}

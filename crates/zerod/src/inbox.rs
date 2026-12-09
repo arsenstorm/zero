@@ -144,7 +144,23 @@ pub struct Inbox {
     mcp: std::sync::OnceLock<McpApply>,
     /// Gives a worker's words to its live lead (server.rs): given once.
     to_lead: std::sync::OnceLock<ToLead>,
+    /// Decides a run before any card: the user's rules, then Zero's reviewer (server.rs): given once.
+    reviews: std::sync::OnceLock<RunReview>,
 }
+
+/// How a run was decided before it was made (Inbox::review).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Review {
+    /// Not reviewed: a card, as before.
+    None,
+    /// Run without a card: by the user's rule or Zero's reviewer, in the line its record and its task show.
+    Ran { by: String, line: String },
+    /// A card, and why it wasn't run without one, for the card to show.
+    Card(String),
+}
+
+/// The user's rules and Zero's reviewer, deciding a run before it's made: given once (server::review_runs).
+pub type RunReview = Arc<dyn Fn(Ask) -> Fut<'static, Review> + Send + Sync>;
 
 /// Gives `text` to the live lead of the worker `agent` is, as a message from it: what the worker is told of it, or None
 /// when it has no live lead.
@@ -188,6 +204,7 @@ impl Inbox {
             conversations: std::sync::OnceLock::new(),
             mcp: std::sync::OnceLock::new(),
             to_lead: std::sync::OnceLock::new(),
+            reviews: std::sync::OnceLock::new(),
         });
         inbox.load();
         inbox
@@ -207,6 +224,25 @@ impl Inbox {
     /// What an approved MCP server ask does: given once.
     pub fn on_mcp(&self, apply: McpApply) {
         let _ = self.mcp.set(apply);
+    }
+
+    /// What decides a run before any card: given once.
+    pub fn review_runs(&self, review: RunReview) {
+        let _ = self.reviews.set(review);
+    }
+
+    /// A run decided before it's made (a worker's too): run now, or a card and why. Anything but a run, or with nothing
+    /// to decide it, is a card as before. Judged on the ask as given, which is what's made and run.
+    pub async fn review(&self, ask: &Ask) -> Review {
+        match (ask.kind, self.reviews.get()) {
+            (AskKind::Run, Some(review)) => review(ask.clone()).await,
+            _ => Review::None,
+        }
+    }
+
+    /// An ask made as `review` decided: a run decided to run now is made running, with no card.
+    pub fn create_reviewed(&self, incoming: Ask, review: Review) -> Ask {
+        self.create_with(incoming, false, false, review)
     }
 
     fn runs(&self) -> Arc<crate::runs::Runs> {
@@ -602,6 +638,10 @@ impl Inbox {
     }
 
     fn create_as(&self, incoming: Ask, keep_id: bool, security: bool) -> Ask {
+        self.create_with(incoming, keep_id, security, Review::None)
+    }
+
+    fn create_with(&self, incoming: Ask, keep_id: bool, security: bool, review: Review) -> Ask {
         let mut ask = incoming.clone();
         if self.about(&mut ask).is_err() {
             ask.about = None;
@@ -616,8 +656,9 @@ impl Inbox {
         ask.mcp_made = false;
         ask.askpass = None;
         ask.security = security;
-        // Nor a run's answer: only the user's, given after it was made. Nor its kind allowed for the task: each run
-        // is asked, as it goes outside its task's limits (no approval stands for a later run).
+        // Nor a run's answer: only the user's, given after it was made, or zerod's own review's (Inbox::review). Nor its
+        // kind allowed for the task: the agent's `--allow` grants nothing, as each run is the user's rules' or reviewer's.
+        (ask.approved_by, ask.review) = (None, None);
         if ask.kind == AskKind::Run {
             (ask.answer, ask.choice, ask.run, ask.exit_code, ask.allow) = (None, None, None, None, None);
             // Its first option is the one that runs it (`declines`), so it says so, whatever label the client sent.
@@ -681,22 +722,19 @@ impl Inbox {
             self.changed(&last);
             return last;
         }
-        // A run of a kind the agent named: allowed for its task already, it runs now; otherwise the user may allow it.
-        if ask.kind == AskKind::Run && ask.allow.is_some() && !of_its_kind(&ask) {
-            ask.allow = None
+        // Run without a card, by the user's rule or Zero's reviewer: made running, its record the line it was run by.
+        if ask.kind == AskKind::Run
+            && let Review::Ran { by, line } = &review
+        {
+            (ask.state, ask.answer, ask.choice, ask.approved_by) = (AskState::Pending, Some(line.clone()), Some(0), Some(by.clone()));
+            state.asks.push(ask.clone());
+            drop(state);
+            self.changed(&ask);
+            self.run(ask.clone());
+            return ask;
         }
-        if ask.kind == AskKind::Run && ask.allow.is_some() {
-            if allowed(&state.asks, &ask) {
-                ask.state = AskState::Pending;
-                ask.answer = Some("Run (allowed for this task)".into());
-                ask.choice = Some(0);
-                state.asks.push(ask.clone());
-                drop(state);
-                self.changed(&ask);
-                self.run(ask.clone());
-                return ask;
-            }
-            ask.options.insert(1, ALLOW_FOR_TASK.into());
+        if let Review::Card(why) = review {
+            ask.review = Some(why)
         }
         // A run its task already asks for, unanswered: one card, one run, both asks told the outcome. Another task's
         // is never folded in: a run's output goes to the task whose card the user approved, and no other.
@@ -1098,8 +1136,11 @@ impl Inbox {
         let token: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
         self.lock().askpass_tokens.insert(token.clone(), id.clone());
         let (me, runs) = (self.me.clone(), self.runs());
+        // One run without a card: git in it with a repository's own hooks and helpers off (zerod's words before it).
+        let command = ask.command.clone().unwrap_or_default();
+        let safe = ask.approved_by.as_ref().and_then(|_| crate::run_rules::safe_prefix(&command)).unwrap_or_default();
         tokio::spawn(async move {
-            let started = runs.start(&id, ask.command.as_deref().unwrap_or(""), ask.cwd.as_deref(), &token).await;
+            let started = runs.start(&id, &format!("{safe}{command}"), ask.cwd.as_deref(), &token).await;
             let Some(inbox) = me.upgrade() else { return };
             match started {
                 Ok(handle) => {
@@ -1315,8 +1356,9 @@ impl Inbox {
         }
         if ask.status.as_deref() == Some("lost") {
             return format!(
-                "The user ran your command {id} (`{command}`), but Zero lost track of it while it ran: it may or may not have \
-                finished. Check what it did before running it again."
+                "{} your command {id} (`{command}`), but Zero lost track of it while it ran: it may or may not have \
+                finished. Check what it did before running it again.",
+                if ask.approved_by.is_some() { "Zero ran" } else { "The user ran" }
             );
         }
         let lines: Vec<&str> = ask.output.split('\n').collect();
@@ -1332,7 +1374,13 @@ impl Inbox {
         }
         let code = ask.exit_code.unwrap_or(0);
         let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
-        format!("The user ran your command {id} (`{command}`). {verdict} {printed}")
+        match &ask.approved_by {
+            Some(_) => format!(
+                "Zero ran your command {id} (`{command}`) without a card ({}). {verdict} {printed}",
+                ask.answer.as_deref().unwrap_or_default()
+            ),
+            None => format!("The user ran your command {id} (`{command}`). {verdict} {printed}"),
+        }
     }
 
     /// The user's words to an agent: delivered into its session (started again if it isn't running), then shown.
@@ -1720,38 +1768,12 @@ fn minutes(limit: Duration) -> String {
     }
 }
 
-/// The option that runs a run and allows its kind for the rest of its task.
-pub const ALLOW_FOR_TASK: &str = "Run, and allow the same for this task";
-
-/// A run whose command is its kind's prefix and one plain path after it: nothing chained on, redirected or expanded.
-fn of_its_kind(ask: &Ask) -> bool {
-    let (Some(command), Some(prefix)) = (ask.command.as_deref(), ask.allow.as_deref()) else { return false };
-    let Some(rest) = command.strip_prefix(prefix) else { return false };
-    let rest = rest.trim();
-    !prefix.trim().is_empty() && !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || "._/~-+@:,=".contains(c))
-}
-
-/// Its kind allowed already for its task: an earlier run of that kind from the same task (its session, or the agent
-/// without one) answered with the allowing option.
-fn allowed(asks: &[Ask], ask: &Ask) -> bool {
-    let task = |a: &Ask| a.agent.session.clone().unwrap_or_else(|| a.agent.name.clone());
-    asks.iter().any(|a| {
-        a.kind == AskKind::Run
-            && a.allow == ask.allow
-            && task(a) == task(ask)
-            && a.cwd == ask.cwd
-            && a.choice.and_then(|c| a.options.get(c)).is_some_and(|o| o == ALLOW_FOR_TASK)
-            && matches!(a.state, AskState::Running | AskState::Answered)
-    })
-}
-
-/// For approve and run every option after the first declines (but the one allowing a run's kind); a permission
+/// For approve and run every option after the first declines; a permission
 /// declines only with a "Deny" option.
 fn declines(ask: &Ask, index: usize) -> bool {
     match ask.kind {
         AskKind::Permission => ask.options.get(index).is_some_and(|o| o.starts_with("Deny")),
-        AskKind::Run => index >= 1 && ask.options.get(index).is_none_or(|o| o != ALLOW_FOR_TASK),
-        AskKind::Approve => index >= 1,
+        AskKind::Run | AskKind::Approve => index >= 1,
         _ => false,
     }
 }

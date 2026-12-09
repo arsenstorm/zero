@@ -1112,3 +1112,30 @@ async fn hello_says_linears_teams_githubs_repositories_and_slacks_workspaces() {
     let hello = crate::tunnel::call(&socket, json!({"op": "hello"})).await.unwrap();
     assert_eq!(hello["integrations"], json!({"linearTeams": {}, "githubRepos": [], "slackTeams": []}));
 }
+
+/// The user's rules for runs live in the vault with the write switches: kept through other saves and a restart, tidied
+/// as kept, and none at all while the vault can't be read (then the "always ask" floor is unknown, so every run is a card).
+#[test]
+fn run_rules_are_kept_in_the_vault_and_unknown_while_it_is_damaged() {
+    use zerod::run_rules::{Rule, RunRules};
+    let home = temp_dir("integrations-run-rules");
+    let integrations = Integrations::open(&home, canned(vec![]));
+    assert_eq!(integrations.run_rules(), Some(RunRules::default()));
+    let sent = RunRules {
+        ask: vec![Rule { words: "  bin/production   console ".into(), workspace: None }, Rule { words: " ".into(), workspace: None }],
+        run: vec![Rule { words: "bench".into(), workspace: Some("w1".into()) }],
+    };
+    integrations.set_run_rules(sent).unwrap();
+    let kept = RunRules {
+        ask: vec![Rule { words: "bin/production console".into(), workspace: None }],
+        run: vec![Rule { words: "bench".into(), workspace: Some("w1".into()) }],
+    };
+    assert_eq!(integrations.run_rules(), Some(kept.clone()));
+    let phone = json!({"key": "a2VwdA==", "name": "iPhone", "kind": "phone", "level": "watch"});
+    integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
+    assert_eq!(Integrations::open(&home, canned(vec![])).run_rules(), Some(kept), "kept through a device's save and a restart");
+    let many = RunRules { ask: vec![], run: (0..201).map(|i| Rule { words: format!("cmd{i}"), workspace: None }).collect() };
+    assert!(integrations.set_run_rules(many).is_err());
+    std::fs::write(home.join("secrets.json"), "{not json").unwrap();
+    assert_eq!(Integrations::open(&home, canned(vec![])).run_rules(), None);
+}

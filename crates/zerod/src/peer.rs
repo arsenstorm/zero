@@ -287,6 +287,12 @@ unsafe extern "C" {
 /// Whether the app bundle at `path` is validly signed by zerod's own team as `identifier`: checked before zerod
 /// starts it, so a bundle swapped in by anyone else isn't handed a socket to zerod. Unsigned zerod: the identifier alone.
 pub fn is_signed_app(path: &std::path::Path, identifier: &str) -> bool {
+    signed_as(path, &requirement(identifier))
+}
+
+#[cfg(target_os = "macos")]
+/// Whether the code at `path` is validly signed and meets `requirement_text` (a code requirement, as `codesign -R`).
+pub fn signed_as(path: &std::path::Path, requirement_text: &str) -> bool {
     let bytes = path.as_os_str().as_encoded_bytes();
     let url = Cf(unsafe { CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 1) });
     let mut code = std::ptr::null();
@@ -294,9 +300,8 @@ pub fn is_signed_app(path: &std::path::Path, identifier: &str) -> bool {
         return false;
     }
     let code = Cf(code);
-    let requirement_text = requirement(identifier);
     let mut requirement = std::ptr::null();
-    if unsafe { SecRequirementCreateWithString(string(&requirement_text).0, 0, &mut requirement) } != 0 {
+    if unsafe { SecRequirementCreateWithString(string(requirement_text).0, 0, &mut requirement) } != 0 {
         return false;
     }
     let requirement = Cf(requirement);

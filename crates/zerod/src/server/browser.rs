@@ -153,8 +153,29 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
     if cfg!(feature = "dev") {
         return Ok(());
     }
-    // What the user asked first, and what they asked last: a long task's current work is in the latter.
-    let full = zerod.daemon.session(&conversation.id).map(|s| s.snapshot()).unwrap_or_else(|_| conversation.clone());
+    let (asker, asked) = super::asked(&zerod.daemon, conversation);
+    let prompt = crate::browser::review_prompt(asker, &asked, args["url"].as_str().unwrap_or_default());
+    let verdict = match super::ask_reviewer(&zerod.daemon, conversation, &prompt).await {
+        Ok((Some(0), printed)) => crate::browser::verdict(&printed),
+        Ok(_) => Err("it didn't finish".into()),
+        Err(why) => Err(why),
+    };
+    match verdict {
+        Ok(_) => {
+            zerod.browsers.allow(&conversation.id, &site);
+            Ok(())
+        }
+        Err(why) => Err(format!(
+            "Zero's reviewer didn't allow {site}: {}. If the task needs it, ask the user with zero approve \"Open {site} in Chrome\" and pass the ask's id as approval",
+            why.trim_end_matches('.')
+        )),
+    }
+}
+
+/// What the user asked a task first, and what they asked last (a long task's current work is in the latter), for a
+/// reviewer: the user's own words, never an agent's or Zero's.
+pub(crate) fn users_words(daemon: &crate::daemon::Daemon, conversation: &crate::model::Conversation) -> String {
+    let full = daemon.session(&conversation.id).map(|s| s.snapshot()).unwrap_or_else(|_| conversation.clone());
     let yours: Vec<String> = full
         .items
         .iter()
@@ -165,29 +186,10 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
             _ => None,
         })
         .collect();
-    let asked = match (yours.first(), yours.last()) {
+    match (yours.first(), yours.last()) {
         (Some(first), Some(last)) if first != last => format!("{first}\" and most recently: \"{last}"),
         (Some(first), _) => first.clone(),
         _ => String::new(),
-    };
-    let prompt = crate::browser::review_prompt(&crate::bridge::label(conversation), &asked, args["url"].as_str().unwrap_or_default());
-    let (_, printed) = crate::process::run(
-        &crate::browser::review_command(conversation.provider, &prompt),
-        std::path::Path::new(&conversation.cwd),
-        &conversation.id,
-        // Asked for by the task (its browser tool), in the task's folder: within the task's limits.
-        crate::process::limits_of(conversation, true),
-    )
-    .await;
-    match crate::browser::verdict(&printed) {
-        Ok(_) => {
-            zerod.browsers.allow(&conversation.id, &site);
-            Ok(())
-        }
-        Err(why) => Err(format!(
-            "Zero's reviewer advised against opening {site}: {}. If the task needs it, ask the user with zero approve \"Open {site} in Chrome\" and pass the ask's id as approval",
-            why.trim_end_matches('.')
-        )),
     }
 }
 

@@ -10,7 +10,7 @@ use crate::model::Conversation;
 pub(super) async fn handle(zerod: &Zerod, mut request: Request) -> Result<Value, String> {
     let inbox = &zerod.inbox;
     match request.op.as_str() {
-        "agentAsk" => agent_ask(zerod, &request),
+        "agentAsk" => agent_ask(zerod, &request).await,
         "create" => {
             let mut incoming: Ask =
                 serde_json::from_value(request.ask.clone().ok_or("Create which ask?")?).map_err(|e| format!("Not an ask: {e}"))?;
@@ -79,7 +79,7 @@ pub(super) async fn handle(zerod: &Zerod, mut request: Request) -> Result<Value,
 
 /// A task asking, running or noting through Zero's own tools (the MCP server's zero_ ones): for agents whose
 /// commands can't reach Zero's socket (Codex's sandbox), the same asks `zero ask`, `zero run` and `zero note` make.
-fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
+async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     let id = request.session()?;
     let conversation = daemon.get(&id).ok_or_else(|| format!("No session {id}"))?;
@@ -123,11 +123,14 @@ fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         ask.waits = Some(false)
     }
     zerod.inbox.admit(&mut ask)?;
+    // A run is decided first, a worker's too (Inbox::review): one run now goes to no card and no lead.
+    let review = zerod.inbox.review(&ask).await;
+    let ran = matches!(review, crate::inbox::Review::Ran { .. });
     // A worker's ask is its lead's (Inbox::pass_up): no card, the worker told where it went.
-    if let Some(told) = zerod.inbox.pass_up(&ask) {
+    if !ran && let Some(told) = zerod.inbox.pass_up(&ask) {
         return Ok(json!({"passed": told}));
     }
-    let made = if ask.mcp.is_some() { zerod.inbox.create_mcp(ask) } else { zerod.inbox.create(ask, false) };
+    let made = if ask.mcp.is_some() { zerod.inbox.create_mcp(ask) } else { zerod.inbox.create_reviewed(ask, review) };
     Ok(json!({"id": made.id}))
 }
 

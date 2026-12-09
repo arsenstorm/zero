@@ -139,7 +139,13 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             // A worker's ask is its lead's (Inbox::pass_up): no card, the worker told where it went.
             // `hook` is the client's word: taken only for what the hooks ask (a permission, a question picker).
             let hook = request.hook == Some(true) && matches!(incoming.kind, AskKind::Permission | AskKind::Question | AskKind::Choice);
-            if !hook && let Some(told) = inbox.pass_up(&incoming) {
+            // A run is decided first, a worker's too (Inbox::review): one run now goes to no card and no lead.
+            let review = inbox.review(&incoming).await;
+            let ran = matches!(review, crate::inbox::Review::Ran { .. });
+            if !hook
+                && !ran
+                && let Some(told) = inbox.pass_up(&incoming)
+            {
                 send(&mut out, Response { op: "passed", message: Some(told), ..Default::default() }).await;
                 return;
             }
@@ -149,7 +155,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             }
             // Listening starts before the ask exists, so not even an instant answer slips past.
             let events = inbox.subscribe();
-            let ask = inbox.create(incoming, false);
+            let ask = inbox.create_reviewed(incoming, review);
             if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), ..Default::default() }).await || !waits {
                 return;
             }

@@ -71,6 +71,7 @@ pub mod peer;
 pub mod process;
 pub mod projects;
 pub mod recap;
+pub mod run_rules;
 pub mod runs;
 pub mod safari;
 pub mod schedules;

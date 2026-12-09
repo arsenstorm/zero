@@ -154,12 +154,16 @@ struct Secrets {
     /// The devices' tunnel's keys (tunnel.rs), handed over by the app once.
     #[serde(default)]
     tunnel: Option<crate::tunnel::Keys>,
+    /// The user's rules for agents' runs (run_rules.rs): what runs without a card, and what is always asked.
+    #[serde(default, rename = "runRules")]
+    run_rules: crate::run_rules::RunRules,
 }
 
 pub struct Integrations {
     home: PathBuf,
     vault: crate::vault::Vault,
     writes: Mutex<Writes>,
+    run_rules: Mutex<crate::run_rules::RunRules>,
     /// Held while the connections are written, so two changes can't each write the other's old tokens.
     saving: Mutex<()>,
     fetcher: Arc<dyn Fetcher>,
@@ -237,6 +241,7 @@ impl Integrations {
             home: home.into(),
             vault,
             writes: Mutex::new(secrets.writes),
+            run_rules: Mutex::new(secrets.run_rules),
             saving: Mutex::new(()),
             fetcher,
             linear: Mutex::new(linear),
@@ -302,6 +307,19 @@ impl Integrations {
         writes.linear_changes = linear_changes.unwrap_or(writes.linear_changes);
         drop(writes);
         self.save()
+    }
+
+    /// The user's rules for runs; none while the vault couldn't be read, as then the "always ask" floor is unknown.
+    pub fn run_rules(&self) -> Option<crate::run_rules::RunRules> {
+        self.damaged.is_none().then(|| self.run_rules.lock().unwrap().clone())
+    }
+
+    /// The user's rules for runs, as Zero's Settings sent them (APP_ONLY), kept in the vault.
+    pub fn set_run_rules(&self, rules: crate::run_rules::RunRules) -> Result<(), String> {
+        let rules = rules.checked()?;
+        let _saving = self.saving.lock().unwrap();
+        let was = std::mem::replace(&mut *self.run_rules.lock().unwrap(), rules);
+        self.save().inspect_err(|_| *self.run_rules.lock().unwrap() = was)
     }
 
     /// A device added or changed, kept in the vault first.
@@ -404,6 +422,7 @@ impl Integrations {
             devices: devices.to_vec(),
             devices_adopted: self.devices_adopted.load(std::sync::atomic::Ordering::SeqCst),
             tunnel: self.tunnel.keys(),
+            run_rules: self.run_rules.lock().unwrap().clone(),
         };
         self.vault.write(&serde_json::to_vec(&secrets).map_err(|e| e.to_string())?)?;
         let (slack_file, linear_file) = (self.home.join("slack.json"), self.home.join("linear.json"));

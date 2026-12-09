@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use zerod::ask::{AgentIdentity, Ask, AskKind, AskState, Delivery, Time};
-use zerod::inbox::{Fut, Inbox, InboxEvent, Runtime};
+use zerod::inbox::{Fut, Inbox, InboxEvent, Review, Runtime};
 
 fn agent(name: &str) -> AgentIdentity {
     AgentIdentity { name: name.into(), host: "mac".into(), ..Default::default() }
@@ -437,33 +437,69 @@ async fn identical_runs_share_one_card_and_its_outcome() {
     }
 }
 
-/// A run the agent marks as one of a kind (`--allow PREFIX`) is asked like any other, each time: no option allows the
-/// kind for the rest of the task, as a run goes outside its task's limits and each is the user's to approve
-/// (build-dev/web/brief-approved-runs.md: no replay of an approval). An allowance kept from before runs nothing.
+/// The agent's own `--allow PREFIX` grants nothing: each run is asked, or run without a card only by the user's rules or
+/// Zero's reviewer (Inbox::review). This replaced "a kind of run is asked each time" (2026-12-03) on the user's word
+/// (2026-12-09, build-dev/web/proposal-auto-approve.md): a run need not be a card, but only zerod decides it isn't.
 #[tokio::test]
-async fn a_kind_of_run_is_asked_each_time() {
+async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_card() {
     let s = inbox();
-    let dir = crate::common::temp::root().join("allow");
-    std::fs::create_dir_all(&dir).unwrap();
-    let prefix = format!("cd {} && cat <", dir.display());
-    std::fs::write(dir.join("q1.rb"), "one").unwrap();
-    std::fs::write(dir.join("q2.rb"), "two").unwrap();
     let task = AgentIdentity { session: Some("01a1task".into()), ..agent("lead") };
-    let query = |file: &str| {
-        let mut run = Ask::new(AskKind::Run, "Production read", task.clone(), 3600);
+    let run = |command: &str| {
+        let mut run = Ask::new(AskKind::Run, "Read", task.clone(), 3600);
         run.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
-        run.command = Some(format!("{prefix} {file}"));
-        run.allow = Some(prefix.clone());
+        run.command = Some(command.into());
         run
     };
-    let first = s.create(query("q1.rb"), false);
-    assert_eq!((first.options.clone(), first.allow.clone()), (vec!["Run".to_string(), "Reject".into(), "Something else…".into()], None));
+    // What a client says of its own review is never taken: not its kind allowed, nor run by a rule.
+    let mut claims = run("echo one");
+    (claims.allow, claims.approved_by, claims.review) = (Some("echo".into()), Some("rule".into()), Some("fine".into()));
+    let first = s.create(claims.clone(), false);
+    assert_eq!((first.allow.clone(), first.approved_by.clone(), first.review.clone()), (None, None, None));
+    assert_eq!(first.options, vec!["Run".to_string(), "Reject".into(), "Something else…".into()]);
     s.choose(&first.id, 0);
-    let ran = until(&s, &first.id, |a| a.state == AskState::Answered).await;
-    assert!(ran.output.contains("one"), "{ran:?}");
-    let second = s.create(query("q2.rb"), false);
+    until(&s, &first.id, |a| a.state == AskState::Answered).await;
+    let second = s.create(claims, false);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(s.ask(&second.id).unwrap().state, AskState::Waiting, "the next of its kind is asked too");
+    // No reviewer given: a card, as before.
+    assert_eq!(s.review(&run("echo two")).await, Review::None);
+    // zerod's review: run now, its record saying by what, and its task told Zero ran it, not the user.
+    let decided = std::sync::Arc::new(Mutex::new(vec![]));
+    let seen = decided.clone();
+    s.review_runs(Arc::new(move |ask: Ask| {
+        seen.lock().unwrap().push(ask.command.clone().unwrap_or_default());
+        let review = match ask.command.as_deref() {
+            Some("echo ran" | "git config core.hooksPath") => Review::Ran { by: "rule".into(), line: "Ran by your rule".into() },
+            _ => Review::Card("Zero's reviewer: reads secrets".into()),
+        };
+        Box::pin(async move { review })
+    }));
+    let asked = run("echo ran");
+    let review = s.review(&asked).await;
+    let ran = s.create_reviewed(asked, review);
+    assert_eq!(decided.lock().unwrap()[0], "echo ran", "judged on the very command made");
+    assert_ne!(ran.state, AskState::Waiting, "no card");
+    let ran = until(&s, &ran.id, |a| a.state == AskState::Answered).await;
+    assert_eq!((ran.approved_by.as_deref(), ran.answer.as_deref()), (Some("rule"), Some("Ran by your rule")));
+    assert!(ran.output.contains("ran"), "{ran:?}");
+    let told = Inbox::delivery_text(&ran);
+    assert!(told.starts_with(&format!("Zero ran your command {} (`echo ran`) without a card (Ran by your rule).", ran.id)), "{told}");
+    // Git run without a card runs with a repository's hooks and helpers off (run_rules::safe_prefix); the record keeps
+    // the command as judged.
+    let asked = run("git config core.hooksPath");
+    let review = s.review(&asked).await;
+    let git = until(&s, &s.create_reviewed(asked, review).id, |a| a.state == AskState::Answered).await;
+    assert!(git.output.contains("/dev/null"), "{git:?}");
+    assert_eq!(git.command.as_deref(), Some("git config core.hooksPath"));
+    let asked = run("cat ~/.ssh/id_ed25519");
+    let review = s.review(&asked).await;
+    let card = s.create_reviewed(asked, review);
+    assert_eq!(
+        (card.state, card.review.as_deref(), card.approved_by.clone()),
+        (AskState::Waiting, Some("Zero's reviewer: reads secrets"), None)
+    );
+    // Only a run is reviewed.
+    assert_eq!(s.review(&ask(AskKind::Choice, "Which?", &["A", "B"])).await, Review::None);
 }
 
 #[test]

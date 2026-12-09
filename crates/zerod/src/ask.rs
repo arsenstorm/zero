@@ -197,6 +197,14 @@ pub struct Ask {
     /// client.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub security: bool,
+    /// A run Zero ran without a card: "rule" (the user's run rule) or "reviewer" (Zero's reviewer allowed it); its
+    /// answer is the line its task's conversation shows. Set by zerod alone (Inbox::review), never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_by: Option<String>,
+    /// A run's card: why Zero didn't run it without one (the user's ask rule, or what its reviewer said). Set by zerod
+    /// alone, never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
 }
 
 /// A message an ask is about: the agent's words just before it, or a heading it named (`zero ask --about "#plan"`).
@@ -290,6 +298,8 @@ impl Ask {
             confirmed: false,
             mcp_made: false,
             security: false,
+            approved_by: None,
+            review: None,
             done_check: false,
             allow: None,
             link: None,

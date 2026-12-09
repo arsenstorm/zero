@@ -322,6 +322,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let mesh = Arc::new(if zerod::own::STANDALONE { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
+    zerod::server::review_runs(daemon, &inbox, &integrations);
     if cfg!(feature = "dev") && !zerod::own::STANDALONE {
         zerod::mesh::links::dev_relay(home, &integrations);
     }
