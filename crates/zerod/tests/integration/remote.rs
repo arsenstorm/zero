@@ -562,14 +562,15 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
     let listed = first.call(json!({"op": "devices"})).await.unwrap();
     let rows = listed.as_array().unwrap();
     assert_eq!(rows.len(), 4, "two browsers, the phone and the Mac, as the page on the machine lists them: {listed}");
-    assert!(!listed.to_string().contains("push-token-marker") && !listed.to_string().contains("m-other"), "{listed}");
+    assert!(!listed.to_string().contains("push-token-marker"), "{listed}");
+    // A Mac's row alone says its tunnel Mac id: the account's machines are matched to it (Settings › Machines).
+    let mac_row = rows.iter().find(|r| r["kind"] == "mac").unwrap();
+    assert_eq!(mac_row["mac"], "m-other", "{listed}");
     for row in rows {
         let mut fields: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
         fields.sort();
-        assert!(
-            fields.iter().all(|f| ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "terminal", "via", "you"].contains(f)),
-            "{row}"
-        );
+        let allowed = ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "terminal", "via", "you"];
+        assert!(fields.iter().all(|f| allowed.contains(f) || (*f == "mac" && row["kind"] == "mac")), "{row}");
         assert_eq!(row["level"], if row["kind"] == "browser" { "work" } else { "owner" }, "{row}");
     }
     let you: Vec<&Value> = rows.iter().filter(|r| r["you"] == true).collect();

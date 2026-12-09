@@ -539,6 +539,10 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
                 let mut row =
                     json!({"key": d.key, "name": d.name, "kind": d.kind, "level": d.level, "addedAt": d.added_at, "you": d.key == own,
                         "terminal": d.terminal.is_some()});
+                // A Mac's tunnel id: the account's machines are matched to it.
+                if d.kind == Kind::Mac && let Some(mac) = &d.mac {
+                    row["mac"] = json!(mac)
+                }
                 for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
                     row[field] = value.clone()
                 }
