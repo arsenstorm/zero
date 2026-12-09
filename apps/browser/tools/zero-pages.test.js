@@ -397,6 +397,18 @@ test("Look only as zerod said it last holds though the call doesn't say it", asy
   expect(touched).toEqual([]);
 });
 
+test("the user's grant for a task stands over the kept switch, for that call alone", async () => {
+  tab.url = "https://example.com/";
+  lookOnly = true;
+  const args = { tabId: 7, url: "https://example.com/b" };
+  expect(
+    await refused(call("browser_navigate", args, { ...looking, granted: true }))
+  ).not.toContain("Look only");
+  expect(await refused(call("browser_navigate", args, looking))).toContain(
+    "Look only"
+  );
+});
+
 test("Look only: a task has only the tabs the user gave it, none of its own group", async () => {
   tab.url = "https://example.com/";
   groupTab = {

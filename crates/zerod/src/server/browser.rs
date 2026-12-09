@@ -7,7 +7,10 @@ use super::{Request, Zerod, unknown};
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
         "browserCall" => call(zerod, &request).await,
-        "browsers" => Ok(zerod.browsers.strip(request.session.as_deref())),
+        "browsers" => {
+            ended_grants(zerod);
+            Ok(zerod.browsers.strip(request.session.as_deref()))
+        }
         "browserState" => {
             zerod
                 .browsers
@@ -95,7 +98,55 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         zerod.browsers.refused(session, &task, tool, "reviewer", &args);
         return Err(why);
     }
+    ended_grants(zerod);
+    let mut task = task;
+    if let (Some(conversation), Some(session)) = (&conversation, session)
+        && let Some((id, name)) = zerod.browsers.needs_grant(session, &task, tool, &args)
+    {
+        task["once"] = json!(grant(zerod, conversation, &task, &id, &name, tool, &args).await?);
+    }
     zerod.browsers.call(session, task, tool, args).await
+}
+
+/// An acting call in a Look only browser: the user's card, Allow once (the browser's id, for this call alone), Allow
+/// for this task (its own tabs there, kept until the task ends or the user takes it back in Settings › Browsers), or
+/// Deny (refused as Look only refuses). The card names the task, the browser and the call's tool and site, nothing
+/// the agent wrote; it goes to the user, never a worker's lead: only the user lifts Look only.
+async fn grant(
+    zerod: &Zerod, conversation: &crate::model::Conversation, task: &Value, id: &str, name: &str, tool: &str, args: &Value,
+) -> Result<Option<String>, String> {
+    use super::desktop::{DENY, FOR_TASK, ONCE, approve};
+    let label = crate::bridge::label(conversation);
+    let title = format!("Let {label} act in {name}?");
+    let body = format!(
+        "{name} is Look only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
+or until you take it back in Settings › Browsers. Credentials it sees there stay barred.",
+        crate::browser::shown_call(tool, args)
+    );
+    let allow: super::desktop::Allow = {
+        let (browsers, session, id, label) = (zerod.browsers.clone(), conversation.id.clone(), id.to_string(), label.clone());
+        std::sync::Arc::new(move || browsers.grant(&session, &id, &label))
+    };
+    let purpose = format!("browser {id}");
+    match approve(zerod, conversation, &purpose, &format!("acting in {name}"), &title, &body, None, &[FOR_TASK, ONCE, DENY], Some(allow))
+        .await?
+    {
+        FOR_TASK => {
+            zerod.browsers.grant(&conversation.id, id, &label);
+            Ok(None)
+        }
+        ONCE => Ok(Some(id.to_string())),
+        _ => {
+            zerod.browsers.refused(Some(&conversation.id), task, tool, "lookOnly", args);
+            Err(format!("The user declined this on its card. {}", crate::browser::look_only_words(name)))
+        }
+    }
+}
+
+/// A grant ends with its task: those of tasks archived or gone dropped.
+fn ended_grants(zerod: &Zerod) {
+    let daemon = &zerod.daemon;
+    zerod.browsers.keep_grants(|session| daemon.get(session).is_some() && !daemon.is_archived(session));
 }
 
 /// Zero Browser started if it isn't, its socket served as one more connection: its pid.

@@ -31,8 +31,9 @@ export async function guarded(task) {
   const own = [...CONSOLES, ...(pages ? [pages] : []), ...(await consoles())];
   return {
     ...task,
-    // Look only as zerod said it with the call, or as it said it last: either one holds.
-    lookOnly: task.lookOnly === true || (await lookOnly()),
+    // Look only as zerod said it with the call, or as it said it last: either one holds, unless zerod says the user let
+    // this task act here (`granted`, its card), for this call alone.
+    lookOnly: task.lookOnly === true || (!task.granted && (await lookOnly())),
     blocked: [...(task.blocked || []), ...(kept.blocked || [])],
     zero: [...(task.zero || []), ...own],
   };

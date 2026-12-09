@@ -31,6 +31,8 @@ mod bridge;
 #[cfg(unix)]
 mod browser;
 #[cfg(unix)]
+mod browser_grants;
+#[cfg(unix)]
 mod build_cache;
 #[cfg(unix)]
 mod bwrap;

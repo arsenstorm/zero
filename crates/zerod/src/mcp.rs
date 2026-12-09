@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const INSTRUCTIONS: &str = "Chrome, through Zero for Chrome: the browser_ tools act in the task's own tabs, which browser_tabs lists \
-(call it first; createIfEmpty opens one). Read a page with browser_read (its elements' refs) or a screenshot (browser_computer), act with \
+(call it first; createIfEmpty opens one). With more than one browser connected, browser_list names them and which this task uses; \
+browser_select, or browser_tabs' browser, picks another. Read a page with browser_read (its elements' refs) or a screenshot (browser_computer), act with \
 browser_computer, browser_form and browser_navigate, and close the tabs you opened when you're done. \
 The Mac's other apps, through Zero.app: desktop_apps lists them (call it first), desktop_read gives a window's elements' refs \
 and desktop_screenshot a picture, desktop_click, desktop_type, desktop_key, desktop_scroll and desktop_drag act in the background, \

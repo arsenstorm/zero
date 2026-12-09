@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Zero",
   "description": "Lets Zero's agents use this Chrome: each task in tabs of its own.",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAukGcFNog6P4yvCfRGRkDoPZgAJRDBSKsMRPqo7lPec4CEshNYHr6ysW1QRVnsEgkZLqHSg8YXX0rYeKvrStVnOJM13o47PHzdjEt4wi7T6SzcN2tU7QGMfTFqL6BIDATiSyJ0u8gJCTfIREClCi7gWCFXQ0cWNzzGrRiAU2ACTmpuOOezDaQHRccrlZAg70pN/plO2YQRrIXcYBIL9AWa7e/VYbqcjJo9PW8G++DLEpFt4NGG0IJkqCyxTRlqvbuQev/ryN5kfQx00kSOb2/fSISopy821a+YYSbTqnL39gKCuHYjJdKa54oQBqvz49Xfi4F92iTKiQr989psaCuDQIDAQAB",
   "minimum_chrome_version": "133",
   "permissions": [

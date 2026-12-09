@@ -74,9 +74,10 @@ export async function run(tool, args, given) {
   const handler = TOOLS[name];
   if (!handler) throw new Error(`No tool ${tool}`);
   // The kept switch read for each call and each step of a batch: one turned on mid-batch stops it at its next step,
-  // and the steps after it see only the tabs the user gave (tabs.js).
+  // and the steps after it see only the tabs the user gave (tabs.js). zerod's word that the user let this task act
+  // here (`granted`, the task's card) stands over it, for this call alone.
   const task =
-    given.lookOnly || !(await lookOnly())
+    given.lookOnly || given.granted || !(await lookOnly())
       ? given
       : { ...given, lookOnly: true };
   if (await isStopped(task)) throw new Error(STOPPED);

@@ -1154,3 +1154,47 @@ async fn refusal(browser: &mut Client) -> Value {
         }
     }
 }
+
+/// browser_tabs and browser_tab_new take the browser to use (`browser`, as browser_select's) and say which browser
+/// their tabs are in, so a task with two connected knows where it is; the pick holds for its later calls.
+#[tokio::test]
+async fn browser_tabs_picks_a_browser_and_says_which_it_is_in() {
+    let (_home, socket) = zerod("browser-tabs-pick").await;
+    let _a = attached(&socket, "chrome-a").await;
+    let mut b = attached(&socket, "chrome-b").await;
+    let mut client = Client::connect(&socket).await;
+    for _ in 0..50 {
+        let listed = client.call(json!({"id": "l", "op": "browsers"})).await;
+        if listed["result"].as_array().is_some_and(|b| b.len() == 2) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = tokio::spawn(async move {
+        let call = json!({"id": 1, "session": "t1", "op": "browserCall", "tool": "browser_tabs", "args": {"browser": "chrome-b"}});
+        let reply = client.call(call).await;
+        (client, reply)
+    });
+    let call = next_call(&mut b).await;
+    assert_eq!((call["tool"].as_str(), call["args"].get("browser")), (Some("browser_tabs"), None), "{call}");
+    send(
+        &mut b,
+        json!({"op": "browserAnswer", "browser": {"call": call["call"], "result": {"content": [{"type": "text", "text": "[]"}]}}}),
+    )
+    .await;
+    let (mut client, reply) = asked.await.unwrap();
+    let content = reply["result"]["content"].as_array().cloned().unwrap_or_default();
+    assert_eq!(content[0]["text"], "[]", "the extension's own answer first, still JSON: {reply}");
+    let said = content.last().and_then(|c| c["text"].as_str()).unwrap_or_default();
+    assert!(said.contains("chrome-b") && said.contains("browser_list"), "{reply}");
+
+    // The pick holds: the task's next call goes to chrome-b too, not chrome-a.
+    let asked = tokio::spawn(async move {
+        client.call(json!({"id": 2, "session": "t1", "op": "browserCall", "tool": "browser_tab_new", "args": {}})).await
+    });
+    let call = next_call(&mut b).await;
+    assert_eq!(call["tool"], "browser_tab_new");
+    send(&mut b, json!({"op": "browserAnswer", "browser": {"call": call["call"], "result": {"content": []}}})).await;
+    let reply = asked.await.unwrap();
+    assert!(reply["result"]["content"][0]["text"].as_str().is_some_and(|t| t.contains("chrome-b")), "{reply}");
+}

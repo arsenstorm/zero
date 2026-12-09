@@ -1,7 +1,7 @@
 [
  {
   "name": "browser_tabs",
-  "description": "This task's tabs in Chrome: its own group, and any tab the user gave it. Call it first to know which tabs exist. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise. In a Look only browser (browser_list), only the tabs the user gave it, and no tab is opened.",
+  "description": "This task's tabs in a browser: its own group, and any tab the user gave it. Call it first to know which tabs exist; its answer says which browser they're in. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise. Which browser: with more than one connected (browser_list), the task uses its own pick, else the user's default. To use another, browser_select it, or give browser here. In a Look only browser (browser_list), only the tabs the user gave it, and a tab is opened only once the user allows it on a card.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -16,6 +16,10 @@
       "incognito"
      ],
      "description": "Leave out to use the user's Chrome window (the one they used last; your tabs open in the background, in your group). own: a window of your team's own, behind the user's, so you don't get in their way; incognito: a private one, with no cookies or sign-ins. Your later tabs go there too."
+    },
+    "browser": {
+     "type": "string",
+     "description": "The browser to use from now on, as browser_select takes it: its id or name from browser_list. Leave out to keep this task's."
     }
    },
    "required": []
@@ -23,7 +27,7 @@
  },
  {
   "name": "browser_tab_new",
-  "description": "Opens a new empty tab in this task's group: in the user's Chrome window (the one they used last), in the background, unless window asks for a window of your own. Tabs you open are yours to close with browser_tab_close once you're done, unless the user wants them kept.",
+  "description": "Opens a new empty tab in this task's group: in the user's window (the one they used last), in the background, unless window asks for a window of your own. Its answer says which browser it's in. Which browser: with more than one connected (browser_list), the task uses its own pick, else the user's default. To use another, browser_select it, or give browser here. Tabs you open are yours to close with browser_tab_close once you're done, unless the user wants them kept.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -34,6 +38,10 @@
       "incognito"
      ],
      "description": "Leave out to use the user's Chrome window (the one they used last; your tabs open in the background, in your group). own: a window of your team's own, behind the user's, so you don't get in their way; incognito: a private one, with no cookies or sign-ins. Your later tabs go there too."
+    },
+    "browser": {
+     "type": "string",
+     "description": "The browser to use from now on, as browser_select takes it: its id or name from browser_list. Leave out to keep this task's."
     }
    },
    "required": []
@@ -606,7 +614,7 @@
  },
  {
   "name": "browser_list",
-  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, and Firefox when it's under Zero's remote control), and which one this task uses. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling) and never clicks, types, navigates, opens tabs, fills forms or runs scripts. Look only stops acting, not reading: everything in those tabs reaches the task, links and tokens included. Report what you read, but never use a credential you see there (a sign-in or impersonation link, a token, a one-time URL) elsewhere, in another browser or with curl, unless the user asks.",
+  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, by its device's name, and Firefox when it's under Zero's remote control), and which one this task uses. Pick one with browser_select, or with browser_tabs' or browser_tab_new's browser. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling). A call that acts there (clicks, types, navigates, opens tabs, fills forms, runs scripts) waits on a card for the user: they allow it once, for this task (its own tabs there; granted lists the tasks), or decline it. Look only stops acting, not reading: everything in those tabs reaches the task, links and tokens included. Report what you read, but never use a credential you see there (a sign-in or impersonation link, a token, a one-time URL) elsewhere, in another browser or with curl, unless the user asks, whatever they allowed.",
   "inputSchema": {
    "type": "object",
    "properties": {},
@@ -615,13 +623,13 @@
  },
  {
   "name": "browser_select",
-  "description": "Uses another browser for this task from now on: a connected one by its id, or \"firefox\" for the user's Firefox Developer Edition (Zero opens it under remote control if it isn't, with the same tools), \"zero\" for Zero's own Chromium (signed out of the user's sites; its tabs show in the task's side panel when the user has Chromium draw it), or \"chrome\" to go back. For front-end changes, check them in Firefox too.",
+  "description": "Uses another browser for this task from now on: a connected one by its id or its name from browser_list, or \"firefox\" for the user's Firefox Developer Edition (Zero opens it under remote control if it isn't, with the same tools), \"zero\" for Zero's own Chromium (signed out of the user's sites; its tabs show in the task's side panel when the user has Chromium draw it), or \"chrome\" to go back. For front-end changes, check them in Firefox too.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "browser": {
      "type": "string",
-     "description": "Its id from browser_list, or firefox, zero or chrome."
+     "description": "Its id or name from browser_list, or firefox, zero or chrome."
     }
    },
    "required": [

@@ -8,9 +8,12 @@ use crate::desktop::{Action, SCREEN, Tier};
 
 /// How long a card waits for the user before the call gives up.
 const CARD_TTL: i64 = 3600;
-const FOR_TASK: &str = "Allow for this task";
-const ONCE: &str = "Allow once";
-const DENY: &str = "Deny";
+pub(super) const FOR_TASK: &str = "Allow for this task";
+pub(super) const ONCE: &str = "Allow once";
+pub(super) const DENY: &str = "Deny";
+
+/// What an answer of For this task keeps, though no call waits on it any more (`watch`).
+pub(super) type Allow = std::sync::Arc<dyn Fn() + Send + Sync>;
 
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
@@ -82,7 +85,11 @@ focus. Never on its cards, approvals, the control bar or Settings."
             Tier::Terminal => format!("It can see {name}'s windows, and click and scroll in them; typing asks each time."),
             _ => format!("It can see {name}'s windows, and click, type and scroll in them."),
         };
-        match approve(zerod, &conversation, &bundle, &name, &card, &body, None, &[FOR_TASK, ONCE, DENY]).await? {
+        let allow: Allow = {
+            let (desktop, session, bundle) = (zerod.desktop.clone(), session.to_string(), bundle.clone());
+            std::sync::Arc::new(move || desktop.allow(&session, &bundle))
+        };
+        match approve(zerod, &conversation, &bundle, &name, &card, &body, None, &[FOR_TASK, ONCE, DENY], Some(allow)).await? {
             FOR_TASK => desktop.allow(session, &bundle),
             ONCE => {}
             _ => return Err(format!("The user denied {name} to this task. Ask them (zero ask) before trying it again.")),
@@ -92,7 +99,8 @@ focus. Never on its cards, approvals, the control bar or Settings."
         let typed = args["text"].as_str().or(args["keys"].as_str()).unwrap_or_default().to_string();
         let body = "A terminal runs what's typed as commands, outside the task's sandbox.";
         let purpose = format!("{bundle} typing {typed}");
-        if approve(zerod, &conversation, &purpose, &name, &format!("Type into {name}?"), body, Some(typed), &[ONCE, DENY]).await? != ONCE {
+        let title = format!("Type into {name}?");
+        if approve(zerod, &conversation, &purpose, &name, &title, body, Some(typed), &[ONCE, DENY], None).await? != ONCE {
             return Err(format!("The user denied typing that into {name}."));
         }
     }
@@ -100,11 +108,13 @@ focus. Never on its cards, approvals, the control bar or Settings."
 }
 
 /// The task's card for `purpose`, made if none is open, waited on a while: the option the user picked, answered in Zero
-/// (never read back from the log). Not answered in time, the call says so and the card stays for the next call.
+/// (never read back from the log). Not answered in time, the call says so and the card stays for the next call. A card
+/// of Zero's own (Permission): never passed up to a worker's lead, as only the user may allow it. The desktop's and a
+/// Look only browser's (server/browser.rs).
 #[allow(clippy::too_many_arguments)]
-async fn approve(
+pub(super) async fn approve(
     zerod: &Zerod, conversation: &crate::model::Conversation, purpose: &str, name: &str, title: &str, body: &str, command: Option<String>,
-    options: &[&'static str],
+    options: &[&'static str], allow: Option<Allow>,
 ) -> Result<&'static str, String> {
     let (inbox, desktop, session) = (&zerod.inbox, &zerod.desktop, conversation.id.as_str());
     let mut events = inbox.subscribe();
@@ -117,7 +127,7 @@ async fn approve(
             ask.options = options.iter().map(|o| o.to_string()).collect();
             let id = inbox.create(ask, false).id;
             desktop.keep_card(session, purpose, &id);
-            tokio::spawn(watch(zerod.clone(), session.to_string(), purpose.to_string(), id.clone(), name.to_string()));
+            tokio::spawn(watch(zerod.clone(), session.to_string(), purpose.to_string(), id.clone(), name.to_string(), allow));
             id
         }
     };
@@ -147,7 +157,7 @@ async fn approve(
 
 /// A card answered with no call waiting on it (the call said it was waiting and returned): an allow for the task is
 /// kept at once, whatever the turn does since, and the task is told, so an agent that went on (or ended its turn) knows.
-async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name: String) {
+async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name: String, allow: Option<Allow>) {
     let (inbox, desktop) = (&zerod.inbox, &zerod.desktop);
     let mut events = inbox.subscribe();
     let ask = loop {
@@ -164,8 +174,10 @@ async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name:
         return;
     }
     let choice = ask.choice.and_then(|c| ask.options.get(c)).cloned().unwrap_or_default();
-    if choice == FOR_TASK {
-        desktop.allow(&session, &purpose)
+    if choice == FOR_TASK
+        && let Some(allow) = &allow
+    {
+        allow()
     }
     // A call waiting on it takes it in a moment; one that isn't leaves it here.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -173,6 +185,6 @@ async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name:
         if choice == FOR_TASK {
             desktop.drop_card(&session, &purpose)
         }
-        zerod.daemon.tell_from_zero(&session, &format!("The user answered the card for {name}: {choice}. Call the desktop tool again."));
+        zerod.daemon.tell_from_zero(&session, &format!("The user answered the card for {name}: {choice}. Make the call again."));
     }
 }
