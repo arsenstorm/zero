@@ -702,7 +702,7 @@ test("settings", async ({ page, isMobile }) => {
         (p) => sessionStorage.setItem("shot.permission", p),
         permission
       );
-      await page.goto("/settings/inbox");
+      await page.goto("/settings/notifications");
       await expect(
         page.getByRole(control, {
           name: control === "button" ? "Allow…" : "Show notifications",
@@ -711,19 +711,19 @@ test("settings", async ({ page, isMobile }) => {
       await shot(page, name);
     }
   );
-  await page.goto("/settings/mcp");
+  await page.goto("/settings/tools");
   await page.getByRole("button", { name: "More for CVE lookup" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   await expect(dialog.getByLabel("Command")).toBeVisible();
   await shot(page, "settings-mcp-edit");
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await page.goto("/settings/slack");
+  await page.goto("/settings/apps");
   await page.getByRole("button", { name: "Connect Slack" }).click();
   await expect(dialog.getByRole("link", { name: "Open Slack" })).toBeVisible();
   await shot(page, "settings-slack-connect");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.goto("/settings/devices");
-  await page.getByRole("button", { name: "Add device" }).click();
+  await page.getByRole("button", { name: "Add a phone or browser" }).click();
   await expect(
     dialog.getByRole("img", { name: "QR code of the link" })
   ).toBeVisible();
@@ -1039,7 +1039,7 @@ test("network", async ({ page, isMobile }) => {
 
     // Settings › Devices: one list, the Macs in it; Add a Mac inside Add device.
     await page.goto("/settings/devices");
-    const rows = page.locator('ul[aria-label="In this network"] > li');
+    const rows = page.locator('ul[aria-label="Phones and browsers"] > li');
     await expect(rows.filter({ hasText: "Mac mini" })).toContainText(
       "Connected"
     );
@@ -1048,7 +1048,7 @@ test("network", async ({ page, isMobile }) => {
     );
     await expect(rows.first()).toContainText("This machine");
     await shot(page, "network-devices");
-    await page.getByRole("button", { name: "Add device" }).click();
+    await page.getByRole("button", { name: "Add a phone or browser" }).click();
     const dialog = page.getByRole("dialog");
     const mac = dialog.getByRole("region", { name: "Add a machine" });
     const level = async () =>

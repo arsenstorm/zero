@@ -62,7 +62,9 @@ async function answered(tab: Page) {
   await expect(tab.locator("[aria-busy=true]")).toHaveCount(0, {
     timeout: 20_000,
   });
-  await expect(tab.getByRole("button", { name: "Add device" })).toBeVisible();
+  await expect(
+    tab.getByRole("button", { name: "Add a phone or browser" })
+  ).toBeVisible();
   await expect(tab.getByText("didn't take that pair link")).toHaveCount(0);
 }
 
@@ -232,7 +234,7 @@ test("a link cut after zerod took the code pairs by the key", async ({
 test("through the relay, what is done on zerod's machine is off, and says why", async () => {
   await answered(page);
   // Add device opens, and says where a device and the extension are added: no link is made through the relay.
-  await page.getByRole("button", { name: "Add device" }).click();
+  await page.getByRole("button", { name: "Add a phone or browser" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Through the relay, this page adds no device"
   );
@@ -241,7 +243,7 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
   ).toContainText("zero.localhost");
   await page.getByRole("button", { name: "Done" }).click();
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
-  const rows = page.locator('ul[aria-label="In this network"] li');
+  const rows = page.locator('ul[aria-label="Phones and browsers"] li');
   await expect(rows).not.toHaveCount(1);
   await rows.nth(1).getByRole("button", { name: MORE_FOR }).click();
   await off(
@@ -254,21 +256,21 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
   );
   await page.keyboard.press("Escape");
 
-  await page.goto("/settings/mcp");
+  await page.goto("/settings/tools");
   await off(
     page.getByRole("button", { name: "Add server" }),
     "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay"
   );
 
   // A key, a Slack token and Claude's /login are typed through the relay as on the machine (zerod 484df4ae).
-  await page.goto("/agents");
+  await page.goto("/settings/agents");
   await page.getByRole("button", { name: "Add account" }).first().click();
   await expect(
     page.getByRole("button", { name: "Use an API key" })
   ).toBeEnabled();
   await page.keyboard.press("Escape");
 
-  await page.goto("/settings/slack");
+  await page.goto("/settings/apps");
   await expect(page.getByRole("button", { name: "Connect" })).toBeEnabled();
 });
 

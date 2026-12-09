@@ -128,7 +128,7 @@ const settings = {
     "/settings/notifications",
     "Notifications",
     "When a task finishes",
-    "A task done or handed back to you.",
+    "A task done, replied or waiting.",
     ["alert", "notify", "done", "finished", "complete"],
   ],
   notifyStuck: [

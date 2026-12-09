@@ -2618,7 +2618,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
 
   // MCP servers: one added with a value kept in Zero's file, turned off, edited (its value kept), deleted.
   await nav.getByRole("link", { name: "MCP servers" }).click();
-  const servers = page.getByRole("list", { name: "Zero's servers" });
+  const servers = page.getByRole("list", { name: "MCP servers" });
   await expect(servers).toBeVisible();
   await page.getByRole("button", { name: "Add server" }).click();
   await dialog.getByLabel("Name").fill("Web check");
@@ -2703,8 +2703,8 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await page.getByLabel("Name").fill(space);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page).not.toHaveURL(WORKSPACES_NEW);
-  await page.goto("/settings/workspaces");
-  const rail = page.locator('ul[aria-label="In the rail"]');
+  await page.goto("/settings/projects");
+  const rail = page.locator('ul[aria-label="Workspaces"]');
   await rail
     .locator("li")
     .filter({ hasText: space })
@@ -2806,11 +2806,11 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
 // zerod not on a relay refuses a link, and Add stays off with its reason.
 test("Settings › Devices: the list, Remove, Add", async () => {
   await page.goto("/settings/devices");
-  const list = page.locator('ul[aria-label="In this network"]');
+  const list = page.locator('ul[aria-label="Phones and browsers"]');
   const rows = list.locator("li");
   await expect(rows.first()).toContainText("This browser");
   const dialog = page.getByRole("dialog");
-  const add = page.getByRole("button", { name: "Add device" });
+  const add = page.getByRole("button", { name: "Add a phone or browser" });
   if (process.env.ZERO_URL) {
     // Started without --relay: hello says so, and Add is off from the start with zerod's words.
     await expect(add).toBeDisabled();
@@ -2923,8 +2923,8 @@ test("Settings › Devices: the list, Remove, Add", async () => {
 });
 
 // Restart zerod, at once as the Mac does: the page's connection closes and it connects again by itself.
-test("Settings › Agents: Restart zerod", async () => {
-  await page.goto("/settings/agents");
+test("Settings › Advanced: Restart zerod", async () => {
+  await page.goto("/settings/advanced");
   // Connected again: a new socket proved this browser's key.
   let authed = 0;
   page.on("websocket", (socket) =>
@@ -2935,11 +2935,11 @@ test("Settings › Agents: Restart zerod", async () => {
     })
   );
   // The Mac's: at once, no confirm.
-  await page.getByRole("region", { name: "Health" }).scrollIntoViewIfNeeded();
+  await page.getByRole("region", { name: "Repair" }).scrollIntoViewIfNeeded();
   await shot(page, "settings-restart");
   authed = 0;
   await page
-    .getByRole("region", { name: "Health" })
+    .getByRole("region", { name: "Repair" })
     .getByRole("button", { name: "Restart Zero" })
     .click();
   await expect.poll(() => authed, { timeout: 30_000 }).toBeGreaterThan(0);
@@ -3029,10 +3029,10 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await shot(page, "inbox-allow-relayed");
   // The other gates over a relay: Add device and Remove for another device, and every MCP edit.
   await page.goto("/settings/devices");
-  const add = page.getByRole("button", { name: "Add device" });
+  const add = page.getByRole("button", { name: "Add a phone or browser" });
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", ON_THE_MACHINE_ITSELF);
-  const rows = page.locator('ul[aria-label="In this network"] li');
+  const rows = page.locator('ul[aria-label="Phones and browsers"] li');
   await rows.nth(1).getByRole("button", { name: MORE_FOR }).click();
   await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveAttribute(
     "aria-disabled",
@@ -3043,7 +3043,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
     "true"
   );
   await page.keyboard.press("Escape");
-  await page.goto("/settings/mcp");
+  await page.goto("/settings/tools");
   await expect(page.getByRole("button", { name: "Add server" })).toBeDisabled();
   await expect(page.getByRole("switch").first()).toBeDisabled();
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
@@ -3287,8 +3287,8 @@ test("notifications: told while away, a click opens the task, read settles Repli
   const tasks = page.getByRole("navigation", { name: "Tasks" });
   await expect(tasks).toBeVisible();
 
-  // Settings › Inbox: on once Chrome allows them, and off for this browser alone.
-  await page.goto("/settings/inbox");
+  // Settings › Notifications: on once Chrome allows them, and off for this browser alone.
+  await page.goto("/settings/notifications");
   const toggle = page.getByRole("switch", { name: "Show notifications" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
@@ -3893,7 +3893,7 @@ test("a task's browser strip: take over, hand back, stop", async () => {
 
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
-  const rows = page.locator('ul[aria-label="In this network"] li');
+  const rows = page.locator('ul[aria-label="Phones and browsers"] li');
   await expect(rows.first()).toContainText("This browser");
   await rows.first().getByRole("button", { name: MORE_FOR }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();

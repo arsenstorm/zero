@@ -16,7 +16,6 @@ import {
   type Machine,
   session,
 } from "../lib/account";
-import { inApp } from "../lib/app-shell";
 import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import {
@@ -394,7 +393,7 @@ function Members({ machines }: { machines: boolean }) {
       {adding ? (
         <AddDevice
           checking={checking}
-          macs={onRelay === true}
+          macs={machines && onRelay === true}
           noRelay={onRelay === false}
           onClose={closeAdd}
           setChecking={setChecking}
@@ -731,8 +730,6 @@ function Offer({
               </>
             )}
             {macs ? <AddMac took={took} /> : null}
-            {/* The iPhone app can't install an extension. */}
-            {inApp ? null : <AddExtension />}
           </div>
         </div>
         <div className="flex justify-end p-5 pt-4">
@@ -740,47 +737,6 @@ function Offer({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// Chrome's Zero extension: a link copied here, pasted into the extension's Pair page. It links on this machine
-// alone, and makes only a browser's own ops.
-function AddExtension() {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const copy = useCallback(async () => {
-    setError(null);
-    try {
-      await put((await zero.extensionLink()).link);
-      setCopied(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-  return (
-    <section
-      aria-label="Add a browser extension"
-      className="border-line flex flex-col gap-2 border-t pt-4"
-    >
-      <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-muted text-[13px] text-pretty">
-        Copy this link, then paste it in the Zero extension's Pair page in
-        Chrome. Without a relay, it pairs Chrome on this machine only.
-      </span>
-      <button
-        className={`${ghost} -ml-2.5 self-start`}
-        onClick={copy}
-        type="button"
-      >
-        <Icon className="size-4" name={copied ? "check" : "copy"} />
-        {copied ? "Copied" : "Copy link"}
-      </button>
-      {error ? (
-        <span className="text-red text-[13px]" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </section>
   );
 }
 
