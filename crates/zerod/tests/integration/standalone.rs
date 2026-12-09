@@ -2900,6 +2900,41 @@ pub(crate) mod isolated {
         assert!(capped.is_none(), "the hour's 10 used");
     }
 
+    /// A browser that joined just before zerod stopped (a reboot) isn't swept as zerod starts again: its 10 minutes to
+    /// link again count from the start, not from the join, however long zerod was down.
+    #[tokio::test]
+    async fn a_joined_browser_kept_over_a_stop_has_its_ten_minutes_from_the_start() {
+        let home = temp_dir("web-join-reboot");
+        let browser = zerod::devices::Device {
+            key: "am9pbmVk".into(),
+            name: "Laptop".into(),
+            kind: zerod::devices::Kind::Browser,
+            level: zerod::devices::Level::Work,
+            added_at: 1,
+            relay: None,
+            mac: None,
+            push: None,
+            addresses: vec![],
+            trusted: false,
+            theirs: None,
+            by_key: true,
+            read_key: false,
+            terminal: None,
+            note: None,
+        };
+        zerod::integrations::Integrations::open(&home, Arc::new(zerod::integrations::Commands::default())).save_device(browser).unwrap();
+        // Joined an hour ago, and zerod stopped before it linked again.
+        std::fs::write(home.join("joined-waiting.json"), json!({"am9pbmVk": zerod::now() - 3600}).to_string()).unwrap();
+        let zerod = crate::tunnel::zerod_in(&home);
+        let known = || zerod.integrations.devices.list().iter().any(|d| d.key == "am9pbmVk");
+        zerod::join::sweep(&zerod, zerod::now());
+        assert!(known(), "kept as zerod starts");
+        zerod::join::sweep(&zerod, zerod::now() + 9 * 60);
+        assert!(known(), "kept within 10 minutes of the start");
+        zerod::join::sweep(&zerod, zerod::now() + 11 * 60);
+        assert!(!known(), "never back 10 minutes after the start: dropped");
+    }
+
     /// A joined browser comes back, or goes. Its page, unable to keep the pairing, removes its own device on the join's
     /// own session. One that links again (its page connects at once after the navigation) is kept; one never seen
     /// again after joining is dropped 10 minutes on (`join::sweep`), with a note. Before then it stays.
@@ -3786,6 +3821,70 @@ pub(crate) mod isolated {
         drop(serving);
         let kinds: Vec<_> = kept().devices.list().iter().map(|d| d.kind).collect();
         assert_eq!(kinds, [zerod::devices::Kind::Phone, zerod::devices::Kind::Browser]);
+    }
+
+    /// Removing, renaming or saving a device, removing a linked Mac and saying which device a connection is: the user's,
+    /// from their page alone. The real standalone (no Zero.app, so its socket's peers are never the app's) refuses each
+    /// from any process on its socket, an agent's `nc` among them, and the device stays (brief-reboot-signins.md).
+    #[tokio::test]
+    async fn the_standalones_socket_removes_no_device() {
+        let dir = temp_dir("web-socket-keeps");
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let kept = || {
+            let vault = zerod::vault::for_home(&home, false).0;
+            zerod::integrations::Integrations::open_in(&home, Arc::new(zerod::integrations::Commands::default()), vault)
+        };
+        let page = zerod::devices::Device {
+            key: "cGFnZQ==".into(),
+            name: "Chrome".into(),
+            kind: zerod::devices::Kind::Browser,
+            level: zerod::devices::Level::Work,
+            added_at: 1,
+            relay: None,
+            mac: None,
+            push: None,
+            addresses: vec![],
+            trusted: false,
+            theirs: None,
+            by_key: false,
+            read_key: false,
+            terminal: None,
+            note: None,
+        };
+        kept().save_device(page).unwrap();
+        struct Serving(std::process::Child);
+        impl Drop for Serving {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port().to_string();
+        let path = |name: &str| dir.join(name).to_string_lossy().to_string();
+        let serving = Serving(
+            std::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+                .args(["serve", "--home", &path("home"), "--socket", &path("zerod.sock"), "--cli-socket", &path("zero.sock")])
+                .args(["--asks", &path("asks.jsonl"), "--port", &port, "--fake-agent"])
+                .env("HOME", &dir)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::fs::File::create(dir.join("serve.log")).unwrap())
+                .spawn()
+                .unwrap(),
+        );
+        for request in [
+            json!({"id": 1, "op": "removeDevice", "key": "cGFnZQ=="}),
+            json!({"id": 1, "op": "renameDevice", "key": "cGFnZQ==", "name": "Mine"}),
+            json!({"id": 1, "op": "saveDevice", "device": {"key": "cGFnZQ==", "name": "x", "kind": "browser", "level": "never"}}),
+            json!({"id": 1, "op": "machineRemove", "mac": "0123"}),
+            json!({"id": 1, "op": "asDevice", "key": "cGFnZQ=="}),
+        ] {
+            let answer = ask_socket(&dir.join("zerod.sock"), request.clone()).await;
+            assert!(answer.contains("only Zero.app"), "{request}: {answer}");
+        }
+        drop(serving);
+        let devices = kept().devices.list();
+        assert_eq!((devices.len(), devices[0].name.as_str(), devices[0].level), (1, "Chrome", zerod::devices::Level::Work));
     }
 
     /// A standalone's socket once it takes connections: its file is there from the bind, a moment before it listens,

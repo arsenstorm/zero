@@ -74,6 +74,9 @@ pub fn tier(bundle: &str) -> Tier {
         "com.agilebits.",
         "com.bitwarden.",
         "com.dashlane.",
+        // Zero for Mac: the user's own page, at Work, where an agent's click would be the user's (removing a device,
+        // answering its own ask).
+        "dev.withzero.mac",
     ];
     const TERMINALS: &[&str] = &[
         "com.apple.Terminal",
@@ -261,6 +264,7 @@ mod tests {
         assert_eq!(tier("com.apple.Notes"), Tier::Full);
         assert_eq!(tier("com.arsen.zero.dev"), Tier::Full, "Zero Dev is how agents test Zero");
         assert_eq!(tier("com.arsen.zero"), ZERO);
+        assert_eq!(tier("dev.withzero.mac"), Tier::Never, "Zero for Mac is the user's page");
         assert_eq!(tier("com.google.Chrome.canary"), BROWSER);
         assert_eq!(tier("com.google.Chromecast"), Tier::Full, "a prefix is a whole part of the id");
         assert_eq!(tier("com.1password.1password"), Tier::Never);
