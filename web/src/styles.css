@@ -485,6 +485,12 @@ a[x-apple-data-detectors] {
   border-radius: 6px;
   animation: lit 2.4s ease-out;
 }
+/* Reduced motion: lit, then plain, with no fade between. */
+@media (prefers-reduced-motion: reduce) {
+  .lit {
+    animation-timing-function: steps(1, end);
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .fades {

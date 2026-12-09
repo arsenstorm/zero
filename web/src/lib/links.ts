@@ -1,10 +1,13 @@
+import { zeroHref } from "./pads";
+
 const MAILTO = /^mailto:/iu;
 const HTTPS = /^(?<start>https?:|\/)/iu;
 const HTTP_PROTOCOL = /^https?:$/u;
 
 // Where a link drawn from content goes (an agent's or the user's message, an ask, a pad, a Later item, a sign-in's
 // page): the one rule, for every anchor and every click that opens an address. Zero's tab is never replaced.
-//   page    one of Zero's own pages, opened here by the router: a route's path, this origin's address of one, zero://pad/…
+//   page    one of Zero's own pages, opened here by the router: a route's path, this origin's address of one,
+//           zero://pad/… or zero://settings/<id>
 //   anchor  a #heading of the page open
 //   tab     another site (http, https) or mailto: a new tab, which can't reach this one
 //   null    anything else (a file's path, another scheme, nothing): its words, not a link
@@ -31,7 +34,6 @@ const routes = new Set([
   "account",
   "diag",
 ]);
-const pad = /^zero:\/\/pad\/(?<pad>[^#/?\s]+)(?:#(?<section>.+))?$/u;
 
 export function linkOf(href: string | null | undefined, origin: string): Link {
   if (!href) {
@@ -40,12 +42,9 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
   if (href.startsWith("#")) {
     return href.length > 1 ? { place: "anchor", href } : null;
   }
-  const own = pad.exec(href);
-  if (own) {
-    return {
-      place: "page",
-      to: `/pads/${own[1]}${own[2] ? `#${own[2]}` : ""}`,
-    };
+  const own = zeroHref(href);
+  if (own !== href) {
+    return { place: "page", to: own };
   }
   if (MAILTO.test(href)) {
     return { place: "tab", href };

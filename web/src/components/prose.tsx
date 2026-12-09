@@ -22,7 +22,7 @@ import {
   loopMentions,
   type PadSection,
   padAddresses,
-  padHref,
+  zeroHref,
 } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { githubIn, type Known, type Piece, refs, withRepos } from "../lib/refs";
@@ -550,7 +550,7 @@ const pluginsFor = (yours?: boolean, sections?: PadSection[]) => {
   return sections ? padPlugins : plugins;
 };
 const urlTransform = (url: string) =>
-  url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url);
+  url.startsWith("zero://") ? zeroHref(url) : defaultUrlTransform(url);
 
 // Runs of an answer's words fading in as it's read out (Readout's runs): where each starts in the text this draws
 // (`from` its first character's place in the whole answer) and how far it has faded in. Before the first, all shown.

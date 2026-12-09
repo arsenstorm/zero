@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import {
   loopMentions,
   padAddresses,
-  padHref,
   sectionsOf,
   slugOf,
+  zeroHref,
 } from "./pads";
 
 test("slugs as pads.rs makes them", () => {
@@ -28,9 +28,12 @@ test("slugs as pads.rs makes them", () => {
 });
 
 test("a pad link becomes the page's address", () => {
-  expect(padHref("zero://pad/8f3k2a")).toBe("/pads/8f3k2a");
-  expect(padHref("zero://pad/8f3k2a#the-plan")).toBe("/pads/8f3k2a#the-plan");
-  expect(padHref("https://example.com")).toBe("https://example.com");
+  expect(zeroHref("zero://pad/8f3k2a")).toBe("/pads/8f3k2a");
+  expect(zeroHref("zero://pad/8f3k2a#the-plan")).toBe("/pads/8f3k2a#the-plan");
+  expect(zeroHref("https://example.com")).toBe("https://example.com");
+  expect(zeroHref("zero://settings/agentBrowsers")).toBe(
+    "/settings?row=agentBrowsers"
+  );
 });
 
 test("a bare pad address is a link, without its trailing full stop; one in a link or code stays", () => {

@@ -42,7 +42,7 @@ import {
 } from "../lib/message";
 import { providerName, readable } from "../lib/models";
 import { looking } from "../lib/notify";
-import { padHref } from "../lib/pads";
+import { zeroHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { Playback, type Readout } from "../lib/playback";
 import { whileInReach } from "../lib/reach";
@@ -2222,7 +2222,7 @@ function Fault({
 // Where a piece of the line opens: its pad, or the item it names.
 function saidHref(part: Said) {
   if (part.pad) {
-    return padHref(part.pad);
+    return zeroHref(part.pad);
   }
   return part.item ? `#${part.item}` : null;
 }

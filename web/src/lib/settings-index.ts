@@ -459,3 +459,10 @@ export function search(
 // Where an entry lands: its page, at its row (or its section, for a list).
 export const href = (entry: SettingsEntry) =>
   `${entry.page}#${slug(entry.title)}`;
+
+// Where a link to a setting by its id lands (/settings?row=<id>, zero://settings/<id>): its href, or null when no
+// setting has that id (renamed or gone). Ids are the index's keys, which stay as titles change.
+export function rowHref(id: string) {
+  const entry = settingsIndex.find((e) => e.id === id);
+  return entry ? href(entry) : null;
+}

@@ -37,6 +37,14 @@ test("Zero's own pages stay, through the router", () => {
     to: "/pads/p1#part",
   });
   expect(at("zero://pad/p1")).toEqual({ place: "page", to: "/pads/p1" });
+  expect(at("zero://settings/theme")).toEqual({
+    place: "page",
+    to: "/settings?row=theme",
+  });
+  expect(at("https://console.withzero.dev/settings?row=theme")).toEqual({
+    place: "page",
+    to: "/settings?row=theme",
+  });
   expect(at("zero://pad/p1#a-part")).toEqual({
     place: "page",
     to: "/pads/p1#a-part",

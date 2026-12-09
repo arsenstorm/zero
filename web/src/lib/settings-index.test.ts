@@ -6,6 +6,7 @@ import { must } from "./must";
 import {
   href,
   rank,
+  rowHref,
   search,
   settingsIndex,
   shortcutGroups,
@@ -69,4 +70,14 @@ test("Shortcuts lists every key in the table", () => {
       .filter(([name, s]) => !(listed.has(s) || unlisted.includes(name)))
       .map(([name]) => name)
   ).toEqual([]);
+});
+
+test("a link by a setting's id opens its page at its row; an unknown id opens none", () => {
+  expect(rowHref("agentBrowsers")).toBe("/settings/browsers#agents-browsers");
+  expect(rowHref("terminalApp")).toBe("/settings/general#terminal-app");
+  expect(rowHref("accounts")).toBe("/agents#accounts");
+  expect(rowHref("key-everywhere-go-to-a-task-or-page")).toBe(
+    "/settings/shortcuts#go-to-a-task-or-page"
+  );
+  expect(rowHref("noSuchSetting")).toBeNull();
 });

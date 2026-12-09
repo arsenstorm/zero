@@ -79,14 +79,20 @@ export function sectionsOf(text: string): PadSection[] {
   return found;
 }
 
-// zero://pad/<id>#<section> as the page's own address; anything else as it was.
-export function padHref(href: string) {
+const ZERO_SETTING = /^zero:\/\/settings\/(?<row>[^#/?\s]+)$/u;
+
+// zero://pad/<id>#<section> and zero://settings/<id> as the page's own address; anything else as it was.
+export function zeroHref(href: string) {
   const m = ZERO_PAD.exec(href);
-  return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
+  if (m) {
+    return `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}`;
+  }
+  const row = ZERO_SETTING.exec(href)?.[1];
+  return row ? `/settings?row=${encodeURIComponent(row)}` : href;
 }
 
-// A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
-// punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
+// A bare zero://pad/… or zero://settings/… address in Markdown's tree made a link, as GFM makes a bare https://
+// one (its trailing punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
 interface MdNode {
   children?: MdNode[];
   type: string;
@@ -94,7 +100,7 @@ interface MdNode {
   value?: string;
 }
 export const address =
-  /(?<address>zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
+  /(?<address>zero:\/\/(?:pad|settings)\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
   if (!node.children || node.type === "link" || node.type === "linkReference") {

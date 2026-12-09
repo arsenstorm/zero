@@ -392,7 +392,7 @@ export function SettingsSidebar() {
 }
 
 // On a phone, Settings is this list (its sidebar's place).
-export function SettingsList() {
+export function SettingsList({ notice }: { notice?: string }) {
   const account = useAccountLine();
   const { query, setQuery, found, picked: choice, onKeyDown } = useSearch();
   const clear = useCallback(() => setQuery(""), [setQuery]);
@@ -438,6 +438,7 @@ export function SettingsList() {
   );
   return (
     <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
+      {notice ? <p className="text-muted text-sm">{notice}</p> : null}
       <div className="flex">
         <SettingsSearch
           onKeyDown={onKeyDown}
