@@ -287,6 +287,8 @@ pub fn hang_up(pid: i32, kill: bool) -> bool {
     unsafe {
         libc::kill(-pid, if kill { libc::SIGKILL } else { libc::SIGHUP });
     }
+    #[cfg(not(unix))]
+    let _ = kill;
     true
 }
 
