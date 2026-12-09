@@ -194,6 +194,8 @@
             out = { type: "control", session: m.session, action: m.action };
           else if (m.event === "browserLookOnly")
             out = { type: "lookOnly", on: m.on };
+          else if (m.event === "browserGranted")
+            out = { type: "granted", tasks: m.tasks };
           else if (m.event === "browserRefused")
             out = {
               type: "refused",

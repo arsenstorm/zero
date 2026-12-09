@@ -91,7 +91,15 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         "ticket": conversation.as_ref().and_then(|c| c.ticket.clone()).or_else(|| lead.as_ref().and_then(|l| l.ticket.clone())),
     });
     let tool = request.tool.as_deref().ok_or("Which tool?")?;
-    let args = request.args.clone().unwrap_or(json!({}));
+    let mut args = request.args.clone().unwrap_or(json!({}));
+    // browser_tabs' and browser_tab_new's browser: picked as browser_select picks it, before anything is asked of the
+    // browser it names (its Look only card, below).
+    if crate::browser::names_tabs(tool)
+        && let Some(want) = args.as_object_mut().and_then(|a| a.remove("browser"))
+    {
+        let want = want.as_str().ok_or("browser: its id or name from browser_list")?;
+        zerod.browsers.call(session, task.clone(), "browser_select", json!({"browser": want})).await?;
+    }
     if let Some(conversation) = &conversation
         && let Err(why) = review(zerod, conversation, tool, &args).await
     {
@@ -127,7 +135,9 @@ or until you take it back in Settings › Browsers. Credentials it sees there st
         let (browsers, session, id, label) = (zerod.browsers.clone(), conversation.id.clone(), id.to_string(), label.clone());
         std::sync::Arc::new(move || browsers.grant(&session, &id, &label))
     };
-    let purpose = format!("browser {id}");
+    // The card is this call's (its browser, tool and site): an Allow once answered late goes to the same call made
+    // again, never to another.
+    let purpose = format!("browser {id} {}", crate::browser::shown_call(tool, args));
     match approve(zerod, conversation, &purpose, &format!("acting in {name}"), &title, &body, None, &[FOR_TASK, ONCE, DENY], Some(allow))
         .await?
     {
@@ -187,7 +197,7 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
     }
     if let Some(approval) = args["approval"].as_str() {
         let approved = zerod.inbox.asks().iter().any(|ask| {
-            ask.id == approval
+            ask.id.eq_ignore_ascii_case(approval)
                 && ask.kind == crate::ask::AskKind::Approve
                 && ask.state == crate::ask::AskState::Answered
                 && format!("{} {}", ask.title, ask.body).to_lowercase().contains(&site)

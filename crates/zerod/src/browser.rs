@@ -281,6 +281,14 @@ impl State {
     fn open(&self, id: &str, session: &str) -> bool {
         self.tabs.get(id).and_then(|t| t.get(session)).is_some_and(|n| *n > 0)
     }
+
+    /// The tasks the user let act in browser `id` though it's Look only: `[{"session", "task"}]`, by session.
+    fn granted(&self, id: &str) -> Value {
+        let mut tasks: Vec<(&String, &String)> =
+            self.grants.iter().filter(|((_, b), _)| b == id).map(|((session, _), task)| (session, task)).collect();
+        tasks.sort();
+        json!(tasks.into_iter().map(|(session, task)| json!({"session": session, "task": task})).collect::<Vec<_>>())
+    }
 }
 
 /// The Chromes connected, and the calls on their way to them.
@@ -520,17 +528,32 @@ impl Browsers {
     /// The user let `session` (named `task`) act in browser `id` though it's Look only: its own tabs there, from now on.
     pub fn grant(&self, session: &str, id: &str, task: &str) {
         let new = self.state.lock().unwrap().grants.insert((session.into(), id.into()), task.into()).is_none();
-        self.changed(new);
+        self.granted(new);
     }
 
-    /// The grants of tasks no longer `live` (archived, removed) dropped: a grant ends with its task.
+    /// The grants of tasks no longer `live` (archived, removed) dropped: a grant ends with its task. `live` is asked
+    /// with the browsers' state unheld (it reads the daemon).
     pub fn keep_grants(&self, live: impl Fn(&str) -> bool) {
-        let mut state = self.state.lock().unwrap();
-        let before = state.grants.len();
-        state.grants.retain(|(session, _), _| live(session));
-        let gone = state.grants.len() != before;
+        let sessions: std::collections::HashSet<String> = self.state.lock().unwrap().grants.keys().map(|(s, _)| s.clone()).collect();
+        let ended: Vec<String> = sessions.into_iter().filter(|s| !live(s)).collect();
+        if ended.is_empty() {
+            return;
+        }
+        self.state.lock().unwrap().grants.retain(|(session, _), _| !ended.contains(session));
+        self.granted(true);
+    }
+
+    /// A change of the grants: the strip told, and each browser its own (its popup shows them), as on attach.
+    fn granted(&self, really: bool) {
+        if !really {
+            return;
+        }
+        let state = self.state.lock().unwrap();
+        for browser in &state.browsers {
+            let _ = browser.send.send(json!({"event": "browserGranted", "tasks": state.granted(&browser.id)}));
+        }
         drop(state);
-        self.changed(gone);
+        self.changed(true);
     }
 
     /// A refusal made before the call reached a browser (Zero's reviewer, a console, the settings unread), told to the
@@ -896,7 +919,7 @@ impl Browsers {
             });
             state.grants.len() != before
         };
-        self.changed(ungranted);
+        self.granted(ungranted);
         for browser in self.state.lock().unwrap().browsers.iter().filter(|b| switched.contains_key(&b.id)) {
             let _ = browser.send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&settings, &browser.id)}));
         }
@@ -924,6 +947,11 @@ impl Browsers {
         }
         // Its Look only switch, on or off, before any call: the extension keeps it and refuses acting calls itself too.
         let _ = send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&self.settings(), &id)}));
+        // Its grants, when it has any (a browser paired again under the same id): told again on each change.
+        let granted = state.granted(&id);
+        if granted.as_array().is_some_and(|tasks| !tasks.is_empty()) {
+            let _ = send.send(json!({"event": "browserGranted", "tasks": granted}));
+        }
         let version = hello["version"].as_str().unwrap_or("").to_string();
         if name == "Firefox"
             && let Some(firefox) = self.firefox.lock().unwrap().as_ref()
@@ -1142,17 +1170,7 @@ impl Browsers {
             _ if names.is_some() => None,
             _ => Self::pick(&state, session).map(|b| b.id.clone()),
         };
-        // The tasks the user let act in it though it's Look only, by session, with their names.
-        let granted = |id: &str| {
-            let mut tasks: Vec<Value> = state
-                .grants
-                .iter()
-                .filter(|((_, b), _)| b == id)
-                .map(|((session, _), task)| json!({"session": session, "task": task}))
-                .collect();
-            tasks.sort_by(|a, b| a["session"].as_str().cmp(&b["session"].as_str()));
-            json!(tasks)
-        };
+        let granted = |id: &str| state.granted(id);
         let mut rows: Vec<Value> = state
             .browsers
             .iter()
@@ -1181,7 +1199,7 @@ impl Browsers {
     /// Runs one tool for a task. `task` says which (its session, its tab group and window, its name); the user's blocked
     /// sites go with it. browser_list and browser_select are answered here; files to upload are read here, so the
     /// extension gets their bytes.
-    pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, mut args: Value) -> Result<Value, String> {
+    pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, args: Value) -> Result<Value, String> {
         // An unread settings file: the user's blocked sites aren't known, so no call goes to any browser (Safari too).
         if let Err(why) = self.read_settings() {
             self.refused(session, &task, tool, "other", &args);
@@ -1196,13 +1214,6 @@ impl Browsers {
         }
         if tool == "browser_compare" {
             return self.compare(session, &task, &args).await;
-        }
-        // The browser to use, picked as browser_select picks it, before the tabs are listed or one is opened.
-        if names_tabs(tool)
-            && let Some(want) = args.as_object_mut().and_then(|a| a.remove("browser"))
-        {
-            let want = want.as_str().ok_or("browser: its id or name from browser_list")?;
-            self.call_on(None, session, task.clone(), "browser_select", json!({"browser": want})).await?;
         }
         self.call_on(None, session, task, tool, args).await
     }
@@ -1380,7 +1391,7 @@ pub fn shown_call(tool: &str, args: &Value) -> String {
 }
 
 /// browser_tabs and browser_tab_new: they take the browser to use, and say which their tabs are in.
-fn names_tabs(tool: &str) -> bool {
+pub fn names_tabs(tool: &str) -> bool {
     matches!(tool_name(tool).as_str(), "browser_tabs" | "browser_tab_new")
 }
 
@@ -1527,6 +1538,8 @@ async fn relay<W: AsyncWrite + Unpin>(
                     json!({"type": "control", "session": message["session"], "action": message["action"]})
                 } else if message["event"] == "browserLookOnly" {
                     json!({"type": "lookOnly", "on": message["on"]})
+                } else if message["event"] == "browserGranted" {
+                    json!({"type": "granted", "tasks": message["tasks"]})
                 } else if message["event"] == "browserRefused" {
                     json!({"type": "refused", "session": message["session"], "tool": message["tool"], "why": message["why"], "site": message["site"]})
                 } else if let Some(id) = message["id"].get("chrome") {

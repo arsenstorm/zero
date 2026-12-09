@@ -444,6 +444,8 @@ async fn an_asked_ending_must_name_an_open_ask_of_its_own() {
     let worker = daemon.spawn(&id, Provider::Claude, "fix it", Default::default()).unwrap();
     let theirs = inbox.create(choice(agent_of(&worker)), false);
     turn(&session, 2, &zeros("A worker's report"), &format!("The worker asked.\n\n[zero: asked {}]", theirs.id)).await;
+    // An id written back in capitals is the same ask.
+    turn(&session, 20, &zeros("A worker's report"), &format!("Asked.\n\n[zero: asked {}]", own.id.to_uppercase())).await;
     assert_eq!(sent_back(&sent), 0, "open asks of its own and its worker's: {}", sent.lock().unwrap());
     inbox.withdraw(&own.id, None);
     turn(&session, 3, &zeros("1 new event on what you follow"), &format!("Still asked.\n\n[zero: asked {}]", own.id)).await;

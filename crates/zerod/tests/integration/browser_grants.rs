@@ -258,3 +258,74 @@ async fn a_grant_is_never_an_agents_to_make() {
     assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
     let _ = &mut a;
 }
+
+/// Another task started beside the first: its session.
+async fn another(z: &Zerod) -> String {
+    let mut control = Client::connect(&z.socket).await;
+    let project = z.socket.parent().unwrap().join("project");
+    let started =
+        control.call(json!({"id": "s2", "op": "start", "provider": "claude", "cwd": project, "prompt": "ls", "permissions": "full"})).await;
+    started["result"]["session"].as_str().unwrap().to_string()
+}
+
+/// browser_tab_new's browser is picked before the card is asked: naming the Look only one from another asks for it,
+/// and leaving it for another asks nothing. One task's For this task leaves every other task Look only.
+#[tokio::test]
+async fn the_card_is_for_the_browser_the_call_goes_to_and_the_task_that_asked() {
+    let z = zerod("browser-grant-pick").await;
+    let mut a = attached(&z, "chrome-a").await;
+    let mut b = attached(&z, "chrome-b").await;
+    let mut control = Client::connect(&z.socket).await;
+
+    // On chrome-b, a new tab asked of chrome-a (Look only): its card, then the tab opens there.
+    let picked = reply(browse(&z, Some(&z.session), "browser_select", json!({"browser": "chrome-b"}))).await;
+    assert_eq!(picked["ok"], true, "{picked}");
+    let call = browse(&z, Some(&z.session), "browser_tab_new", json!({"browser": "chrome-a"}));
+    let card = pick(&mut control, "Allow for this task").await;
+    assert!(card["title"].as_str().unwrap().ends_with("act in Chrome?"), "{card}");
+    let pushed = a.pushed().await;
+    assert_eq!(pushed["tool"], "browser_tab_new");
+    a.answer(&pushed).await;
+    assert_eq!(reply(call).await["ok"], true);
+
+    // Another task on chrome-a stays Look only: its own card, and its Deny refuses it alone.
+    let other = another(&z).await;
+    let call = browse(&z, Some(&other), "browser_tab_new", json!({"browser": "chrome-a"}));
+    pick(&mut control, "Deny").await;
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+
+    // Leaving chrome-a for chrome-b: no card, the tab opens on chrome-b.
+    let call = browse(&z, Some(&other), "browser_tab_new", json!({"browser": "chrome-b"}));
+    let pushed = b.pushed().await;
+    assert_eq!(pushed["tool"], "browser_tab_new");
+    b.answer(&pushed).await;
+    assert_eq!(reply(call).await["ok"], true);
+    assert!(asks(&mut control).await.iter().all(|a| a["state"] != "waiting"), "no card for leaving it");
+}
+
+/// A card is its call's: an Allow once answered after the call stopped waiting is taken by that call made again, never
+/// by another acting call, which asks on a card of its own.
+#[tokio::test]
+async fn allow_once_is_for_the_call_its_card_showed() {
+    let z = zerod("browser-grant-once").await;
+    let mut a = attached(&z, "chrome-a").await;
+    let mut control = Client::connect(&z.socket).await;
+    let first = json!({"url": "https://shop.example/", "tabId": 3});
+    let waited = reply(browse(&z, Some(&z.session), NAVIGATE, first.clone())).await;
+    assert!(waited["error"].as_str().is_some_and(|e| e.contains("Waiting for the user")), "{waited}");
+    let card = pick(&mut control, "Allow once").await;
+    assert!(card["body"].as_str().unwrap().contains("shop.example"), "{card}");
+
+    // Another call: its own card, not the first's Once.
+    let call = browse(&z, Some(&z.session), NAVIGATE, json!({"url": "https://bank.example/", "tabId": 3}));
+    let other = pick(&mut control, "Deny").await;
+    assert!(other["body"].as_str().unwrap().contains("bank.example"), "{other}");
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+
+    // The first made again takes its Once.
+    let call = browse(&z, Some(&z.session), NAVIGATE, first);
+    let pushed = a.pushed().await;
+    assert_eq!(pushed["args"]["url"], "https://shop.example/");
+    a.answer(&pushed).await;
+    assert_eq!(reply(call).await["ok"], true);
+}
