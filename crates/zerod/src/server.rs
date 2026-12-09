@@ -704,6 +704,7 @@ fn reviewer_profile(review: &std::path::Path) -> String {
 }
 
 /// Claude Code's code requirement: Anthropic's signature, as Apple's chain vouches for it.
+#[cfg(target_os = "macos")]
 const CLAUDE_CODE: &str =
     "anchor apple generic and identifier \"com.anthropic.claude-code\" and certificate leaf[subject.OU] = \"Q6L2SF6YDW\"";
 
