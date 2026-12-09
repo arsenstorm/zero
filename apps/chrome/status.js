@@ -106,10 +106,11 @@ export async function noted(key, change) {
   await area().set({ activity: kept });
 }
 
-export const noteStep = (key, name, words) =>
-  words
-    ? noted(key, { name, step: words, at: Date.now(), refused: null })
-    : null;
+/** Always a promise, a step without words too: the worker chains on it. */
+export async function noteStep(key, name, words) {
+  if (words)
+    await noted(key, { name, step: words, at: Date.now(), refused: null });
+}
 
 export const noteRefused = (key, name, words) =>
   noted(key, { name, refused: words, refusedAt: Date.now() });

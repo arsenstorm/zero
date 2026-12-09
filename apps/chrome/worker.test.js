@@ -33,6 +33,7 @@ mock.module("./flavour.js", () => ({
 mock.module("./tools.js", () => ({
   letGo: () => {},
   run: (tool) => {
+    if (tool === "browser_tabs") return "tab 7: Checkout";
     if (tool === "browser_js")
       throw new Error("This browser is Look only: the user lets agents read.");
   },
@@ -170,5 +171,22 @@ test("a call's step, or its refusal, is kept for the popup and told to the tab's
     type: "answer",
     call: 2,
     error: expect.stringContaining("Look only"),
+  });
+});
+
+test("a call whose step has no words answers its result, not an error", async () => {
+  const port = opened.at(-1);
+  await port.heard({
+    type: "call",
+    call: 3,
+    tool: "browser_tabs",
+    args: {},
+    task: { session: "s1", group: "s1", name: "Fix checkout" },
+  });
+  await settle();
+  expect(port.sent.at(-1)).toEqual({
+    type: "answer",
+    call: 3,
+    result: "tab 7: Checkout",
   });
 });
