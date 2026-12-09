@@ -211,6 +211,9 @@ async function drawTasks(rows, look, grants) {
   return new Set(keys);
 }
 
+/** What a grant leaves barred: zerod refuses scripts and uploads under it (its card says so too). */
+const GRANT_LIMIT = "no scripts or uploads";
+
 /** Look only, the tasks the user let act here: a line on each one's card, and here those without one; taken back only
  * on Zero's page (the user's op), so a link there. */
 function drawGrants(grants, carded) {
@@ -221,7 +224,7 @@ function drawGrants(grants, carded) {
     .filter((g) => !carded.has(g.session))
     .map((g) => {
       const line = el("div", "grant");
-      line.append(el("span", "grow", g.task), " may act here");
+      line.append(el("span", "grow", g.task), ` may act here, ${GRANT_LIMIT}`);
       return line;
     });
   const change = el("button", "link", "Change in Settings");
@@ -258,7 +261,8 @@ function card(key, { row, tabs, light, noted, held, look, acts: mayAct }) {
           ? "Reading"
           : "Working";
   made.append(line);
-  if (look && mayAct) made.append(el("div", "step", "May act here"));
+  if (look && mayAct)
+    made.append(el("div", "step", `May act here, ${GRANT_LIMIT}`));
   const acts = el("div", "acts");
   const control = (action) => async () => {
     await chrome.runtime.sendMessage({
