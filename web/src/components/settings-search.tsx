@@ -3,6 +3,7 @@ import { pageTitles } from "../lib/settings-index";
 import { useSettingsQuery } from "../lib/settings-query";
 import { AgentsSettings } from "./agents-settings";
 import { BrowsersSettings } from "./browsers-settings";
+import { CommandsSettings } from "./commands-settings";
 import { DevicesSettings, MachinesSettings } from "./devices-settings";
 import {
   AdvancedSettings,
@@ -31,6 +32,7 @@ const pages: [string, ComponentType][] = [
   ["/settings/browsers", BrowsersSettings],
   ["/settings/apps", AppsSettings],
   ["/settings/tools", McpSettings],
+  ["/settings/commands", CommandsSettings],
   ["/settings/projects", ProjectsSettings],
   ["/settings/disk", DiskSettings],
   ["/settings/advanced", AdvancedSettings],

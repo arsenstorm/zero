@@ -46,7 +46,7 @@ export const pageLines: Record<string, string> = {
   "/settings/browsers": "Which Chrome agents use",
   "/settings/apps": "GitHub, Linear, Slack",
   "/settings/tools": "MCP servers",
-  "/settings/commands": "When commands run without asking",
+  "/settings/commands": "When commands run unasked",
   "/settings/projects": "Workspaces and their folders",
   "/settings/disk": "What Zero keeps",
   "/settings/advanced": "Restart, repair, agent internals",

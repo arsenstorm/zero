@@ -104,14 +104,37 @@ export function CommandsSettings() {
 
 // What each list does and where it stops, in the words zerod decides by (run_rules.rs `decide`).
 const how = [
-  "Run without asking: a command that starts with these words runs with no card. It runs whatever the command runs, so a script, Makefile or file in the task's folder is the task's to write.",
-  "Always ask: a command with these words in order gets a card, and it wins over Run without asking. `git push` also catches `git --no-pager push` and `/usr/bin/git push`. A program reached another way, such as an alias, a script or a link, is left to Zero's reviewer.",
+  "Run without asking: a command that starts with these words runs with no card.",
+  "Always ask: a command with these words in order gets a card, and it wins over Run without asking. `git push` also catches `git --no-pager push` and `/usr/bin/git push`.",
   "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always gets a card.",
   "With no rule, Zero's reviewer decides for tasks on Claude Code. Codex and OpenCode tasks always get a card.",
-  "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`), as it runs the task's own code. To run one with no card, add it to Run without asking.",
-  "In a task that started with no repository, git doesn't work inside the task's folder for a command a rule runs.",
-  "A `git commit` that a rule runs skips your git hooks.",
+  "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`). To run one with no card, add it to Run without asking.",
 ];
+// What the rules and the reviewer can't promise (build-dev/web/review-auto-approve-r6.md, its last list).
+const limits = [
+  "Zero's reviewer is a model that reads words the task chose. A task can talk it into allowing a command.",
+  "Always ask matches words, not what runs. An alias, a script or a tool's own alias can reach the same program.",
+  "Run without asking trusts what it runs, in any folder: a script, Makefile or file the task wrote runs too. A `git commit` that a rule runs skips your git hooks.",
+  "In a task that started with no repository, git doesn't work inside the task's folder for a command a rule runs.",
+  "In Unrestricted, the task can change PATH, its shell's start files and its repository's config. A command you approve can then run the task's own program.",
+  "A repository that an earlier task left in a folder is trusted when you start a task there.",
+  "The lists of shells, build tools and git words hold what Zero knows of, not everything.",
+];
+const list =
+  "text-muted flex list-disc flex-col gap-1.5 pl-4 text-sm text-pretty";
+
+function Lines({ lines }: { lines: string[] }) {
+  return (
+    <ul className={list}>
+      {lines.map((line) => (
+        <li key={line}>
+          <Ticked text={line} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function HowRulesWork() {
   return (
     <section
@@ -119,13 +142,9 @@ function HowRulesWork() {
       className="flex flex-col gap-2 px-1 md:px-0"
     >
       <h2 className={headingText}>How rules work</h2>
-      <ul className="text-muted flex list-disc flex-col gap-1.5 pl-4 text-sm text-pretty">
-        {how.map((line) => (
-          <li key={line}>
-            <Ticked text={line} />
-          </li>
-        ))}
-      </ul>
+      <Lines lines={how} />
+      <h3 className="mt-2 text-sm font-medium">Limits</h3>
+      <Lines lines={limits} />
     </section>
   );
 }
