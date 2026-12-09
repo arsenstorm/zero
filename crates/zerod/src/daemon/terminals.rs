@@ -273,15 +273,11 @@ impl Daemon {
             .collect();
         newer.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
         for (_, path) in newer {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            if !text.contains(&thread) {
+            if !derives_from(&path, &thread) {
                 continue;
             }
-            let records = records(text.lines());
-            let derived = records.iter().any(|r| {
-                r["type"] == "derived-from" && r["sessions"].as_array().is_some_and(|from| from.iter().any(|s| s["id"] == thread.as_str()))
-            });
-            if derived && crate::handoff::last_said(&records).is_some_and(|at| at > said) {
+            let records = records_of(&path);
+            if crate::handoff::last_said(&records).is_some_and(|at| at > said) {
                 let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
                 return self.take_on_claude(session, &records_of(&file), &records, Some(&id));
             }
@@ -357,6 +353,22 @@ fn alive(pid: u32) -> bool {
 /// Lines of a Claude Code session file as its records; a line that doesn't read is left out.
 fn records<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<serde_json::Value> {
     lines.filter_map(|line| serde_json::from_str(line).ok()).collect()
+}
+
+/// Whether a Claude Code session file says it was carried on from `thread` (its `derived-from` record): read line by
+/// line, only that record's lines parsed.
+fn derives_from(file: &Path, thread: &str) -> bool {
+    use std::io::BufRead;
+    let Ok(open) = std::fs::File::open(file) else { return false };
+    std::io::BufReader::new(open)
+        .lines()
+        .map_while(Result::ok)
+        .filter(|line| line.contains("\"derived-from\"") && line.contains(thread))
+        .any(|line| {
+            serde_json::from_str::<serde_json::Value>(&line).is_ok_and(|r| {
+                r["type"] == "derived-from" && r["sessions"].as_array().is_some_and(|from| from.iter().any(|s| s["id"] == thread))
+            })
+        })
 }
 
 fn records_of(file: &Path) -> Vec<serde_json::Value> {
