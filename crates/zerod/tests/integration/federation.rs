@@ -841,7 +841,14 @@ async fn a_task_an_agent_starts_on_another_mac_believes_no_repository_there() {
     let (a, b) = (mac("federation-git-a").await, mac("federation-git-b").await);
     pair(&a, &b);
     let _plug = plug(&a, &b);
-    listed(&a.socket, |_| true).await;
+    // Linked: until then A knows no Mac by B's short id, and a start naming it would be made on A.
+    let to_b = json!({"device": b.short()});
+    for _ in 0..500 {
+        if zerod::federation::target(&a.zerod, &to_b).is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
     let repo = b.home.join("repo");
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     let start = |agent: Option<bool>| {
@@ -852,8 +859,10 @@ async fn a_task_an_agent_starts_on_another_mac_believes_no_repository_there() {
         line
     };
     let started_on_b = |answer: &Value| {
-        let id = answer["session"].as_str().or(answer["result"]["session"].as_str()).unwrap().split('@').next().unwrap().to_string();
-        b.zerod.daemon.get(&id).unwrap().git_start
+        let session = answer["session"].as_str().or(answer["result"]["session"].as_str()).unwrap();
+        let (id, on) = session.rsplit_once('@').unwrap_or_else(|| panic!("made on A, not B: {answer}"));
+        assert_eq!(on, b.short(), "{answer}");
+        b.zerod.daemon.get(id).unwrap().git_start
     };
     // A user's client on A, even one that says an agent didn't (or did) ask: the line's own word is dropped.
     let users = call(&a.socket, start(Some(true))).await.unwrap();
