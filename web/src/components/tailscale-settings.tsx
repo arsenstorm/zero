@@ -69,7 +69,7 @@ export function TailscaleSettings() {
   }
   const why = ts ? blocked(ts) : null;
   return (
-    <Section title="Tailscale">
+    <Section title="Remote access">
       <Row
         detail={
           ts?.serving && ts.url ? (

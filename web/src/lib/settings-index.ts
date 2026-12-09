@@ -9,6 +9,8 @@ const NOT_WORD_CHARS = /[^\p{L}\p{N}]+/u;
 // A list (devices, servers) is found by its section: its entry's title is the section's.
 
 export interface SettingsEntry {
+  // Where it lands when its title's anchor isn't it (Apps' sections take their app's name first).
+  anchor?: string;
   detail: string;
   id: string;
   keywords: string[];
@@ -17,22 +19,35 @@ export interface SettingsEntry {
   title: string;
 }
 
-// The pages, by route: their titles as the sidebar shows them.
+// The pages, by route: their titles as the sidebar shows them, and the line under each that says what it's for.
 export const pageTitles: Record<string, string> = {
+  "/settings/account": "Account",
   "/settings/general": "General",
-  "/settings/workspaces": "Workspaces",
-  "/settings/inbox": "Inbox",
-  "/settings/storage": "Storage",
-  "/settings/worktrees": "Worktrees",
-  "/settings/shortcuts": "Keyboard shortcuts",
-  "/settings/devices": "Devices",
+  "/settings/notifications": "Notifications",
+  "/settings/devices": "Your devices",
+  "/settings/agents": "Agents",
+  "/settings/machines": "Machines",
   "/settings/browsers": "Browsers",
-  "/settings/mcp": "MCP servers",
-  "/settings/github": "GitHub",
-  "/settings/linear": "Linear",
-  "/settings/slack": "Slack",
-  "/settings/account": "Zero account",
-  "/agents": "Agents",
+  "/settings/apps": "Apps",
+  "/settings/tools": "Tools",
+  "/settings/projects": "Projects",
+  "/settings/disk": "Disk space",
+  "/settings/advanced": "Advanced",
+  "/settings/shortcuts": "Keyboard shortcuts",
+};
+export const pageLines: Record<string, string> = {
+  "/settings/account": "Your Zero sign-in, passkeys",
+  "/settings/general": "Theme, typing, terminal app",
+  "/settings/notifications": "How Zero reaches you",
+  "/settings/devices": "Phones and browsers you use",
+  "/settings/agents": "Sign-ins, models, how they work",
+  "/settings/machines": "Where agents run",
+  "/settings/browsers": "Which Chrome agents use",
+  "/settings/apps": "GitHub, Linear, Slack",
+  "/settings/tools": "MCP servers",
+  "/settings/projects": "Workspaces and their folders",
+  "/settings/disk": "What Zero keeps",
+  "/settings/advanced": "Restart, repair, agent internals",
 };
 
 type Parts = [
@@ -41,6 +56,7 @@ type Parts = [
   title: string,
   detail: string,
   keywords?: string[],
+  anchor?: string,
 ];
 const accountWords = [
   "sign in",
@@ -54,72 +70,93 @@ const accountWords = [
 const settings = {
   theme: [
     "/settings/general",
-    "Appearance",
+    "Look",
     "Theme",
     "Light, dark, or the system's. Kept in this browser.",
     ["dark mode", "light mode", "appearance", "colour"],
   ],
   terminalApp: [
     "/settings/general",
-    "Tasks",
+    "Typing and opening",
     "Terminal app",
     "Where a task and a running command's output open, on Zero's machine.",
     ["iterm", "ghostty", "warp"],
   ],
   suggestFiles: [
     "/settings/general",
-    "Tasks",
+    "Typing and opening",
     "Suggest files after @",
     "Files from the task's folder as you type. Kept in this browser.",
     ["mention", "autocomplete"],
   ],
   pausedSend: [
     "/settings/general",
-    "Tasks",
+    "Typing and opening",
     "Sending to a paused task",
     "Ask each time, resume it, or queue the message for Resume. Kept in this browser.",
     ["queue", "resume", "don't ask again"],
   ],
-  restart: [
+  shortcuts: [
     "/settings/general",
-    "Health",
+    "Typing and opening",
+    "Keyboard shortcuts",
+    "Every key Zero has.",
+    ["keys", "shortcut", "hotkey"],
+  ],
+  restart: [
+    "/settings/advanced",
+    "Repair",
     "Restart Zero",
     "Running agents pause between steps, then carry on. This page connects again.",
     ["health", "daemon", "zerod", "reload"],
   ],
   freshPage: [
-    "/settings/general",
-    "Health",
+    "/settings/advanced",
+    "Repair",
     "Clear cache and reload",
     "Loads this page again with none of its files from the browser's cache. Your pairing and sign-in stay.",
     ["cache", "reload", "refresh", "stuck", "blank"],
   ],
-  notifications: [
-    "/settings/inbox",
+  notifyNeeds: [
+    "/settings/notifications",
     "Notifications",
-    "Show notifications",
-    "When a task needs you, finishes or gets stuck, while you're away from this page.",
-    ["alert", "notify", "sound"],
+    "When a task needs you",
+    "An ask, an approval or a question, while you're away from this page.",
+    ["alert", "notify", "sound", "ask", "approval"],
+  ],
+  notifyDone: [
+    "/settings/notifications",
+    "Notifications",
+    "When a task finishes",
+    "A task done or handed back to you.",
+    ["alert", "notify", "done", "finished", "complete"],
+  ],
+  notifyStuck: [
+    "/settings/notifications",
+    "Notifications",
+    "When a task gets stuck",
+    "A task in trouble, or a command that looks hung.",
+    ["alert", "notify", "error", "failed", "trouble"],
   ],
   undoAnswer: [
-    "/settings/inbox",
+    "/settings/notifications",
     "Answers",
     "Undo an answer",
     "Esc takes it back within this time.",
     ["take back", "escape"],
   ],
   askExpiry: [
-    "/settings/inbox",
+    "/settings/notifications",
     "Answers",
     "Unanswered asks expire after",
     "When the agent didn't set its own expiry.",
     ["timeout", "ttl"],
   ],
   storage: [
-    "/settings/storage",
+    "/settings/disk",
     "What Zero keeps",
     "What Zero keeps",
-    "Tasks' folders, rewind snapshots, files sent from devices, browser pictures and logs, with a clear for each.",
+    "Tasks' records, rewind snapshots, files sent from devices, browser pictures and logs, with a clear for each.",
     [
       "disk",
       "space",
@@ -132,21 +169,21 @@ const settings = {
     ],
   ],
   worktrees: [
-    "/settings/worktrees",
-    "Worktrees",
-    "Worktrees",
-    "The worktrees of the projects tasks ran in; an archived task's can be removed.",
+    "/settings/disk",
+    "Project copies",
+    "Project copies",
+    "The copies of projects (worktrees) that tasks ran in; an archived task's can be removed.",
     ["git", "branches", "checkout", "disk", "clean"],
   ],
   workspaces: [
-    "/settings/workspaces",
-    "In the rail",
-    "In the rail",
-    "Each workspace with its own tasks, folders and settings.",
+    "/settings/projects",
+    "Workspaces",
+    "Workspaces",
+    "Each workspace in the rail, with its own tasks, folders and settings.",
     ["workspaces", "add", "rail"],
   ],
   projects: [
-    "/settings/workspaces",
+    "/settings/projects",
     "Projects",
     "Projects",
     "The folders tasks start in.",
@@ -154,17 +191,47 @@ const settings = {
   ],
   network: [
     "/settings/devices",
-    "In this network",
-    "In this network",
-    "Add a machine, a phone or a browser to this network, or remove one.",
-    ["devices", "phone", "mac", "pair", "add"],
+    "Phones and browsers",
+    "Phones and browsers",
+    "The phones and browsers you use Zero from: add one, rename it, remove it.",
+    ["devices", "phone", "iphone", "browser", "pair", "add"],
+  ],
+  machines: [
+    "/settings/machines",
+    "Machines",
+    "Machines",
+    "The Macs and computers agents run on: add one, rename it, remove it.",
+    ["mac", "computer", "link", "pair", "add a mac", "devices"],
+  ],
+  terminalAccess: [
+    "/settings/machines",
+    "Terminal on this Mac",
+    "Terminal on this Mac",
+    "Which of your devices may open a shell on this Mac.",
+    ["terminal", "shell", "remote", "ssh"],
+  ],
+  tailnet: [
+    "/settings/machines",
+    "Remote access",
+    "Remote access",
+    "This page on your tailnet, and a code for a browser there.",
+    ["tailscale", "remote", "anywhere", "vpn", "tailnet"],
   ],
   agentBrowsers: [
     "/settings/browsers",
-    "Agents' browsers",
-    "Agents' browsers",
-    "The browsers agents use, each task in tabs of its own.",
-    ["chrome", "extension", "tabs"],
+    "Agents' Chromes",
+    "Agents' Chromes",
+    "The Chromes agents work in, in the order they're used; Look only for each.",
+    [
+      "chrome",
+      "browser",
+      "extension",
+      "tabs",
+      "order",
+      "first",
+      "default",
+      "look only",
+    ],
   ],
   pageDialogs: [
     "/settings/browsers",
@@ -188,154 +255,164 @@ const settings = {
     ["extension", "install", "chrome"],
   ],
   mcpServers: [
-    "/settings/mcp",
-    "Zero's servers",
-    "Zero's servers",
+    "/settings/tools",
+    "MCP servers",
+    "MCP servers",
     "The MCP servers your agents use, and the workspaces they're in.",
     ["tools", "add", "mcp"],
   ],
   openGitHub: [
-    "/settings/github",
-    "Links",
+    "/settings/apps",
+    "GitHub",
     "GitHub links",
     "Repositories only; pull requests, issues and files stay in the browser. Kept in this browser.",
     ["github desktop", "desktop app", "browser"],
   ],
   githubConnection: [
-    "/settings/github",
-    "Connection",
+    "/settings/apps",
+    "GitHub",
     "Connection",
     "Through the GitHub CLI, signed in as it already is.",
     ["gh", "pull requests"],
+    "github-connection",
   ],
   openLinear: [
-    "/settings/linear",
-    "Links",
+    "/settings/apps",
+    "Linear",
     "Linear links",
     "Issues, projects and views. Kept in this browser.",
     ["desktop app", "linear://", "browser"],
   ],
   linearConnection: [
-    "/settings/linear",
-    "Connection",
+    "/settings/apps",
+    "Linear",
     "Connection",
     "Linear, connected and kept on Zero's machine.",
     ["issues", "tickets"],
+    "linear-connection",
   ],
   linearWrites: [
-    "/settings/linear",
-    "Agents",
+    "/settings/apps",
+    "Linear",
     "Let agents make changes",
     "Each needs your approval.",
     ["write"],
   ],
   openSlack: [
-    "/settings/slack",
-    "Links",
+    "/settings/apps",
+    "Slack",
     "Slack links",
     "A connected workspace's channels; a message opens its channel. Kept in this browser.",
     ["desktop app", "slack://", "browser"],
   ],
   slackConnection: [
-    "/settings/slack",
-    "Workspaces",
+    "/settings/apps",
+    "Slack",
     "Workspaces",
     "Slack workspaces, their #channels and message links.",
     ["channels"],
+    "slack-workspaces",
   ],
   slackPosts: [
-    "/settings/slack",
-    "Agents",
+    "/settings/apps",
+    "Slack",
     "Let agents post",
     "Each needs your approval.",
     ["write", "message"],
   ],
   archiveDone: [
-    "/agents",
-    "Tasks",
+    "/settings/agents",
+    "How agents work",
     "Archive done tasks",
     "How long a done task stays in the list.",
     ["put away", "finished"],
   ],
   plainAnswers: [
-    "/agents",
-    "Tasks",
+    "/settings/agents",
+    "How agents work",
     "Plain answers",
     "Agents reply in short, plain sentences.",
     ["simplified english", "ste", "writing"],
   ],
   stuckCommands: [
-    "/agents",
-    "Tasks",
+    "/settings/agents",
+    "How agents work",
     "When a command looks stuck",
     "Zero can tell you, or stop the command.",
     ["hung", "hang", "timeout", "kill"],
   ],
   stuckThresholds: [
-    "/agents",
-    "Tasks",
+    "/settings/agents",
+    "How agents work",
     "What counts as stuck",
     "How long Zero waits, and the commands it never stops.",
     ["hung", "minutes"],
   ],
   subagents: [
-    "/agents",
-    "Advanced",
+    "/settings/advanced",
+    "Agent internals",
     "Let agents use their own subagents",
     "Off: they hand work to Zero workers, which you can see and stop. From each task's next start.",
     ["workers"],
   ],
   compactWindow: [
-    "/agents",
-    "Advanced",
+    "/settings/advanced",
+    "Agent internals",
     "Summarise conversations at",
     "Smaller turns, less usage. Claude Code and Codex, from each task's next start.",
     ["compact", "context", "tokens", "summarize"],
   ],
   buildCache: [
-    "/agents",
-    "Advanced",
+    "/settings/advanced",
+    "Agent internals",
     "Shared build cache",
     "Agents' copies of a project reuse each other's compiled dependencies.",
     ["sccache", "compile"],
   ],
   placesCommand: [
-    "/agents",
-    "Advanced",
+    "/settings/advanced",
+    "Agent internals",
     "Task places command",
     "A command that tells Zero which folder each ticket's task runs in.",
     ["worktree", "folder"],
   ],
   commitAsAgent: [
-    "/agents",
+    "/settings/agents",
     "Git",
     "Agents commit as their own account",
     "Agents sign commits with their own key, not yours.",
     ["github account", "verified"],
   ],
   httpsPush: [
-    "/agents",
+    "/settings/agents",
     "Git",
     "Push with the GitHub CLI's sign-in",
     "Rather than SSH, which may wait on your own key.",
     ["https", "push", "ssh", "gh"],
   ],
   signingKey: [
-    "/agents",
+    "/settings/agents",
     "Git",
     "Signing key",
     "The key agents sign their commits with.",
     ["ssh", "verified", "private key"],
   ],
   accounts: [
-    "/agents",
+    "/settings/agents",
     "Accounts",
     "Accounts",
     "Each agent's accounts and models.",
     [...accountWords, "claude", "codex"],
   ],
+  models: [
+    "/settings/agents",
+    "Models",
+    "Models",
+    "The model each agent's new tasks start with.",
+    ["model", "default model", "opus", "sonnet", "gpt", "glm"],
+  ],
   activity: [
-    "/agents",
+    "/settings/agents",
     "Activity",
     "Activity",
     "Every account's turns by day.",
@@ -375,7 +452,11 @@ export const shortcutGroups: [section: string, shortcuts: Shortcut[]][] = [
 
 export const settingsIndex: SettingsEntry[] = [
   ...Object.entries(settings).map(
-    ([id, [page, section, title, detail, keywords = []]]: [string, Parts]) => ({
+    ([id, [page, section, title, detail, keywords = [], anchor]]: [
+      string,
+      Parts,
+    ]) => ({
+      anchor,
       id,
       page,
       section,
@@ -412,6 +493,20 @@ const words = (text: string) =>
     .toLowerCase()
     .split(NOT_WORD_CHARS)
     .filter(Boolean);
+
+// Whether every word typed starts a word of these: how Settings' search keeps a row, a section or a page.
+export function matches(query: string, fields: string[]) {
+  const typed = words(query);
+  const have = words(fields.join(" "));
+  return (
+    typed.length > 0 && typed.every((w) => have.some((h) => h.startsWith(w)))
+  );
+}
+
+// A setting's words besides its name and line, and those of a list found by its section's title.
+export const keywordsOf = (idOrTitle: string) =>
+  settingsIndex.find((e) => e.id === idOrTitle || e.title === idOrTitle)
+    ?.keywords ?? [];
 
 // How well `query` finds an entry, best first: each word typed starts a word of its title (0); of its title, section,
 // page or keywords (1); or of those or its line (2). Null when it doesn't. The Mac's SettingsEntry.rank.
@@ -458,11 +553,15 @@ export function search(
 
 // Where an entry lands: its page, at its row (or its section, for a list).
 export const href = (entry: SettingsEntry) =>
-  `${entry.page}#${slug(entry.title)}`;
+  `${entry.page}#${entry.anchor ?? slug(entry.title)}`;
 
 // Where a link to a setting by its id lands (/settings?row=<id>, zero://settings/<id>): its href, or null when no
 // setting has that id (renamed or gone). Ids are the index's keys, which stay as titles change.
+// Ids that moved or split keep landing: links already sent name them.
+const aliases: Record<string, SettingId> = { notifications: "notifyNeeds" };
+
 export function rowHref(id: string) {
-  const entry = settingsIndex.find((e) => e.id === id);
+  const known = aliases[id] ?? id;
+  const entry = settingsIndex.find((e) => e.id === known);
   return entry ? href(entry) : null;
 }

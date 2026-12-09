@@ -5,6 +5,7 @@ import { keys } from "./keys";
 import { must } from "./must";
 import {
   href,
+  matches,
   rank,
   rowHref,
   search,
@@ -28,15 +29,18 @@ test("a word typed finds a title first, then a section, page or keyword, then a 
 
 test("results come by page, the best page first", () => {
   const found = search("notif");
-  expect(found[0].page).toBe("/settings/inbox");
-  expect(found[0].entries[0].title).toBe("Show notifications");
+  expect(found[0].page).toBe("/settings/notifications");
+  expect(found[0].entries[0].title).toBe("When a task needs you");
   expect(search("bold").map((p) => p.page)).toEqual(["/settings/shortcuts"]);
   expect(search("")).toEqual([]);
 });
 
 test("an entry lands on its row's anchor", () => {
   expect(href(entry("terminalApp"))).toBe("/settings/general#terminal-app");
-  expect(href(entry("accounts"))).toBe("/agents#accounts");
+  expect(href(entry("accounts"))).toBe("/settings/agents#accounts");
+  expect(href(entry("githubConnection"))).toBe(
+    "/settings/apps#github-connection"
+  );
 });
 
 // The index can't name a row the pages don't show: each title is either taken from it (setting="id", setting("id")) or
@@ -73,11 +77,22 @@ test("Shortcuts lists every key in the table", () => {
 });
 
 test("a link by a setting's id opens its page at its row; an unknown id opens none", () => {
-  expect(rowHref("agentBrowsers")).toBe("/settings/browsers#agents-browsers");
+  expect(rowHref("agentBrowsers")).toBe("/settings/browsers#agents-chromes");
   expect(rowHref("terminalApp")).toBe("/settings/general#terminal-app");
-  expect(rowHref("accounts")).toBe("/agents#accounts");
+  expect(rowHref("accounts")).toBe("/settings/agents#accounts");
+  // An id that split keeps landing: links already sent name it.
+  expect(rowHref("notifications")).toBe(
+    "/settings/notifications#when-a-task-needs-you"
+  );
   expect(rowHref("key-everywhere-go-to-a-task-or-page")).toBe(
     "/settings/shortcuts#go-to-a-task-or-page"
   );
   expect(rowHref("noSuchSetting")).toBeNull();
+});
+
+test("a word typed keeps what it starts a word of", () => {
+  expect(matches("chro", ["Agents' Chromes"])).toBe(true);
+  expect(matches("chrome m4", ["Chrome M4", "Agents' Chromes"])).toBe(true);
+  expect(matches("firefox", ["Agents' Chromes", "chrome"])).toBe(false);
+  expect(matches("  ", ["anything"])).toBe(false);
 });

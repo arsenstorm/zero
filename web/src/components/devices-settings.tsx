@@ -11,6 +11,11 @@ import {
   useState,
 } from "react";
 import { encode } from "uqr";
+import {
+  machines as accountMachines,
+  type Machine,
+  session,
+} from "../lib/account";
 import { inApp } from "../lib/app-shell";
 import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
@@ -26,6 +31,7 @@ import { useShape } from "../lib/shape";
 import { provePasskey } from "../lib/terminal";
 import { errorText, useZero, zero } from "../lib/zero";
 
+import { useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { EmptyState } from "./empty-state";
 import { Frame, InlineName, Section } from "./settings";
@@ -103,9 +109,111 @@ const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({
 // A pairing with another Mac to check: `listed` once `tunnel` has shown it, so its leaving there means it ended.
 type Check = MacPairing & { listed?: boolean };
 
-// Settings › Devices: one list of what's linked to zerod: This Mac and the other Macs (on its own page), then the
-// browsers and phones paired with it (this browser first); one Add.
-export function DevicesSettings() {
+// Settings › Your devices: the phones and browsers you use Zero from (this browser first). Settings › Machines: the
+// Macs agents run on (this one, those linked, those in your account not linked here), who may open a terminal on this
+// one, and the tailnet. One page each; the Chromes agents use are Browsers'.
+export const DevicesSettings = () => <Members machines={false} />;
+export const MachinesSettings = () => <Members machines />;
+
+const yours = (d: Device) => d.kind !== "mac" && d.kind !== "extension";
+
+// The machines in your Zero account (where this page has an account server and you're signed in): those not linked to
+// this Mac show on Machines too, so it lists every one.
+function useAccountMachines(wanted: boolean) {
+  const served = useAccountServed();
+  const [list, setList] = useState<Machine[]>([]);
+  useEffect(() => {
+    if (!(wanted && served)) {
+      return;
+    }
+    session()
+      .then((s) => (s ? accountMachines() : []))
+      .then(setList, () => setList([]));
+  }, [wanted, served]);
+  return list;
+}
+
+// The page's rows: Machines' Macs (this one, those linked, those waiting for a check, the account's others), or your
+// phones and browsers.
+const rowsFor = (
+  machines: boolean,
+  devices: Device[],
+  pairings: MacPairing[] | undefined,
+  through: boolean,
+  inAccount: Machine[]
+) =>
+  machines
+    ? withThisOne(
+        [
+          ...deviceRows(devices, true, pairings, undefined, through),
+          ...notLinked(inAccount, devices),
+        ].filter((r) => r.kind === "mac"),
+        through
+      )
+    : deviceRows(devices, true, [], undefined, through).filter(
+        (r) => r.kind !== "mac" && r.kind !== "extension"
+      );
+
+// Machines lists the one Zero runs on even alone (deviceRows names it only beside others).
+const withThisOne = (rows: DeviceRow[], through: boolean): DeviceRow[] =>
+  rows.some((r) => r.id === "me")
+    ? rows
+    : [
+        {
+          id: "me",
+          name: "This machine",
+          kind: "mac",
+          detail: through ? "This page reaches it" : "This page runs on it",
+        },
+        ...rows,
+      ];
+
+// An account's machine is a linked Mac's row when it has that Mac's key or id, or its name.
+const notLinked = (account: Machine[], devices: Device[]): DeviceRow[] =>
+  account
+    .filter(
+      (m) =>
+        !devices.some(
+          (d) =>
+            d.kind === "mac" &&
+            (d.key === m.noise ||
+              d.key === m.mac ||
+              (!!m.name && d.name === m.name))
+        )
+    )
+    .map((m) => ({
+      id: `account:${m.signing}`,
+      name: m.name ?? "A machine",
+      kind: "mac",
+      detail: "In your account · not linked to this Mac",
+    }));
+
+// Each page's words.
+const machineWords = {
+  title: "Machines",
+  add: "Add a Mac",
+  section: "Machines",
+  none: "No machines yet",
+  noneDetail: "Add a Mac for agents to run on.",
+  firstButton: "#machines button",
+  shape: "machines",
+};
+const deviceWords = {
+  title: "Your devices",
+  add: "Add a phone or browser",
+  section: "Phones and browsers",
+  none: "No devices yet",
+  noneDetail: "Add a phone or a browser to reach Zero from it.",
+  firstButton: "#phones-and-browsers button",
+  shape: "devices",
+};
+
+// Your phones and browsers not seen for 30 days, folded into one row (Machines lists every Mac).
+const oldOf = (devices: Device[] | null | undefined, machines: boolean) =>
+  devices && !machines ? notSeenLately(devices).filter(yours) : [];
+
+function Members({ machines }: { machines: boolean }) {
+  const words = machines ? machineWords : deviceWords;
   const status = useZero((s) => s.status);
   const devices = useZero((s) => s.devices);
   const pairings = useZero((s) => s.macPairings);
@@ -136,7 +244,8 @@ export function DevicesSettings() {
     return () => clearInterval(every);
   }, [status]);
   // Add opens everywhere: with no relay a browser extension still pairs here.
-  const old = devices ? notSeenLately(devices) : [];
+  const old = oldOf(devices, machines);
+  const inAccount = useAccountMachines(machines);
   const check = useCallback((p: MacPairing) => {
     setChecking({ ...p, listed: true });
     return setAdding(true);
@@ -166,9 +275,9 @@ export function DevicesSettings() {
     );
     // Its row and its ⋯ go, and focus with them: on to Add device.
     requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>("#in-this-network button")?.focus()
+      document.querySelector<HTMLElement>(words.firstButton)?.focus()
     );
-  }, [removing]);
+  }, [removing, words]);
   const stopRemovingOld = useCallback(() => setRemovingOld(null), []);
   // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
   const runRemoveOld = useCallback(() => {
@@ -200,19 +309,13 @@ export function DevicesSettings() {
   );
   // As many rows as the list had the last time (kept in this browser): what loads lands where the bones were.
   // Those not seen lately fold into one row.
-  const bones = Number(
-    useShape(
-      "devices",
-      devices &&
-        deviceRows(devices, true, pairings, undefined, through).length +
-          (old.length ? 1 : 0),
-      "2"
-    )
-  );
   const listed =
-    devices && deviceRows(devices, true, pairings, undefined, through);
+    devices && rowsFor(machines, devices, pairings, through, inAccount);
+  const bones = Number(
+    useShape(words.shape, listed && listed.length + (old.length ? 1 : 0), "2")
+  );
   return (
-    <Frame error={error} title="Devices">
+    <Frame error={error} title={words.title}>
       {knew ? <KnewKey name={knew} /> : null}
       <Lately />
       <Skeleton
@@ -233,18 +336,14 @@ export function DevicesSettings() {
             accessory={
               <button className={ghost} onClick={add} type="button">
                 <Icon className="size-4" name="plus" />
-                Add device
+                {words.add}
               </button>
             }
-            title="In this network"
+            title={words.section}
           >
             {list.map(line)}
             {!(list.length || old.length) && (
-              <EmptyState
-                detail="Add a phone or a browser to reach Zero from it."
-                row
-                title="No devices yet"
-              />
+              <EmptyState detail={words.noneDetail} row title={words.none} />
             )}
             {old.length > 0 && (
               <li className={`${settingRow} pr-2 pl-4`}>
@@ -286,8 +385,12 @@ export function DevicesSettings() {
           </Section>
         )}
       </Skeleton>
-      <TerminalAccess />
-      <TailscaleSettings />
+      {machines ? (
+        <>
+          <TerminalAccess />
+          <TailscaleSettings />
+        </>
+      ) : null}
       {adding ? (
         <AddDevice
           checking={checking}
@@ -1025,7 +1128,7 @@ function TerminalAccess() {
     ? `${LIST.format(allowed)} may open a terminal on this Mac, each with its own passkey.`
     : "No device may open a terminal on this Mac.";
   return (
-    <Section title="Terminal">
+    <Section title="Terminal on this Mac">
       <li className={allowRow}>
         <span className={rowText}>
           <span className="text-[15px] md:text-sm">{who}</span>

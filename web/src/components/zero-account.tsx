@@ -1690,7 +1690,7 @@ function SignedIn({
       >
         {(loaded) => (
           <div className="flex flex-col gap-8">
-            <Section title="Machines">
+            <Section title="Secret Key on your machines">
               {loaded.machines.map((m) => (
                 <Row
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).

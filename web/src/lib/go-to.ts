@@ -70,7 +70,7 @@ export const places: Target[] = [
   ...Object.entries(pageTitles).map(([id, title]) => ({
     id,
     title,
-    icon: id === "/agents" ? ("robot" as const) : ("gear" as const),
+    icon: id === "/settings/agents" ? ("robot" as const) : ("gear" as const),
   })),
 ].map((p) => ({ ...p, kind: "place" }));
 

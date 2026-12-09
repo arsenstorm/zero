@@ -1,6 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { SlackSettings } from "../components/settings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// Slack is a part of Settings › Apps now.
 export const Route = createFileRoute("/settings/slack")({
-  component: SlackSettings,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/apps", hash: "slack" });
+  },
 });

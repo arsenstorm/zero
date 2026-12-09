@@ -8,7 +8,7 @@ import { ghost, primary } from "./ui/look";
 // Apart from ZeroAccount so New task, on the first screen, doesn't bring the account pages and Settings with it.
 export const accountPage = {
   to: "/settings/account",
-  title: "Zero account",
+  title: "Account",
   icon: "key",
 } as const;
 

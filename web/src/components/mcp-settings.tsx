@@ -160,7 +160,7 @@ export function McpSettings() {
           .join(", ")
       : "Every workspace";
   return (
-    <Frame error={error} retry={retry} title="MCP servers">
+    <Frame error={error} retry={retry} title="Tools">
       {!retry && (
         <Skeleton data={servers} label="Loading the servers" sample={sample}>
           {(listed) => (
@@ -171,7 +171,7 @@ export function McpSettings() {
                   Add server
                 </button>
               }
-              title="Zero's servers"
+              title="MCP servers"
             >
               {listed.map((server) => (
                 <ServerRow

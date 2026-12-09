@@ -527,7 +527,7 @@ export function Sidebar() {
           <Link
             aria-label="Agents"
             className="flex size-11 items-center justify-center rounded-full"
-            to="/agents"
+            to="/settings/agents"
           >
             <Icon className="size-5" name="robot" />
           </Link>

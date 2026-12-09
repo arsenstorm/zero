@@ -1,6 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { InboxSettings } from "../components/settings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// The Inbox's settings are Settings › Notifications now.
 export const Route = createFileRoute("/settings/inbox")({
-  component: InboxSettings,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/notifications" });
+  },
 });

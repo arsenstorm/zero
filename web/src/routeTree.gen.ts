@@ -17,6 +17,7 @@ import { Route as BoardRouteImport } from './routes/board'
 import { Route as DiagRouteImport } from './routes/diag'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
@@ -27,17 +28,24 @@ import { Route as PadsIdRouteImport } from './routes/pads.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAccountRouteImport } from './routes/settings.account'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
+import { Route as SettingsAdvancedRouteImport } from './routes/settings.advanced'
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
+import { Route as SettingsAppsRouteImport } from './routes/settings.apps'
 import { Route as SettingsBrowsersRouteImport } from './routes/settings.browsers'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
+import { Route as SettingsDiskRouteImport } from './routes/settings.disk'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
 import { Route as SettingsInboxRouteImport } from './routes/settings.inbox'
 import { Route as SettingsLinearRouteImport } from './routes/settings.linear'
+import { Route as SettingsMachinesRouteImport } from './routes/settings.machines'
 import { Route as SettingsMcpRouteImport } from './routes/settings.mcp'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
+import { Route as SettingsProjectsRouteImport } from './routes/settings.projects'
 import { Route as SettingsShortcutsRouteImport } from './routes/settings.shortcuts'
 import { Route as SettingsSlackRouteImport } from './routes/settings.slack'
 import { Route as SettingsStorageRouteImport } from './routes/settings.storage'
+import { Route as SettingsToolsRouteImport } from './routes/settings.tools'
 import { Route as SettingsWorkspacesRouteImport } from './routes/settings.workspaces'
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as TIdRouteImport } from './routes/t.$id'
@@ -83,6 +91,11 @@ const NewRoute = NewRouteImport.update({
   path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TerminalRoute = TerminalRouteImport.update({
   id: '/terminal',
   path: '/terminal',
@@ -119,84 +132,119 @@ const PadsIdRoute = PadsIdRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsAccountRoute = SettingsAccountRouteImport.update({
-  id: '/settings/account',
-  path: '/settings/account',
-  getParentRoute: () => rootRouteImport,
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsAccountsRoute = SettingsAccountsRouteImport.update({
-  id: '/settings/accounts',
-  path: '/settings/accounts',
-  getParentRoute: () => rootRouteImport,
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAdvancedRoute = SettingsAdvancedRouteImport.update({
+  id: '/advanced',
+  path: '/advanced',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
-  id: '/settings/agents',
-  path: '/settings/agents',
-  getParentRoute: () => rootRouteImport,
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAppsRoute = SettingsAppsRouteImport.update({
+  id: '/apps',
+  path: '/apps',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsBrowsersRoute = SettingsBrowsersRouteImport.update({
-  id: '/settings/browsers',
-  path: '/settings/browsers',
-  getParentRoute: () => rootRouteImport,
+  id: '/browsers',
+  path: '/browsers',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
-  id: '/settings/devices',
-  path: '/settings/devices',
-  getParentRoute: () => rootRouteImport,
+  id: '/devices',
+  path: '/devices',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsDiskRoute = SettingsDiskRouteImport.update({
+  id: '/disk',
+  path: '/disk',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
-  id: '/settings/general',
-  path: '/settings/general',
-  getParentRoute: () => rootRouteImport,
+  id: '/general',
+  path: '/general',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsGithubRoute = SettingsGithubRouteImport.update({
-  id: '/settings/github',
-  path: '/settings/github',
-  getParentRoute: () => rootRouteImport,
+  id: '/github',
+  path: '/github',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsInboxRoute = SettingsInboxRouteImport.update({
-  id: '/settings/inbox',
-  path: '/settings/inbox',
-  getParentRoute: () => rootRouteImport,
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsLinearRoute = SettingsLinearRouteImport.update({
-  id: '/settings/linear',
-  path: '/settings/linear',
-  getParentRoute: () => rootRouteImport,
+  id: '/linear',
+  path: '/linear',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMachinesRoute = SettingsMachinesRouteImport.update({
+  id: '/machines',
+  path: '/machines',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsMcpRoute = SettingsMcpRouteImport.update({
-  id: '/settings/mcp',
-  path: '/settings/mcp',
-  getParentRoute: () => rootRouteImport,
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsProjectsRoute = SettingsProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsShortcutsRoute = SettingsShortcutsRouteImport.update({
-  id: '/settings/shortcuts',
-  path: '/settings/shortcuts',
-  getParentRoute: () => rootRouteImport,
+  id: '/shortcuts',
+  path: '/shortcuts',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsSlackRoute = SettingsSlackRouteImport.update({
-  id: '/settings/slack',
-  path: '/settings/slack',
-  getParentRoute: () => rootRouteImport,
+  id: '/slack',
+  path: '/slack',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsStorageRoute = SettingsStorageRouteImport.update({
-  id: '/settings/storage',
-  path: '/settings/storage',
-  getParentRoute: () => rootRouteImport,
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsToolsRoute = SettingsToolsRouteImport.update({
+  id: '/tools',
+  path: '/tools',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsWorkspacesRoute = SettingsWorkspacesRouteImport.update({
-  id: '/settings/workspaces',
-  path: '/settings/workspaces',
-  getParentRoute: () => rootRouteImport,
+  id: '/workspaces',
+  path: '/workspaces',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsWorktreesRoute = SettingsWorktreesRouteImport.update({
-  id: '/settings/worktrees',
-  path: '/settings/worktrees',
-  getParentRoute: () => rootRouteImport,
+  id: '/worktrees',
+  path: '/worktrees',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const TIdRoute = TIdRouteImport.update({
   id: '/t/$id',
@@ -218,23 +266,31 @@ export interface FileRoutesByFullPath {
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
   '/loops/$name': typeof LoopsNameRoute
   '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
+  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/projects': typeof SettingsProjectsRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/storage': typeof SettingsStorageRoute
+  '/settings/tools': typeof SettingsToolsRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
@@ -259,17 +315,24 @@ export interface FileRoutesByTo {
   '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
+  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/projects': typeof SettingsProjectsRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/storage': typeof SettingsStorageRoute
+  '/settings/tools': typeof SettingsToolsRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
@@ -289,23 +352,31 @@ export interface FileRoutesById {
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
   '/loops/$name': typeof LoopsNameRoute
   '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/advanced': typeof SettingsAdvancedRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
+  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/projects': typeof SettingsProjectsRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/storage': typeof SettingsStorageRoute
+  '/settings/tools': typeof SettingsToolsRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
@@ -326,23 +397,31 @@ export interface FileRouteTypes {
     | '/diag'
     | '/inbox'
     | '/new'
+    | '/settings'
     | '/terminal'
     | '/later/$id'
     | '/loops/$name'
     | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
+    | '/settings/advanced'
     | '/settings/agents'
+    | '/settings/apps'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/disk'
     | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
+    | '/settings/machines'
     | '/settings/mcp'
+    | '/settings/notifications'
+    | '/settings/projects'
     | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/storage'
+    | '/settings/tools'
     | '/settings/workspaces'
     | '/settings/worktrees'
     | '/t/$id'
@@ -367,17 +446,24 @@ export interface FileRouteTypes {
     | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
+    | '/settings/advanced'
     | '/settings/agents'
+    | '/settings/apps'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/disk'
     | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
+    | '/settings/machines'
     | '/settings/mcp'
+    | '/settings/notifications'
+    | '/settings/projects'
     | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/storage'
+    | '/settings/tools'
     | '/settings/workspaces'
     | '/settings/worktrees'
     | '/t/$id'
@@ -396,23 +482,31 @@ export interface FileRouteTypes {
     | '/diag'
     | '/inbox'
     | '/new'
+    | '/settings'
     | '/terminal'
     | '/later/$id'
     | '/loops/$name'
     | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
+    | '/settings/advanced'
     | '/settings/agents'
+    | '/settings/apps'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/disk'
     | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
+    | '/settings/machines'
     | '/settings/mcp'
+    | '/settings/notifications'
+    | '/settings/projects'
     | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/storage'
+    | '/settings/tools'
     | '/settings/workspaces'
     | '/settings/worktrees'
     | '/t/$id'
@@ -432,31 +526,16 @@ export interface RootRouteChildren {
   DiagRoute: typeof DiagRoute
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
   TerminalRoute: typeof TerminalRoute
   LaterIdRoute: typeof LaterIdRoute
   LoopsNameRoute: typeof LoopsNameRoute
   PadsIdRoute: typeof PadsIdRoute
-  SettingsAccountRoute: typeof SettingsAccountRoute
-  SettingsAccountsRoute: typeof SettingsAccountsRoute
-  SettingsAgentsRoute: typeof SettingsAgentsRoute
-  SettingsBrowsersRoute: typeof SettingsBrowsersRoute
-  SettingsDevicesRoute: typeof SettingsDevicesRoute
-  SettingsGeneralRoute: typeof SettingsGeneralRoute
-  SettingsGithubRoute: typeof SettingsGithubRoute
-  SettingsInboxRoute: typeof SettingsInboxRoute
-  SettingsLinearRoute: typeof SettingsLinearRoute
-  SettingsMcpRoute: typeof SettingsMcpRoute
-  SettingsShortcutsRoute: typeof SettingsShortcutsRoute
-  SettingsSlackRoute: typeof SettingsSlackRoute
-  SettingsStorageRoute: typeof SettingsStorageRoute
-  SettingsWorkspacesRoute: typeof SettingsWorkspacesRoute
-  SettingsWorktreesRoute: typeof SettingsWorktreesRoute
   TIdRoute: typeof TIdRoute
   WorkspacesNewRoute: typeof WorkspacesNewRoute
   LaterIndexRoute: typeof LaterIndexRoute
   LoopsIndexRoute: typeof LoopsIndexRoute
   PadsIndexRoute: typeof PadsIndexRoute
-  SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -517,6 +596,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terminal': {
       id: '/terminal'
       path: '/terminal'
@@ -568,115 +654,164 @@ declare module '@tanstack/react-router' {
     }
     '/settings/': {
       id: '/settings/'
-      path: '/settings'
+      path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/account': {
       id: '/settings/account'
-      path: '/settings/account'
+      path: '/account'
       fullPath: '/settings/account'
       preLoaderRoute: typeof SettingsAccountRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/accounts': {
       id: '/settings/accounts'
-      path: '/settings/accounts'
+      path: '/accounts'
       fullPath: '/settings/accounts'
       preLoaderRoute: typeof SettingsAccountsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/advanced': {
+      id: '/settings/advanced'
+      path: '/advanced'
+      fullPath: '/settings/advanced'
+      preLoaderRoute: typeof SettingsAdvancedRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/agents': {
       id: '/settings/agents'
-      path: '/settings/agents'
+      path: '/agents'
       fullPath: '/settings/agents'
       preLoaderRoute: typeof SettingsAgentsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/apps': {
+      id: '/settings/apps'
+      path: '/apps'
+      fullPath: '/settings/apps'
+      preLoaderRoute: typeof SettingsAppsRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/browsers': {
       id: '/settings/browsers'
-      path: '/settings/browsers'
+      path: '/browsers'
       fullPath: '/settings/browsers'
       preLoaderRoute: typeof SettingsBrowsersRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/devices': {
       id: '/settings/devices'
-      path: '/settings/devices'
+      path: '/devices'
       fullPath: '/settings/devices'
       preLoaderRoute: typeof SettingsDevicesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/disk': {
+      id: '/settings/disk'
+      path: '/disk'
+      fullPath: '/settings/disk'
+      preLoaderRoute: typeof SettingsDiskRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/general': {
       id: '/settings/general'
-      path: '/settings/general'
+      path: '/general'
       fullPath: '/settings/general'
       preLoaderRoute: typeof SettingsGeneralRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/github': {
       id: '/settings/github'
-      path: '/settings/github'
+      path: '/github'
       fullPath: '/settings/github'
       preLoaderRoute: typeof SettingsGithubRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/inbox': {
       id: '/settings/inbox'
-      path: '/settings/inbox'
+      path: '/inbox'
       fullPath: '/settings/inbox'
       preLoaderRoute: typeof SettingsInboxRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/linear': {
       id: '/settings/linear'
-      path: '/settings/linear'
+      path: '/linear'
       fullPath: '/settings/linear'
       preLoaderRoute: typeof SettingsLinearRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/machines': {
+      id: '/settings/machines'
+      path: '/machines'
+      fullPath: '/settings/machines'
+      preLoaderRoute: typeof SettingsMachinesRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/mcp': {
       id: '/settings/mcp'
-      path: '/settings/mcp'
+      path: '/mcp'
       fullPath: '/settings/mcp'
       preLoaderRoute: typeof SettingsMcpRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/projects': {
+      id: '/settings/projects'
+      path: '/projects'
+      fullPath: '/settings/projects'
+      preLoaderRoute: typeof SettingsProjectsRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/shortcuts': {
       id: '/settings/shortcuts'
-      path: '/settings/shortcuts'
+      path: '/shortcuts'
       fullPath: '/settings/shortcuts'
       preLoaderRoute: typeof SettingsShortcutsRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/slack': {
       id: '/settings/slack'
-      path: '/settings/slack'
+      path: '/slack'
       fullPath: '/settings/slack'
       preLoaderRoute: typeof SettingsSlackRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/storage': {
       id: '/settings/storage'
-      path: '/settings/storage'
+      path: '/storage'
       fullPath: '/settings/storage'
       preLoaderRoute: typeof SettingsStorageRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/tools': {
+      id: '/settings/tools'
+      path: '/tools'
+      fullPath: '/settings/tools'
+      preLoaderRoute: typeof SettingsToolsRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/workspaces': {
       id: '/settings/workspaces'
-      path: '/settings/workspaces'
+      path: '/workspaces'
       fullPath: '/settings/workspaces'
       preLoaderRoute: typeof SettingsWorkspacesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/settings/worktrees': {
       id: '/settings/worktrees'
-      path: '/settings/worktrees'
+      path: '/worktrees'
       fullPath: '/settings/worktrees'
       preLoaderRoute: typeof SettingsWorktreesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/t/$id': {
       id: '/t/$id'
@@ -695,6 +830,62 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface SettingsRouteChildren {
+  SettingsAccountRoute: typeof SettingsAccountRoute
+  SettingsAccountsRoute: typeof SettingsAccountsRoute
+  SettingsAdvancedRoute: typeof SettingsAdvancedRoute
+  SettingsAgentsRoute: typeof SettingsAgentsRoute
+  SettingsAppsRoute: typeof SettingsAppsRoute
+  SettingsBrowsersRoute: typeof SettingsBrowsersRoute
+  SettingsDevicesRoute: typeof SettingsDevicesRoute
+  SettingsDiskRoute: typeof SettingsDiskRoute
+  SettingsGeneralRoute: typeof SettingsGeneralRoute
+  SettingsGithubRoute: typeof SettingsGithubRoute
+  SettingsInboxRoute: typeof SettingsInboxRoute
+  SettingsLinearRoute: typeof SettingsLinearRoute
+  SettingsMachinesRoute: typeof SettingsMachinesRoute
+  SettingsMcpRoute: typeof SettingsMcpRoute
+  SettingsNotificationsRoute: typeof SettingsNotificationsRoute
+  SettingsProjectsRoute: typeof SettingsProjectsRoute
+  SettingsShortcutsRoute: typeof SettingsShortcutsRoute
+  SettingsSlackRoute: typeof SettingsSlackRoute
+  SettingsStorageRoute: typeof SettingsStorageRoute
+  SettingsToolsRoute: typeof SettingsToolsRoute
+  SettingsWorkspacesRoute: typeof SettingsWorkspacesRoute
+  SettingsWorktreesRoute: typeof SettingsWorktreesRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAccountRoute: SettingsAccountRoute,
+  SettingsAccountsRoute: SettingsAccountsRoute,
+  SettingsAdvancedRoute: SettingsAdvancedRoute,
+  SettingsAgentsRoute: SettingsAgentsRoute,
+  SettingsAppsRoute: SettingsAppsRoute,
+  SettingsBrowsersRoute: SettingsBrowsersRoute,
+  SettingsDevicesRoute: SettingsDevicesRoute,
+  SettingsDiskRoute: SettingsDiskRoute,
+  SettingsGeneralRoute: SettingsGeneralRoute,
+  SettingsGithubRoute: SettingsGithubRoute,
+  SettingsInboxRoute: SettingsInboxRoute,
+  SettingsLinearRoute: SettingsLinearRoute,
+  SettingsMachinesRoute: SettingsMachinesRoute,
+  SettingsMcpRoute: SettingsMcpRoute,
+  SettingsNotificationsRoute: SettingsNotificationsRoute,
+  SettingsProjectsRoute: SettingsProjectsRoute,
+  SettingsShortcutsRoute: SettingsShortcutsRoute,
+  SettingsSlackRoute: SettingsSlackRoute,
+  SettingsStorageRoute: SettingsStorageRoute,
+  SettingsToolsRoute: SettingsToolsRoute,
+  SettingsWorkspacesRoute: SettingsWorkspacesRoute,
+  SettingsWorktreesRoute: SettingsWorktreesRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
@@ -704,31 +895,16 @@ const rootRouteChildren: RootRouteChildren = {
   DiagRoute: DiagRoute,
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
+  SettingsRoute: SettingsRouteWithChildren,
   TerminalRoute: TerminalRoute,
   LaterIdRoute: LaterIdRoute,
   LoopsNameRoute: LoopsNameRoute,
   PadsIdRoute: PadsIdRoute,
-  SettingsAccountRoute: SettingsAccountRoute,
-  SettingsAccountsRoute: SettingsAccountsRoute,
-  SettingsAgentsRoute: SettingsAgentsRoute,
-  SettingsBrowsersRoute: SettingsBrowsersRoute,
-  SettingsDevicesRoute: SettingsDevicesRoute,
-  SettingsGeneralRoute: SettingsGeneralRoute,
-  SettingsGithubRoute: SettingsGithubRoute,
-  SettingsInboxRoute: SettingsInboxRoute,
-  SettingsLinearRoute: SettingsLinearRoute,
-  SettingsMcpRoute: SettingsMcpRoute,
-  SettingsShortcutsRoute: SettingsShortcutsRoute,
-  SettingsSlackRoute: SettingsSlackRoute,
-  SettingsStorageRoute: SettingsStorageRoute,
-  SettingsWorkspacesRoute: SettingsWorkspacesRoute,
-  SettingsWorktreesRoute: SettingsWorktreesRoute,
   TIdRoute: TIdRoute,
   WorkspacesNewRoute: WorkspacesNewRoute,
   LaterIndexRoute: LaterIndexRoute,
   LoopsIndexRoute: LoopsIndexRoute,
   PadsIndexRoute: PadsIndexRoute,
-  SettingsIndexRoute: SettingsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

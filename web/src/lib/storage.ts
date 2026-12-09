@@ -51,9 +51,9 @@ export const kindNames: Record<
   string,
   [title: string, one: string, many: string]
 > = {
-  transcripts: ["Live tasks", "task's folder", "tasks' folders"],
+  transcripts: ["Live tasks' records", "task's folder", "tasks' folders"],
   archived: [
-    "Archived tasks",
+    "Archived tasks' records",
     "archived task's folder",
     "archived tasks' folders",
   ],

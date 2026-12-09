@@ -25,7 +25,7 @@ export function NoAccount() {
       <Link
         className={`${primary} flex shrink-0 items-center`}
         hash="accounts"
-        to="/agents"
+        to="/settings/agents"
       >
         Add account
       </Link>

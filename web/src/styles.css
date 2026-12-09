@@ -473,6 +473,30 @@ a[x-apple-data-detectors] {
     transparent
   );
 }
+/* Settings' search (settings-search.tsx): every page a part, and only what matches. A row shows when it matches or
+   its section or part does; a section when it or a row in it does; a part when anything in it does; a part's other
+   words (notes, steps) only when the part itself matches. */
+.filtering li:not([data-match], [data-match] li) {
+  display: none;
+}
+.filtering section:not([data-match], [data-match] section, :has([data-match])) {
+  display: none;
+}
+.filtering
+  [data-part]:not([data-match], [data-match] [data-part], :has([data-match])) {
+  display: none;
+}
+.filtering
+  [data-part]:not([data-match], [data-match] [data-part])
+  > :not(h2, section, :has(section, [data-match])) {
+  display: none;
+}
+.no-match {
+  display: none;
+}
+.filtering:not(:has([data-match])) > .no-match {
+  display: block;
+}
 /* A setting a search opened: lit, then fading back (settings.tsx's useLit). A shadow of the same fill widens it past the
    row's flat edges without moving its text. */
 @keyframes lit {

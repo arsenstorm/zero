@@ -1,6 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { WorkspacesSettings } from "../components/settings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// Workspaces are Settings › Projects now.
 export const Route = createFileRoute("/settings/workspaces")({
-  component: WorkspacesSettings,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/projects" });
+  },
 });

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import {
   type Appearance,
@@ -18,6 +19,7 @@ import { setSuggestsFiles, suggestsFiles } from "../lib/suggest";
 import { withKeys } from "../lib/with-keys";
 import { zero } from "../lib/zero";
 import {
+  AgentInternals,
   Choice,
   Frame,
   Row,
@@ -29,7 +31,7 @@ import {
 import { control } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
-// Settings › General: how this browser shows Zero, where its tasks open, and Zero's restart.
+// Settings › General: how this browser shows Zero and where its tasks open.
 // The guard's own reload past every cache (public/guard.js: the console's /refresh, else a fresh address).
 const freshPage = () =>
   window.zeroGuard ? window.zeroGuard.reload() : location.reload();
@@ -47,8 +49,6 @@ export function GeneralSettings() {
     setPausedSend(choice);
     setPaused(choice);
   }, []);
-  const [restarting, setRestarting] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
   const choose = useCallback((a: Appearance) => {
     setAppearance(a);
     setChosen(a);
@@ -57,21 +57,9 @@ export function GeneralSettings() {
     (terminal: string) => change({ terminal }),
     [change]
   );
-  const restart = useCallback(() => {
-    setRestarting(true);
-    setRefused(null);
-    zero
-      .restart()
-      .catch((e) => setRefused(restartRefused(e)))
-      .finally(() => setRestarting(false));
-  }, []);
   return (
-    <Frame
-      error={error ?? refused}
-      retry={error ? retry : undefined}
-      title="General"
-    >
-      <Section title="Appearance">
+    <Frame error={error} retry={retry} title="General">
+      <Section title="Look">
         <Row setting="theme">
           <Choice
             choices={appearances}
@@ -84,15 +72,7 @@ export function GeneralSettings() {
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
           {(loaded) => (
-            <Section title="Tasks">
-              <Row setting="terminalApp">
-                <TextSetting
-                  kept={loaded.terminal ?? ""}
-                  label={setting("terminalApp").title}
-                  placeholder={loaded.terminalApp}
-                  save={saveTerminal}
-                />
-              </Row>
+            <Section title="Typing and opening">
               <Row setting="suggestFiles">
                 <Switch
                   label={setting("suggestFiles").title}
@@ -108,12 +88,48 @@ export function GeneralSettings() {
                   value={paused}
                 />
               </Row>
+              <Row setting="terminalApp">
+                <TextSetting
+                  kept={loaded.terminal ?? ""}
+                  label={setting("terminalApp").title}
+                  placeholder={loaded.terminalApp}
+                  save={saveTerminal}
+                />
+              </Row>
+              <Row setting="shortcuts">
+                <Link className={control} to="/settings/shortcuts">
+                  Show
+                </Link>
+              </Row>
             </Section>
           )}
         </Skeleton>
       )}
-      {/* The Mac restarts zerod from Settings › General's Health, at once: here, zerod, on the same port. */}
-      <Section title="Health">
+    </Frame>
+  );
+}
+
+// Settings › Advanced: repair (the Mac's Health: zerod restarted at once, on the same port; the page past every
+// cache), then what agents do that few change.
+export function AdvancedSettings() {
+  const { settings, error, change, retry } = useSettings();
+  const [restarting, setRestarting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const restart = useCallback(() => {
+    setRestarting(true);
+    setRefused(null);
+    zero
+      .restart()
+      .catch((e) => setRefused(restartRefused(e)))
+      .finally(() => setRestarting(false));
+  }, []);
+  return (
+    <Frame
+      error={error ?? refused}
+      retry={error ? retry : undefined}
+      title="Advanced"
+    >
+      <Section title="Repair">
         <Row setting="restart">
           <button
             className={control}
@@ -130,11 +146,15 @@ export function GeneralSettings() {
           </button>
         </Row>
       </Section>
+      {!retry && (
+        <Skeleton data={settings} label="Loading the settings" sample={{}}>
+          {(loaded) => <AgentInternals change={change} settings={loaded} />}
+        </Skeleton>
+      )}
     </Frame>
   );
 }
 
-// Settings › Keyboard shortcuts: the keys from where they're bound (lib/keys.ts, the pads' formatting table).
 export function ShortcutsSettings() {
   return (
     <Frame title="Keyboard shortcuts">

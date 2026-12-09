@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Accounts moved to the Agents page.
+// Accounts are Settings › Agents' now.
 export const Route = createFileRoute("/settings/accounts")({
   beforeLoad: () => {
-    throw redirect({ to: "/agents", hash: "accounts" });
+    throw redirect({ to: "/settings/agents", hash: "accounts" });
   },
 });

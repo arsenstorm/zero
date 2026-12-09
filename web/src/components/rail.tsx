@@ -59,11 +59,12 @@ function markedAt(path: string, current: string) {
   if (path.startsWith("/inbox")) {
     return "inbox";
   }
+  // Settings › Agents is where the usage ring opens: the ring is marked there.
+  if (path === "/settings/agents") {
+    return "agents";
+  }
   if (path.startsWith("/settings")) {
     return "settings";
-  }
-  if (path === "/agents") {
-    return "agents";
   }
   return path === "/workspaces/new" ? "new" : `workspace:${current}`;
 }
@@ -574,7 +575,7 @@ function RailUsage() {
         onClick={close}
         onFocus={focused}
         onPointerDown={openOnPress}
-        to="/agents"
+        to="/settings/agents"
       >
         <UsageRing cli={first.signin.cli} now={now} usage={first.usage} />
       </Link>

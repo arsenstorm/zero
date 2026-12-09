@@ -16,7 +16,7 @@ import {
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
 import { EmptyState } from "./empty-state";
-import { Frame, Row, Section } from "./settings";
+import { Frame, Parts, Row, Section } from "./settings";
 import { control } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
@@ -194,7 +194,7 @@ export function StorageSettings() {
     [clear, clearing]
   );
   return (
-    <Frame error={error} title="Storage">
+    <Frame error={error} title="Zero's own files">
       <Skeleton
         data={data?.kinds.length ? data : undefined}
         label="Counting what Zero keeps"
@@ -363,7 +363,7 @@ export function WorktreesSettings() {
     firstShape
   );
   return (
-    <Frame error={error} title="Worktrees">
+    <Frame error={error} title="Project copies">
       <Skeleton
         data={shown}
         label="Finding the worktrees"
@@ -410,6 +410,22 @@ export function WorktreesSettings() {
           run={runRemove}
         />
       ) : null}
+    </Frame>
+  );
+}
+
+// Settings › Disk space: what each clear removes, apart: Zero's own files (tasks' records, snapshots, files sent,
+// pictures, logs), then the copies of projects that tasks ran in (worktrees), each removed on its own.
+export function DiskSettings() {
+  return (
+    <Frame title="Disk space">
+      <Parts
+        parts={[
+          ["Zero's own files", StorageSettings],
+          ["Project copies", WorktreesSettings],
+        ]}
+        path="/settings/disk"
+      />
     </Frame>
   );
 }

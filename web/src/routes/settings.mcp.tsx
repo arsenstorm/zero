@@ -1,6 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { McpSettings } from "../components/mcp-settings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// MCP servers are Settings › Tools now.
 export const Route = createFileRoute("/settings/mcp")({
-  component: McpSettings,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/tools" });
+  },
 });

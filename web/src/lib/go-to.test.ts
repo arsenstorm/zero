@@ -49,7 +49,7 @@ test("nothing typed: all of it, tasks first", () => {
 
 test("typed: as Settings' search matches, tasks before places, the best first", () => {
   const ids = (q: string) => find(targets, q).map((t) => t.id);
-  expect(ids("inbox")).toEqual(["a", "/inbox", "/settings/inbox"]);
+  expect(ids("inbox")).toEqual(["a", "/inbox"]);
   expect(ids("set gen")).toEqual(["/settings/general"]);
   expect(ids("scr")).toEqual(["/pads"]);
   expect(ids("zzz")).toEqual([]);
