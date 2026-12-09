@@ -301,6 +301,7 @@ asks.push({
   terms:
     "Runs as you, outside the task's limits, in /Users/sam/Documents/work/shop. Its output goes to the task: the task can do and read what you can.",
   options: ["Run", "Reject", "Something else…"],
+  review: "Not one plain command: Zero asks you about every one of these",
   state: "waiting",
   output: "",
   agent: { name: "zerod-s-dark", host: "mac" },
@@ -317,6 +318,11 @@ session("s-spec", "Fix the flaky checkout spec", "working", [
     minutes(17)
   ),
   command("f2", "bin/rspec spec/checkout_spec.rb --seed 4821", minutes(15)),
+  user(
+    "f2z",
+    "<!-- from: zero -->\nZero ran your command ask-ruled (`bin/rspec spec/checkout_spec.rb --seed 4821`) without a card (Ran by your rule `bin/rspec`). It succeeded (exit 0). Last of its output:\n```\n12 examples, 0 failures\n```",
+    minutes(15)
+  ),
   agent(
     "f3",
     "It's a race on the cart's total: the spec reads it before the recalculation lands. The fix is on the branch.",
@@ -378,6 +384,41 @@ asks.push({
     "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
   agent: { name: "zerod-s-held", host: "mac" },
   createdAt: iso(minutes(8)),
+});
+// A plain run Zero's reviewer turned down (inbox.rs `review`): its card offers a rule for its first words.
+asks.push({
+  id: "ask-plain",
+  kind: "run",
+  title: "Run a command",
+  body: "To run the checkout spec with the fix.",
+  command: "bench run spec/checkout_spec.rb --seed 4821",
+  terms:
+    "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  review:
+    "Zero's reviewer: it runs a script from the task's own folder, which the agent may have written",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-spec", host: "mac" },
+  createdAt: iso(minutes(2)),
+});
+// One Zero ran by the user's rule, no card (inbox.rs `review`): the Inbox's Answered list and the task's line say so.
+asks.push({
+  id: "ask-ruled",
+  kind: "run",
+  title: "Run a command",
+  body: "",
+  command: "bin/rspec spec/checkout_spec.rb --seed 4821",
+  options: ["Run", "Reject", "Something else…"],
+  approvedBy: "rule",
+  answer: "Ran by your rule `bin/rspec`",
+  choice: 0,
+  state: "answered",
+  exitCode: 0,
+  output: "12 examples, 0 failures\n",
+  agent: { name: "zerod-s-spec", host: "mac" },
+  createdAt: iso(minutes(15)),
+  answeredAt: iso(minutes(15)),
 });
 // One that prints, takes a while and fails: a run's whole life, and its line in the conversation once it ends.
 asks.push({
@@ -3131,6 +3172,11 @@ function endSignIn(
 // zerod's settings (server.rs Settings): a few set, the rest unset (zerod's defaults). configure keeps each field not
 // given; the write switches are kept apart (vault.rs), and stuck is taken whole (a field left out is its default).
 const settings: Json = {
+  // The user's rules for commands (run_rules.rs), in the vault beside the write switches.
+  runRules: {
+    run: [{ words: "bin/rspec" }, { words: "git log", workspace: "zero" }],
+    ask: [{ words: "git push" }],
+  },
   takeBack: 2,
   ttl: 3600,
   plainAnswers: true,
@@ -3316,6 +3362,29 @@ const settingKeys = [
   "plainAnswers",
   "git",
 ];
+// As run_rules.rs `checked`: spaces collapsed, empty rules dropped, at most 200 of each in 200 characters.
+interface MockRule {
+  words: string;
+  workspace?: string;
+}
+const SPACES = /\s+/u;
+function checkedRules(given: Json) {
+  const tidy = (rules: unknown, kind: string) => {
+    const kept = ((rules as MockRule[] | undefined) ?? [])
+      .map((r) => ({
+        ...r,
+        words: String(r.words).trim().split(SPACES).join(" "),
+      }))
+      .filter((r) => r.words);
+    if (kept.length > 200 || kept.some((r) => r.words.length > 200)) {
+      throw new Error(
+        `At most 200 ${kind} rules, each a command's first words in 200 characters`
+      );
+    }
+    return kept;
+  };
+  return { ask: tidy(given.ask, "ask"), run: tidy(given.run, "run") };
+}
 const stuckDefaults = {
   when: "tell",
   hungMinutes: 3,
@@ -4623,6 +4692,9 @@ export const ops: Record<
     ],
   }),
   configure: (_ws, r) => {
+    if (r.runRules !== undefined) {
+      settings.runRules = checkedRules(r.runRules as Json);
+    }
     for (const key of settingKeys) {
       if (r[key] !== undefined) {
         settings[key] =

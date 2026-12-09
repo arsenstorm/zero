@@ -1,6 +1,7 @@
 // Settings a browser reads and sets in zerod: zerod's own (server.rs Settings, `settings` and `configure`), its MCP
 // servers (mcp_servers.rs) and its connections (server/integrations.rs). What the Mac keeps in its own defaults (the
 // bar, the hot key, notifications) isn't zerod's, so it isn't here. Pure: the calls are zero.ts's.
+import type { RunRules } from "./run-rules";
 import type { Provider } from "./zero";
 
 const NEEDS_QUOTES = /[\s"']/u;
@@ -59,6 +60,8 @@ export interface ZeroSettings {
   // A command printing where tasks run by ticket.
   places?: string;
   plainAnswers?: boolean;
+  // The user's rules for agents' commands; null while Zero's vault can't be read (run_rules.rs).
+  runRules?: RunRules | null;
   // Whether agents may post to Slack, change Linear (each still approved by the user).
   slackPosts?: boolean;
   stuck?: Partial<Stuck>;

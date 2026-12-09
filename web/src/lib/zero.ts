@@ -17,6 +17,7 @@ import { type Accounts, accountsOf } from "./rail";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
 import { closedWords, FORGOTTEN, relayLimit } from "./remote-link";
 import type { RewindPreview, Rewound } from "./rewind";
+import { type RunRule, withRunRule } from "./run-rules";
 import type {
   CustomModel,
   Device,
@@ -320,6 +321,8 @@ export interface Ask {
   answer?: string | null;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
+  // A run Zero ran without a card: by the user's rule or Zero's reviewer; its answer says which ("Ran by your rule …").
+  approvedBy?: "rule" | "reviewer" | null;
   // A running run's sudo waiting for the user's password: zerod's words over a password field (runPassword).
   askpass?: string | null;
   body: string;
@@ -345,6 +348,8 @@ export interface Ask {
   output?: string;
   // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
   request?: string | null;
+  // A run's card: why Zero didn't run it without one (the user's rule, or what its reviewer said).
+  review?: string | null;
   state: AskState;
   status?: string | null;
   // A run's terms, in zerod's own words: where it runs and where its output goes.
@@ -3196,17 +3201,32 @@ class Zero {
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
   readonly seen = new Map<string, string>();
 
-  // A pick that runs (Run, or Run and allow its kind for the task: inbox.rs ALLOW_FOR_TASK) keeps its card in view.
+  // A pick that runs (Run) keeps its card in view.
   choose = (ask: string, option: number) => {
     const picked = this.truth.asks.find((a) => a.id === ask);
-    if (
-      picked?.kind === "run" &&
-      (option === 0 ||
-        picked.options[option] === "Run, and allow the same for this task")
-    ) {
+    if (picked?.kind === "run" && option === 0) {
       this.keepRun(ask);
     }
     return this.answering(ask, this.call("choose", { ask, option }), true);
+  };
+  // "Always run commands starting with …": the rule added to the rules as zerod has them now (configure replaces the
+  // list), then the run approved. Refused, nothing is answered.
+  alwaysRun = async (ask: string, rule: RunRule) => {
+    await this.loadSettings();
+    const rules = this.truth.settings?.runRules;
+    if (rules === null) {
+      throw new Error("Zero can't read your rules for commands now.");
+    }
+    try {
+      await this.configure({
+        runRules: withRunRule(rules ?? { ask: [], run: [] }, rule),
+      });
+    } catch (e) {
+      throw new Error(`Zero couldn't keep the rule: ${errorText(e)}`, {
+        cause: e,
+      });
+    }
+    return this.choose(ask, 0);
   };
   // An answer's card goes at once (zero.guess); refused, it comes back saying why.
   private answering<T>(id: string, run: Promise<T>, held = false) {

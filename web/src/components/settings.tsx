@@ -151,13 +151,13 @@ export const groups = [
   },
   {
     title: "Agents",
-    // Commands (the agents' rules for commands) slots in after Tools.
     pages: [
       page("/settings/agents", "robot"),
       page("/settings/machines", "monitor"),
       page("/settings/browsers", "globe"),
       page("/settings/apps", "plug"),
       page("/settings/tools", "layers"),
+      page("/settings/commands", "terminal"),
       page("/settings/projects", "folder"),
     ],
   },

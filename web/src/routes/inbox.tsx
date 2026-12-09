@@ -81,10 +81,16 @@ function ended(ask: Ask) {
     return "Timed out";
   }
   if (ask.kind === "run") {
-    return ask.exitCode ? `Ran, exited ${ask.exitCode}` : "Ran";
+    const ran = ranBy[ask.approvedBy ?? ""] ?? "Ran";
+    return ask.exitCode ? `${ran}, exited ${ask.exitCode}` : ran;
   }
   return null;
 }
+// A run Zero ran without a card: who ran it, its whole line (the ask's answer) on hover.
+const ranBy: Record<string, string> = {
+  rule: "Ran by your rule",
+  reviewer: "Ran by Zero's reviewer",
+};
 
 // Every task's open asks in one place, as the Mac's Inbox page: a table of them, one opened to answer in place
 // (the first until another is picked). Answered, it leaves and the next one opens. Its sidebar picks the list.
@@ -125,7 +131,14 @@ function InboxPage() {
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
                       {ended(ask) && (
-                        <span className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-[12px] md:text-xs">
+                        <span
+                          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-[12px] md:text-xs"
+                          title={
+                            ask.approvedBy
+                              ? (ask.answer ?? undefined)
+                              : undefined
+                          }
+                        >
                           {ended(ask)}
                         </span>
                       )}

@@ -109,7 +109,14 @@ import {
 import { FileTile, PlayMark } from "./file-tile";
 import { MessageActions, MessageRowMenu, Quoting } from "./message-menu";
 import { MessageRail } from "./message-rail";
-import { Linked, OpenImage, PictureFrom, Prose, RefsFor } from "./prose";
+import {
+  Linked,
+  OpenImage,
+  PictureFrom,
+  Prose,
+  RefsFor,
+  Ticked,
+} from "./prose";
 import { StatePill } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon, type IconName } from "./ui/icon";
@@ -1954,6 +1961,11 @@ function AskLine({
           />
         ) : null}
       </button>
+      {notice.by ? (
+        <p className="text-faint pl-5.5 text-[13px] text-pretty wrap-anywhere">
+          <Ticked text={notice.by} />
+        </p>
+      ) : null}
       {paths.length ? <AnswerFiles paths={paths} /> : null}
       {open && output ? (
         <figure aria-label={notice.command ? "Output" : undefined}>

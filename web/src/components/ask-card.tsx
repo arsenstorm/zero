@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -17,6 +18,7 @@ import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
 import { coarsePointer, narrow, reducedMotion } from "../lib/media";
+import { firstWords } from "../lib/run-rules";
 import { FILES, withFiles } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
@@ -31,7 +33,7 @@ import {
   useFileDrop,
 } from "./attachments";
 import { LinearChange, LinearTitle } from "./linear-write";
-import { Linked, RefsFor } from "./prose";
+import { Linked, RefsFor, Ticked } from "./prose";
 import { Icon } from "./ui/icon";
 import { button, field, primary, wordLink } from "./ui/look";
 import { Spinner } from "./ui/spinner";
@@ -537,17 +539,21 @@ export function One({
   // A Linear write says itself (LinearChange): zerod's sentence would say it twice.
   const body = ask.linear ? "" : ask.body;
 
+  const always = useAlways(ask);
   const pick = useCallback(
     (index: number) => {
       if (picked !== null) {
         return;
+      }
+      if (always && index === ask.options.length) {
+        return act(index, () => zero.alwaysRun(ask.id, always));
       }
       if (wantsWords(ask.options[index])) {
         return setTyping(index);
       }
       act(index, () => zero.choose(ask.id, index));
     },
-    [picked, ask, act]
+    [picked, ask, act, always]
   );
 
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away. Its
@@ -586,6 +592,7 @@ export function One({
         )}
         <Foot
           act={act}
+          always={always?.words}
           ask={ask}
           docked={docked}
           fold={fold}
@@ -748,7 +755,14 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
           >
             <Icon className="size-4" name="lock" />
           </span>
-          {ask.terms}
+          <span className="flex flex-col gap-1">
+            {ask.terms}
+            {ask.review ? (
+              <span className="text-muted">
+                <Ticked text={ask.review} />
+              </span>
+            ) : null}
+          </span>
         </p>
       )}
       {ask.output ? <Folded text={ask.output} title="Output" /> : null}
@@ -786,6 +800,8 @@ function Call({ text }: { text: string }) {
 
 interface FootProps {
   act: Act;
+  // A plain run's first words: "Always run commands starting with" them, a row after Run.
+  always?: string;
   ask: Ask;
   docked?: boolean;
   // The box for words folded back to its row.
@@ -818,7 +834,15 @@ function DockedFoot(props: FootProps) {
       {ask.kind === "run" && ask.terms ? (
         <p className="text-muted flex items-start gap-1.5 text-xs text-pretty wrap-anywhere">
           {lock}
-          {ask.terms}
+          <span>
+            {ask.terms}
+            {ask.review ? (
+              <>
+                {" "}
+                <Ticked text={ask.review} />
+              </>
+            ) : null}
+          </span>
         </p>
       ) : null}
       <Options {...props} />
@@ -836,7 +860,16 @@ function useTyped(id: string, typing: number | null, act: Act) {
 }
 
 // An ask's options as rows, the one that asks for words open into its box; none, a reply box.
-function Options({ ask, typing, picked, act, pick, keyed, fold }: FootProps) {
+function Options({
+  ask,
+  typing,
+  picked,
+  act,
+  pick,
+  keyed,
+  fold,
+  always,
+}: FootProps) {
   const { id, device } = ask;
   // Its files kept on the machine the ask's task runs on.
   const upload = useCallback(
@@ -860,56 +893,90 @@ function Options({ ask, typing, picked, act, pick, keyed, fold }: FootProps) {
       </div>
     );
   }
-  return (
-    <ol className={rows}>
-      {ask.options.map((option, index) =>
-        typing === index ? (
-          <li key={option}>
-            <Words
-              busy={picked === index}
-              fold={fold}
-              number={keyed ? index + 1 : undefined}
-              onSend={sendTyped}
-              opened
-              placeholder={plain(option)}
-              upload={upload}
-            />
-          </li>
-        ) : (
-          <li key={option}>
-            <Row
-              carry={carriesFocus(ask)}
-              index={index}
-              keyed={keyed}
-              pick={pick}
-              picked={picked}
-              words={wantsWords(option)}
-            >
-              {/* An option that asks for words reads as its box's placeholder: picked, the box takes its place. */}
-              <span
-                className={
-                  wantsWords(option)
-                    ? "text-muted"
-                    : "flex items-center gap-1.5 font-medium"
-                }
-              >
-                {plain(option)}
-                {recommended(ask, index) ? (
-                  <span className="bg-green/10 text-green rounded-full px-1.5 text-[11px] leading-4 font-semibold">
-                    Recommended
-                  </span>
-                ) : null}
+  const items = ask.options.map((option, index) =>
+    typing === index ? (
+      <li key={option}>
+        <Words
+          busy={picked === index}
+          fold={fold}
+          number={keyed ? index + 1 : undefined}
+          onSend={sendTyped}
+          opened
+          placeholder={plain(option)}
+          upload={upload}
+        />
+      </li>
+    ) : (
+      <li key={option}>
+        <Row
+          carry={carriesFocus(ask)}
+          index={index}
+          keyed={keyed}
+          pick={pick}
+          picked={picked}
+          words={wantsWords(option)}
+        >
+          {/* An option that asks for words reads as its box's placeholder: picked, the box takes its place. */}
+          <span
+            className={
+              wantsWords(option)
+                ? "text-muted"
+                : "flex items-center gap-1.5 font-medium"
+            }
+          >
+            {plain(option)}
+            {recommended(ask, index) ? (
+              <span className="bg-green/10 text-green rounded-full px-1.5 text-[11px] leading-4 font-semibold">
+                Recommended
               </span>
-              {notes(ask, index) ? (
-                <span className="text-muted text-[13px]">
-                  {notes(ask, index)}
-                </span>
-              ) : null}
-            </Row>
-          </li>
-        )
-      )}
-    </ol>
+            ) : null}
+          </span>
+          {notes(ask, index) ? (
+            <span className="text-muted text-[13px]">{notes(ask, index)}</span>
+          ) : null}
+        </Row>
+      </li>
+    )
+  );
+  // After Run, the run with its rule.
+  if (always) {
+    items.splice(
+      1,
+      0,
+      <li key="always">
+        <Row
+          index={ask.options.length}
+          keyed={false}
+          pick={pick}
+          picked={picked}
+        >
+          <span className="font-medium">
+            Always run commands starting with{" "}
+            <code className="font-mono text-[13px]">{always}</code>
+          </span>
+          <span className="text-muted text-[13px]">
+            In this task's workspace, from now on
+          </span>
+        </Row>
+      </li>
+    );
+  }
+  return <ol className={rows}>{items}</ol>;
+}
+
+// The run rule a plain run's card offers: its first words, in its task's workspace. None for another Mac's run (its
+// rules are that Mac's) or a command that always asks.
+function useAlways(ask: Ask) {
+  const workspace = useZero(
+    (s) => s.tasks.find((t) => t.id === askTask(ask))?.workspace ?? "zero"
+  );
+  const words =
+    ask.kind === "run" && !ask.device && ask.command
+      ? firstWords(ask.command)
+      : null;
+  return useMemo(
+    () => (words ? { words, workspace } : null),
+    [words, workspace]
   );
 }
 

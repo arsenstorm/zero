@@ -32,6 +32,7 @@ import { Route as SettingsAdvancedRouteImport } from './routes/settings.advanced
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
 import { Route as SettingsAppsRouteImport } from './routes/settings.apps'
 import { Route as SettingsBrowsersRouteImport } from './routes/settings.browsers'
+import { Route as SettingsCommandsRouteImport } from './routes/settings.commands'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
 import { Route as SettingsDiskRouteImport } from './routes/settings.disk'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
@@ -166,6 +167,11 @@ const SettingsBrowsersRoute = SettingsBrowsersRouteImport.update({
   path: '/browsers',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsCommandsRoute = SettingsCommandsRouteImport.update({
+  id: '/commands',
+  path: '/commands',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
   id: '/devices',
   path: '/devices',
@@ -277,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
+  '/settings/commands': typeof SettingsCommandsRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -319,6 +326,7 @@ export interface FileRoutesByTo {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
+  '/settings/commands': typeof SettingsCommandsRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -363,6 +371,7 @@ export interface FileRoutesById {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/apps': typeof SettingsAppsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
+  '/settings/commands': typeof SettingsCommandsRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/disk': typeof SettingsDiskRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -408,6 +417,7 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/apps'
     | '/settings/browsers'
+    | '/settings/commands'
     | '/settings/devices'
     | '/settings/disk'
     | '/settings/general'
@@ -450,6 +460,7 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/apps'
     | '/settings/browsers'
+    | '/settings/commands'
     | '/settings/devices'
     | '/settings/disk'
     | '/settings/general'
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/apps'
     | '/settings/browsers'
+    | '/settings/commands'
     | '/settings/devices'
     | '/settings/disk'
     | '/settings/general'
@@ -701,6 +713,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsBrowsersRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/commands': {
+      id: '/settings/commands'
+      path: '/commands'
+      fullPath: '/settings/commands'
+      preLoaderRoute: typeof SettingsCommandsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/devices': {
       id: '/settings/devices'
       path: '/devices'
@@ -837,6 +856,7 @@ interface SettingsRouteChildren {
   SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsAppsRoute: typeof SettingsAppsRoute
   SettingsBrowsersRoute: typeof SettingsBrowsersRoute
+  SettingsCommandsRoute: typeof SettingsCommandsRoute
   SettingsDevicesRoute: typeof SettingsDevicesRoute
   SettingsDiskRoute: typeof SettingsDiskRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
@@ -863,6 +883,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsAppsRoute: SettingsAppsRoute,
   SettingsBrowsersRoute: SettingsBrowsersRoute,
+  SettingsCommandsRoute: SettingsCommandsRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
   SettingsDiskRoute: SettingsDiskRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,

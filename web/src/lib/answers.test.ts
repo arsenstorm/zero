@@ -55,14 +55,7 @@ test("an answer's line from the click is the line zerod's message on it draws", 
 test("a run picked to run draws no line: its card shows it until it ends", () => {
   const run = ask({ kind: "run", command: "make", options: ["Run", "No"] });
   expect(stagedNotice(picked(run, 0))).toBeNull();
-  expect(
-    stagedNotice(
-      picked(
-        { ...run, options: ["Run", "Run, and allow the same for this task"] },
-        1
-      )
-    )
-  ).toBeNull();
+  expect(stagedNotice(picked(run, 1))?.outcome).toBe("declined");
 });
 
 test("the step that asked says the answer while zerod holds it, not 'waiting on you'", () => {

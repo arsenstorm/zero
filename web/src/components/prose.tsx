@@ -223,6 +223,19 @@ export function Linked({ text }: { text: string }) {
   });
 }
 
+// Zero's own line with a command in backticks ("Ran by your rule `bench`"): the command in mono.
+export function Ticked({ text }: { text: string }) {
+  return withKeys(text.split("`")).map(({ key, item: piece }, i) =>
+    i % 2 ? (
+      <code className="font-mono text-[0.92em]" key={key}>
+        {piece}
+      </code>
+    ) : (
+      <Fragment key={key}>{piece}</Fragment>
+    )
+  );
+}
+
 // The GitHub addresses of the task whose words are drawn (its RefsFor), where repo#N finds its owner.
 const RefsFrom = createContext<string[]>([]);
 const SAID = new Set(["user", "agent", "notice"]);

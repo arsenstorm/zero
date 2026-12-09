@@ -54,6 +54,28 @@ test("Zero's word about a run reads as its command and how it ended", async () =
     )
   ).toMatchObject({ outcome: "lost", tone: "orange" });
   expect(
+    askNotice(
+      "Zero ran your command a (`bench run x`) without a card (Ran by your rule `bench`). It succeeded (exit 0). It printed nothing."
+    )
+  ).toMatchObject({
+    name: "bench run x",
+    outcome: "ran",
+    by: "Ran by your rule `bench`",
+  });
+  expect(
+    askNotice(
+      "Zero ran your command a (`gh pr view 3`) without a card (Approved by Zero's reviewer: reads a PR (public)). It FAILED with exit 1. It printed nothing."
+    )
+  ).toMatchObject({
+    outcome: "ran, exited 1",
+    by: "Approved by Zero's reviewer: reads a PR (public)",
+  });
+  expect(
+    askNotice(
+      "Zero ran your command a (`x`), but Zero lost track of it while it ran: it may or may not have finished. Check what it did before running it again."
+    )
+  ).toMatchObject({ outcome: "lost" });
+  expect(
     askNotice("The user rejected your command a (`rm -rf /`): not that one")
   ).toMatchObject({ outcome: "declined", output: "not that one" });
   expect(

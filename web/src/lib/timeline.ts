@@ -10,6 +10,12 @@ const ZERO_ASKED = /\[zero: asked[^\]]*\]\s*$/u;
 const RIGHT_TO_LEFT_START =
   /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
 const ZERO_UNIT = / 0[sm]$/u;
+const RAN_BY = /^ without a card \((?<by>.+?)\)\. It (?:succeeded|FAILED)/su;
+// A run Zero ran without a card: the line it was run by (its ask's answer), "Ran by your rule `bench`".
+const ranBy = (rest: string) => {
+  const by = RAN_BY.exec(rest)?.groups?.by;
+  return by ? { by } : {};
+};
 const TRAILING_FENCE = /```\n(?<code>[\s\S]*?)\n?```\s*$/u;
 const IT_FAILED_WITH_EXIT = /It FAILED with exit (?<code>-?\d+)/u;
 const LEADING_PUNCTUATION = /^[\s:,.]+/u;
@@ -294,6 +300,7 @@ function gistOf(prompt: string) {
 // as one line: the ask's name and what came of it.
 const openings = [
   "The user ran your command ",
+  "Zero ran your command ",
   "The user stopped your command ",
   "Zero stopped your command ",
   "The user rejected your command ",
@@ -333,6 +340,8 @@ export function notices(text: string): string[] {
 // words), and "timed out", which the Mac lacked. `tone`: a failed run red, a lost one orange. `output`: what the run
 // printed, or the words that came with the answer; null when there is nothing to open.
 export interface AskNotice {
+  // A run Zero ran without a card: what ran it, as its ask's answer says.
+  by?: string;
   command: boolean;
   id: string;
   name: string;
@@ -353,7 +362,9 @@ export function askNotice(notice: string): AskNotice | null {
       rest: notice.slice(end + close.length),
     };
   };
-  const ran = notice.startsWith("The user ran your command ");
+  const ran =
+    notice.startsWith("The user ran your command ") ||
+    notice.startsWith("Zero ran your command ");
   const stopped = notice.startsWith("The user stopped your command ");
   const timedOut = notice.startsWith("Zero stopped your command ");
   if (
@@ -408,6 +419,7 @@ export function askNotice(notice: string): AskNotice | null {
       outcome: outcomeOf(),
       tone,
       output: outputOf(),
+      ...ranBy(q.rest),
     };
   }
   const q = quoted(' ("', '")');

@@ -7,7 +7,6 @@ import type { Ask, Item } from "./zero";
 // that message will draw in the conversation (timeline.ts askNotice), so both show before zerod's word comes.
 // Not timeline.ts: the store loads with the first screen, timeline.ts with a task's page.
 
-const ALLOW_FOR_TASK = "Run, and allow the same for this task";
 const LABEL_END = /[….\s]+$/u;
 const ASKED_ID = /\byour (?:ask|command) (?<id>\S+) \(/gu;
 
@@ -40,10 +39,7 @@ export function declines(ask: Pick<Ask, "kind" | "options" | "choice">) {
   if (ask.kind === "permission") {
     return option.startsWith("Deny");
   }
-  if (ask.kind === "run") {
-    return index >= 1 && option !== ALLOW_FOR_TASK;
-  }
-  return ask.kind === "approve" && index >= 1;
+  return (ask.kind === "run" || ask.kind === "approve") && index >= 1;
 }
 
 // The line zerod's message on a staged answer will draw; null for a run that runs (its card stays until it ends).
