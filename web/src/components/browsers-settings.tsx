@@ -1,20 +1,28 @@
-import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type FormEvent,
+  type MouseEvent,
   memo,
+  type PointerEvent,
+  type TouchEvent,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { inApp } from "../lib/app-shell";
 import {
   defaultBrowser,
+  dropped,
   firstOf,
   extensions as inOrder,
+  landing,
   moved,
+  shift,
   siteOf,
+  sum,
 } from "../lib/browsers";
+import { copyWith } from "../lib/copy";
 import { useBrowsersRead } from "../lib/on-browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
@@ -23,16 +31,34 @@ import { EmptyState } from "./empty-state";
 import { Frame, Row, Section, Switch } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "./ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { field, ghost, iconButton, propertyLink, tag } from "./ui/look";
+import {
+  button,
+  control,
+  field,
+  ghost,
+  iconButton,
+  rowDetail,
+  rowName,
+  rowText,
+  tag,
+} from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
-// Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
+// Settings › Browsers, as the Mac's: the Chromes agents use (the Zero extensions paired here), whether
 // pages' dialogs are answered for them, and the sites no task may open, in every browser (browser.rs settings). The
 // side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's.
 
@@ -187,47 +213,26 @@ export function BrowsersSettings() {
           // Frame's gap between sections, as Skullet wraps them in its own box.
           <div className="flex flex-col gap-8">
             <Section
-              accessory={
-                <Link className={ghost} to="/settings/devices">
-                  <Icon className="size-4" name="plus" />
-                  Add in Devices
-                </Link>
-              }
-              title="Agents' browsers"
+              accessory={inApp ? null : <AddChrome />}
+              title="Agents' Chromes"
             >
               {list.length ? (
-                inOrder(list, k.order).map((d, at, ordered) => (
-                  <BrowserRow
-                    at={at}
-                    attached={attached}
-                    browser={d}
-                    isDefault={
-                      defaultBrowser(
-                        ordered,
-                        k.order,
-                        attached.map((a) => a.id)
-                      )?.key === d.key
-                    }
-                    key={d.key}
-                    look={saveLook}
-                    lookOnly={
-                      !!(
-                        k.lookOnly?.includes(d.key) || k.lookOnly?.includes(ALL)
-                      )
-                    }
-                    order={saveOrder}
-                    ordered={ordered}
-                  />
-                ))
+                <Chromes
+                  attached={attached}
+                  kept={k}
+                  list={list}
+                  look={saveLook}
+                  order={saveOrder}
+                />
               ) : (
                 <EmptyState
                   detail={
                     inApp
                       ? "Add a Chrome from Zero on a computer for agents to work in."
-                      : "Add a Chrome in Devices for agents to work in."
+                      : "Add a Chrome for agents to work in."
                   }
                   row
-                  title="No browsers yet"
+                  title="No Chromes yet"
                 />
               )}
             </Section>
@@ -254,31 +259,214 @@ export function BrowsersSettings() {
   );
 }
 
-// A paired extension: whether it's connected, whether new tasks use it, and its menu to order it.
+// A drag under way: the row taken (`from`, at `y0`), the place it would land (`to`), how far it is from its own place
+// (`dy`); `landing` once let go, as it glides into the place before the order is saved.
+interface Drag {
+  dy: number;
+  from: number;
+  key: string;
+  landing?: boolean;
+  to: number;
+  y0: number;
+}
+const LAND_MS = 150;
+
+// The Chromes in the order agents try them. A row's handle drags it to another place (mouse or finger), Use first
+// takes it to the top, and its ⋯ menu's Move up and Move down do it from the keyboard.
+function Chromes({
+  list,
+  kept: k,
+  attached,
+  look,
+  order,
+}: {
+  list: Device[];
+  kept: Kept;
+  attached: Attached[];
+  look: (id: string, on: boolean) => void;
+  order: (keys: string[]) => void;
+}) {
+  const ordered = inOrder(list, k.order);
+  const first = defaultBrowser(
+    ordered,
+    k.order,
+    attached.map((a) => a.id)
+  )?.key;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // The rows' heights as the drag began, in their order.
+  const heights = useRef<number[]>([]);
+  // The row Use first moved, lit a moment.
+  const [lit, setLit] = useState<string | null>(null);
+  // Just after Use first, another row is under the pointer: its controls wait a moment, so a second click lands nowhere.
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!lit) {
+      return;
+    }
+    const off = setTimeout(() => setLit(null), 2400);
+    return () => clearTimeout(off);
+  }, [lit]);
+  useEffect(() => {
+    if (!settling) {
+      return;
+    }
+    const off = setTimeout(() => setSettling(false), 700);
+    return () => clearTimeout(off);
+  }, [settling]);
+  // Let go: in its place once it's glided there, and the order saved if it moved.
+  useEffect(() => {
+    if (!drag?.landing) {
+      return;
+    }
+    const off = setTimeout(() => {
+      if (drag.to !== drag.from) {
+        order(dropped(ordered, drag.from, drag.to));
+      }
+      setDrag(null);
+    }, LAND_MS);
+    return () => clearTimeout(off);
+  }, [drag, order, ordered]);
+
+  const putFirst = useCallback(
+    (key: string, row: HTMLElement) => {
+      order(firstOf(ordered, key));
+      setLit(key);
+      setSettling(true);
+      // Its Use first is gone with the move: the focus goes with the row, to its ⋯.
+      requestAnimationFrame(() =>
+        row
+          .querySelector<HTMLElement>("[data-more]")
+          ?.focus({ preventScroll: true })
+      );
+    },
+    [order, ordered]
+  );
+  const grab = useCallback(
+    (key: string, e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || drag) {
+        return;
+      }
+      const rows =
+        e.currentTarget
+          .closest("ul")
+          ?.querySelectorAll<HTMLElement>("[data-chrome]") ?? [];
+      heights.current = [...rows].map((r) => r.getBoundingClientRect().height);
+      const from = ordered.findIndex((d) => d.key === key);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ key, from, to: from, y0: e.clientY, dy: 0 });
+    },
+    [drag, ordered]
+  );
+  const follow = useCallback(
+    (e: PointerEvent<HTMLElement>) => {
+      if (!drag || drag.landing) {
+        return;
+      }
+      const h = heights.current;
+      const above = sum(h.slice(0, drag.from));
+      // Within the card: from its top to its bottom.
+      const dy = Math.min(
+        Math.max(e.clientY - drag.y0, -above),
+        sum(h) - above - h[drag.from]
+      );
+      setDrag({ ...drag, dy, to: landing(h, drag.from, dy) });
+    },
+    [drag]
+  );
+  const letGo = useCallback(() => {
+    if (!drag || drag.landing) {
+      return;
+    }
+    setDrag({
+      ...drag,
+      dy: shift(heights.current, drag.from, drag.to, drag.from),
+      landing: true,
+    });
+  }, [drag]);
+  const cancel = useCallback(() => setDrag(null), []);
+
+  return ordered.map((d, at) => {
+    let offset: number | undefined;
+    if (drag) {
+      offset =
+        at === drag.from && !drag.landing
+          ? drag.dy
+          : shift(heights.current, drag.from, drag.to, at);
+    }
+    return (
+      <BrowserRow
+        at={at}
+        attached={attached}
+        browser={d}
+        cancel={cancel}
+        follow={follow}
+        grab={grab}
+        held={drag?.key === d.key && !drag.landing}
+        isFirst={first === d.key}
+        key={d.key}
+        letGo={letGo}
+        lit={lit === d.key}
+        look={look}
+        lookOnly={!!(k.lookOnly?.includes(d.key) || k.lookOnly?.includes(ALL))}
+        offset={offset}
+        order={order}
+        ordered={ordered}
+        putFirst={putFirst}
+        settling={settling}
+        taken={drag?.key === d.key}
+        unread={!!k.lookOnly?.includes(ALL)}
+      />
+    );
+  });
+}
+
+// A Chrome: whether it's connected and new tasks use it; its handle, Use first and Look only in the open, its ⋯ (and
+// the same items on right-click) to order it from the keyboard.
 function BrowserRow({
   browser: d,
   at,
   ordered,
   attached,
-  isDefault,
+  isFirst,
   lookOnly,
+  unread,
   look,
   order,
+  putFirst,
+  lit,
+  settling,
+  offset,
+  taken,
+  held,
+  grab,
+  follow,
+  letGo,
+  cancel,
 }: {
   browser: Device;
   at: number;
   ordered: Device[];
   attached: Attached[];
-  isDefault: boolean;
+  isFirst: boolean;
   lookOnly: boolean;
+  unread: boolean;
   look: (id: string, on: boolean) => void;
   order: (keys: string[]) => void;
+  putFirst: (key: string, row: HTMLElement) => void;
+  lit: boolean;
+  settling: boolean;
+  /** How far the row is moved while a drag is under way (undefined: none is). */
+  offset: number | undefined;
+  /** The row dragged, `held` until let go. */
+  taken: boolean;
+  held: boolean;
+  grab: (key: string, e: PointerEvent<HTMLElement>) => void;
+  follow: (e: PointerEvent<HTMLElement>) => void;
+  letGo: () => void;
+  cancel: () => void;
 }) {
   const on = attached.find((a) => a.id === d.key);
-  const makeDefault = useCallback(
-    () => order(firstOf(ordered, d.key)),
-    [order, ordered, d.key]
-  );
+  const many = ordered.length > 1;
   const moveUp = useCallback(
     () => order(moved(ordered, d.key, -1)),
     [order, ordered, d.key]
@@ -288,83 +476,231 @@ function BrowserRow({
     [order, ordered, d.key]
   );
   const toggleLook = useCallback(
-    () => look(d.key, !lookOnly),
-    [look, d.key, lookOnly]
+    (to: boolean) => look(d.key, to),
+    [look, d.key]
+  );
+  const first = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      const row = e.currentTarget.closest("li");
+      if (row) {
+        putFirst(d.key, row);
+      }
+    },
+    [putFirst, d.key]
   );
   const items = (
     <>
-      <DropdownMenuItem onClick={toggleLook}>
-        <Icon name="eye" />
-        {lookOnly ? "Let agents act" : "Look only"}
+      <DropdownMenuItem disabled={at === 0} onClick={moveUp}>
+        <Icon name="arrow-up" />
+        Move up
       </DropdownMenuItem>
-      {!isDefault && (
-        <DropdownMenuItem onClick={makeDefault}>
-          <Icon name="circle-check" />
-          Make default
-        </DropdownMenuItem>
-      )}
-      {ordered.length > 1 && (
-        <>
-          <DropdownMenuItem disabled={at === 0} onClick={moveUp}>
-            <Icon name="arrow-up" />
-            Move up
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={at === ordered.length - 1}
-            onClick={moveDown}
-          >
-            <Icon className="rotate-180" name="arrow-up" />
-            Move down
-          </DropdownMenuItem>
-        </>
-      )}
+      <DropdownMenuItem disabled={at === ordered.length - 1} onClick={moveDown}>
+        <Icon className="rotate-180" name="arrow-up" />
+        Move down
+      </DropdownMenuItem>
     </>
   );
   const row = (
-    <Row
-      detail={
-        on
-          ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
-          : "Not connected"
-      }
-      title={d.name}
+    <li
+      className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${motionOf(taken, held, offset)} ${lit ? "lit" : ""}`}
+      data-chrome={d.key}
+      style={offset ? { transform: `translateY(${offset}px)` } : undefined}
     >
-      {lookOnly ? (
-        <span
-          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-          title={LOOK_HINT}
-        >
-          Look only
-        </span>
+      {many ? (
+        <Grip
+          cancel={cancel}
+          follow={follow}
+          grab={grab}
+          held={held}
+          id={d.key}
+          letGo={letGo}
+        />
       ) : null}
-      {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
-      {ordered.length > 1 && isDefault && (
-        <span
-          className={`${tag} text-muted shrink-0`}
-          title="New tasks use it unless you pick another"
-        >
-          Default
-        </span>
-      )}
       <span
         aria-hidden
         className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"}`}
       />
-      {
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={`More for ${d.name}`}
-            className={iconButton}
+      <div className={rowText}>
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={`${rowName} text-pretty max-md:wrap-anywhere md:truncate`}
           >
-            <Icon className="size-4" name="dots" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
-        </DropdownMenu>
-      }
-    </Row>
+            {d.name}
+          </span>
+          {many && isFirst ? (
+            <span
+              className={`${tag} text-muted shrink-0`}
+              title="New tasks use it unless you pick another"
+            >
+              Used first
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
+        >
+          {on
+            ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
+            : "Not connected"}
+        </span>
+      </div>
+      <div
+        className={`flex shrink-0 items-center gap-3 max-md:basis-full max-md:pt-1 ${many ? "max-md:pl-14" : "max-md:pl-5"} ${settling ? "pointer-events-none" : ""}`}
+      >
+        {many && !isFirst ? (
+          <button className={control} onClick={first} type="button">
+            Use first
+          </button>
+        ) : null}
+        <span
+          className="text-muted flex items-center gap-2 text-[13px] max-md:ml-auto"
+          title={
+            unread
+              ? "Zero couldn't read its settings file: every Chrome is Look only until it can."
+              : LOOK_HINT
+          }
+        >
+          Look only
+          <Switch
+            disabled={unread}
+            label={`Look only for ${d.name}`}
+            on={lookOnly}
+            onChange={toggleLook}
+          />
+        </span>
+        {many ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`More for ${d.name}`}
+              className={`${iconButton} -mr-2`}
+              data-more
+            >
+              <Icon className="size-4" name="dots" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+    </li>
   );
-  // With one browser, nothing to order: no menu.
-  return ordered.length > 1 ? <RowMenu items={items}>{row}</RowMenu> : row;
+  // With one Chrome, nothing to order: no menu.
+  return many ? <RowMenu items={items}>{row}</RowMenu> : row;
+}
+
+// Taken: above the others, at the pointer; the others glide to make room, and the taken one into its place once let
+// go. Before and after a drag, no glide: the order saved draws each row where it was.
+const glide =
+  "transition-transform duration-150 ease-out motion-reduce:transition-none";
+function motionOf(taken: boolean, held: boolean, offset: number | undefined) {
+  if (taken) {
+    return `relative z-10 bg-raised shadow-float ${held ? "" : glide}`;
+  }
+  return offset === undefined ? "" : glide;
+}
+
+// A row's handle: pressed and moved (a mouse or a finger), it drags its row; the keyboard's way is the row's ⋯.
+function Grip({
+  id,
+  held,
+  grab,
+  follow,
+  letGo,
+  cancel,
+}: {
+  id: string;
+  held: boolean;
+  grab: (key: string, e: PointerEvent<HTMLElement>) => void;
+  follow: (e: PointerEvent<HTMLElement>) => void;
+  letGo: () => void;
+  cancel: () => void;
+}) {
+  const take = useCallback(
+    (e: PointerEvent<HTMLElement>) => grab(id, e),
+    [grab, id]
+  );
+  // The row menu's long press isn't the handle's: a finger on it drags.
+  const keepTouch = useCallback(
+    (e: TouchEvent<HTMLElement>) => e.stopPropagation(),
+    []
+  );
+  return (
+    <span
+      aria-hidden
+      className={`text-faint hover:text-muted -ml-2 flex h-11 w-8 shrink-0 touch-none items-center justify-center select-none md:h-8 md:w-6 ${held ? "cursor-grabbing" : "cursor-grab"}`}
+      onLostPointerCapture={letGo}
+      onPointerCancel={cancel}
+      onPointerDown={take}
+      onPointerMove={follow}
+      onPointerUp={letGo}
+      onTouchStart={keepTouch}
+      title="Drag to change the order"
+    >
+      <Icon className="size-4 rotate-90" name="dots" />
+    </span>
+  );
+}
+
+// Add a Chrome: a link copied here, pasted in Zero for Chrome's Pair page in that Chrome. It links on this machine
+// alone, and makes only a browser's own ops.
+function AddChrome() {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const show = useCallback(() => {
+    setCopied(false);
+    setError(null);
+    setOpen(true);
+  }, []);
+  const copy = useCallback(async () => {
+    setError(null);
+    try {
+      const { link } = await zero.extensionLink();
+      await copyWith(navigator.clipboard, link, (said) => {
+        throw new Error(said);
+      });
+      setCopied(true);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, []);
+  return (
+    <>
+      <button className={ghost} onClick={show} type="button">
+        <Icon className="size-4" name="plus" />
+        Add a Chrome
+      </button>
+      {open ? (
+        <Dialog onOpenChange={setOpen} open>
+          <DialogContent className="w-[min(440px,calc(100vw-2rem))]">
+            <div className="flex flex-col gap-1.5">
+              <DialogTitle>Add a Chrome</DialogTitle>
+              <DialogDescription>
+                Copy this link, then paste it in Zero for Chrome's Pair page in
+                that Chrome. Without a relay, it pairs a Chrome on this machine
+                only.
+              </DialogDescription>
+            </div>
+            <button
+              className={`${ghost} -ml-2.5 self-start`}
+              onClick={copy}
+              type="button"
+            >
+              <Icon className="size-4" name={copied ? "check" : "copy"} />
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            {error ? (
+              <span className="text-red text-[13px]" role="alert">
+                {error}
+              </span>
+            ) : null}
+            <DialogFooter>
+              <DialogClose className={button}>Done</DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
 }
 
 // The sites no task may open, in every browser: one a row, removed from its row, added from the last.
@@ -416,7 +752,7 @@ function BlockedSites({
             className={`${field} aria-[invalid=true]:border-red w-full`}
             data-1p-ignore
             onChange={type}
-            placeholder="Add a site, such as bank.com"
+            placeholder="A site, like example.com"
             spellCheck={false}
             title={wrongTip}
             value={adding}
@@ -544,12 +880,8 @@ function ChromeExtension() {
             .
           </li>
           <li>
-            Pair it: open{" "}
-            <Link className={`text-ink ${propertyLink}`} to="/settings/devices">
-              Settings › Devices
-            </Link>
-            , click Add device, and Copy link under Add a browser extension.
-            Paste the link in the extension's Pair page in Chrome.
+            Pair it: click Add a Chrome above, Copy link, and paste the link in
+            the extension's Pair page in Chrome.
           </li>
         </ol>
       </li>
