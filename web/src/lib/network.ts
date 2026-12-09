@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { Machine as AccountMachine } from "./account";
 import type { Device, MacPairing } from "./settings";
 import { stamp } from "./words";
 import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
@@ -302,3 +303,25 @@ function offline(d: Device, now: number) {
 /** The machine kept from the last New task, while it is listed and on; else none (this machine). */
 export const keptMachine = (kept: string | null, list: StartOn[]) =>
   list.find((m) => m.key === kept && !m.off)?.key ?? null;
+
+/** The Zero account's machines no Mac row here stands for, as rows of their own: a linked Mac is the account's machine
+ *  when it has its tunnel id (`mac`), or, paired the old way, the tunnel's key as its own (`noise`). */
+export const notLinked = (
+  account: AccountMachine[],
+  devices: Device[]
+): DeviceRow[] =>
+  account
+    .filter(
+      (m) =>
+        !devices.some(
+          (d) =>
+            d.kind === "mac" &&
+            (d.key === m.noise || (!!d.mac && d.mac === m.mac))
+        )
+    )
+    .map((m) => ({
+      id: `account:${m.signing}`,
+      name: m.name ?? "A machine",
+      kind: "mac",
+      detail: "In your account · not linked to this Mac",
+    }));

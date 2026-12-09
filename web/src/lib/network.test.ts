@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { Machine as AccountMachine } from "./account";
 import {
   away,
   awayLine,
@@ -10,6 +11,7 @@ import {
   machines,
   macNames,
   mirrored,
+  notLinked,
   notSeenLately,
   startMachines,
 } from "./network";
@@ -295,4 +297,37 @@ test("New task's machine is kept while it is listed and on", () => {
   expect(keptMachine("e5", list)).toBeNull();
   expect(keptMachine("gone", list)).toBeNull();
   expect(keptMachine(null, list)).toBeNull();
+});
+
+test("an account's machine is a linked Mac's row by its tunnel id or key, never by its name", () => {
+  const mac = (key: string, name: string, id?: string): Device => ({
+    addedAt: 0,
+    key,
+    kind: "mac",
+    level: "full",
+    mac: id,
+    name,
+    state: "online",
+    you: false,
+  });
+  const machine = (
+    id: string,
+    noise: string,
+    name: string
+  ): AccountMachine => ({
+    mac: id,
+    name,
+    noise,
+    relay: "",
+    signing: `s-${id}`,
+  });
+  const devices = [mac("k1", "Studio", "m1"), mac("noise-2", "Mini")];
+  const account = [
+    machine("m1", "other", "Renamed"),
+    machine("m2", "noise-2", "Mini"),
+    machine("m3", "noise-3", "Studio"),
+  ];
+  expect(notLinked(account, devices).map((r) => r.id)).toEqual([
+    "account:s-m3",
+  ]);
 });

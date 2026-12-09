@@ -17,7 +17,12 @@ import {
   session,
 } from "../lib/account";
 import { copyWith } from "../lib/copy";
-import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
+import {
+  type DeviceRow,
+  deviceRows,
+  notLinked,
+  notSeenLately,
+} from "../lib/network";
 import {
   type Device,
   type DeviceNotice,
@@ -166,26 +171,6 @@ const withThisOne = (rows: DeviceRow[], through: boolean): DeviceRow[] =>
         },
         ...rows,
       ];
-
-// An account's machine is a linked Mac's row when it has that Mac's key or id, or its name.
-const notLinked = (account: Machine[], devices: Device[]): DeviceRow[] =>
-  account
-    .filter(
-      (m) =>
-        !devices.some(
-          (d) =>
-            d.kind === "mac" &&
-            (d.key === m.noise ||
-              d.key === m.mac ||
-              (!!m.name && d.name === m.name))
-        )
-    )
-    .map((m) => ({
-      id: `account:${m.signing}`,
-      name: m.name ?? "A machine",
-      kind: "mac",
-      detail: "In your account · not linked to this Mac",
-    }));
 
 // Each page's words.
 const machineWords = {

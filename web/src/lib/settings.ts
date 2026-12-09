@@ -313,6 +313,8 @@ export interface Device {
   kind: "browser" | "phone" | "mac" | "extension";
   lastSeen?: number | null;
   level: string;
+  // A Mac's tunnel id, as the Zero account names its machines (Machine.mac).
+  mac?: string | null;
   name: string;
   state: "online" | "offline";
   // A browser that may open a terminal on this Mac, with its passkey (lib/terminal.ts).
