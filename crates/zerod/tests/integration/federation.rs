@@ -831,3 +831,40 @@ async fn a_pages_push_token_reaches_the_linked_macs() {
     let page_on_b = on_b();
     assert_eq!((page_on_b.push.as_deref(), page_on_b.note.as_deref()), (Some("apns-page"), Some(note.as_str())));
 }
+
+/// A start made on B for a client on A (federation::FORWARD) carries A's zerod's word on whether an agent asked, never
+/// the client's own: an agent's start on B believes no repository it finds there (E2); the user's keeps it, as most
+/// tasks the user starts on another Mac are in a project there.
+#[tokio::test]
+async fn a_task_an_agent_starts_on_another_mac_believes_no_repository_there() {
+    use zerod::model::GitStart;
+    let (a, b) = (mac("federation-git-a").await, mac("federation-git-b").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    listed(&a.socket, |_| true).await;
+    let repo = b.home.join("repo");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let start = |agent: Option<bool>| {
+        let mut line = json!({"op": "start", "device": b.short(), "provider": "claude", "cwd": repo.to_str().unwrap(), "prompt": "hi"});
+        if let Some(agent) = agent {
+            line["agentAsked"] = json!(agent);
+        }
+        line
+    };
+    let started_on_b = |answer: &Value| {
+        let id = answer["session"].as_str().or(answer["result"]["session"].as_str()).unwrap().split('@').next().unwrap().to_string();
+        b.zerod.daemon.get(&id).unwrap().git_start
+    };
+    // A user's client on A, even one that says an agent didn't (or did) ask: the line's own word is dropped.
+    let users = call(&a.socket, start(Some(true))).await.unwrap();
+    assert!(matches!(started_on_b(&users), Some(GitStart::Repo { .. })), "{users}");
+    // As A's zerod forwards an agent's start: marked by zerod.
+    let mut marked = start(Some(false));
+    zerod::federation::mark_agent(&mut marked, true);
+    marked.as_object_mut().unwrap().remove("device");
+    let agents = zerod::federation::forward(&a.zerod, &b.short(), marked, zerod::devices::Level::Owner).await.unwrap();
+    assert_eq!(started_on_b(&agents), Some(GitStart::None));
+    let mut stripped = start(Some(true));
+    zerod::federation::mark_agent(&mut stripped, false);
+    assert!(stripped.get("agentAsked").is_none(), "the line's own word dropped");
+}

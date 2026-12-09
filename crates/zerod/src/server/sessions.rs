@@ -393,9 +393,16 @@ fn options(request: &Request, cwd: Option<String>, permissions: Option<Permissio
 }
 
 /// The task asking, when an agent asks (the agents' socket): what it makes believes a repository only as far as it does.
+/// An agent on another Mac (its zerod said so, over its link) is no task here: what it starts believes none.
 fn maker(request: &Request) -> Option<String> {
-    request.task.then(|| request.session.clone()).flatten()
+    match request.agent_asked {
+        Some(true) => Some(ANOTHER_MACS_AGENT.into()),
+        _ => request.task.then(|| request.session.clone()).flatten(),
+    }
 }
+
+/// The maker of a task an agent on another Mac started: no task here, so its start believes no repository.
+const ANOTHER_MACS_AGENT: &str = "another Mac's agent";
 
 /// What's sent or queued: the session, its words (a loop named in them given as its words, its use recorded as the
 /// task's, a lead's or a worker's) and its images.

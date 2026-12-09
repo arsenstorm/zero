@@ -78,6 +78,10 @@ struct Request {
     /// Made by a task for itself, on the agents' socket (connection.rs `as_agent`): never read from the request.
     #[serde(skip)]
     task: bool,
+    /// start: asked by an agent on the Mac that forwarded it, as that Mac's zerod said; taken only over a Mac's link
+    /// (connection.rs), so a new task here believes no repository it finds (Daemon::believed_start).
+    #[serde(rename = "agentAsked")]
+    agent_asked: Option<bool>,
     /// `askpass`: the connection's peer, by its audit token (connection.rs): never read from the request.
     #[serde(skip)]
     peer: Option<[u32; 8]>,

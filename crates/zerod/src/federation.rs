@@ -689,6 +689,17 @@ fn mark(zerod: &Zerod, row: &mut Value, key: &str) {
     }
 }
 
+/// A request going to another Mac, with zerod's word on whether an agent asked (`agentAsked`): set from the socket it
+/// came on, any such field the line carried dropped. The other Mac's task then believes no repository it finds.
+pub fn mark_agent(request: &mut Value, agent: bool) {
+    if let Some(fields) = request.as_object_mut() {
+        fields.remove("agentAsked");
+        if agent {
+            fields.insert("agentAsked".into(), json!(true));
+        }
+    }
+}
+
 /// The paired Mac a client's request is for: the one whose session or ask it names by a suffixed id, or the one it
 /// names as `device` (its short id or its key: a file there, a picture of one, its settings).
 pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {

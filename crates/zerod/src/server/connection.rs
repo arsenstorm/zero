@@ -328,6 +328,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         };
         // Who asks, by the kernel's word: `askpass` gives a password to sudo's helper alone (Runs::sudos_helper).
         request.peer = token;
+        // That an agent asked is another Mac's zerod's word alone, over its link: never a client's own.
+        if !mac_link {
+            request.agent_asked = None
+        }
         let was_first = std::mem::replace(&mut first, false);
         // The agents' socket (serve_agents): its task's own tools, as that task; a session named is only a claim.
         if let Some(task) = &task
@@ -813,7 +817,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // at no more than whoever asks here. Never for a Mac's own link: nothing goes on from it.
         let raw =
             (!mac_link && (line.contains('@') || line.contains("\"device\""))).then(|| serde_json::from_str::<Value>(&line).ok()).flatten();
-        if let Some((raw, device)) = raw.and_then(|raw| crate::federation::target(&zerod, &raw).map(|device| (raw, device))) {
+        if let Some((mut raw, device)) = raw.and_then(|raw| crate::federation::target(&zerod, &raw).map(|device| (raw, device))) {
+            // Whether an agent asked is this zerod's word, from the socket it came on, never the line's own.
+            crate::federation::mark_agent(&mut raw, request.task);
             let cap = level.unwrap_or_else(|| match *app.get_or_insert_with(|| (zerod.peers)(token)) {
                 true => crate::devices::Level::Owner,
                 false => crate::devices::Level::Work,

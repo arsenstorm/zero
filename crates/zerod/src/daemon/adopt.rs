@@ -132,7 +132,8 @@ impl Daemon {
                     .find(|f| f.is_file())
                     .ok_or_else(|| format!("No task or Claude Code session {target}"))?;
                 let cwd = claude_cwd(&file).ok_or_else(|| format!("Claude Code session {target} doesn't say its folder"))?;
-                self.adopt(Provider::Claude, target, &cwd, Options::default())?
+                // Made by `by`: the folder it names believes a repository only as far as `by` does.
+                self.adopt(Provider::Claude, target, &cwd, Options { maker: Some(by.into()), ..Default::default() })?
             }
         };
         self.set_parent(&id, Some(lead), Some(by))?;

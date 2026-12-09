@@ -255,3 +255,24 @@ fn an_opencode_export_reads_as_the_tasks_history() {
         "what was typed, said and run; its thinking and OpenCode's own notices stay out"
     );
 }
+
+/// A Claude Code session an agent adopts names its own folder: made by that agent, the task believes a repository there
+/// only as far as the agent does (E1). A session file in `~/.claude/projects` is the agent's to write.
+#[tokio::test]
+async fn an_adopted_session_believes_a_repository_only_as_far_as_its_adopter() {
+    let home = temp_dir("adopt-git-start");
+    let (user, project, planted) = (home.join("user"), home.join("project"), home.join("planted"));
+    std::fs::create_dir_all(project.join(".git")).unwrap();
+    std::fs::create_dir_all(planted.join(".git")).unwrap();
+    let daemon = Daemon::open(&home.join("zerod"), quiet()).unwrap();
+    daemon.place(&user);
+    let lead =
+        daemon.start(Provider::Claude, "lead", Options { cwd: Some(project.to_str().unwrap().into()), ..Default::default() }).unwrap();
+    let cwd = planted.to_str().unwrap();
+    let file = zerod::handoff::claude_folder(&user, cwd).join("7a00.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let line = json!({"type": "user", "cwd": cwd, "uuid": "u1", "message": {"role": "user", "content": "go"}});
+    std::fs::write(&file, line.to_string() + "\n").unwrap();
+    let adopted = daemon.adopt_into(&lead, "7a00", &lead).unwrap();
+    assert_eq!(daemon.get(&adopted).unwrap().git_start, Some(GitStart::None));
+}
