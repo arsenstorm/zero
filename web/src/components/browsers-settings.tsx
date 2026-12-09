@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -55,6 +56,7 @@ import {
   rowName,
   rowText,
   tag,
+  wordLink,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
@@ -70,8 +72,14 @@ interface Kept {
   lookOnly?: string[];
   order?: string[];
 }
+// A task the user let act in a Look only browser (its card's Allow for this task), until it ends or is taken back.
+interface Grant {
+  session: string;
+  task: string;
+}
 interface Attached {
   connected?: boolean;
+  granted?: Grant[];
   id: string;
   name: string;
   version: string;
@@ -88,7 +96,7 @@ const sample: Device = {
 };
 const extension = (d: Device) => d.kind === "extension";
 const LOOK_HINT =
-  "Agents read everything in the tabs you give them, links and tokens included, and can use it elsewhere. Look only stops them acting, not reading.";
+  "Agents read everything in the tabs you give them, links and tokens included, and can use it elsewhere. Look only stops them acting, not reading. Turning it on or off takes back the tasks you let act.";
 // zerod couldn't read the settings file: every browser is Look only, and saving is refused (its words say why).
 const ALL = "*";
 const connected = (a: Attached) => a.connected !== false;
@@ -102,7 +110,7 @@ export function BrowsersSettings() {
     () => zero.answered<Device[]>("devices")?.filter(extension) ?? null
   );
   const [attached, setAttached] = useState<Attached[]>(
-    () => zero.answered<Attached[]>("browsers")?.filter(connected) ?? []
+    () => zero.answered<Attached[]>("browsers") ?? []
   );
   const [error, setError] = useState<string | null>(null);
   // Read again whenever zerod says its browsers changed: which are connected, and the settings, as zerod may turn a
@@ -121,7 +129,7 @@ export function BrowsersSettings() {
       () => setExtensions([])
     );
     zero.readKept<Attached[]>("browsers").then(
-      (b) => setAttached(b.filter(connected)),
+      (b) => setAttached(b),
       () => undefined
     );
   });
@@ -176,6 +184,29 @@ export function BrowsersSettings() {
     },
     [kept]
   );
+  // A task's grant taken back (zerod: the user's op alone): gone from its row at once, back with zerod's words if refused.
+  const ungrant = useCallback(
+    async (browser: string, session: string) => {
+      const was = attached;
+      setAttached(
+        attached.map((a) =>
+          a.id === browser
+            ? { ...a, granted: a.granted?.filter((g) => g.session !== session) }
+            : a
+        )
+      );
+      try {
+        await zero.call("saveBrowserSettings", {
+          browser: { ungrant: { session, browser } },
+        });
+        setError(null);
+      } catch (e) {
+        setAttached(was);
+        setError(`Zero couldn't take it back: ${errorText(e)}`);
+      }
+    },
+    [attached]
+  );
   const saveDialogs = useCallback(
     (dialogs: boolean) => save({ dialogs }),
     [save]
@@ -223,6 +254,7 @@ export function BrowsersSettings() {
                   list={list}
                   look={saveLook}
                   order={saveOrder}
+                  ungrant={ungrant}
                 />
               ) : (
                 <EmptyState
@@ -279,18 +311,20 @@ function Chromes({
   attached,
   look,
   order,
+  ungrant,
 }: {
   list: Device[];
   kept: Kept;
   attached: Attached[];
   look: (id: string, on: boolean) => void;
   order: (keys: string[]) => void;
+  ungrant: (browser: string, session: string) => void;
 }) {
   const ordered = inOrder(list, k.order);
   const first = defaultBrowser(
     ordered,
     k.order,
-    attached.map((a) => a.id)
+    attached.filter(connected).map((a) => a.id)
   )?.key;
   const [drag, setDrag] = useState<Drag | null>(null);
   // The rows' heights as the drag began, in their order.
@@ -414,6 +448,7 @@ function Chromes({
         putFirst={putFirst}
         settling={settling}
         taken={drag?.key === d.key}
+        ungrant={ungrant}
         unread={!!k.lookOnly?.includes(ALL)}
       />
     );
@@ -442,6 +477,7 @@ function BrowserRow({
   follow,
   letGo,
   cancel,
+  ungrant,
 }: {
   browser: Device;
   at: number;
@@ -464,8 +500,10 @@ function BrowserRow({
   follow: (e: PointerEvent<HTMLElement>) => void;
   letGo: () => void;
   cancel: () => void;
+  ungrant: (browser: string, session: string) => void;
 }) {
-  const on = attached.find((a) => a.id === d.key);
+  const seen = attached.find((a) => a.id === d.key);
+  const on = seen && connected(seen) ? seen : undefined;
   const many = ordered.length > 1;
   const moveUp = useCallback(
     () => order(moved(ordered, d.key, -1)),
@@ -500,7 +538,7 @@ function BrowserRow({
       </DropdownMenuItem>
     </>
   );
-  const row = (
+  const line = (
     <li
       className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${motionOf(taken, held, offset)} ${lit ? "lit" : ""}`}
       data-chrome={d.key}
@@ -581,10 +619,84 @@ function BrowserRow({
           </DropdownMenu>
         ) : null}
       </div>
+      {lookOnly ? (
+        <Grants
+          browser={d}
+          granted={seen?.granted}
+          many={many}
+          ungrant={ungrant}
+        />
+      ) : null}
     </li>
   );
   // With one Chrome, nothing to order: no menu.
-  return many ? <RowMenu items={items}>{row}</RowMenu> : row;
+  return many ? <RowMenu items={items}>{line}</RowMenu> : line;
+}
+
+// The tasks the user let act in this Look only Chrome, under its row (zerod clears them as its switch turns).
+function Grants({
+  browser,
+  granted,
+  many,
+  ungrant,
+}: {
+  browser: Device;
+  granted: Grant[] | undefined;
+  many: boolean;
+  ungrant: (browser: string, session: string) => void;
+}) {
+  if (!granted?.length) {
+    return null;
+  }
+  return (
+    <ul
+      aria-label={`Tasks let act in ${browser.name}`}
+      className={`flex basis-full flex-col pb-1 ${many ? "pl-14 md:pl-12" : "pl-5"}`}
+    >
+      {granted.map((g) => (
+        <GrantLine
+          browser={browser.key}
+          grant={g}
+          key={g.session}
+          ungrant={ungrant}
+        />
+      ))}
+    </ul>
+  );
+}
+
+// A task the user let act in this Look only Chrome: its name, to its task, and Take back.
+function GrantLine({
+  browser,
+  grant,
+  ungrant,
+}: {
+  browser: string;
+  grant: Grant;
+  ungrant: (browser: string, session: string) => void;
+}) {
+  const takeBack = useCallback(
+    () => ungrant(browser, grant.session),
+    [ungrant, browser, grant.session]
+  );
+  return (
+    <li className="flex min-h-11 items-center gap-3 md:min-h-9">
+      <span className="text-muted min-w-0 flex-1 truncate text-[13px]">
+        Let act:{" "}
+        <Link className={wordLink} params={{ id: grant.session }} to="/t/$id">
+          {grant.task}
+        </Link>
+      </span>
+      <button
+        aria-label={`Take back ${grant.task}'s leave to act`}
+        className={control}
+        onClick={takeBack}
+        type="button"
+      >
+        Take back
+      </button>
+    </li>
+  );
 }
 
 // Taken: above the others, at the pointer; the others glide to make room, and the taken one into its place once let

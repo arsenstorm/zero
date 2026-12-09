@@ -3640,6 +3640,9 @@ const browserKept: {
   dialogs: false,
   lookOnly: [],
 };
+// The user's grants to act in a Look only browser (browser.rs grants): by browser id, the tasks let act there.
+const browserGrants = new Map<string, { session: string; task: string }[]>();
+const grantsOf = (id: string) => browserGrants.get(id) ?? [];
 const pairedAt = new Map<string, number>();
 // Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
 const names = new Map<string, string>();
@@ -4375,6 +4378,8 @@ export const ops: Record<
               ? { tab: 7, title: "Pull requests · zero" }
               : null,
           stopped: mine && !!drives?.stopped,
+          lookOnly: browserKept.lookOnly.includes(d.key),
+          granted: grantsOf(d.key),
         };
       }),
       ...asleep.map((d) => ({
@@ -4383,6 +4388,8 @@ export const ops: Record<
         version: "",
         used: true,
         connected: false,
+        lookOnly: browserKept.lookOnly.includes(d.key),
+        granted: grantsOf(d.key),
       })),
     ];
   },
@@ -4457,6 +4464,30 @@ export const ops: Record<
         }
       }
       browserKept.lookOnly = [...set];
+      // A switch turned either way ends that browser's grants, as zerod.
+      for (const id of Object.keys(look)) {
+        browserGrants.delete(id);
+      }
+    }
+    // A grant taken back: {session, browser}, as zerod checks it.
+    const ungrant = next.ungrant as
+      | { session?: unknown; browser?: unknown }
+      | undefined;
+    if (ungrant !== undefined) {
+      if (
+        typeof ungrant?.session !== "string" ||
+        typeof ungrant.browser !== "string"
+      ) {
+        throw new Error('ungrant: {"session": "<task>", "browser": "<id>"}');
+      }
+      const id = ungrant.browser;
+      browserGrants.set(
+        id,
+        grantsOf(id).filter((g) => g.session !== ungrant.session)
+      );
+    }
+    if (look || ungrant !== undefined) {
+      browsersChanged();
     }
     return browserKept;
   },
@@ -4469,6 +4500,18 @@ export const ops: Record<
   // A check's switch (not zerod's): whether this zerod is on a relay.
   mockRelay: (_ws, r) => {
     relayed = !!r.on;
+    return null;
+  },
+  // A check's switch: the user let the task act in this browser though it's Look only (its card's Allow for this task),
+  // as zerod's grant.
+  mockGrant: (_ws, r) => {
+    const id = String(r.browser);
+    const granted = String(r.session);
+    browserGrants.set(id, [
+      ...grantsOf(id).filter((g) => g.session !== granted),
+      { session: granted, task: sessions.get(granted)?.label ?? granted },
+    ]);
+    browsersChanged();
     return null;
   },
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
