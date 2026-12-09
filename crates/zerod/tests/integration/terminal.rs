@@ -271,7 +271,8 @@ async fn a_browser_elsewhere_types_into_a_real_shell_after_its_passkey() {
     other.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
     assert_eq!(open(&mut laptop, &passkey).await.unwrap()["at"], 0);
     typed(&mut laptop, "echo zero-marker-$((40+2)); tty\n").await;
-    let seen = shown(&mut laptop, "/dev/ttys").await;
+    // A tty of its own: /dev/ttys003 on a Mac, /dev/pts/3 on Linux.
+    let seen = shown(&mut laptop, if cfg!(target_os = "macos") { "/dev/ttys" } else { "/dev/pts/" }).await;
     assert!(seen.contains("zero-marker-42"), "{seen:?}");
     laptop.call(json!({"op": "terminalResize", "size": {"cols": 101, "rows": 33}})).await.unwrap();
     typed(&mut laptop, "stty size\n").await;
