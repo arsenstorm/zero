@@ -91,10 +91,13 @@ pub fn readable(path: &str, roots: &[PathBuf]) -> Option<PathBuf> {
 /// Where a path a task names is on this machine. Itself, but on Linux a path in a held task's own /tmp or /var/tmp
 /// (`task_path`): the sandbox there gives a task those folders, and nowhere else are a task's files not the machine's.
 fn host_path(task: &crate::model::Conversation, path: &Path) -> Option<PathBuf> {
-    match crate::bwrap::tmp_root().filter(|_| cfg!(target_os = "linux")) {
-        Some(root) => task_path(&root, &task.id, task.permissions, crate::seatbelt::on(), path),
-        None => Some(path.to_path_buf()),
+    #[cfg(unix)]
+    if let Some(root) = crate::bwrap::tmp_root().filter(|_| cfg!(target_os = "linux")) {
+        return task_path(&root, &task.id, task.permissions, crate::seatbelt::on(), path);
     }
+    #[cfg(not(unix))]
+    let _ = task;
+    Some(path.to_path_buf())
 }
 
 /// `host_path` where tasks are held on Linux, their temporary folders in `root`. A path in /tmp or /var/tmp is the
@@ -102,6 +105,7 @@ fn host_path(task: &crate::model::Conversation, path: &Path) -> Option<PathBuf> 
 /// never saw the machine's /tmp; the machine's for any other (Unrestricted, Full, or never held). Held: this machine
 /// holds its tasks (`sandbox`: it then starts no Auto task any other way, Daemon::unheld), which stays so once the
 /// task is put away and its folders are gone; or the folders are there.
+#[cfg(unix)]
 pub fn task_path(root: &Path, task: &str, permissions: crate::model::Permissions, sandbox: bool, path: &Path) -> Option<PathBuf> {
     if !path.starts_with("/tmp") && !path.starts_with("/var/tmp") {
         return Some(path.to_path_buf());
