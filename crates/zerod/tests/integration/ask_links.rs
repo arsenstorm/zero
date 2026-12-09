@@ -390,3 +390,28 @@ fn an_about_title_is_cut_to_words_worth_reading() {
         "The migration needs a bench with the October data loaded…"
     );
 }
+
+/// A heading the agent wrote earlier in the turn it asks from, its words still streaming in (Claude's pieces, the
+/// finished message not yet come, a tool call under way): `--about` finds it.
+#[tokio::test]
+async fn an_ask_links_to_a_heading_written_earlier_in_its_own_turn() {
+    let w = world("links-this-turn");
+    let (id, seen, inbox) = asking(&w).await;
+    w.daemon.send(&id, zerod::session::Message::text("Plan the migration"), Default::default()).await.unwrap();
+    seen.said("user", 2).await;
+    let event = |event: serde_json::Value| json!({"type": "stream_event", "api_message_id": "m2", "event": event});
+    seen.say(event(json!({"type": "message_start", "message": {"id": "m2"}})));
+    seen.say(event(json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})));
+    seen.say(event(
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "## Bench plan\n\nBench 3."}}),
+    ));
+    seen.say(event(json!({"type": "content_block_stop", "index": 0})));
+    seen.say(event(
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "Bash"}}),
+    ));
+    until(&w.daemon, &id, |c| c.items.iter().any(|i| matches!(&i.kind, ItemKind::Agent { text, .. } if text.contains("Bench 3.")))).await;
+    let mut ask = question(&id, "Which bench?");
+    ask.about = about("#bench-plan");
+    inbox.admit(&mut ask).expect("the heading is this turn's");
+    assert_eq!(ask.about.map(|a| a.title), Some("Bench plan".into()));
+}

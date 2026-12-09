@@ -50,7 +50,12 @@ pub fn linked(items: &[Item], anchor: &str) -> Result<About, String> {
     }
     known.truncate(20);
     let there = if known.is_empty() { "it has no headings".to_string() } else { format!("its latest are {}", known.join(", ")) };
-    Err(format!("No heading #{anchor} in this task's conversation: {there}"))
+    // Said plainly, so the agent fixes the anchor rather than guessing: what it has written so far counts, this turn's
+    // words included as they stream; a heading in a code block or in a tool's input (a file, a command) doesn't.
+    Err(format!(
+        "No heading #{anchor} in this task's conversation: {there}. An anchor is GitHub's: the heading lowercased, spaces as -, \
+punctuation dropped. Your messages count, this turn's too; a heading in a code block or a tool's input doesn't."
+    ))
 }
 
 /// As a turn ends on an answer: the asks made in it that are about the agent's words just before them (not a heading or
