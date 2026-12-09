@@ -149,10 +149,12 @@ fn going(conversation: &Conversation, at: usize) -> usize {
     conversation.items[at..].iter().filter(|i| matches!(i.kind, ItemKind::User { .. } | ItemKind::Agent { final_answer: true, .. })).count()
 }
 
-/// A message of yours in the conversation: where it is, its words and its images.
+/// A message of yours in the conversation, or one Zero gave the task (the answer to an ask: a turn's start all the
+/// same): where it is, and its words and images, to send again. Zero's word isn't the user's to send: none.
 fn yours(conversation: &Conversation, item: &str) -> Result<(usize, String, Vec<String>), String> {
     let at = conversation.items.iter().position(|i| i.id == item).ok_or("That message isn't in the conversation")?;
     match &conversation.items[at].kind {
+        ItemKind::User { text, .. } if crate::model::from(text).is_some() => Ok((at, String::new(), vec![])),
         ItemKind::User { text, images, .. } => Ok((at, text.clone(), images.clone())),
         _ => Err("Only a message of yours can be gone back to".into()),
     }

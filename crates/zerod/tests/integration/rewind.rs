@@ -240,3 +240,48 @@ fn opencode_gets_the_earlier_conversation_as_context_not_as_your_words() {
         {"type": "text", "text": "User: first\n\nYou: done one", "_meta": {"zero": "context"}}, {"type": "text", "text": "second"}]}}));
     assert_eq!(texts(core.conversation()), ["second"]);
 }
+
+/// A turn the user's answer to an ask started, which ended in an API error that stays in the session, every message
+/// after it failing the same way: going back to before that answer recovers the task, as it would before a message
+/// of theirs. The answer is Zero's word, not the user's to send again: nothing comes back for the composer.
+#[tokio::test]
+async fn going_back_before_an_asks_answer_leaves_out_the_turn_that_failed() {
+    let home = temp_dir("rewind-ask");
+    let user = home.join("user");
+    let daemon = Daemon::open(&home.join("zerod"), quiet()).unwrap();
+    daemon.place(&user);
+    let cwd = home.to_str().unwrap();
+    let file = zerod::handoff::claude_folder(&user, cwd).join("t1.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let answer = "<!-- from: zero -->\nThe user answered your ask abc (\"Start?\"): Start now";
+    let said = |uuid: &str, role: &str, text: &str| json!({"type": role, "uuid": uuid, "message": {"role": role, "content": text}});
+    let records = [
+        said("u1", "user", "plan it"),
+        json!({"type": "assistant", "uuid": "a1", "message": {"role": "assistant", "content": [{"type": "text", "text": "planned"}]}}),
+        said("u2", "user", answer),
+        json!({"type": "assistant", "uuid": "a2", "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error: flagged"}]}}),
+        said("u3", "user", "okay, not that then"),
+        json!({"type": "assistant", "uuid": "a3", "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error: flagged"}]}}),
+    ];
+    std::fs::write(&file, records.iter().map(|r| r.to_string() + "\n").collect::<String>()).unwrap();
+    let id = daemon.adopt(Provider::Claude, "t1", cwd, Options::default()).unwrap();
+    let session = daemon.session(&id).unwrap();
+    session.change(Change::Failed { failure: Some(Failure::of("API Error: flagged")) });
+    let answered = message(&daemon, &id, answer);
+
+    let preview = daemon.rewind_preview(&id, &answered).unwrap();
+    assert_eq!(preview["messages"], 4, "the answer, the failed turns and the message between them go");
+    let back = daemon.rewind(&id, &answered, zerod::daemon::Rewind::Conversation, None).await.unwrap();
+    assert_eq!(
+        (back["text"].as_str(), back["images"].as_array().map(Vec::len)),
+        (Some(""), Some(0)),
+        "Zero's word stays out of the composer"
+    );
+
+    let task = daemon.get(&id).unwrap();
+    assert_eq!(texts(&task), ["plan it", "planned"]);
+    assert_eq!(task.failure, None, "the failure went with its turn");
+    let thread = task.thread.expect("a thread made from the record up to there");
+    let handed = std::fs::read_to_string(zerod::handoff::claude_folder(&user, cwd).join(format!("{thread}.jsonl"))).unwrap();
+    assert!(handed.contains("planned") && !handed.contains("API Error") && !handed.contains("Start now"), "{handed}");
+}
