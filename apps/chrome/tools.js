@@ -29,7 +29,7 @@ import {
 } from "./tabs.js";
 import { RECORD_BYTES, recordBitrate } from "./flavour.js";
 import { STOPPED, heldTabs, isStopped } from "./control.js";
-import { LOOK_ONLY, acts, lookOnly } from "./look.js";
+import { LOOK_ONLY, acts, lookOnly, scripts } from "./look.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -82,6 +82,9 @@ export async function run(tool, args, given) {
       : { ...given, lookOnly: true };
   if (await isStopped(task)) throw new Error(STOPPED);
   if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
+  // A grant lifts Look only for clicking, typing and navigating, never for scripts or uploads (look.js `scripts`).
+  if (task.granted && (await lookOnly()) && scripts(name, args, resolve))
+    throw new Error(LOOK_ONLY);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);
   // What the page's dialogs asked meanwhile, where they're stand-ins: told with the tool's own answer.

@@ -31,6 +31,16 @@ export function acts(name, args = {}, resolve = (n) => n) {
   }
 }
 
+/** Whether a call runs a script in the page or uploads the user's files (or a batch has such a step): refused in a
+ * Look only browser even under the user's grant (browser.rs's `scripts`, which refuses it first). */
+export function scripts(name, args = {}, resolve = (n) => n) {
+  if (name === "browser_batch")
+    return (args.actions || []).some(({ name: step, input }) =>
+      scripts(resolve(step), input || {}, resolve)
+    );
+  return name === "browser_js" || name === "browser_upload";
+}
+
 /** Why, in zerod's words (browser.rs's look_only_words). */
 export const LOOK_ONLY =
   "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see here (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";

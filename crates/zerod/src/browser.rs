@@ -219,6 +219,26 @@ pub fn acts(tool: &str, args: &Value) -> bool {
     }
 }
 
+/// Whether a call runs the agent's own script in a page or sends the user's files (browser_js, browser_upload, or a
+/// batch with such a step): never allowed in a Look only browser, a grant or not. A script reads what the signed-in
+/// accounts hold (cookies, storage) and sends it anywhere; the grant is for clicking, typing and navigating.
+pub fn scripts(tool: &str, args: &Value) -> bool {
+    match tool_name(tool).as_str() {
+        "browser_batch" => {
+            args["actions"].as_array().into_iter().flatten().any(|step| scripts(step["name"].as_str().unwrap_or(""), &step["input"]))
+        }
+        "browser_js" | "browser_upload" => true,
+        _ => false,
+    }
+}
+
+/// Why a Look only browser refused a script or an upload, granted or not (`scripts`).
+pub fn scripts_words(name: &str) -> String {
+    format!(
+        "{name} is Look only: scripts (browser_js) and uploads stay blocked there even where the user lets a task act, as they could read and send what the signed-in accounts hold. Click, type and navigate instead (browser_computer, browser_form, browser_navigate, browser_read), or ask the user to turn Look only off for {name} in Zero's Settings › Browsers."
+    )
+}
+
 /// Why a Look only browser refused a call, and what the task and the user can do.
 pub fn look_only_words(name: &str) -> String {
     format!(
@@ -509,7 +529,8 @@ impl Browsers {
     /// The Look only browser an acting call of `session`'s would go to, the user not having let the task act there:
     /// its id and name, for the card that asks them.
     pub fn needs_grant(&self, session: &str, task: &Value, tool: &str, args: &Value) -> Option<(String, String)> {
-        if session.is_empty() || !acts(tool, args) {
+        // A script or an upload is never granted: refused as it comes (call_on), no card asked.
+        if session.is_empty() || !acts(tool, args) || scripts(tool, args) {
             return None;
         }
         let to = self.target(Some(session), task)?;
@@ -1308,13 +1329,16 @@ impl Browsers {
             let look_only = Self::look_only(&self.settings(), &to);
             // The user let this task act there: for this call (its card's Allow once), or for the task.
             let mine = session.filter(|s| !s.is_empty()).map(|s| (s.to_string(), to.clone()));
-            let granted = look_only && (once.as_deref() == Some(to.as_str()) || mine.is_some_and(|key| state.grants.contains_key(&key)));
+            // Never a script or an upload: those stay Look only's, granted or not.
+            let scripted = scripts(tool, &args);
+            let granted =
+                look_only && !scripted && (once.as_deref() == Some(to.as_str()) || mine.is_some_and(|key| state.grants.contains_key(&key)));
             let look_only = look_only && !granted;
             if look_only && acts(tool, &args) {
                 let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
                 let name = names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone());
                 Self::tell_refused(&browser.send, session, tool, "lookOnly", &args);
-                return Err(look_only_words(&name));
+                return Err(if scripted { scripts_words(&name) } else { look_only_words(&name) });
             }
             task["lookOnly"] = json!(look_only);
             // The extension's own kept switch gives way to the user's grant for this call alone (apps/chrome/tools.js).
@@ -1382,12 +1406,27 @@ fn told(tool: &str, args: &Value) -> (String, Option<String>) {
     (tool, urls(args).into_iter().find_map(site).filter(host))
 }
 
-/// What an acting call asks to do, for its card: its tool, on its site when it names one.
+/// What an acting call asks to do, for its card: its tool (a batch's with its steps' tools, once each), on the sites
+/// it names, each by its host alone (`told`).
 pub fn shown_call(tool: &str, args: &Value) -> String {
-    match told(tool, args) {
-        (tool, Some(site)) => format!("{tool} on {site}"),
-        (tool, None) => tool,
+    let (named, _) = told(tool, args);
+    let mut steps: Vec<String> = vec![];
+    let mut sites: Vec<String> = vec![];
+    let actions = args["actions"].as_array().cloned().unwrap_or_default();
+    let parts = std::iter::once((tool.to_string(), args.clone()))
+        .chain(actions.iter().map(|a| (a["name"].as_str().unwrap_or("").to_string(), a["input"].clone())));
+    for (n, (step, input)) in parts.enumerate() {
+        let (step, site) = told(&step, &input);
+        if n > 0 && named == "browser_batch" && !steps.contains(&step) {
+            steps.push(step);
+        }
+        if let Some(site) = site.filter(|s| !sites.contains(s)) {
+            sites.push(site);
+        }
     }
+    let steps = if steps.is_empty() { String::new() } else { format!(" ({})", steps.join(", ")) };
+    let sites = if sites.is_empty() { String::new() } else { format!(" on {}", sites.join(", ")) };
+    format!("{named}{steps}{sites}")
 }
 
 /// browser_tabs and browser_tab_new: they take the browser to use, and say which their tabs are in.

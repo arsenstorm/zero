@@ -118,8 +118,9 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
 
 /// An acting call in a Look only browser: the user's card, Allow once (the browser's id, for this call alone), Allow
 /// for this task (its own tabs there, kept until the task ends or the user takes it back in Settings › Browsers), or
-/// Deny (refused as Look only refuses). The card names the task, the browser and the call's tool and site, nothing
-/// the agent wrote; it goes to the user, never a worker's lead: only the user lifts Look only.
+/// Deny (refused as Look only refuses). Never asked for a script or an upload (`browser::scripts`), which stay refused.
+/// The card names the task by its label (as its other cards do), the browser, and the call's tools and sites in zerod's
+/// own words; it goes to the user, never a worker's lead: only the user lifts Look only.
 async fn grant(
     zerod: &Zerod, conversation: &crate::model::Conversation, task: &Value, id: &str, name: &str, tool: &str, args: &Value,
 ) -> Result<Option<String>, String> {
@@ -128,7 +129,8 @@ async fn grant(
     let title = format!("Let {label} act in {name}?");
     let body = format!(
         "{name} is Look only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
-or until you take it back in Settings › Browsers. Credentials it sees there stay barred.",
+or until you take it back in Settings › Browsers. Scripts and uploads stay blocked, so the accounts signed in there stay \
+barred.",
         crate::browser::shown_call(tool, args)
     );
     let allow: super::desktop::Allow = {
