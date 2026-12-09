@@ -611,7 +611,8 @@ impl Inbox {
     }
 
     pub fn ask(&self, id: &str) -> Option<Ask> {
-        self.lock().asks.iter().find(|a| a.id == id).cloned()
+        // An agent may write an id back in capitals ("[zero: asked K2M4P6]"): ids differ in more than case.
+        self.lock().asks.iter().find(|a| a.id.eq_ignore_ascii_case(id)).cloned()
     }
 
     pub fn open_asks(&self) -> Vec<Ask> {
@@ -980,6 +981,8 @@ impl Inbox {
     }
 
     pub fn withdraw(&self, id: &str, reason: Option<&str>) {
+        let Some(id) = self.ask(id).map(|a| a.id) else { return };
+        let id = id.as_str();
         // A command under way stops with it: nothing else would stop it, and with its ask closed the user had no way to.
         let running = self.ask(id).filter(|a| a.state == AskState::Running).and_then(|a| a.run);
         let updated = self.update(id, |a| {

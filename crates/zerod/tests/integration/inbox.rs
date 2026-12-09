@@ -98,6 +98,18 @@ async fn the_options_after_the_first_decline_an_approval() {
     assert_eq!(until(&s, &permission.id, |a| a.state.is_final()).await.state, AskState::Answered, "a permission declines only with Deny");
 }
 
+/// An ask's id as an agent writes it back (its turn's ending, `zero withdraw`) matches whatever its case.
+#[tokio::test]
+async fn an_asks_id_matches_without_case() {
+    let s = inbox();
+    let a = s.create(ask(AskKind::Choice, "Pick", &["Yes", "No"]), false);
+    let upper = a.id.to_uppercase();
+    assert_eq!(s.ask(&upper).map(|found| found.id), Some(a.id.clone()), "{upper}");
+    let b = s.create(ask(AskKind::Question, "Which?", &[]), false);
+    s.withdraw(&b.id.to_uppercase(), None);
+    assert!(s.ask(&b.id).unwrap().state.is_final(), "withdrawn by its id in capitals");
+}
+
 #[tokio::test]
 async fn a_typed_reply_answers() {
     let s = inbox();
