@@ -43,8 +43,8 @@ test("an entry lands on its row's anchor", () => {
   );
 });
 
-// The index can't name a row the pages don't show: each title is either taken from it (setting="id", setting("id")) or
-// written in a page's code.
+// The index can't name a row the pages don't show: each title is either taken from it (setting="id", setting("id"),
+// a list keyed by id) or written in a page's code.
 test("every entry's row is on a page", () => {
   const dir = join(import.meta.dir, "..");
   const code = ["components", "routes"]
@@ -58,9 +58,13 @@ test("every entry's row is on a page", () => {
     .filter((e) => e.page !== "/settings/shortcuts")
     .filter(
       (e) =>
-        ![`setting="${e.id}"`, `setting("${e.id}")`, `"${e.title}"`].some(
-          (said) => code.includes(said)
-        )
+        ![
+          `setting="${e.id}"`,
+          `setting("${e.id}")`,
+          // A list of rows keyed by id (notification-settings.tsx's kinds).
+          `["${e.id}",`,
+          `"${e.title}"`,
+        ].some((said) => code.includes(said))
     );
   expect(missing.map((e) => e.id)).toEqual([]);
 });

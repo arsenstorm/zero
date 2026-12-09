@@ -20,7 +20,6 @@ import {
 import { session } from "../lib/account";
 import { haptic, inApp } from "../lib/app-shell";
 import { openTab } from "../lib/links";
-import { allow, type Permission, turn, usePermission } from "../lib/notify";
 import {
   type OpensIn,
   opensIn,
@@ -67,6 +66,7 @@ import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { EmptyState, emptyAction } from "./empty-state";
 import { GitSection } from "./git-settings";
+import { NotificationsSection } from "./notification-settings";
 import { PhoneBar } from "./phone-bar";
 import { SideColumn } from "./side-column";
 import { LinkLine } from "./sidebar";
@@ -957,46 +957,6 @@ export function NotificationsSettings() {
         </Skeleton>
       )}
     </Frame>
-  );
-}
-
-// The browser's notifications, this browser's own: asked for here, on a click, never at load (lib/notify.ts). One switch
-// in every state, so the row keeps its shape: off until asked, turning it on asks the browser; off and disabled when
-// the browser blocks them or has none.
-function NotificationsSection() {
-  const permission = usePermission();
-  const [asking, setAsking] = useState(false);
-  const detail: Record<Permission, string> = {
-    on: "When a task needs you, finishes or gets stuck, while you're away from this page.",
-    off: "Turned off in this browser.",
-    ask: "When a task needs you, finishes or gets stuck, while you're away from this page. The browser asks you first.",
-    blocked:
-      "The browser blocks them for this page: allow them in its site settings, left of the address.",
-    unsupported: "This browser can't show notifications.",
-  };
-  const change = useCallback(
-    (on: boolean) => {
-      if (permission !== "ask") {
-        return turn(on);
-      }
-      setAsking(true);
-      allow().finally(() => setAsking(false));
-    },
-    [permission]
-  );
-  return (
-    <Section title="Notifications">
-      <Row detail={detail[permission]} setting="notifyNeeds">
-        <Switch
-          disabled={
-            asking || permission === "blocked" || permission === "unsupported"
-          }
-          label="Show notifications"
-          on={permission === "on"}
-          onChange={change}
-        />
-      </Row>
-    </Section>
   );
 }
 
