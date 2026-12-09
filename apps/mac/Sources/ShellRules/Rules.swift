@@ -1,7 +1,8 @@
 import Foundation
 
 /// Which page the app shows, and what stays in it. The rule: this Mac's own page when its zerod serves one (no relay,
-/// fastest), else the console. Chosen once at launch; a page that fails to load is tried again, never swapped.
+/// fastest), else the console, unless the app was last on this Mac's page (`unanswered`). Chosen once at launch; a page
+/// that fails to load is tried again, never swapped.
 public enum Home {
     public static let console = URL(string: "https://console.withzero.dev")!
     /// `zerod serve`'s port unless it noted another (own.rs WEB_PORT).
@@ -19,6 +20,15 @@ public enum Home {
 
     /// What zerod answers without a pairing (GET /pair), on an address that needs no name lookup.
     public static func probe(port: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/pair")! }
+
+    /// The home when zerod didn't answer at launch: this Mac's page again if the app was last on it (`saved`), on the
+    /// port its pairing is bound to, waited for as any failed load is; else the console. At login zerod starts after
+    /// the app: the console there was never paired, so falling back to it cost a sign-in and the Secret Key
+    /// (2026-12-09). A Mac whose zerod never answered was never on its page, and keeps the console.
+    public static func unanswered(saved: String?) -> (URL, Int?) {
+        guard let url = saved.flatMap(URL.init(string:)), let port = url.port, sameOrigin(url, local(port: port)) else { return (console, nil) }
+        return (local(port: port), port)
+    }
 
     /// Where the app opens: the page the user was last on (`saved`), when it is the home's own; else the home.
     public static func reopen(_ saved: String?, home: URL) -> URL {

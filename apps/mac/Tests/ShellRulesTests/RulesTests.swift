@@ -86,3 +86,14 @@ import Testing
     #expect(notificationAnswer("option-0", text: nil, data: task) == nil)
     #expect(notificationAnswer("com.apple.UNNotificationDefaultActionIdentifier", text: nil, data: ask) == nil)
 }
+
+@Test func zerodLateAtLoginKeepsThisMacsPage() {
+    // Last on this Mac's page: that page again, on its pairing's port, waited for (the console was never paired).
+    let (home, port) = Home.unanswered(saved: "http://zero.localhost:47311/t/abc")
+    #expect(home == Home.local(port: 47311) && port == 47311)
+    // Last on the console, never anywhere, or elsewhere: the console.
+    for saved in ["https://console.withzero.dev/", nil, "http://evil.localhost:47300/", "https://zero.localhost:47300/", "about:blank"] {
+        let (home, port) = Home.unanswered(saved: saved)
+        #expect(home == Home.console && port == nil)
+    }
+}

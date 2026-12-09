@@ -83,7 +83,8 @@ import WebKit
 
     /// `defaults write dev.withzero.mac start <url>` (the mock, a dev page) first; then this Mac's page when its zerod
     /// answers within 5 s of launch, on the port it noted (~/.zero/web-port, never removed: a stale one is only
-    /// waited for) or the default (at login zerod may start after the app); else the console.
+    /// waited for) or the default; else this Mac's page if the app was last on it (at login zerod starts after the app),
+    /// else the console (`Home.unanswered`).
     private static func pickHome() async -> (URL, Int?) {
         if let start = UserDefaults.standard.string(forKey: "start").flatMap(URL.init(string:)), start.host != nil { return (start, nil) }
         let noted = try? String(
@@ -98,7 +99,7 @@ import WebKit
             }
             try? await Task.sleep(for: .milliseconds(500))
         } while Date.now < until
-        return (Home.console, nil)
+        return Home.unanswered(saved: UserDefaults.standard.string(forKey: "last"))
     }
 
     // MARK: The bridge
