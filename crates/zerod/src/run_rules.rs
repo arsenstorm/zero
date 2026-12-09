@@ -255,8 +255,11 @@ fn launches(words: &[String]) -> Option<String> {
         return Some("git told to read another folder or config: Zero asks you about these".into());
     }
     let subcommand = words[1..].iter().find(|w| !w.starts_with('-')).map(|w| w.to_lowercase());
+    // `-u` is clone's and ls-remote's short --upload-pack.
+    let short_pack = subcommand.as_deref().is_some_and(|c| c == "clone" || c == "ls-remote") && words.iter().any(|w| w == "-u");
     let runs = |w: &String| w == "-O" || GIT_RUNS.iter().any(|r| w.to_lowercase().contains(r));
-    if program == "git" && (words[1..].iter().any(runs) || subcommand.is_some_and(|c| GIT_SUBCOMMANDS.contains(&c.as_str()))) {
+    if program == "git" && (short_pack || words[1..].iter().any(runs) || subcommand.is_some_and(|c| GIT_SUBCOMMANDS.contains(&c.as_str())))
+    {
         return Some("git told to run a program, or to change its config: Zero asks you about these".into());
     }
     None
@@ -312,6 +315,48 @@ pub fn inside(cwd: &str, task: &str) -> Option<String> {
     }
     let (cwd, task) = (std::fs::canonicalize(cwd).ok()?, std::fs::canonicalize(task).ok()?);
     cwd.starts_with(&task).then(|| cwd.to_string_lossy().to_string())
+}
+
+/// The repository a task starts in, at `cwd` (model::GitStart): the first `.git` above its real folder, a folder or a
+/// worktree's file naming its git folder; none, with no `.git` above. Found once, when the task is made or moved.
+pub fn start_repo(cwd: &str) -> crate::model::GitStart {
+    use crate::model::GitStart;
+    let Ok(real) = std::fs::canonicalize(cwd) else { return GitStart::None };
+    let Some(dot) = repo_of(&real) else { return GitStart::None };
+    let top = dot.parent().unwrap_or(&real).to_path_buf();
+    let dir = if dot.is_dir() {
+        Some(dot.clone())
+    } else {
+        let named = std::fs::read_to_string(&dot).ok();
+        let named = named.as_deref().and_then(|f| f.lines().next()).and_then(|l| l.strip_prefix("gitdir:")).map(str::trim);
+        named.and_then(|n| std::fs::canonicalize(top.join(n)).ok())
+    };
+    match dir {
+        Some(dir) => GitStart::Repo { dir: dir.to_string_lossy().into(), top: top.to_string_lossy().into() },
+        None => GitStart::None,
+    }
+}
+
+/// What pins git to the task's start repository for a run Zero's reviewer approved: its git folder and top, so a
+/// `.git` made later, below or during the review, is never read; with none (or none known), one git can't find.
+pub fn git_exports(start: Option<&crate::model::GitStart>) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    match start {
+        Some(crate::model::GitStart::Repo { dir, top }) => format!("export GIT_DIR={} GIT_WORK_TREE={}; ", q(dir), q(top)),
+        _ => "export GIT_DIR=/dev/null/none; ".into(),
+    }
+}
+
+/// Whether a run in `cwd` would use a repository the task made: one inside its folder that isn't the one it started
+/// in (unknown start: none is its own). A run rule's git there is a card; one in another project is the user's word.
+pub fn made_repo(cwd: &str, task: &str, start: Option<&crate::model::GitStart>) -> bool {
+    let (Ok(cwd), Ok(task)) = (std::fs::canonicalize(cwd), std::fs::canonicalize(task)) else { return true };
+    let Some(repo) = repo_of(&cwd) else { return false };
+    let own = match start {
+        Some(crate::model::GitStart::Repo { top, .. }) => Some(std::path::Path::new(top).join(".git")),
+        _ => None,
+    };
+    repo.starts_with(&task) && Some(&repo) != own.as_ref()
 }
 
 /// The repository git would use in `folder` (a real path): the first `.git` above it, a folder or a worktree's file.
@@ -478,9 +523,11 @@ where
         Decision::NotPlain => Review::Card("Not one plain command: Zero asks you about every one of these".into()),
         Decision::Ask(words) => Review::Card(format!("Your rule asks about `{words}`")),
         Decision::Launcher(why) => Review::Card(why),
-        Decision::Run(words) => Review::Ran { by: "rule".into(), line: format!("Ran by your rule `{words}`"), folder: None },
+        Decision::Run(words) => Review::Ran { by: "rule".into(), line: format!("Ran by your rule `{words}`"), folder: None, git: None },
         Decision::Review => match tokio::time::timeout(REVIEW_TIMEOUT, reviewer()).await {
-            Ok(Ok(reason)) => Review::Ran { by: "reviewer".into(), line: format!("Approved by Zero's reviewer: {reason}"), folder: None },
+            Ok(Ok(reason)) => {
+                Review::Ran { by: "reviewer".into(), line: format!("Approved by Zero's reviewer: {reason}"), folder: None, git: None }
+            }
             Ok(Err(why)) => Review::Card(format!("Zero's reviewer: {why}")),
             Err(_) => Review::Card("Zero's reviewer didn't answer within a minute".into()),
         },

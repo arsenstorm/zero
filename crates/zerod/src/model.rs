@@ -144,6 +144,17 @@ impl Issue {
     }
 }
 
+/// The repository a task started in, as zerod found it when the task was made (or the user moved it): never read from
+/// disk again, which the task writes. What git is pinned to for a run Zero's reviewer approved (run_rules.rs).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum GitStart {
+    /// No repository above its folder.
+    None,
+    /// Its git folder (a worktree's own, for a worktree) and its top.
+    Repo { dir: String, top: String },
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
@@ -174,6 +185,9 @@ pub struct Conversation {
     /// The sign-in its CLI runs as (signins.rs), by id; none, and the CLI's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signin: Option<String>,
+    /// The repository it started in (GitStart); none for a task from before Zero kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_start: Option<GitStart>,
     /// The MCP servers its CLI is given when it starts (its workspace's, from Zero's list): in memory only, never sent
     /// to clients or kept (their values may be secrets).
     #[serde(skip)]
@@ -718,6 +732,9 @@ pub enum Change {
     /// folder's rewind points go with it.
     Moved {
         cwd: String,
+        /// The repository there, as found when it moved.
+        #[serde(default)]
+        git: Option<GitStart>,
     },
     /// Put in a workspace (none: back to Zero).
     Placed {
@@ -853,6 +870,7 @@ impl Conversation {
             parent: None,
             workspace: None,
             signin: None,
+            git_start: None,
             thread: None,
             title: None,
             model: None,
@@ -908,6 +926,7 @@ impl Conversation {
             parent: self.parent.clone(),
             workspace: self.workspace.clone(),
             signin: self.signin.clone(),
+            git_start: self.git_start.clone(),
             thread: self.thread.clone(),
             title: self.title.clone(),
             model: self.model.clone(),
@@ -1010,8 +1029,9 @@ impl Conversation {
             Change::Title { title } => self.title = title,
             Change::Named { label, ticket } => (self.label, self.ticket) = (label, ticket),
             Change::Placed { workspace } => self.workspace = workspace,
-            Change::Moved { cwd } => {
+            Change::Moved { cwd, git } => {
                 self.cwd = cwd;
+                self.git_start = git;
                 self.snapshots.clear();
                 self.rewound = Taken::default();
             }

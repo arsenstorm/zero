@@ -477,11 +477,19 @@ async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_ca
         seen.lock().unwrap().push(ask.command.clone().unwrap_or_default());
         let review = match ask.command.as_deref() {
             Some("echo ran" | "git config core.hooksPath") => {
-                Review::Ran { by: "rule".into(), line: "Ran by your rule".into(), folder: None }
+                Review::Ran { by: "rule".into(), line: "Ran by your rule".into(), folder: None, git: None }
             }
-            Some("pwd") => Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.0.clone(), hook.2.clone())) },
+            Some("git rev-parse --git-dir") => Review::Ran {
+                by: "reviewer".into(),
+                line: "Approved".into(),
+                folder: Some((hook.0.clone(), hook.2.clone())),
+                git: Some(zerod::model::GitStart::None),
+            },
+            Some("pwd") => {
+                Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.0.clone(), hook.2.clone())), git: None }
+            }
             Some("pwd -P") => {
-                Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.1.clone(), hook.2.clone())) }
+                Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.1.clone(), hook.2.clone())), git: None }
             }
             _ => Review::Card("Zero's reviewer: reads secrets".into()),
         };
@@ -504,6 +512,13 @@ async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_ca
     let git = until(&s, &s.create_reviewed(asked, review).id, |a| a.state == AskState::Answered).await;
     assert!(git.output.contains("/dev/null"), "{git:?}");
     assert_eq!(git.command.as_deref(), Some("git config core.hooksPath"));
+    // Approved by the reviewer: git pinned to the repository the task started in, here none, so a `.git` made in its
+    // folder is never read (C1).
+    std::fs::create_dir_all(std::path::Path::new(&real_sub).join(".git")).unwrap();
+    let asked = run("git rev-parse --git-dir");
+    let review = s.review(&asked).await;
+    let pinned = until(&s, &s.create_reviewed(asked, review).id, |a| a.state.is_final()).await;
+    assert!(pinned.output.contains("/dev/null/none") && pinned.exit_code != Some(0), "{pinned:?}");
     // Approved by the reviewer: run in the folder it judged, links followed, checked again as it starts (B2).
     let asked = run("pwd");
     let review = s.review(&asked).await;

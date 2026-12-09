@@ -251,6 +251,7 @@ impl Daemon {
             self.signins.start_as(provider, now(), options.model.as_deref()).or_else(|| self.signins.default_for(provider)).map(|s| s.id)
         });
         conversation.branch = branch(Path::new(cwd));
+        conversation.git_start = Some(crate::run_rules::start_repo(cwd));
         // Claude takes its conversation's id from Zero, so the session can be resumed even if it never answered.
         if provider == Provider::Claude {
             conversation.thread = Some(claude::new_session_id())
@@ -750,7 +751,7 @@ impl Daemon {
         }
         // All that's left is the empty repo zerod made, and the rewind points kept in it.
         let _ = std::fs::remove_dir_all(old);
-        session.change(Change::Moved { cwd: folder.into() });
+        session.change(Change::Moved { cwd: folder.into(), git: Some(crate::run_rules::start_repo(folder)) });
         let moved =
             if entries.is_empty() { String::new() } else { format!(", with the {} files from {}", entries.len(), conversation.cwd) };
         self.notify(id, &format!("Your folder is now {folder}{moved}. Work there from now on."))

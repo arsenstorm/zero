@@ -575,10 +575,22 @@ pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<
             let review = || review_run(&daemon, &conversation, &command, &cwd, &reviews);
             match crate::run_rules::decide(integrations.run_rules(), &command, &workspace, review).await {
                 // Run in the folder judged, links followed, checked again as it starts (Inbox::run_within).
+                // And its git pinned to the repository the task started in, so none it made is ever read.
                 Review::Ran { by, line, .. } if by == "reviewer" => match crate::run_rules::inside(&cwd, &conversation.cwd) {
-                    Some(judged) => Review::Ran { by, line, folder: Some((judged, conversation.cwd.clone())) },
+                    Some(judged) => {
+                        let git = Some(conversation.git_start.clone().unwrap_or(crate::model::GitStart::None));
+                        Review::Ran { by, line, folder: Some((judged, conversation.cwd.clone())), git }
+                    }
                     None => Review::Card("Zero's reviewer: the folder changed while it judged".into()),
                 },
+                // A rule's git in a repository the task made in its folder: that repository's config is the task's.
+                Review::Ran { by, .. }
+                    if by == "rule"
+                        && first_is_git(&command)
+                        && crate::run_rules::made_repo(&cwd, &conversation.cwd, conversation.git_start.as_ref()) =>
+                {
+                    Review::Card("git in a repository the task made: Zero asks you about these".into())
+                }
                 decided => decided,
             }
         })
@@ -590,18 +602,12 @@ pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<
 async fn review_run(
     daemon: &Daemon, conversation: &crate::model::Conversation, command: &str, cwd: &str, reviews: &crate::run_rules::Reviews,
 ) -> Result<String, String> {
-    let Some(judged) = crate::run_rules::inside(cwd, &conversation.cwd) else {
+    if crate::run_rules::inside(cwd, &conversation.cwd).is_none() {
         return Err("it judges only commands in the task's own folder".into());
-    };
-    // Git, and what calls it, only in the task's own repository, whose config its profile guards: not one the task
-    // made below it, whose config names the programs git runs.
-    let task = std::fs::canonicalize(&conversation.cwd).ok().and_then(|t| crate::run_rules::repo_of(&t));
-    if crate::run_rules::repo_of(std::path::Path::new(&judged)) != task {
-        return Err("it judges only commands in the task's own repository".into());
     }
-    let git = command.split_whitespace().next().is_some_and(|w| w.rsplit('/').next().is_some_and(|p| p.eq_ignore_ascii_case("git")));
-    if git && task.is_none() {
-        return Err("it judges git only in the task's own repository".into());
+    // Git only with a repository the task started in, kept on the task: its run is pinned to it (review_runs).
+    if first_is_git(command) && !matches!(conversation.git_start, Some(crate::model::GitStart::Repo { .. })) {
+        return Err("it judges git only in a repository the task started in".into());
     }
     let _reviewing = reviews.start(&conversation.id)?;
     let token: String = crate::noise::random::<16>().iter().map(|b| format!("{b:02x}")).collect();
@@ -610,6 +616,10 @@ async fn review_run(
     let prompt = crate::run_rules::review_prompt(asker, &asked, command, cwd, &limits, &token);
     let (exit, printed) = ask_reviewer(daemon, conversation, &prompt).await?;
     crate::run_rules::verdict(exit, &printed, &token)
+}
+
+fn first_is_git(command: &str) -> bool {
+    command.split_whitespace().next().is_some_and(|w| w.rsplit('/').next().is_some_and(|p| p.eq_ignore_ascii_case("git")))
 }
 
 /// What a reviewer is told the task was asked, and by whom: a worker's words are its lead's brief as much as the user's.

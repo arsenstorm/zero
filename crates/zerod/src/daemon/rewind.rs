@@ -108,6 +108,7 @@ impl Daemon {
         };
         conversation.parent = original.parent.clone();
         conversation.branch = original.branch.clone();
+        conversation.git_start = original.git_start.clone();
         let dir = self.home.join("sessions").join(&branch);
         let session = Session::new(conversation, Some(dir.clone()), self.events.clone()).map_err(|e| {
             // Its held folder goes while still empty.

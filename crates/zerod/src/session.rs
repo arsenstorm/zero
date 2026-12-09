@@ -130,6 +130,9 @@ struct Meta {
     branch: Option<String>,
     /// The provider's conversation id when Zero chose it (Claude's `--session-id`), before the runtime said anything.
     thread: Option<String>,
+    /// The repository it started in, as found when it was made (model::GitStart).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    git_start: Option<crate::model::GitStart>,
 }
 
 impl Session {
@@ -146,6 +149,7 @@ impl Session {
                     parent: conversation.parent.clone(),
                     branch: conversation.branch.clone(),
                     thread: conversation.thread.clone(),
+                    git_start: conversation.git_start.clone(),
                 };
                 std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta)?)?;
                 Some(append(dir)?)
@@ -699,6 +703,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, Option<Cut>)
     conversation.permissions = meta.permissions;
     conversation.parent = meta.parent;
     conversation.branch = meta.branch;
+    conversation.git_start = meta.git_start;
     let mut core = Core::new(conversation);
     let (mut lines, mut ended, mut reserved) = (0, false, 0);
     if let Ok(file) = File::open(dir.join("transcript.jsonl")) {

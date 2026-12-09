@@ -132,6 +132,8 @@ fn a_launcher_or_an_interpreter_is_always_a_card() {
         "git difftool",
         "git mergetool",
         "git credential fill",
+        "git clone -u x /r d",
+        "git ls-remote -u x origin",
         // zsh's own prefixes make the first word something else (B3).
         "noglob perl -e x",
         "nocorrect ls",
@@ -208,7 +210,7 @@ async fn never() -> Result<String, String> {
 }
 
 fn ran(by: &str, line: &str) -> Review {
-    Review::Ran { by: by.into(), line: line.into(), folder: None }
+    Review::Ran { by: by.into(), line: line.into(), folder: None, git: None }
 }
 
 /// The order: not plain or an ask rule, a card with no reviewer asked; a run rule, run; else the reviewer, whose allow
@@ -326,4 +328,40 @@ fn the_reviewer_starts_bare_with_nothing_the_task_wrote() {
     let (_, env) = zerod::run_rules::reviewer(Path::new("/c"), Path::new("/z/review/claude"), &token, "/Users/u", "u");
     assert!(env.contains(&("CLAUDE_CODE_OAUTH_TOKEN".to_string(), "t".to_string())));
     assert!(!env.iter().any(|(n, _)| n == "NODE_OPTIONS" || n == "CLAUDE_SECURESTORAGE_CONFIG_DIR"));
+}
+
+/// The repository a task started in, kept on the task (C1): a folder's `.git`, a worktree's `.git` file (its gitdir),
+/// or none. What git is told to use for a run the reviewer approved, so a `.git` made later is never read.
+#[cfg(unix)]
+#[test]
+fn the_start_repository_is_kept_and_git_is_pinned_to_it() {
+    use zerod::model::GitStart;
+    use zerod::run_rules::{git_exports, made_repo, start_repo};
+    let root = crate::common::temp::root().join("rules-start-repo");
+    let _ = std::fs::remove_dir_all(&root);
+    let (plainf, repo, tree) = (root.join("plain"), root.join("repo"), root.join("tree"));
+    std::fs::create_dir_all(plainf.join("sub")).unwrap();
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(repo.join("app")).unwrap();
+    std::fs::create_dir_all(repo.join(".git/worktrees/tree")).unwrap();
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::write(tree.join(".git"), format!("gitdir: {}\n", repo.join(".git/worktrees/tree").display())).unwrap();
+    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap().to_string_lossy().to_string();
+    assert_eq!(start_repo(plainf.to_str().unwrap()), GitStart::None);
+    let started = start_repo(repo.join("app").to_str().unwrap());
+    assert_eq!(started, GitStart::Repo { dir: format!("{}/.git", real(&repo)), top: real(&repo) });
+    assert_eq!(start_repo(tree.to_str().unwrap()), GitStart::Repo { dir: real(&repo.join(".git/worktrees/tree")), top: real(&tree) });
+    // Pinned: quoted for the shell, and with no repository at the start, one git can't find.
+    let quoted = GitStart::Repo { dir: "/a b/.git".into(), top: "/a b".into() };
+    assert_eq!(git_exports(Some(&quoted)), "export GIT_DIR='/a b/.git' GIT_WORK_TREE='/a b'; ");
+    assert_eq!(git_exports(Some(&GitStart::None)), "export GIT_DIR=/dev/null/none; ");
+    assert_eq!(git_exports(None), "export GIT_DIR=/dev/null/none; ", "a task from before it was kept");
+    // A repository the task made in its folder isn't its start one: a rule's git there is a card. One outside its
+    // folder (another project the user's rule names) is the user's.
+    std::fs::create_dir_all(plainf.join("sub/.git")).unwrap();
+    let task = plainf.to_str().unwrap();
+    assert!(made_repo(plainf.join("sub").to_str().unwrap(), task, Some(&GitStart::None)));
+    assert!(!made_repo(repo.to_str().unwrap(), task, Some(&GitStart::None)), "outside the task's folder");
+    assert!(!made_repo(repo.join("app").to_str().unwrap(), repo.to_str().unwrap(), Some(&started)), "its start repository");
+    assert!(made_repo(repo.join("app").to_str().unwrap(), repo.to_str().unwrap(), None), "unknown start: not its own");
 }

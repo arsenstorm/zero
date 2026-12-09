@@ -156,7 +156,8 @@ pub enum Review {
     /// Run without a card: by the user's rule or Zero's reviewer, in the line its record and its task show.
     /// `folder`: for one the reviewer judged, the folder it judged, links followed, and the task's own folder it must
     /// still be in as the run starts.
-    Ran { by: String, line: String, folder: Option<(String, String)> },
+    /// `git`: for one the reviewer judged, the repository the task started in, which git is pinned to.
+    Ran { by: String, line: String, folder: Option<(String, String)>, git: Option<crate::model::GitStart> },
     /// A card, and why it wasn't run without one, for the card to show.
     Card(String),
 }
@@ -726,7 +727,7 @@ impl Inbox {
         }
         // Run without a card, by the user's rule or Zero's reviewer: made running, its record the line it was run by.
         if ask.kind == AskKind::Run
-            && let Review::Ran { by, line, folder } = &review
+            && let Review::Ran { by, line, folder, git } = &review
         {
             (ask.state, ask.answer, ask.choice, ask.approved_by) = (AskState::Pending, Some(line.clone()), Some(0), Some(by.clone()));
             if let Some((judged, _)) = folder {
@@ -735,7 +736,8 @@ impl Inbox {
             state.asks.push(ask.clone());
             drop(state);
             self.changed(&ask);
-            self.run_within(ask.clone(), folder.as_ref().map(|(_, task)| task.clone()));
+            let pinned = git.as_ref().map(|git| crate::run_rules::git_exports(Some(git))).unwrap_or_default();
+            self.run_within(ask.clone(), folder.as_ref().map(|(_, task)| task.clone()), pinned);
             return ask;
         }
         if let Review::Card(why) = review {
@@ -1133,12 +1135,12 @@ impl Inbox {
     /// Runs the command where zerod's restart can't reach it (runs.rs), in its folder through the user's login shell,
     /// and follows it to its end: its output into the ask as it comes, then its exit code.
     fn run(&self, ask: Ask) {
-        self.run_within(ask, None)
+        self.run_within(ask, None, String::new())
     }
 
     /// A run, and for one the reviewer judged, the task's folder its own must still be in as it starts (a link
-    /// repointed meanwhile isn't followed elsewhere).
-    fn run_within(&self, ask: Ask, task: Option<String>) {
+    /// repointed meanwhile isn't followed elsewhere), and zerod's exports that pin its git (run_rules::git_exports).
+    fn run_within(&self, ask: Ask, task: Option<String>, pinned: String) {
         let id = ask.id.clone();
         if let Some(task) = task
             && crate::run_rules::inside(ask.cwd.as_deref().unwrap_or_default(), &task).as_deref() != ask.cwd.as_deref()
@@ -1155,7 +1157,7 @@ impl Inbox {
         let (me, runs) = (self.me.clone(), self.runs());
         // A run without a card: git in it with its hooks, file monitor and pager off (zerod's words before it).
         let command = ask.command.clone().unwrap_or_default();
-        let safe = ask.approved_by.as_ref().map(|_| crate::run_rules::safe_prefix()).unwrap_or_default();
+        let safe = ask.approved_by.as_ref().map(|_| crate::run_rules::safe_prefix() + &pinned).unwrap_or_default();
         tokio::spawn(async move {
             let started = runs.start(&id, &format!("{safe}{command}"), ask.cwd.as_deref(), &token).await;
             let Some(inbox) = me.upgrade() else { return };
