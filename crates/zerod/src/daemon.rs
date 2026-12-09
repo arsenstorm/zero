@@ -288,6 +288,9 @@ pub struct Options {
     pub parent: Option<String>,
     /// The caller's id for it (`claim_id`); none, and zerod makes one.
     pub id: Option<String>,
+    /// The task that made it (an agent's spawn, start, adopt or migrate); none, the user's. Its start repository is
+    /// believed only as far as its maker's (Daemon::believed_start).
+    pub maker: Option<String>,
 }
 
 /// Parks what's been idle long enough, looked at every minute while the daemon lives.

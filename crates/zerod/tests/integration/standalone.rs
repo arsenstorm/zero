@@ -990,6 +990,31 @@ async fn a_worker_on_an_agent_with_no_sign_in_is_refused_at_once() {
     daemon.spawn_as(&lead, Provider::Codex, "fix it", options(), false).unwrap();
 }
 
+/// A task an agent makes (a spawn, a start, an adopt) believes a start repository only as far as its maker does (D1): a
+/// folder the agent picked, with a repository it made there, starts with none. One the user makes keeps what's there.
+#[tokio::test]
+async fn an_agents_task_starts_in_a_repository_only_its_makers() {
+    use zerod::model::{GitStart, Provider};
+    let (_, daemon, _) = served("served-spawn-git-start").await;
+    let root = daemon.home().join("projects-git-start");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::create_dir_all(root.join("app")).unwrap();
+    std::fs::create_dir_all(root.join("made/.git")).unwrap();
+    let at = |p: &std::path::Path| zerod::daemon::Options { cwd: Some(p.to_string_lossy().into()), ..Default::default() };
+    let lead = daemon.start(Provider::Claude, "lead them", at(&root)).unwrap();
+    let theirs = daemon.get(&lead).unwrap().git_start;
+    assert!(matches!(theirs, Some(GitStart::Repo { .. })), "the user's task: what's there");
+    let worker = daemon.spawn_as(&lead, Provider::Claude, "fix it", at(&root.join("app")), false).unwrap();
+    assert_eq!(daemon.get(&worker).unwrap().git_start, theirs, "in its lead's repository");
+    let planted = daemon.spawn_as(&lead, Provider::Claude, "fix it", at(&root.join("made")), false).unwrap();
+    assert_eq!(daemon.get(&planted).unwrap().git_start, Some(GitStart::None), "a repository the lead picked isn't believed");
+    let started =
+        daemon.start(Provider::Claude, "go", zerod::daemon::Options { maker: Some(lead.clone()), ..at(&root.join("made")) }).unwrap();
+    assert_eq!(daemon.get(&started).unwrap().git_start, Some(GitStart::None), "nor one an agent starts a task of its own in");
+    let users = daemon.start(Provider::Claude, "go", at(&root.join("made"))).unwrap();
+    assert!(matches!(daemon.get(&users).unwrap().git_start, Some(GitStart::Repo { .. })), "the user's pick stands");
+}
+
 /// A task moved to another account of its agent between turns, as a usage limit moves it: the next message resumes
 /// it as that account. Never to another agent's account, an unknown one, nor mid-turn; at Work, not Watch.
 #[tokio::test]

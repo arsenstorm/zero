@@ -591,6 +591,11 @@ pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<
                 {
                     Review::Card("git in a repository the task made: Zero asks you about these".into())
                 }
+                // A rule's run in the task's folder is pinned too, so what it calls git for can't read a `.git` the task
+                // made there; one in another project is the user's word, as it is.
+                Review::Ran { by, line, folder, .. } if crate::run_rules::inside(&cwd, &conversation.cwd).is_some() => {
+                    Review::Ran { by, line, folder, git: Some(conversation.git_start.clone().unwrap_or(crate::model::GitStart::None)) }
+                }
                 decided => decided,
             }
         })

@@ -26,6 +26,7 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
                 label: request.label.clone(),
                 ticket: request.ticket.clone(),
                 permissions: request.permissions,
+                maker: maker(&request),
                 ..Default::default()
             };
             daemon
@@ -59,6 +60,7 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
                 workspace: request.workspace_id(),
                 label: request.label.clone(),
                 ticket: request.ticket.clone(),
+                maker: maker(&request),
                 ..Default::default()
             };
             daemon.migrate(request.thread.as_deref().ok_or("Which session? Its id")?, options).map(|id| json!({"session": id}))
@@ -386,7 +388,13 @@ fn options(request: &Request, cwd: Option<String>, permissions: Option<Permissio
         signin: request.signin.as_ref().and_then(Value::as_str).map(String::from),
         parent: None,
         id: None,
+        maker: maker(request),
     }
+}
+
+/// The task asking, when an agent asks (the agents' socket): what it makes believes a repository only as far as it does.
+fn maker(request: &Request) -> Option<String> {
+    request.task.then(|| request.session.clone()).flatten()
 }
 
 /// What's sent or queued: the session, its words (a loop named in them given as its words, its use recorded as the

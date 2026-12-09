@@ -4,6 +4,16 @@ use super::*;
 use serde_json::{Value, json};
 
 impl Daemon {
+    /// The repository a new task starts in (run_rules::start_repo), for one an agent made (`maker`) only when it is its
+    /// maker's own: a folder the agent picked, with a repository it made there, starts with none. The user's: what's there.
+    pub(crate) fn believed_start(&self, cwd: &str, maker: Option<&str>) -> crate::model::GitStart {
+        let found = crate::run_rules::start_repo(cwd);
+        match maker {
+            Some(maker) if self.get(maker).and_then(|m| m.git_start).as_ref() != Some(&found) => crate::model::GitStart::None,
+            _ => found,
+        }
+    }
+
     /// A session of its own (no lead) with `prompt` as its first turn; returns its id at once, while the runtime starts.
     pub fn start(&self, provider: Provider, prompt: &str, options: Options) -> Result<String, String> {
         self.create(provider, prompt, Options { parent: None, ..options })
@@ -23,6 +33,7 @@ impl Daemon {
             return Err(format!("{} isn't set up in this Zero: start the worker with Claude", provider.title()));
         }
         options.cwd = options.cwd.or(Some(parent.cwd.clone()));
+        options.maker = options.maker.or(Some(lead.into()));
         // Full access is never inherited: the lead's worker acts freely, inside its profile. But where there is no
         // profile to be inside (no sandbox on this machine), Full is all there is, and its worker is that too.
         let inherited = match parent.permissions {
@@ -251,7 +262,7 @@ impl Daemon {
             self.signins.start_as(provider, now(), options.model.as_deref()).or_else(|| self.signins.default_for(provider)).map(|s| s.id)
         });
         conversation.branch = branch(Path::new(cwd));
-        conversation.git_start = Some(crate::run_rules::start_repo(cwd));
+        conversation.git_start = Some(self.believed_start(cwd, options.maker.as_deref()));
         // Claude takes its conversation's id from Zero, so the session can be resumed even if it never answered.
         if provider == Provider::Claude {
             conversation.thread = Some(claude::new_session_id())

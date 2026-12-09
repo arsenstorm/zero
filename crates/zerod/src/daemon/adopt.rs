@@ -21,7 +21,7 @@ impl Daemon {
         conversation.thread = Some(thread.into());
         conversation.permissions = options.permissions.unwrap_or_default();
         conversation.branch = branch(Path::new(cwd));
-        conversation.git_start = Some(crate::run_rules::start_repo(cwd));
+        conversation.git_start = Some(self.believed_start(cwd, options.maker.as_deref()));
         let text = std::fs::read_to_string(self.claude_file(&conversation)).map_err(|_| {
             let _ = std::fs::remove_dir(self.home.join("sessions").join(&id));
             format!("No Claude Code session {thread} in {cwd}")
@@ -86,7 +86,7 @@ impl Daemon {
         conversation.thread = Some(thread.into());
         conversation.permissions = options.permissions.unwrap_or_default();
         conversation.branch = branch(Path::new(&cwd));
-        conversation.git_start = Some(crate::run_rules::start_repo(&cwd));
+        conversation.git_start = Some(self.believed_start(&cwd, options.maker.as_deref()));
         self.take_in(conversation, items, options)
     }
 
