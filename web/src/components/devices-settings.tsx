@@ -91,7 +91,15 @@ const removed: Record<Device["kind"], string> = {
   phone: "It can't reach Zero until you add it again.",
   extension:
     "Agents can't use this Chrome any more. To add it again, copy a new link in Add device.",
-  browser: "It can't reach Zero any more. To add it again, use a new link.",
+  browser:
+    "This signs out Zero's page in that browser. To come back, pair it again with a new link.",
+};
+// What each kind is called beside its name, so Zero's page in a Chrome and Zero for Chrome there never read alike.
+const kindWords: Record<Device["kind"], string> = {
+  mac: "Mac",
+  phone: "Phone",
+  extension: "Zero for Chrome",
+  browser: "Zero's page",
 };
 const kindIcons = {
   phone: "mobile",
@@ -403,7 +411,9 @@ function Members({ machines }: { machines: boolean }) {
           onClose={stopRemoving}
           run={runRemove}
           title={
-            removing.you ? "Remove this browser?" : `Remove ${removing.name}?`
+            removing.you
+              ? "Remove this browser?"
+              : `Remove ${removing.name} · ${kindWords[removing.kind]}?`
           }
         />
       ) : null}
@@ -537,13 +547,14 @@ function detail(d: Device) {
   if (d.you) {
     return "This browser";
   }
+  const kind = d.kind === "browser" ? `${kindWords.browser} · ` : "";
   if (d.state === "online") {
-    return d.via === "relay" ? "Connected through the relay" : "Connected";
+    return `${kind}${d.via === "relay" ? "Connected through the relay" : "Connected"}`;
   }
   // zerod names every browser "Browser": when it was added tells them apart.
   return d.lastSeen
-    ? `Not connected · seen ${ago(d.lastSeen)}`
-    : `Not connected · added ${ago(d.addedAt)}`;
+    ? `${kind}Not connected · seen ${ago(d.lastSeen)}`
+    : `${kind}Not connected · added ${ago(d.addedAt)}`;
 }
 
 function ago(seconds: number) {
@@ -1012,7 +1023,7 @@ function Lately() {
 }
 
 const said = (n: DeviceNotice) =>
-  `${n.name} was ${n.change === "added" ? "added" : "removed"}`;
+  `${n.name} (${kindWords[n.kind]}) was ${n.change === "added" ? "added" : "removed"}`;
 
 // After removing a device that joined with the Secret Key: it can join again with it, so a new key keeps it out.
 function KnewKey({ name }: { name: string }) {

@@ -580,8 +580,8 @@ function BrowserRow({
           className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
         >
           {on
-            ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
-            : "Not connected"}
+            ? `Zero for Chrome · Connected${on.version ? ` · Zero ${on.version}` : ""}`
+            : "Zero for Chrome · Not connected"}
         </span>
       </div>
       <div
