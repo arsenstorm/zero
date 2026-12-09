@@ -1024,7 +1024,8 @@ async fn a_run_that_outlives_its_agent_stopped_between_turns_wakes_the_task_when
     // in a process group of its own, runs on, and the agent started after has no notice of it. Zero watches it, and
     // tells the task once it ends (seen 2026-12-07: a worker idle while its run went on, after a switch).
     let home = temp_dir("runs-outlive");
-    // Its run writes where it likes, never the agent's output (as a CLI's run in the background does).
+    // Its run writes where it likes, never the agent's output (as a CLI's run in the background does). Under bash, as
+    // /bin/sh is on a Mac: Linux's dash turns `set -m` off without a terminal, and the run stays in the agent's group.
     let script = home.join("detached.sh");
     std::fs::write(
         &script,
@@ -1040,7 +1041,7 @@ exec sleep 600
         let home = home.clone();
         Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
             zerod::process::spawn(
-                &["/bin/sh".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
+                &["/bin/bash".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
                 std::path::Path::new(&conversation.cwd),
                 &conversation.id,
                 None,
