@@ -573,7 +573,14 @@ pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<
             let command = ask.command.clone().unwrap_or_default();
             let workspace = daemon.workspace_of(&conversation);
             let review = || review_run(&daemon, &conversation, &command, &cwd, &reviews);
-            crate::run_rules::decide(integrations.run_rules(), &command, &workspace, review).await
+            match crate::run_rules::decide(integrations.run_rules(), &command, &workspace, review).await {
+                // Run in the folder judged, links followed, checked again as it starts (Inbox::run_within).
+                Review::Ran { by, line, .. } if by == "reviewer" => match crate::run_rules::inside(&cwd, &conversation.cwd) {
+                    Some(judged) => Review::Ran { by, line, folder: Some((judged, conversation.cwd.clone())) },
+                    None => Review::Card("Zero's reviewer: the folder changed while it judged".into()),
+                },
+                decided => decided,
+            }
         })
     }));
 }
@@ -583,8 +590,18 @@ pub fn review_runs(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>, integrations: &Arc<
 async fn review_run(
     daemon: &Daemon, conversation: &crate::model::Conversation, command: &str, cwd: &str, reviews: &crate::run_rules::Reviews,
 ) -> Result<String, String> {
-    if !crate::run_rules::inside(cwd, &conversation.cwd) {
+    let Some(judged) = crate::run_rules::inside(cwd, &conversation.cwd) else {
         return Err("it judges only commands in the task's own folder".into());
+    };
+    // Git, and what calls it, only in the task's own repository, whose config its profile guards: not one the task
+    // made below it, whose config names the programs git runs.
+    let task = std::fs::canonicalize(&conversation.cwd).ok().and_then(|t| crate::run_rules::repo_of(&t));
+    if crate::run_rules::repo_of(std::path::Path::new(&judged)) != task {
+        return Err("it judges only commands in the task's own repository".into());
+    }
+    let git = command.split_whitespace().next().is_some_and(|w| w.rsplit('/').next().is_some_and(|p| p.eq_ignore_ascii_case("git")));
+    if git && task.is_none() {
+        return Err("it judges git only in the task's own repository".into());
     }
     let _reviewing = reviews.start(&conversation.id)?;
     let token: String = crate::noise::random::<16>().iter().map(|b| format!("{b:02x}")).collect();

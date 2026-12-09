@@ -464,12 +464,25 @@ async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_ca
     // No reviewer given: a card, as before.
     assert_eq!(s.review(&run("echo two")).await, Review::None);
     // zerod's review: run now, its record saying by what, and its task told Zero ran it, not the user.
+    let root = crate::common::temp::root().join("inbox-reviewed-folder");
+    std::fs::create_dir_all(root.join("task/sub")).unwrap();
+    std::fs::create_dir_all(root.join("elsewhere")).unwrap();
+    let canonical = |p: std::path::PathBuf| std::fs::canonicalize(p).unwrap().to_string_lossy().to_string();
+    let (task_dir, real_sub, elsewhere) =
+        (canonical(root.join("task")), canonical(root.join("task/sub")), canonical(root.join("elsewhere")));
+    let hook = (real_sub.clone(), elsewhere.clone(), task_dir);
     let decided = std::sync::Arc::new(Mutex::new(vec![]));
     let seen = decided.clone();
     s.review_runs(Arc::new(move |ask: Ask| {
         seen.lock().unwrap().push(ask.command.clone().unwrap_or_default());
         let review = match ask.command.as_deref() {
-            Some("echo ran" | "git config core.hooksPath") => Review::Ran { by: "rule".into(), line: "Ran by your rule".into() },
+            Some("echo ran" | "git config core.hooksPath") => {
+                Review::Ran { by: "rule".into(), line: "Ran by your rule".into(), folder: None }
+            }
+            Some("pwd") => Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.0.clone(), hook.2.clone())) },
+            Some("pwd -P") => {
+                Review::Ran { by: "reviewer".into(), line: "Approved".into(), folder: Some((hook.1.clone(), hook.2.clone())) }
+            }
             _ => Review::Card("Zero's reviewer: reads secrets".into()),
         };
         Box::pin(async move { review })
@@ -491,6 +504,17 @@ async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_ca
     let git = until(&s, &s.create_reviewed(asked, review).id, |a| a.state == AskState::Answered).await;
     assert!(git.output.contains("/dev/null"), "{git:?}");
     assert_eq!(git.command.as_deref(), Some("git config core.hooksPath"));
+    // Approved by the reviewer: run in the folder it judged, links followed, checked again as it starts (B2).
+    let asked = run("pwd");
+    let review = s.review(&asked).await;
+    let here = until(&s, &s.create_reviewed(asked, review).id, |a| a.state == AskState::Answered).await;
+    assert_eq!(here.cwd.as_deref(), Some(real_sub.as_str()));
+    assert!(here.output.contains(&real_sub), "{here:?}");
+    let asked = run("pwd -P");
+    let review = s.review(&asked).await;
+    let moved = until(&s, &s.create_reviewed(asked, review).id, |a| a.state.is_final()).await;
+    assert!(!moved.output.contains(&elsewhere) && moved.output.contains("Zero didn't run it"), "{moved:?}");
+    assert!(Inbox::delivery_text(&moved).starts_with("Zero didn't run your command"), "never the user's rejection");
     let asked = run("cat ~/.ssh/id_ed25519");
     let review = s.review(&asked).await;
     let card = s.create_reviewed(asked, review);

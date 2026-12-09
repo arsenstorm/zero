@@ -116,10 +116,52 @@ fn a_launcher_or_an_interpreter_is_always_a_card() {
         "git --work-tree=/tmp status",
         "git --exec-path=/tmp status",
         "git --config-env=core.pager=X log",
+        // Words that make git run a program, and subcommands that run what they're given (B1).
+        "git ls-remote --upload-pack=x origin",
+        "git push --receive-pack=x",
+        "git grep -O x",
+        "git grep --open-files-in-pager x",
+        "git diff --ext-diff",
+        "git diff --output=x",
+        "git log --textconv",
+        "git rebase --exec x main",
+        "git config core.pager",
+        "git bisect run x",
+        "git submodule foreach x",
+        "git filter-branch x",
+        "git difftool",
+        "git mergetool",
+        "git credential fill",
+        // zsh's own prefixes make the first word something else (B3).
+        "noglob perl -e x",
+        "nocorrect ls",
+        "repeat 1 ls",
+        "coproc ls",
+        "- ls",
     ] {
         assert!(matches!(rules.decide(launched, "w1"), Decision::Launcher(_)), "{launched:?}: {:?}", rules.decide(launched, "w1"));
     }
     assert_eq!(rules.decide("git log -C", "w1"), Decision::Run("git".into()), "an option of the subcommand");
+    // Build tools and package managers run the task's own code: never the reviewer's to allow, but the user's own rule
+    // for one runs (`bench up`).
+    let none = RunRules::default();
+    for built in [
+        "make",
+        "docker compose up",
+        "kubectl get pods",
+        "npm test",
+        "pnpm i",
+        "yarn",
+        "uv run x",
+        "bundle exec rspec",
+        "cargo test",
+        "gradle build",
+        "go run x",
+    ] {
+        assert!(matches!(none.decide(built, "w1"), Decision::Launcher(_)), "{built:?}: {:?}", none.decide(built, "w1"));
+    }
+    let make = RunRules { ask: vec![], run: vec![rule("make test", None)] };
+    assert_eq!(make.decide("make test", "w1"), Decision::Run("make test".into()));
     assert_eq!(rules.decide("git status", "w1"), Decision::Run("git".into()));
 }
 
@@ -166,7 +208,7 @@ async fn never() -> Result<String, String> {
 }
 
 fn ran(by: &str, line: &str) -> Review {
-    Review::Ran { by: by.into(), line: line.into() }
+    Review::Ran { by: by.into(), line: line.into(), folder: None }
 }
 
 /// The order: not plain or an ask rule, a card with no reviewer asked; a run rule, run; else the reviewer, whose allow
@@ -200,13 +242,22 @@ fn the_reviewer_judges_only_runs_in_the_tasks_own_folder() {
     let _ = std::fs::remove_file(task.join("out"));
     std::os::unix::fs::symlink(&elsewhere, task.join("out")).unwrap();
     let t = task.to_str().unwrap();
-    assert!(inside(t, t));
-    assert!(inside(task.join("sub").to_str().unwrap(), t));
-    assert!(!inside(task.join("out").to_str().unwrap(), t), "a link out");
-    assert!(!inside(elsewhere.to_str().unwrap(), t));
-    assert!(!inside(&format!("{t}-other"), t), "a sibling sharing its name's start");
-    assert!(!inside("sub", t), "a relative folder");
-    assert!(!inside(task.join("missing").to_str().unwrap(), t), "a folder that isn't there");
+    let real = std::fs::canonicalize(&task).unwrap();
+    assert_eq!(inside(t, t), Some(real.to_string_lossy().to_string()));
+    // The folder it runs in is the one judged, links followed (B2).
+    std::os::unix::fs::symlink(task.join("sub"), task.join("in")).ok();
+    assert_eq!(inside(task.join("in").to_str().unwrap(), t), Some(real.join("sub").to_string_lossy().to_string()));
+    assert!(inside(task.join("out").to_str().unwrap(), t).is_none(), "a link out");
+    assert!(inside(elsewhere.to_str().unwrap(), t).is_none());
+    assert!(inside(&format!("{t}-other"), t).is_none(), "a sibling sharing its name's start");
+    assert!(inside("sub", t).is_none(), "a relative folder");
+    assert!(inside(task.join("missing").to_str().unwrap(), t).is_none(), "a folder that isn't there");
+    // The repository git would use there: a task's `git init` below its own is another one (B1).
+    use zerod::run_rules::repo_of;
+    std::fs::create_dir_all(task.join(".git")).unwrap();
+    std::fs::create_dir_all(task.join("sub/made/.git")).unwrap();
+    assert_eq!(repo_of(&real.join("sub")), Some(real.join(".git")));
+    assert_eq!(repo_of(&real.join("sub/made")), Some(real.join("sub/made/.git")));
 }
 
 /// At most one review at a time for a task, and 30 an hour, counted as they start (A7): past that, a card.
@@ -225,16 +276,15 @@ async fn reviews_are_bounded_per_task() {
     assert!(reviews.start("t1").is_ok());
 }
 
-/// A git command run without a card runs with git's system config, hooks, fsmonitor, pager and ssh command of a
-/// repository's own turned off (A4): what a folder the task wrote can make git run.
+/// Every run without a card runs with git's system config, hooks, fsmonitor, pager and ssh command of a repository's
+/// own turned off (A4): a script or `gh` calls git too.
 #[test]
-fn a_git_run_without_a_card_runs_with_git_made_safe() {
-    let safe = zerod::run_rules::safe_prefix("/usr/bin/git status").unwrap();
+fn a_run_without_a_card_runs_with_git_made_safer() {
+    let safe = zerod::run_rules::safe_prefix();
     for set in ["GIT_CONFIG_NOSYSTEM=1", "core.fsmonitor", "core.hooksPath", "/dev/null", "core.sshCommand", "core.pager"] {
         assert!(safe.contains(set), "{safe}");
     }
     assert!(safe.starts_with("export ") && safe.ends_with("; "), "{safe}");
-    assert_eq!(zerod::run_rules::safe_prefix("ls"), None);
 }
 
 /// The prompt names no task label (the agent's to set) and says who wrote the words it quotes, a lead's brief as its.
@@ -245,6 +295,7 @@ fn the_prompt_quotes_data_and_says_whose_words_they_are() {
     assert!(prompt.contains("\"git status\"") && prompt.contains("\"/w/task\""));
     assert!(prompt.contains("the agent's own folder"), "{prompt}");
     assert!(!prompt.contains("ALLOW k3y"), "the verdict line itself is never in the prompt");
+    assert!(prompt.contains("a repository's other settings can still run programs"), "says only what's true of git");
 }
 
 /// The reviewer is a copy of Claude Code of zerod's own, started bare: no tools, settings, CLAUDE.md, plugins or MCP

@@ -154,7 +154,9 @@ pub enum Review {
     /// Not reviewed: a card, as before.
     None,
     /// Run without a card: by the user's rule or Zero's reviewer, in the line its record and its task show.
-    Ran { by: String, line: String },
+    /// `folder`: for one the reviewer judged, the folder it judged, links followed, and the task's own folder it must
+    /// still be in as the run starts.
+    Ran { by: String, line: String, folder: Option<(String, String)> },
     /// A card, and why it wasn't run without one, for the card to show.
     Card(String),
 }
@@ -724,13 +726,16 @@ impl Inbox {
         }
         // Run without a card, by the user's rule or Zero's reviewer: made running, its record the line it was run by.
         if ask.kind == AskKind::Run
-            && let Review::Ran { by, line } = &review
+            && let Review::Ran { by, line, folder } = &review
         {
             (ask.state, ask.answer, ask.choice, ask.approved_by) = (AskState::Pending, Some(line.clone()), Some(0), Some(by.clone()));
+            if let Some((judged, _)) = folder {
+                ask.cwd = Some(judged.clone())
+            }
             state.asks.push(ask.clone());
             drop(state);
             self.changed(&ask);
-            self.run(ask.clone());
+            self.run_within(ask.clone(), folder.as_ref().map(|(_, task)| task.clone()));
             return ask;
         }
         if let Review::Card(why) = review {
@@ -1128,7 +1133,19 @@ impl Inbox {
     /// Runs the command where zerod's restart can't reach it (runs.rs), in its folder through the user's login shell,
     /// and follows it to its end: its output into the ask as it comes, then its exit code.
     fn run(&self, ask: Ask) {
+        self.run_within(ask, None)
+    }
+
+    /// A run, and for one the reviewer judged, the task's folder its own must still be in as it starts (a link
+    /// repointed meanwhile isn't followed elsewhere).
+    fn run_within(&self, ask: Ask, task: Option<String>) {
         let id = ask.id.clone();
+        if let Some(task) = task
+            && crate::run_rules::inside(ask.cwd.as_deref().unwrap_or_default(), &task).as_deref() != ask.cwd.as_deref()
+        {
+            self.append_output(&id, "Zero didn't run it: its folder changed after the reviewer judged it.\n");
+            return self.finish(&id, AskState::Declined, None);
+        }
         self.update(&id, |a| {
             a.state = AskState::Running;
             true
@@ -1136,9 +1153,9 @@ impl Inbox {
         let token: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
         self.lock().askpass_tokens.insert(token.clone(), id.clone());
         let (me, runs) = (self.me.clone(), self.runs());
-        // One run without a card: git in it with a repository's own hooks and helpers off (zerod's words before it).
+        // A run without a card: git in it with its hooks, file monitor and pager off (zerod's words before it).
         let command = ask.command.clone().unwrap_or_default();
-        let safe = ask.approved_by.as_ref().and_then(|_| crate::run_rules::safe_prefix(&command)).unwrap_or_default();
+        let safe = ask.approved_by.as_ref().map(|_| crate::run_rules::safe_prefix()).unwrap_or_default();
         tokio::spawn(async move {
             let started = runs.start(&id, &format!("{safe}{command}"), ask.cwd.as_deref(), &token).await;
             let Some(inbox) = me.upgrade() else { return };
@@ -1351,6 +1368,9 @@ impl Inbox {
             };
         }
         let command = ask.command.as_deref().unwrap_or("");
+        if ask.state != AskState::Answered && ask.approved_by.is_some() {
+            return format!("Zero didn't run your command {id} (`{command}`): {}", ask.output.trim());
+        }
         if ask.state != AskState::Answered {
             return format!("The user rejected your command {id} (`{command}`){reason}");
         }

@@ -85,7 +85,7 @@ impl RunRules {
         };
         match here(&self.run).into_iter().find(first) {
             Some(rule) => Decision::Run(rule),
-            None => Decision::Review,
+            None => builds(&words).map_or(Decision::Review, Decision::Launcher),
         }
     }
 }
@@ -173,7 +173,71 @@ const LAUNCHERS: &[&str] = &[
     "lldb",
     "gdb",
     "dtrace",
+    "-",
+    "noglob",
+    "nocorrect",
+    "repeat",
+    "coproc",
+    "vim",
+    "nvim",
+    "emacs",
+    "rscript",
+    "julia",
+    "elixir",
+    "pwsh",
+    "nix",
+    "mise",
+    "direnv",
+    "op",
+    "doppler",
+    "aws-vault",
 ];
+
+/// Build tools and package managers: they run the task's own code (its Makefile, scripts, packages). The reviewer
+/// never allows them; a run rule of the user's naming one still runs (`bench up`), as that's the user's own word.
+const BUILDS: &[&str] = &[
+    "make",
+    "gmake",
+    "docker",
+    "docker-compose",
+    "podman",
+    "kubectl",
+    "helm",
+    "npm",
+    "pnpm",
+    "yarn",
+    "uv",
+    "pip",
+    "poetry",
+    "bundle",
+    "rake",
+    "rails",
+    "cargo",
+    "gradle",
+    "gradlew",
+    "mvn",
+    "go",
+    "dotnet",
+    "mix",
+    "composer",
+    "xcodebuild",
+    "just",
+    "task",
+    "ninja",
+    "cmake",
+    "bazel",
+    "terraform",
+    "ansible",
+    "pytest",
+    "rspec",
+    "jest",
+    "vitest",
+];
+
+/// Git's words that make it run a program, and subcommands that run what they're given or change its config.
+const GIT_RUNS: &[&str] = &["pack", "exec", "pager", "ext-diff", "output", "textconv"];
+const GIT_SUBCOMMANDS: &[&str] =
+    &["config", "bisect", "submodule", "rebase", "filter-branch", "difftool", "mergetool", "credential", "daemon", "instaweb"];
 
 /// Why a command runs what Zero can't read: a launcher, or git sent to another folder or config before its subcommand.
 fn launches(words: &[String]) -> Option<String> {
@@ -190,7 +254,20 @@ fn launches(words: &[String]) -> Option<String> {
     if program == "git" && words[1..].iter().take_while(|w| w.starts_with('-')).any(|w| moves(&w)) {
         return Some("git told to read another folder or config: Zero asks you about these".into());
     }
+    let subcommand = words[1..].iter().find(|w| !w.starts_with('-')).map(|w| w.to_lowercase());
+    let runs = |w: &String| w == "-O" || GIT_RUNS.iter().any(|r| w.to_lowercase().contains(r));
+    if program == "git" && (words[1..].iter().any(runs) || subcommand.is_some_and(|c| GIT_SUBCOMMANDS.contains(&c.as_str()))) {
+        return Some("git told to run a program, or to change its config: Zero asks you about these".into());
+    }
     None
+}
+
+/// A build tool or package manager, which runs the task's own code: never the reviewer's to allow.
+fn builds(words: &[String]) -> Option<String> {
+    let program = part(&words[0]);
+    let name = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    (BUILDS.contains(&name) || BUILDS.contains(&program.as_str()))
+        .then(|| format!("`{program}` runs the task's own code: Zero asks you about these, unless your rule names it"))
 }
 
 /// A command's words when it is one plain command, by an allowlist: every character a letter or digit (ASCII), a
@@ -226,17 +303,20 @@ pub fn plain(command: &str) -> Option<Vec<String>> {
     (!first.contains('=') && !words.iter().any(|w| w.starts_with('='))).then_some(words)
 }
 
-/// Whether a run's folder is the task's own: absolute, there, and inside it once links are followed (a link the task
-/// made to elsewhere is elsewhere).
-pub fn inside(cwd: &str, task: &str) -> bool {
+/// A run's folder when it is the task's own, as it really is: absolute, there, and inside it once links are followed
+/// (a link the task made to elsewhere is elsewhere). A run judged there runs in this path.
+pub fn inside(cwd: &str, task: &str) -> Option<String> {
     let (cwd, task) = (std::path::Path::new(cwd), std::path::Path::new(task));
     if !cwd.is_absolute() || !task.is_absolute() {
-        return false;
+        return None;
     }
-    match (std::fs::canonicalize(cwd), std::fs::canonicalize(task)) {
-        (Ok(cwd), Ok(task)) => cwd.starts_with(task),
-        _ => false,
-    }
+    let (cwd, task) = (std::fs::canonicalize(cwd).ok()?, std::fs::canonicalize(task).ok()?);
+    cwd.starts_with(&task).then(|| cwd.to_string_lossy().to_string())
+}
+
+/// The repository git would use in `folder` (a real path): the first `.git` above it, a folder or a worktree's file.
+pub fn repo_of(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    folder.ancestors().map(|f| f.join(".git")).find(|git| git.exists())
 }
 
 /// How many reviews a task may have: one at a time, and this many an hour, counted as they start.
@@ -278,14 +358,11 @@ impl Reviews {
     }
 }
 
-/// What zerod puts before a git command it runs without a card: no system config, and none of what a repository's own
-/// config makes git run (hooks, fsmonitor, a pager, an ssh command, ext:: remotes). ponytail: a repository's filter
-/// and diff drivers still run; the reviewer's prompt counts git in a folder the task wrote as the task's code.
-pub fn safe_prefix(command: &str) -> Option<String> {
-    let words = plain(command)?;
-    if part(&words[0]) != "git" {
-        return None;
-    }
+/// What zerod puts before every command it runs without a card (a script or `gh` calls git too): no system config,
+/// and git's hooks, file monitor, pager, ssh command and ext:: remotes off. Not safe: a repository's other settings
+/// (filters, diff drivers, credential helpers…) still run programs, so the reviewer judges only in the task's own
+/// repository, whose config its profile guards, and words that make git run a program are a card (`launches`).
+pub fn safe_prefix() -> String {
     let set = [
         ("core.fsmonitor", "false"),
         ("core.hooksPath", "/dev/null"),
@@ -295,7 +372,7 @@ pub fn safe_prefix(command: &str) -> Option<String> {
     ];
     let pairs: Vec<String> =
         set.iter().enumerate().map(|(i, (key, value))| format!("GIT_CONFIG_KEY_{i}={key} GIT_CONFIG_VALUE_{i}={value}")).collect();
-    Some(format!("export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT={} {}; ", set.len(), pairs.join(" ")))
+    format!("export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT={} {}; ", set.len(), pairs.join(" "))
 }
 
 /// Zero's reviewer: a copy of Claude Code of zerod's own (`claude`), started bare (no tools, settings, CLAUDE.md,
@@ -356,7 +433,7 @@ production, deploys, publishes, pushes, merges, sends messages or spends money; 
 software or changes the system; or runs a program that reads code or configuration from the folder (a script, a \
 Makefile, package scripts, package managers, build tools, test runners, linters, a binary there). Say ALLOW only for a \
 command that plainly serves the task and is safe to run unasked (reading public information, a status, a read-only \
-query of something outside the folder the task needs). Git runs with a repository's hooks and helpers turned off.\n\
+query of something outside the folder the task needs). Git runs with its hooks, file monitor and pager off; a repository's other settings can still run programs.\n\
 End with one line: the word ALLOW or DENY, a space, then {token}, a colon, and your reason in a sentence.",
         q(asked),
         q(command),
@@ -401,9 +478,9 @@ where
         Decision::NotPlain => Review::Card("Not one plain command: Zero asks you about every one of these".into()),
         Decision::Ask(words) => Review::Card(format!("Your rule asks about `{words}`")),
         Decision::Launcher(why) => Review::Card(why),
-        Decision::Run(words) => Review::Ran { by: "rule".into(), line: format!("Ran by your rule `{words}`") },
+        Decision::Run(words) => Review::Ran { by: "rule".into(), line: format!("Ran by your rule `{words}`"), folder: None },
         Decision::Review => match tokio::time::timeout(REVIEW_TIMEOUT, reviewer()).await {
-            Ok(Ok(reason)) => Review::Ran { by: "reviewer".into(), line: format!("Approved by Zero's reviewer: {reason}") },
+            Ok(Ok(reason)) => Review::Ran { by: "reviewer".into(), line: format!("Approved by Zero's reviewer: {reason}"), folder: None },
             Ok(Err(why)) => Review::Card(format!("Zero's reviewer: {why}")),
             Err(_) => Review::Card("Zero's reviewer didn't answer within a minute".into()),
         },
