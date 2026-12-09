@@ -15,7 +15,8 @@ pub struct Runs {
 }
 
 /// A run's askpass: the helper program (`zerod askpass`) and zerod's socket it asks on; what a process must meet to be
-/// that helper, and whether it has the hardened runtime.
+/// that helper, and whether it has the hardened runtime. Its signature is read on macOS alone, and Windows has no sudo.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct Askpass {
     helper: PathBuf,
     socket: PathBuf,
