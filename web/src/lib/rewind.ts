@@ -1,3 +1,4 @@
+import { askNotice, givenRows } from "./timeline";
 import { from } from "./words";
 import type { Item } from "./zero";
 
@@ -82,6 +83,23 @@ export function summary(
 // Your messages, oldest first: what a rewind goes back to (a worker's report or Zero's word isn't yours).
 export const yours = (items: Item[]) =>
   items.filter((i) => i.kind.type === "user" && !from(i.kind.text));
+
+// What a rewind may go back to: your messages, and Zero's word carrying your answer to an ask (a turn it started may
+// fail for good; going back to before it is the way out). Never another `from:` message: quiet() may fold those away.
+export const rewindable = (items: Item[]) =>
+  items.filter((i) => {
+    if (i.kind.type !== "user") {
+      return false;
+    }
+    const given = from(i.kind.text);
+    return (
+      !given ||
+      (given.from === "zero" &&
+        givenRows(given.from, given.text).some(
+          (r) => r.from === "zero" && askNotice(r.text)
+        ))
+    );
+  });
 
 // A branch's words and images, for its composer when its page opens (the Mac's pendingDrafts).
 export const branched = new Map<string, { text: string; images: string[] }>();

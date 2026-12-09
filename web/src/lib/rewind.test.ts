@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { choicesOf, firstChoice, ready, summary, yours } from "./rewind";
+import {
+  choicesOf,
+  firstChoice,
+  ready,
+  rewindable,
+  summary,
+  yours,
+} from "./rewind";
 import type { Item } from "./zero";
 
 const kept = {
@@ -66,5 +73,21 @@ test("your messages: not a worker's or Zero's", () => {
     item("u2", "user"),
     item("a2", "agent"),
   ];
+  expect(yours(items).map((i) => i.id)).toEqual(["u1", "u2"]);
+});
+
+test("a rewind reaches your answer to an ask, not a worker's report", () => {
+  const item = (id: string, text = "hi"): Item =>
+    ({ id, kind: { type: "user", text }, status: "done" }) as Item;
+  const items = [
+    item("u1"),
+    item(
+      "z1",
+      '<!-- from: zero -->\nThe user answered your ask b ("Ship it?"): Start now'
+    ),
+    item("w1", "<!-- from: worker -->\nDone"),
+    item("u2"),
+  ];
+  expect(rewindable(items).map((i) => i.id)).toEqual(["u1", "z1", "u2"]);
   expect(yours(items).map((i) => i.id)).toEqual(["u1", "u2"]);
 });

@@ -46,7 +46,7 @@ import { zeroHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { Playback, type Readout } from "../lib/playback";
 import { whileInReach } from "../lib/reach";
-import { type Choice, type Rewound, yours } from "../lib/rewind";
+import { type Choice, type Rewound, rewindable } from "../lib/rewind";
 import { type Place, scrollPlaces } from "../lib/scroll-places";
 import { blockStarts, streaming } from "../lib/streaming";
 import {
@@ -377,7 +377,7 @@ export function Conversation({
   const back = !!fromAsk && fromAsk !== left;
   const [picked, setPicked] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("both");
-  const mine = yours(conversation.items).map((i) => i.id);
+  const mine = rewindable(conversation.items).map((i) => i.id);
   // Gone (rewound, or another task opened): nothing picked.
   const rewinding = picked && mine.includes(picked) ? picked : null;
   // Esc, then Esc again within half a second: back to your latest message (↑↓ then move to the others).
@@ -1689,19 +1689,7 @@ function Given({ item }: { item: Item }) {
         ? notices(given.text).map((text) => ({ text, notice: askNotice(text) }))
         : [];
     if (about.some((a) => a.notice)) {
-      return (
-        <div className="flex flex-col gap-1" id={item.id}>
-          {withKeys(about, (a) => a.text).map(({ key, item: a }) =>
-            a.notice ? (
-              <AskLine at={item.at} key={key} notice={a.notice} />
-            ) : (
-              <p className="text-muted line-clamp-2 text-sm" key={key}>
-                {a.text}
-              </p>
-            )
-          )}
-        </div>
-      );
+      return <Answered about={about} item={item} text={given.text} />;
     }
     // What zerod joined into one message, a row each, each with its own sender.
     const each = givenRows(given.from, given.text);
@@ -1881,6 +1869,40 @@ function givenParts(
     icon = text.startsWith("Scheduled: ") ? "clock" : "circle-info";
   }
   return { zeros, report, went, known, named, line, rest, opens, icon };
+}
+
+// Zero's word about the user's answers: a line each, and Rewind to here (a turn it started may fail for good).
+function Answered({
+  item,
+  text,
+  about,
+}: {
+  item: Item;
+  text: string;
+  about: { text: string; notice: AskNotice | null }[];
+}) {
+  const turn = useContext(Turn);
+  const rewinding = useContext(Rewinding);
+  const rewind = rewinding ? () => rewinding(item.id) : undefined;
+  return (
+    <MessageRowMenu
+      link={turn ? messageLink(turn.id, item.id) : undefined}
+      rewind={rewind}
+      text={text}
+    >
+      <div className="flex flex-col gap-1" id={item.id}>
+        {withKeys(about, (a) => a.text).map(({ key, item: a }) =>
+          a.notice ? (
+            <AskLine at={item.at} key={key} notice={a.notice} />
+          ) : (
+            <p className="text-muted line-clamp-2 text-sm" key={key}>
+              {a.text}
+            </p>
+          )
+        )}
+      </div>
+    </MessageRowMenu>
+  );
 }
 
 // What came of an ask, where its card was until it ended: its kind's icon, the command's first line (monospaced) or

@@ -255,7 +255,8 @@ function TaskPage() {
   const rewinds: Rewinds = {
     rewound(text, choice) {
       const toConversation = choice !== "files";
-      if (toConversation) {
+      // Zero's word gone back to gives back nothing to send again: the box keeps what's in it.
+      if (toConversation && (text.text || text.images.length)) {
         withImages(text);
       } else {
         composer.current?.focus();
@@ -286,7 +287,8 @@ function TaskPage() {
     zero
       .unrewind(id, done.undo, done.conversation)
       .then(
-        () => done.conversation && composer.current?.take(done.text),
+        () =>
+          done.conversation && done.text && composer.current?.take(done.text),
         failed("undo")
       );
   }, [undoable, setUndoable, id, failed]);
