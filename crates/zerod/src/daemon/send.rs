@@ -56,10 +56,10 @@ impl Daemon {
         (list, held)
     }
 
-    /// Whether any words wait for `id`, reports and other tasks' too (`queued` shows the user's alone): a task they
-    /// resume isn't put away as finished.
+    /// Whether any words wait for `id`, reports and other tasks' too (`queued` shows the user's alone), or are on their
+    /// way to it: a task they resume isn't put away as finished.
     pub fn words_wait(&self, id: &str) -> bool {
-        self.pending.lock().unwrap().get(id).is_some_and(|list| !list.is_empty())
+        self.pending.lock().unwrap().get(id).is_some_and(|list| !list.is_empty()) || self.delivering.lock().unwrap().contains(id)
     }
 
     /// Every session's queue, for the board.
@@ -811,7 +811,9 @@ impl Daemon {
             // Its lead has the report of a worker that ended done: the worker leaves the tree, kept in the archive.
             if sent.is_ok() {
                 for worker in reporters {
-                    let done = daemon.get(&worker).is_some_and(|w| w.attention() == crate::model::Attention::Done);
+                    // Not while its lead's (or anyone's) words wait for it: they've begun its next turn.
+                    let done =
+                        daemon.get(&worker).is_some_and(|w| w.attention() == crate::model::Attention::Done) && !daemon.words_wait(&worker);
                     if daemon.leaving.lock().unwrap().remove(&worker)
                         && done
                         && let Err(error) = daemon.archive(&worker).await

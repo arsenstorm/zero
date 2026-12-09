@@ -1213,6 +1213,38 @@ async fn a_worker_its_leads_words_wait_for_isnt_finished() {
     assert!(!w.daemon.finished(&worker), "its lead's words wait for it");
 }
 
+/// A done worker put away once its lead has its report comes back for its lead's words (`zero send`), and stays to
+/// hear them: its folder went back to the archive under its resume, and Claude Code couldn't start (2026-12-09).
+#[tokio::test]
+async fn a_done_worker_its_lead_writes_to_comes_back_and_hears_it() {
+    let w = world("leads-done-back");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    let led = lead_runtime(&w).await;
+    led.said("user", 1).await;
+    led.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Idle).await;
+    let worker = w.daemon.spawn(&lead, Provider::Claude, "fix it", named("Fix", None)).unwrap();
+    let fixing = nth_runtime(&w, 1).await;
+    fixing.said("user", 1).await;
+    answers(&fixing, "Fixed the leak.\n\n[zero: done]");
+    led.said("user", 2).await;
+    for _ in 0..200 {
+        if w.daemon.get(&worker).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(w.daemon.get(&worker).is_none(), "put away once its lead has its report");
+    led.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Idle).await;
+    w.daemon.notify_and_start(&worker, &lead, "One more thing").await.unwrap();
+    let again = nth_runtime(&w, 2).await;
+    let words = again.said("user", 1).await;
+    assert!(told(&words, 0).contains("One more thing"), "{words:?}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(w.daemon.session(&worker).is_ok_and(|s| s.is_attached()), "back, and staying: {:?}", led.all());
+}
+
 /// A worker's limit as its CLI says it: the account's window full until `resets`, and the turn ended on it.
 fn limited(seen: &Seen, resets: i64) {
     seen.say(json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": resets,
