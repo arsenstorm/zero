@@ -103,10 +103,11 @@ const openCode = [
 // How an account is added: Claude Code's /login (as the Mac's Sign in with Claude), its year-long setup-token, Codex's
 // own browser sign-in (Sign in with ChatGPT) or its device code, or a key (for OpenCode, which provider's).
 type Flow = "login" | "token" | "chatgpt" | "codex";
-type Way =
-  // `tab`: ChatGPT's page's tab, opened on the click (a tab opened after zerod answers is a blocked pop-up).
-  | { flow: Flow; tab?: Window | null }
-  | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
+// `tab`: ChatGPT's page's tab, opened on the click (a tab opened after zerod answers is a blocked pop-up).
+interface Way {
+  flow: Flow;
+  tab?: Window | null;
+}
 
 // Under its name: what kind of account it is, as the Mac says it.
 function detail(signin: SignIn) {
@@ -294,16 +295,42 @@ export function Accounts() {
   );
 }
 
-// Add account: a sheet in two steps. A tile per agent, one picked, and under them the one or two ways its account is
-// added (its own sign-in, an API key); then that way's own form, the same through the relay as on the machine.
+// Add account: a sheet that asks how first (a sign-in, or an API key pasted here), then for which agent: a tile per
+// agent, those that can't be added that way disabled with the reason on hover. A key's form is under them at once; a
+// sign-in's ways are buttons, each its own form next, the same through the relay as on the machine.
 // The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
 const sheetTitle = "text-[15px] font-semibold text-balance";
 const sheetSays = "text-sm text-muted text-pretty";
 export const panel = "rounded-[10px] bg-page";
-const about: Record<Provider, string> = {
-  claude: "Your Claude subscription, or an Anthropic API key.",
-  codex: "Your ChatGPT plan.",
-  opencode: "A key for OpenCode Go, Anthropic, OpenAI or OpenRouter.",
+type How = "signIn" | "key";
+const hows: { how: How; title: string; says: string }[] = [
+  {
+    how: "signIn",
+    title: "Sign in",
+    says: "With a Claude subscription or a ChatGPT plan.",
+  },
+  {
+    how: "key",
+    title: "Paste an API key",
+    says: "For Claude Code (Anthropic) or OpenCode.",
+  },
+];
+// What each agent takes, by way; null where it can't be added so (said on hover).
+const about: Record<How, Record<Provider, string | null>> = {
+  signIn: {
+    claude: "Your Claude subscription.",
+    codex: "Your ChatGPT plan.",
+    opencode: null,
+  },
+  key: {
+    claude: "An Anthropic API key, billed per use.",
+    codex: null,
+    opencode: "A key for OpenCode Go, Anthropic, OpenAI or OpenRouter.",
+  },
+};
+const cannot: Record<How, string> = {
+  signIn: "OpenCode has no sign-in of its own: it takes an API key.",
+  key: "Codex takes no API key here: it signs in with ChatGPT.",
 };
 
 // The sheet Add account and Add model share: the card's fill, a 6 px inset, its title and Close in a row, panels under.
@@ -367,7 +394,24 @@ function AddCard({
   const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(
     null
   );
+  const [how, setHow] = useState<How>("signIn");
   const [agent, setAgent] = useState<Provider>("claude");
+  // A key typed: the sheet keeps it until its Cancel.
+  const [typed, setTyped] = useState(false);
+  const pickHow = useCallback(
+    (next: How) => {
+      setHow(next);
+      setTyped(false);
+      if (!about[next][agent]) {
+        setAgent("claude");
+      }
+    },
+    [agent]
+  );
+  const pickAgent = useCallback((cli: Provider) => {
+    setAgent(cli);
+    setTyped(false);
+  }, []);
   const login = signIn[agent];
   const pickOther = useCallback(
     (way: Way) => setPicked({ cli: agent, way }),
@@ -388,7 +432,7 @@ function AddCard({
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
       finalFocus={finalFocus}
-      locked={!!picked}
+      locked={!!picked || typed}
       mark={picked?.cli}
       onClose={onClose}
       title={picked ? titles[picked.cli] : "Add account"}
@@ -398,12 +442,28 @@ function AddCard({
         <div
           className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
         >
-          <AddAccount onClose={onClose} way={picked.way} />
+          <SignInFlow
+            flow={picked.way.flow}
+            onClose={onClose}
+            tab={picked.way.tab}
+          />
         </div>
       ) : (
-        <>
-          {/* The agent picked first (Claude Code at the start), as one of three; then its ways under them,
-                in a row that is always there, so nothing moves. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+          <div
+            aria-label="How"
+            className="grid gap-1.5 md:grid-cols-2"
+            role="radiogroup"
+          >
+            {hows.map((h) => (
+              <HowTile
+                checked={h.how === how}
+                h={h}
+                key={h.how}
+                pick={pickHow}
+              />
+            ))}
+          </div>
           <div
             aria-label="Agent"
             className="grid gap-1.5 md:grid-cols-3"
@@ -414,89 +474,124 @@ function AddCard({
                 checked={cli === agent}
                 cli={cli}
                 key={cli}
-                pick={setAgent}
+                pick={pickAgent}
+                says={about[how][cli]}
                 title={title}
+                unable={cannot[how]}
               />
             ))}
           </div>
-          {/* The sign-in is the sheet's one main action; a key is, where it is the only way. On a phone Claude Code's
-                three take two lines: the row keeps two lines' height for every agent, so nothing moves. */}
-          <div className="flex min-h-[98px] flex-wrap content-end justify-end gap-2 px-1.5 pt-3 pb-1.5 md:min-h-0">
-            {others[agent]?.map((way) => (
-              <OtherWay
-                key={way.flow}
-                main={!login}
-                pick={pickOther}
-                way={way}
+          {how === "key" ? (
+            <div className={`${panel} p-4`}>
+              <KeyForm
+                cli={agent}
+                key={agent}
+                onClose={onClose}
+                onTyped={setTyped}
+                provider={agent === "opencode" ? openCode[0] : undefined}
               />
-            ))}
-            {login ? (
-              <button className={primary} onClick={pickLogin} type="button">
-                Sign in
-              </button>
-            ) : null}
-          </div>
-        </>
+            </div>
+          ) : (
+            // The sign-in is the sheet's one main action; on a phone Claude Code's two take two lines: the row keeps
+            // two lines' height for every agent, so nothing moves.
+            <div className="flex min-h-[98px] flex-wrap content-end justify-end gap-2 px-1.5 pt-3 pb-1.5 md:min-h-0">
+              {others[agent]?.map((way) => (
+                <OtherWay key={way.flow} pick={pickOther} way={way} />
+              ))}
+              {login ? (
+                <button className={primary} onClick={pickLogin} type="button">
+                  Sign in
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
       )}
     </Sheet>
   );
 }
 
-// The ways an account is added, by agent: its own sign-in, and the others: Claude Code's year-long token, a key, or
+// The ways an account is signed in, by agent: its own sign-in, and the others: Claude Code's year-long token, or
 // Codex's device code (for an account its browser sign-in can't reach).
 const signIn: Partial<Record<Provider, Way>> = {
   claude: { flow: "login" },
   codex: { flow: "chatgpt" },
 };
 const others: Partial<Record<Provider, Way[]>> = {
-  claude: [{ flow: "token" }, { flow: "key", cli: "claude" }],
+  claude: [{ flow: "token" }],
   codex: [{ flow: "codex" }],
-  opencode: [{ flow: "key", cli: "opencode", provider: openCode[0] }],
 };
-const otherWords: Partial<Record<Way["flow"], string>> = {
+const otherWords: Partial<Record<Flow, string>> = {
   token: "Use a long-lived token",
-  key: "Use an API key",
   codex: "Use a device code",
 };
 
-// One way besides the sign-in: the sheet's main action where the agent has no sign-in of its own.
-function OtherWay({
-  way,
-  main,
-  pick,
-}: {
-  way: Way;
-  main: boolean;
-  pick: (way: Way) => void;
-}) {
+// One way besides the sign-in.
+function OtherWay({ way, pick }: { way: Way; pick: (way: Way) => void }) {
   const click = useCallback(() => pick(way), [pick, way]);
   return (
-    <button className={main ? primary : button} onClick={click} type="button">
+    <button className={button} onClick={click} type="button">
       {otherWords[way.flow]}
     </button>
   );
 }
 
-// One agent among the three, picked by its tile.
+const tile = `${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow] duration-150 ring-inset not-has-checked:not-has-disabled:hover:ring-1 has-checked:ring-[1.5px] has-disabled:opacity-40`;
+
+// How the account is added, picked by its tile.
+function HowTile({
+  h,
+  checked,
+  pick,
+}: {
+  h: (typeof hows)[number];
+  checked: boolean;
+  pick: (how: How) => void;
+}) {
+  const change = useCallback(() => pick(h.how), [pick, h.how]);
+  return (
+    <label className={tile}>
+      <input
+        checked={checked}
+        className="sr-only"
+        name="add-account-how"
+        onChange={change}
+        type="radio"
+      />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{h.title}</span>
+        <span className="text-muted text-[13px] text-pretty">{h.says}</span>
+      </span>
+    </label>
+  );
+}
+
+// One agent among the three, picked by its tile; disabled, with the reason on hover, where it can't be added this way.
 function AgentTile({
   cli,
   title,
+  says,
+  unable,
   checked,
   pick,
 }: {
   cli: Provider;
   title: string;
+  says: string | null;
+  unable: string;
   checked: boolean;
   pick: (cli: Provider) => void;
 }) {
   const change = useCallback(() => pick(cli), [pick, cli]);
   return (
     <label
-      className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow] duration-150 ring-inset not-has-checked:hover:ring-1 has-checked:ring-[1.5px] md:flex-col md:items-start`}
+      className={`${tile} md:flex-col md:items-start`}
+      title={says ? undefined : unable}
     >
       <input
         checked={checked}
         className="sr-only"
+        disabled={!says}
         name="add-account-agent"
         onChange={change}
         type="radio"
@@ -506,7 +601,9 @@ function AgentTile({
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
-        <span className="text-muted text-[13px] text-pretty">{about[cli]}</span>
+        <span className="text-muted text-[13px] text-pretty">
+          {says ?? unable}
+        </span>
       </span>
     </label>
   );
@@ -1298,13 +1395,6 @@ interface Started {
   page: string | null;
 }
 
-function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
-  if (way.flow === "key") {
-    return <KeyForm cli={way.cli} onClose={onClose} provider={way.provider} />;
-  }
-  return <SignInFlow flow={way.flow} onClose={onClose} tab={way.tab} />;
-}
-
 // An account's sign-in made again (a plan changed since, a token gone stale): ChatGPT's page in the tab opened on the
 // click; once in, the new sign-in takes the old one's place, its tasks and name.
 function AgainCard({
@@ -1928,10 +2018,12 @@ function KeyForm({
   cli,
   provider: first,
   onClose,
+  onTyped,
 }: {
   cli: Provider;
   provider?: (typeof openCode)[number];
   onClose: () => void;
+  onTyped: (typed: boolean) => void;
 }) {
   // OpenCode's key: whose, picked here.
   const [provider, setProvider] = useState(first);
@@ -1940,6 +2032,11 @@ function KeyForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = provider ? `${provider.name} key` : "Anthropic API key";
+  // Picked on a phone, under the tiles: brought into view, its Key field first.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const save = useCallback(
     async (e: FormEvent) => {
       e.preventDefault();
@@ -1965,11 +2062,14 @@ function KeyForm({
     []
   );
   const typeKey = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setKey(e.target.value),
-    []
+    (e: ChangeEvent<HTMLInputElement>) => {
+      setKey(e.target.value);
+      onTyped(!!e.target.value);
+    },
+    [onTyped]
   );
   return (
-    <form className="flex flex-col gap-4" onSubmit={save}>
+    <form className="flex flex-col gap-4" onSubmit={save} ref={form}>
       <div className="flex flex-col gap-1.5">
         <h4 className={sheetTitle}>{title}</h4>
         <p className={sheetSays}>
@@ -1995,17 +2095,6 @@ function KeyForm({
         </fieldset>
       ) : null}
       <label className={fieldLabel}>
-        Name
-        <input
-          autoFocus
-          className={field}
-          data-1p-ignore
-          onChange={typeLabel}
-          placeholder={provider?.name ?? title}
-          value={label}
-        />
-      </label>
-      <label className={fieldLabel}>
         Key
         <input
           autoComplete="off"
@@ -2014,6 +2103,16 @@ function KeyForm({
           spellCheck={false}
           type="password"
           value={key}
+        />
+      </label>
+      <label className={fieldLabel}>
+        Name (optional)
+        <input
+          className={field}
+          data-1p-ignore
+          onChange={typeLabel}
+          placeholder={provider?.name ?? title}
+          value={label}
         />
       </label>
       {error ? (
