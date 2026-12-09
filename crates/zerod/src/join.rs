@@ -77,10 +77,15 @@ impl Asks {
         self.may_try(now) && self.open.is_none()
     }
 
-    /// The joined browsers waiting to link again, read from `home` the first time.
+    /// The joined browsers waiting to link again, read from `home` the first time (the boot sweep's, main.rs). Each
+    /// read is counted from then: a browser that joined just before zerod stopped (a reboot) has its 10 minutes with
+    /// zerod up to come back, never swept at once.
     fn waiting(&mut self, home: &std::path::Path) -> &mut BTreeMap<String, i64> {
         self.waiting.get_or_insert_with(|| {
-            std::fs::read(home.join(WAITING)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default()
+            let kept: BTreeMap<String, i64> =
+                std::fs::read(home.join(WAITING)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+            let now = crate::now();
+            kept.into_iter().map(|(key, at)| (key, at.max(now))).collect()
         })
     }
 
