@@ -4,9 +4,11 @@ import {
   askAlert,
   brief,
   changes,
+  kindKey,
   needingYou,
   noteData,
   ownAsk,
+  wanted,
 } from "./alerts";
 import type { Ask, BoardRow } from "./zero";
 
@@ -118,4 +120,59 @@ test("Zero for Mac's notification carries an ask's id and options, else the task
     new Map()
   ).alerts;
   expect(alert && noteData(alert)).toEqual({ session: "a" });
+});
+
+test("each kind is told unless turned off in this browser, a worker's and a terminal's ask as needing the user", () => {
+  const old = ["a", "b", "c", "d", "e", "f", "g"].map((s) => row(s, "working"));
+  const now = [
+    row("a", "needsYou", { asks: [{ id: "q1", title: "Ship it?" }] }),
+    row("b", "handed", { needs: "Review the PR" }),
+    row("c", "done"),
+    row("d", "waiting"),
+    row("e", "answered"),
+    row("f", "trouble"),
+    row("g", "blocked"),
+  ];
+  const { alerts } = changes(old, now, new Map());
+  const worker = changes(
+    [row("w", "working")],
+    [row("w", "needsYou", { own: "working" })],
+    new Map()
+  ).alerts;
+  const terminal = askAlert({
+    id: "t",
+    kind: "choice",
+    title: "Go?",
+    body: "",
+    options: [],
+    state: "waiting",
+    agent: { name: "terminal-1" },
+  } as Ask);
+  const all = [...alerts, ...worker, terminal];
+  const told = (off: string[]) =>
+    all
+      .filter((a) => wanted(a, (k) => (off.includes(k) ? "off" : null)))
+      .map((a) => a.session);
+  expect(told([])).toEqual(["a", "b", "c", "d", "e", "f", "g", "w", "ask-t"]);
+  expect(told([kindKey("finished")])).toEqual([
+    "a",
+    "b",
+    "f",
+    "g",
+    "w",
+    "ask-t",
+  ]);
+  expect(told([kindKey("needsYou")])).toEqual(["c", "d", "e", "f", "g"]);
+  expect(told([kindKey("trouble")])).toEqual([
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "w",
+    "ask-t",
+  ]);
+  expect(
+    told([kindKey("needsYou"), kindKey("finished"), kindKey("trouble")])
+  ).toEqual([]);
 });

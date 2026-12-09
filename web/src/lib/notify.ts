@@ -2,13 +2,16 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import {
   type Alert,
+  type AlertKind,
   ASK,
   announced,
   askAlert,
   changes,
+  kindKey,
   needingYou,
   noteData,
   ownAsk,
+  wanted,
 } from "./alerts";
 import { inMac } from "./app-shell";
 import { taskIn } from "./task-path";
@@ -63,6 +66,24 @@ export async function allow() {
   localStorage.removeItem(KEY);
   changed();
 }
+// One kind of notification, on or off in this browser (lib/alerts.ts `wanted`).
+export const useKind = (kind: AlertKind) =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => supported() && wanted({ kind }, (k) => localStorage.getItem(k)),
+    () => false
+  );
+export function turnKind(kind: AlertKind, on: boolean) {
+  if (on) {
+    localStorage.removeItem(kindKey(kind));
+  } else {
+    localStorage.setItem(kindKey(kind), "off");
+  }
+  changed();
+}
 export function turn(on: boolean) {
   if (on) {
     localStorage.removeItem(KEY);
@@ -94,7 +115,11 @@ export function useNotifications() {
   // Called from the watches below only.
   // In Zero for Mac, `data` gives its notification an ask's options as buttons and a Reply (lib/mac-only.ts answers).
   const show = useEffectEvent((alert: Alert, to: string, data: object) => {
-    if (permission() !== "on" || looking()) {
+    if (
+      permission() !== "on" ||
+      !wanted(alert, (k) => localStorage.getItem(k)) ||
+      looking()
+    ) {
       return;
     }
     close(alert.session);

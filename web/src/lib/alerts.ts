@@ -3,13 +3,20 @@ import type { Ask, BoardRow, BoardState, Issue } from "./zero";
 
 // What a task's change asks of the user, as ZeroCore's TaskAlerts: one notification per task, replaced by its next and
 // closed once it's out of date. Pure: lib/notify.ts shows them.
-type AlertKind = "needsYou" | "trouble" | "finished";
+export type AlertKind = "needsYou" | "trouble" | "finished";
 export interface Alert {
   body: string;
   kind: AlertKind;
   session: string;
   title: string;
 }
+
+// Which kinds this browser tells of: each on unless turned off here (Settings › Notifications), kept by `read`'s key.
+export const kindKey = (kind: AlertKind) => `zero.notifications.${kind}`;
+export const wanted = (
+  alert: Pick<Alert, "kind">,
+  read: (key: string) => string | null
+) => read(kindKey(alert.kind)) !== "off";
 
 // An agent's ask that isn't a Zero task's (a terminal's `zero ask`): its notification's tag starts so.
 export const ASK = "ask-";
