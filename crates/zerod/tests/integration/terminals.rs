@@ -376,3 +376,99 @@ async fn a_terminal_pid_reused_by_another_process_is_not_the_tasks() {
     other.kill().unwrap();
     other.wait().unwrap();
 }
+
+/// Claude Code's records of a chain: each a child of the one before.
+fn chain(records: &[(&str, &str, &str)]) -> Vec<Value> {
+    let mut parent: Option<&str> = None;
+    records
+        .iter()
+        .map(|&(uuid, role, text)| {
+            let record = json!({"type": role, "uuid": uuid, "parentUuid": parent, "message": {"role": role, "content": [{"type": "text", "text": text}]}});
+            parent = Some(uuid);
+            record
+        })
+        .collect()
+}
+
+fn lines(records: &[Value]) -> String {
+    records.iter().map(|r| r.to_string() + "\n").collect()
+}
+
+const TOLD: &str = "<!-- from: zero -->\nThe user answered your ask abc (\"Start?\"): Start now";
+
+/// The task's thread: a turn that went well, then one the answer to an ask started, which failed, and a message that
+/// failed the same way.
+fn failed_thread() -> Vec<Value> {
+    chain(&[
+        ("u1", "user", "plan it"),
+        ("a1", "assistant", "planned"),
+        ("u2", "user", TOLD),
+        ("a2", "assistant", "API Error: flagged"),
+        ("u3", "user", "okay, not that then"),
+        ("a3", "assistant", "API Error: flagged"),
+    ])
+}
+
+/// What the user did with it in their own terminal (`claude --resume`, then /rewind to before the answer, then a new
+/// message): Claude Code carried the conversation to a new session, derived from the task's thread, where the new
+/// message is a child of the one before the answer.
+fn went_on_elsewhere(thread: &str) -> Vec<Value> {
+    let mut records = failed_thread();
+    records.push(json!({"type": "derived-from", "v": 1, "sessions": [{"type": "claude_code_session", "id": thread, "via": "branch"}]}));
+    let mut new = chain(&[("u4", "user", "do the other thing"), ("a4", "assistant", "did the other")]);
+    new[0]["parentUuid"] = json!("a1");
+    records.extend(new);
+    records
+}
+
+#[tokio::test]
+async fn a_session_the_user_went_on_in_outside_zero_is_taken_on_rewind_and_all() {
+    let home = temp_dir("went-on-elsewhere");
+    let user = home.join("user");
+    let runtime: Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("not started")));
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    daemon.place(&user);
+    let cwd = home.to_str().unwrap();
+    let folder = zerod::handoff::claude_folder(&user, cwd);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("t1.jsonl"), lines(&failed_thread())).unwrap();
+    let id = daemon.adopt(Provider::Claude, "t1", cwd, Default::default()).unwrap();
+    // Claude Code's sessions of other work in the same folder, newer too: not this task's.
+    std::fs::write(folder.join("other.jsonl"), lines(&chain(&[("x1", "user", "unrelated")]))).unwrap();
+    let elsewhere = folder.join("t2.jsonl");
+    std::fs::write(&elsewhere, lines(&went_on_elsewhere("t1"))).unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().append(true).open(&elsewhere).unwrap().set_modified(later).unwrap();
+
+    // Taken on as the task starts again, before its CLI does.
+    let _ = daemon.resume(&id).await;
+    let task = daemon.get(&id).unwrap();
+    let texts: Vec<String> = task
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::User { text, .. } | ItemKind::Agent { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, ["plan it", "planned", "do the other thing", "did the other"], "what was rewound there is gone here too");
+    assert_eq!(task.thread.as_deref(), Some("t2"), "the CLI resumes where the user left it");
+}
+
+#[test]
+fn a_rewind_in_the_terminal_on_the_tasks_own_thread_is_one_in_zero_too() {
+    let known = failed_thread();
+    let mut records = known.clone();
+    let mut new = chain(&[("u4", "user", "do the other thing"), ("a4", "assistant", "did the other")]);
+    new[0]["parentUuid"] = json!("a1");
+    records.extend(new);
+    let since = zerod::handoff::claude_since(&known, &records).expect("where it went back to is in the record");
+    assert_eq!(since.back, [TOLD, "okay, not that then"], "the messages it went back over, oldest first");
+    let said: Vec<&ItemKind> = since.items.iter().map(|i| &i.kind).collect();
+    assert!(matches!(said[..], [ItemKind::User { .. }, ItemKind::Agent { .. }]), "{said:?}");
+
+    // Going on from where it was: nothing gone back over; records without parents (older ones) go on as before.
+    let plain = zerod::handoff::claude_since(&known[..2], &known).unwrap();
+    assert!(plain.back.is_empty());
+    assert_eq!(plain.items.len(), 4);
+}

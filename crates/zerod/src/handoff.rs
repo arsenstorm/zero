@@ -216,6 +216,58 @@ pub fn from_claude_session(records: &[Value]) -> Vec<Item> {
     items
 }
 
+/// What a Claude Code session file says beyond what the task's record has of it.
+pub struct Since {
+    /// The messages a rewind there went back over, oldest first: they and what came after them are gone from it.
+    pub back: Vec<String>,
+    /// What was said and done since, on the chain it goes on from.
+    pub items: Vec<Item>,
+}
+
+/// What `records` (a Claude Code session file, or one carried on from it) say beyond `known`, the records the task's
+/// record already has. Claude Code's records are a tree (`parentUuid`): a rewind there makes the next message a child
+/// of an older one, and the conversation is the chain back from its latest. None when that chain leaves `known`
+/// somewhere its own latest doesn't lead back to. Records with no chain (older files) are taken as they come.
+pub fn claude_since(known: &[Value], records: &[Value]) -> Option<Since> {
+    use std::collections::{HashMap, HashSet};
+    let had: HashSet<&str> = known.iter().filter_map(|r| r["uuid"].as_str()).collect();
+    let by: HashMap<&str, &Value> = known.iter().chain(records).filter_map(|r| Some((r["uuid"].as_str()?, r))).collect();
+    // Across a compaction, the chain goes on through its logical parent.
+    let parent = |r: &Value| r["parentUuid"].as_str().or(r["logicalParentUuid"].as_str()).and_then(|p| by.get(p).copied());
+    let latest = |list: &[Value]| {
+        list.iter().rev().find(|r| matches!(r["type"].as_str(), Some("user" | "assistant")) && r["isSidechain"] != true).cloned()
+    };
+    // A file whose chain loops (damaged) ends a walk once it's longer than the file.
+    let (mut new, mut at) = (vec![], latest(records));
+    while let Some(record) = at.take().filter(|_| new.len() <= by.len()) {
+        if record["uuid"].as_str().is_some_and(|id| had.contains(id)) {
+            at = Some(record);
+            break;
+        }
+        at = parent(&record).cloned();
+        new.push(record);
+    }
+    let Some(from) = at else {
+        let new: Vec<Value> = records.iter().filter(|r| !r["uuid"].as_str().is_some_and(|id| had.contains(id))).cloned().collect();
+        return Some(Since { back: vec![], items: from_claude_session(&new) });
+    };
+    new.reverse();
+    let (mut gone, mut at) = (vec![], latest(known));
+    while let Some(record) = at.filter(|_| gone.len() <= by.len()) {
+        if record["uuid"] == from["uuid"] {
+            gone.reverse();
+            let back = from_claude_session(&gone).into_iter().filter_map(|i| match i.kind {
+                ItemKind::User { text, .. } => Some(text),
+                _ => None,
+            });
+            return Some(Since { back: back.collect(), items: from_claude_session(&new) });
+        }
+        at = parent(&record).cloned();
+        gone.push(record);
+    }
+    None
+}
+
 /// The last thing the agent said before you spoke again (or at the end) was its answer.
 fn answers(items: &mut [Item]) {
     let mut answered = false;

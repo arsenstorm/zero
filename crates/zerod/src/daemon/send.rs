@@ -277,6 +277,7 @@ impl Daemon {
         if session.is_attached() {
             return Ok(());
         }
+        self.follow_claude(&session);
         let mut conversation = session.snapshot();
         // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
         // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.

@@ -2,6 +2,7 @@
 //! `opencode --session`), and back to Zero once that CLI exits.
 
 use super::*;
+use crate::model::{Item, ItemStatus};
 
 /// Opens a script in the user's terminal app (its name, or an .app's path).
 pub type Opener = Arc<dyn Fn(&str, &Path) -> Result<(), String> + Send + Sync>;
@@ -171,11 +172,8 @@ impl Daemon {
         match conversation.provider {
             Provider::Claude => {
                 let text = std::fs::read_to_string(self.claude_file(&conversation)).unwrap_or_default();
-                let records: Vec<serde_json::Value> =
-                    text.lines().skip(open.mark).filter_map(|line| serde_json::from_str(line).ok()).collect();
-                for item in crate::handoff::from_claude_session(&records) {
-                    session.change(Change::Item { item })
-                }
+                let known = records(text.lines().take(open.mark));
+                self.take_on_claude(&session, &known, &records(text.lines()), conversation.thread.as_deref());
             }
             Provider::Codex => {
                 // Codex lets go of the thread a moment after its terminal's program has exited.
@@ -200,6 +198,80 @@ impl Daemon {
             self.resume(id).await?;
         }
         Ok(())
+    }
+
+    /// What Claude Code's session `records` say beyond the task's record (`known`, what it already has of them), taken
+    /// on, on `thread`: a rewind made there is made here too, then what was said and done since joins. Where the
+    /// messages it went back over aren't the record's latest, the record stays as it is and the task says so.
+    fn take_on_claude(&self, session: &Session, known: &[serde_json::Value], records: &[serde_json::Value], thread: Option<&str>) {
+        let conversation = session.snapshot();
+        let moved = thread != conversation.thread.as_deref();
+        let Some(since) = crate::handoff::claude_since(known, records)
+            .filter(|since| since.back.is_empty() || gone_back_to(&conversation, &since.back).is_some())
+        else {
+            let text = match thread {
+                Some(thread) if moved => format!(
+                    "Claude Code went on from this conversation outside Zero, in its session {thread}, but from a point \
+                     Zero couldn't find here: this task goes on from Zero's own record."
+                ),
+                _ => "Claude Code went back to a message in the terminal that Zero couldn't find here: this conversation \
+                      may still show messages Claude Code no longer has."
+                    .into(),
+            };
+            if !conversation.items.iter().any(|i| matches!(&i.kind, ItemKind::Notice { text: said, .. } if *said == text)) {
+                let id = format!("claude-elsewhere-{}", conversation.seq);
+                let item = Item { id, turn: None, kind: ItemKind::Notice { text, error: false }, status: ItemStatus::Done, at: None };
+                session.change(Change::Item { item });
+            }
+            return;
+        };
+        let rewound = gone_back_to(&conversation, &since.back);
+        if let Some(before) = &rewound {
+            session.change(Change::Rewound { before: before.clone() });
+        }
+        if let Some(thread) = thread.filter(|_| moved || rewound.is_some()) {
+            session.change(Change::Thread { thread: thread.into(), model: None, effort: None });
+        }
+        for item in since.items {
+            session.change(Change::Item { item })
+        }
+    }
+
+    /// The session Claude Code went on in outside Zero (the user's own `claude --resume` carries the conversation to a
+    /// new session, with whatever rewind or fork they made there), taken on before the task's CLI starts again: the
+    /// newest of the folder's sessions derived from the task's thread and newer than it, another task's aside.
+    /// ponytail: reads each newer session file of the folder whole; an index of what derives from what, if it's slow.
+    pub(super) fn follow_claude(&self, session: &Session) {
+        let conversation = session.snapshot();
+        let Some(thread) = conversation.thread.clone().filter(|_| conversation.provider == Provider::Claude) else { return };
+        let file = self.claude_file(&conversation);
+        let (Some(since), Some(folder)) = (modified(&file), file.parent()) else { return };
+        let others: std::collections::HashSet<String> = self.list().into_iter().filter_map(|c| c.thread).collect();
+        let Ok(entries) = std::fs::read_dir(folder) else { return };
+        let mut newer: Vec<(std::time::SystemTime, PathBuf)> = entries
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                let stem = path.file_stem()?.to_str()?;
+                let fresh = modified(&path).filter(|at| *at > since)?;
+                (path.extension()? == "jsonl" && !others.contains(stem)).then_some((fresh, path))
+            })
+            .collect();
+        newer.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        for (_, path) in newer {
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            if !text.contains(&thread) {
+                continue;
+            }
+            let records = records(text.lines());
+            let derived = records.iter().any(|r| {
+                r["type"] == "derived-from" && r["sessions"].as_array().is_some_and(|from| from.iter().any(|s| s["id"] == thread.as_str()))
+            });
+            if derived {
+                let known = records_of(&file);
+                let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+                return self.take_on_claude(session, &known, &records, Some(&id));
+            }
+        }
     }
 
     /// Every task open in a terminal watched again: after a restart, its CLI may have exited while no zerod looked.
@@ -266,4 +338,26 @@ fn read_pid(file: &Path) -> Option<u32> {
 
 fn alive(pid: u32) -> bool {
     crate::sys::alive(pid)
+}
+
+/// Lines of a Claude Code session file as its records; a line that doesn't read is left out.
+fn records<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<serde_json::Value> {
+    lines.filter_map(|line| serde_json::from_str(line).ok()).collect()
+}
+
+fn records_of(file: &Path) -> Vec<serde_json::Value> {
+    records(std::fs::read_to_string(file).unwrap_or_default().lines())
+}
+
+fn modified(file: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(file).ok()?.modified().ok()
+}
+
+/// The message of the task's a rewind over `back` (Claude Code's words of the messages it went back over, oldest
+/// first) goes back to: as many of the task's own back from its latest, the first of them the same words.
+fn gone_back_to(conversation: &Conversation, back: &[String]) -> Option<String> {
+    let first = back.first()?;
+    let messages: Vec<&Item> = conversation.items.iter().filter(|i| matches!(i.kind, ItemKind::User { .. })).collect();
+    let item = messages.get(messages.len().checked_sub(back.len())?)?;
+    matches!(&item.kind, ItemKind::User { text, .. } if text.trim() == first.trim()).then(|| item.id.clone())
 }
