@@ -24,7 +24,9 @@ func usage(help: Bool = false) -> Never {
                        can (letters, digits, spaces, quotes, _ - . / : , @ % + = alone; no leading NAME=), never a shell,
                        interpreter or launcher (sh, python, env, sudo…), nor git told to run a program (-c, -C, config,
                        rebase…); a build tool (make, npm, cargo, docker…) only by the user's rule. The reviewer judges
-                       only in the task's own folder and repository, for a task on Claude Code, never reading --why
+                       only in the task's own folder, git only in the repository the task started in, for a task on
+                       Claude Code, never reading --why. A run without a card has git's hooks, file monitor and pager
+                       off: a rule's git commit skips the user's hooks
                        from a worker (a task under a lead), ask, approve and run go to its lead as its messages, not
                        to the user: Zero says so (exit code 5: nothing answered or run), and the answer comes as a message
           zero note    "where you are now" [--waiting] [--needs "what the user should do, when they can"]
