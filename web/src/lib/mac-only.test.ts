@@ -42,6 +42,9 @@ test("a zero:// link opens a path of this page, never another site", () => {
   expect(whereTo({ type: "go", to: "/pads/p1#plan" })).toEqual({
     href: "/pads/p1#plan",
   });
+  expect(whereTo({ type: "go", to: "/settings?row=theme" })).toEqual({
+    href: "/settings?row=theme",
+  });
   expect(whereTo({ type: "go", to: "//evil.example/x" })).toBeNull();
   expect(whereTo({ type: "go", to: "https://x.example" })).toBeNull();
   expect(whereTo({ type: "go", to: 7 })).toBeNull();
