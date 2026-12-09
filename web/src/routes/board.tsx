@@ -3,8 +3,8 @@ import { EmptyState, emptyAction } from "../components/empty-state";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { TaskMenu, TaskRowMenu } from "../components/task-menu";
-import { pageTitle } from "../components/ui/look";
 import { Page } from "../components/ui/page";
+import { PageHead } from "../components/view";
 import {
   needsOf,
   placeLine,
@@ -32,7 +32,7 @@ function Board() {
     <div className="relative flex h-full flex-col">
       <PhoneBar title="All tasks" />
       <Page className="gap-8" width="wide">
-        <h1 className={`${pageTitle} max-md:hidden`}>All tasks</h1>
+        <PageHead title="All tasks" />
         {ready && !empty ? (
           <Table head places={places} rows={running} title="Running" />
         ) : (
@@ -79,7 +79,7 @@ function Table({
 }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
-      <h2 className="pl-1 text-[15px] font-semibold">{title}</h2>
+      <h2 className="pl-1 text-sm font-semibold">{title}</h2>
       <div className="border-stroke overflow-hidden rounded-2xl border">
         {head && rows.length > 0 && (
           <div

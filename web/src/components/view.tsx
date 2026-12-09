@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type ComponentProps,
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useState,
 } from "react";
@@ -145,3 +147,33 @@ export const crumbs =
   "flex h-8 min-w-0 items-center gap-1.5 text-[15px] font-medium";
 export const crumb =
   "truncate rounded text-muted transition-colors duration-150 hover:text-ink";
+
+// A page's heading, the same on every page, as Scratchpads': small and quiet, "Place › Page" (a top-level page its name
+// alone), the page's h1. `up`: the place it is in, a link. `children`: the page's actions at the line's end. A phone's
+// bar says the name instead, so the line is a wider screen's.
+export function PageHead({
+  title,
+  up,
+  children,
+}: {
+  title: string;
+  up?: { to: string; label: string };
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 max-md:hidden">
+      <nav aria-label="Where it is" className={crumbs}>
+        {up ? (
+          <>
+            <Link className={`${crumb} shrink-0`} to={up.to}>
+              {up.label}
+            </Link>
+            <Icon className="text-faint size-3 shrink-0" name="chevron-right" />
+          </>
+        ) : null}
+        <h1 className="truncate">{title}</h1>
+      </nav>
+      {children}
+    </div>
+  );
+}

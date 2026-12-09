@@ -4,16 +4,10 @@ import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
-import {
-  field,
-  ghost,
-  iconButton,
-  pageTitle,
-  rowList,
-} from "../components/ui/look";
+import { field, ghost, iconButton, rowList } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { grows, Skeleton } from "../components/ui/skeleton";
-import { SearchField, useSearchWords } from "../components/view";
+import { PageHead, SearchField, useSearchWords } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -90,13 +84,12 @@ function LaterPage() {
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" />
       <Page className="gap-4" width="list">
-        <div className="flex items-center justify-between max-md:hidden">
-          <h1 className={pageTitle}>Later</h1>
+        <PageHead title="Later">
           <button className={ghost} onClick={write} type="button">
             <Icon className="size-4" name="compose" />
             New note
           </button>
-        </div>
+        </PageHead>
         {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
         <div className="flex items-center gap-2 md:hidden">
           <SearchField

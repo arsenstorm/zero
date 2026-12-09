@@ -13,9 +13,9 @@ import { TaskLinkMenu } from "../components/task-menu";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
-import { pageTitle } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { Skeleton, useRead } from "../components/ui/skeleton";
+import { PageHead } from "../components/view";
 import { askTitle } from "../lib/linear-write";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { plain } from "../lib/plain";
@@ -120,7 +120,7 @@ function InboxPage() {
   if (search.show === "answered") {
     const done = answered(all);
     return (
-      <InboxShell sub="Answered" title="Answered">
+      <InboxShell sub="Answered">
         {done.length > 0 ? (
           <Table label="Answered">
             {done.map((ask) => (
@@ -168,9 +168,6 @@ function InboxPage() {
   return (
     <InboxShell
       sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
-      title={
-        search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"
-      }
     >
       {asks.length ? (
         <Table header={asks.length > 1} label="Waiting on you">
@@ -279,14 +276,12 @@ function AskRow({
   return off ? <RowMenu items={off}>{children}</RowMenu> : children;
 }
 
-// `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as
-// the heading doesn't show there; back goes to the Inbox.
+// `sub`: a list other than what waits on the user (Answered, one agent's), named after "Inbox" in the phone's bar (back
+// goes to the Inbox) and in the heading, as the sidebar names it.
 function InboxShell({
-  title,
   sub,
   children,
 }: {
-  title: string;
   sub?: string;
   children: React.ReactNode;
 }) {
@@ -301,8 +296,11 @@ function InboxShell({
       ) : (
         <PhoneBar title="Inbox" />
       )}
-      <Page className="pt-6" width="list">
-        <h1 className={`${pageTitle} px-2 max-md:hidden md:px-0`}>{title}</h1>
+      <Page className="pt-6 md:pt-10" width="list">
+        <PageHead
+          title={sub ?? "Waiting on you"}
+          up={{ to: "/inbox", label: "Inbox" }}
+        />
         {children}
       </Page>
     </div>

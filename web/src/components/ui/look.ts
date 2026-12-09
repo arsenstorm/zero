@@ -86,7 +86,8 @@ export const field = `${well} h-11 md:h-9`;
 export const fieldLabel = "flex flex-col gap-1.5 text-sm font-medium";
 export const area = `${well} py-2`;
 
-// A page's words, one of each role. A page's title, 28 px (`max-md:hidden` where the phone's bar says it instead).
+// A page's words, one of each role. A thing's own title, 28 px: a pad's, a note's, a loop's, and a step's outside the
+// app's frame (Pairing, Zero account); a page's heading is view.tsx's PageHead, small and quiet.
 export const pageTitle = "text-[28px] leading-tight font-semibold";
 // A section's heading in a page or a step (Zero account, Join, Pairing).
 export const heading = "text-[15px] font-semibold";

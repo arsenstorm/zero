@@ -12,7 +12,8 @@ import {
 } from "react";
 
 import { PhoneBar } from "../components/phone-bar";
-import { pageTitle, primary } from "../components/ui/look";
+import { primary } from "../components/ui/look";
+import { PageHead } from "../components/view";
 import {
   pickCell,
   WorkspaceGlyph,
@@ -94,8 +95,8 @@ function NewWorkspace() {
     <div className="flex h-full flex-col">
       <PhoneBar title="New workspace" />
       <form className="min-h-0 flex-1 overflow-y-auto" onSubmit={create}>
-        <div className="mx-auto flex max-w-[460px] flex-col gap-6 px-4 pt-6 pb-10 md:pt-16">
-          <h1 className={`${pageTitle} max-md:hidden`}>New workspace</h1>
+        <div className="mx-auto flex max-w-[460px] flex-col gap-6 px-4 pt-6 pb-10 md:pt-10">
+          <PageHead title="New workspace" />
           <label className="flex flex-col gap-2">
             <span className={label}>Name</span>
             <input

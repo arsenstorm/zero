@@ -96,7 +96,6 @@ import {
   ghost,
   group,
   iconButton,
-  pageTitle,
   primary,
   propertyLink,
   rowDetail,
@@ -124,6 +123,7 @@ import {
   SidebarTitle,
 } from "./ui/sidebar";
 import { Skeleton } from "./ui/skeleton";
+import { PageHead } from "./view";
 import { WorkspaceMark } from "./workspace-mark";
 import { useWorkspaceMenu } from "./workspace-menu";
 
@@ -460,17 +460,20 @@ const found = (part: Part | null, fields: (string | undefined)[]) =>
   );
 
 // `retry`: the page's read was refused and it has nothing to show; Try again makes it again.
+// `actions`: on a wider screen, at the end of the page's heading line (a section's own, when it is untitled).
 export function Frame({
   title,
   error,
   retry,
   back,
+  actions,
   children,
 }: {
   title: string;
   error?: string | null;
   retry?: () => void;
   back?: { to: string; label: string };
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const part = useContext(PartOf);
@@ -483,17 +486,20 @@ export function Frame({
         data-part
         id={slug(title)}
       >
-        <h2
-          className={`${part.depth ? "text-[17px]" : "text-[20px]"} font-semibold ${lit ? "lit" : ""}`}
-        >
-          {part.query.trim() ? (
-            <Link className="hover:underline" to={part.path}>
-              {title}
-            </Link>
-          ) : (
-            title
-          )}
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            className={`${part.depth ? "text-[15px]" : "text-[17px]"} font-semibold ${lit ? "lit" : ""}`}
+          >
+            {part.query.trim() ? (
+              <Link className="hover:underline" to={part.path}>
+                {title}
+              </Link>
+            ) : (
+              title
+            )}
+          </h2>
+          {actions}
+        </div>
         <Said error={error} retry={retry} />
         {children}
       </div>
@@ -507,7 +513,16 @@ export function Frame({
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <h1 className={`${pageTitle} max-md:hidden`}>{title}</h1>
+          <PageHead
+            title={title}
+            up={
+              title === "Settings"
+                ? undefined
+                : { to: "/settings", label: "Settings" }
+            }
+          >
+            {actions}
+          </PageHead>
           <Said error={error} retry={retry} />
           {children}
         </div>
@@ -548,15 +563,20 @@ export function useLit(anchor: string | undefined, also?: string[]) {
 }
 
 // `hides`: the titles of rows it has only sometimes: a search result for one not drawn now lands on the section.
+// `untitled`: a section named as its page: its heading would say the page's name again, so it has none (the title
+// still names it for search and screen readers); its `accessory` is drawn on a phone only, where the page's heading
+// line, which has it then (Frame's `actions`), isn't.
 export function Section({
   title,
   accessory,
   hides,
+  untitled,
   children,
 }: {
   title: string;
   accessory?: ReactNode;
   hides?: string[];
+  untitled?: boolean;
   children: ReactNode;
 }) {
   const part = useContext(PartOf);
@@ -569,10 +589,16 @@ export function Section({
       data-match={found(part, [title, ...keywordsOf(title)]) || undefined}
       id={anchor}
     >
-      <div className={`${heading} ${lit ? "lit" : ""}`}>
-        <h2 className={headingText}>{title}</h2>
-        {accessory}
-      </div>
+      {untitled ? (
+        accessory && (
+          <div className="flex justify-end md:hidden">{accessory}</div>
+        )
+      ) : (
+        <div className={`${heading} ${lit ? "lit" : ""}`}>
+          <h2 className={headingText}>{title}</h2>
+          {accessory}
+        </div>
+      )}
       <ul aria-label={title} className={rows}>
         <InSection.Provider value={title}>{children}</InSection.Provider>
       </ul>
