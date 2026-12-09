@@ -726,6 +726,11 @@ impl SignIns {
         if self.get(id).is_none_or(|s| s.kind != Kind::ClaudeHome || s.pending) {
             return;
         }
+        // Without a Keychain the login is a file, read as it is at each link round: the links are only told.
+        if !cfg!(target_os = "macos") {
+            self.wanted.send_modify(|count| *count += 1);
+            return;
+        }
         let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
         let mut items = self.items.lock().unwrap();
         let Some((value, current, tried)) = items.read.get_mut(&service) else { return };
