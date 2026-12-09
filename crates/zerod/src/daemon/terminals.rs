@@ -172,8 +172,16 @@ impl Daemon {
         match conversation.provider {
             Provider::Claude => {
                 let text = std::fs::read_to_string(self.claude_file(&conversation)).unwrap_or_default();
-                let known = records(text.lines().take(open.mark));
-                self.take_on_claude(&session, &known, &records(text.lines()), conversation.thread.as_deref());
+                let (mut known, mut all) = (0, vec![]);
+                for (n, line) in text.lines().enumerate() {
+                    if let Ok(record) = serde_json::from_str(line) {
+                        all.push(record);
+                        known += usize::from(n < open.mark);
+                    }
+                }
+                self.take_on_claude(&session, &all[..known], &all, conversation.thread.as_deref());
+                // The user may have gone on in a session of their own meanwhile, beside this terminal.
+                self.follow_claude(&session);
             }
             Provider::Codex => {
                 // Codex lets go of the thread a moment after its terminal's program has exited.
@@ -206,7 +214,7 @@ impl Daemon {
     fn take_on_claude(&self, session: &Session, known: &[serde_json::Value], records: &[serde_json::Value], thread: Option<&str>) {
         let conversation = session.snapshot();
         let moved = thread != conversation.thread.as_deref();
-        let Some(since) = crate::handoff::claude_since(known, records)
+        let Some(since) = crate::handoff::claude_since(known, records, !moved)
             .filter(|since| since.back.is_empty() || gone_back_to(&conversation, &since.back).is_some())
         else {
             let text = match thread {
@@ -238,22 +246,29 @@ impl Daemon {
     }
 
     /// The session Claude Code went on in outside Zero (the user's own `claude --resume` carries the conversation to a
-    /// new session, with whatever rewind or fork they made there), taken on before the task's CLI starts again: the
-    /// newest of the folder's sessions derived from the task's thread and newer than it, another task's aside.
-    /// ponytail: reads each newer session file of the folder whole; an index of what derives from what, if it's slow.
+    /// new session, with whatever rewind or fork they made there), taken on: the newest of the folder's sessions
+    /// derived from the task's thread whose latest message is newer than the record's, another task's aside. Its
+    /// message's time, not the file's: Claude Code's bookkeeping goes on being written to the thread's file.
+    /// ponytail: reads each session file of the folder written since whole; an index of what derives from what, if slow.
     pub(super) fn follow_claude(&self, session: &Session) {
         let conversation = session.snapshot();
         let Some(thread) = conversation.thread.clone().filter(|_| conversation.provider == Provider::Claude) else { return };
+        let said = conversation
+            .items
+            .iter()
+            .rev()
+            .filter(|i| matches!(i.kind, ItemKind::User { .. } | ItemKind::Agent { .. }))
+            .find_map(|i| i.at)
+            .unwrap_or(0);
         let file = self.claude_file(&conversation);
-        let (Some(since), Some(folder)) = (modified(&file), file.parent()) else { return };
+        let Some(Ok(entries)) = file.parent().map(std::fs::read_dir) else { return };
         let others: std::collections::HashSet<String> = self.list().into_iter().filter_map(|c| c.thread).collect();
-        let Ok(entries) = std::fs::read_dir(folder) else { return };
-        let mut newer: Vec<(std::time::SystemTime, PathBuf)> = entries
+        let mut newer: Vec<(i64, PathBuf)> = entries
             .filter_map(|entry| {
                 let path = entry.ok()?.path();
+                let written = modified_ms(&path).filter(|at| *at > said)?;
                 let stem = path.file_stem()?.to_str()?;
-                let fresh = modified(&path).filter(|at| *at > since)?;
-                (path.extension()? == "jsonl" && !others.contains(stem)).then_some((fresh, path))
+                (path.extension()? == "jsonl" && !others.contains(stem)).then_some((written, path))
             })
             .collect();
         newer.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
@@ -266,10 +281,9 @@ impl Daemon {
             let derived = records.iter().any(|r| {
                 r["type"] == "derived-from" && r["sessions"].as_array().is_some_and(|from| from.iter().any(|s| s["id"] == thread.as_str()))
             });
-            if derived {
-                let known = records_of(&file);
+            if derived && crate::handoff::last_said(&records).is_some_and(|at| at > said) {
                 let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
-                return self.take_on_claude(session, &known, &records, Some(&id));
+                return self.take_on_claude(session, &records_of(&file), &records, Some(&id));
             }
         }
     }
@@ -349,8 +363,9 @@ fn records_of(file: &Path) -> Vec<serde_json::Value> {
     records(std::fs::read_to_string(file).unwrap_or_default().lines())
 }
 
-fn modified(file: &Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(file).ok()?.modified().ok()
+fn modified_ms(file: &Path) -> Option<i64> {
+    let since = std::fs::metadata(file).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(since.as_millis() as i64)
 }
 
 /// The message of the task's a rewind over `back` (Claude Code's words of the messages it went back over, oldest

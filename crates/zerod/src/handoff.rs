@@ -227,8 +227,9 @@ pub struct Since {
 /// What `records` (a Claude Code session file, or one carried on from it) say beyond `known`, the records the task's
 /// record already has. Claude Code's records are a tree (`parentUuid`): a rewind there makes the next message a child
 /// of an older one, and the conversation is the chain back from its latest. None when that chain leaves `known`
-/// somewhere its own latest doesn't lead back to. Records with no chain (older files) are taken as they come.
-pub fn claude_since(known: &[Value], records: &[Value]) -> Option<Since> {
+/// somewhere its own latest doesn't lead back to. In the task's own file (`own`), records with no chain (older files)
+/// are taken as they come; in another, a chain that never meets the record's is none of its own.
+pub fn claude_since(known: &[Value], records: &[Value], own: bool) -> Option<Since> {
     use std::collections::{HashMap, HashSet};
     let had: HashSet<&str> = known.iter().filter_map(|r| r["uuid"].as_str()).collect();
     let by: HashMap<&str, &Value> = known.iter().chain(records).filter_map(|r| Some((r["uuid"].as_str()?, r))).collect();
@@ -248,6 +249,9 @@ pub fn claude_since(known: &[Value], records: &[Value]) -> Option<Since> {
         new.push(record);
     }
     let Some(from) = at else {
+        if !own {
+            return None;
+        }
         let new: Vec<Value> = records.iter().filter(|r| !r["uuid"].as_str().is_some_and(|id| had.contains(id))).cloned().collect();
         return Some(Since { back: vec![], items: from_claude_session(&new) });
     };
@@ -255,17 +259,35 @@ pub fn claude_since(known: &[Value], records: &[Value]) -> Option<Since> {
     let (mut gone, mut at) = (vec![], latest(known));
     while let Some(record) = at.filter(|_| gone.len() <= by.len()) {
         if record["uuid"] == from["uuid"] {
-            gone.reverse();
-            let back = from_claude_session(&gone).into_iter().filter_map(|i| match i.kind {
-                ItemKind::User { text, .. } => Some(text),
-                _ => None,
-            });
-            return Some(Since { back: back.collect(), items: from_claude_session(&new) });
+            let back = gone.iter().rev().filter_map(prompt).collect();
+            return Some(Since { back, items: from_claude_session(&new) });
         }
         at = parent(&record).cloned();
         gone.push(record);
     }
     None
+}
+
+/// A message a record of Claude Code's is, in the words Zero's record has for it: its text blocks as one, as they were
+/// sent (claude.rs `sent`). Its own bookkeeping (meta records, command echoes) and tool results are none.
+fn prompt(record: &Value) -> Option<String> {
+    if record["type"] != "user" || record["isMeta"] == true {
+        return None;
+    }
+    let text: String = match &record["message"]["content"] {
+        Value::Array(blocks) => blocks.iter().filter_map(|b| b["text"].as_str()).collect(),
+        content => content.as_str()?.to_string(),
+    };
+    (!text.is_empty() && typed(&text)).then_some(text)
+}
+
+/// When the latest message of `records` was said (their own times), in milliseconds since 1970.
+pub fn last_said(records: &[Value]) -> Option<i64> {
+    records
+        .iter()
+        .filter(|r| matches!(r["type"].as_str(), Some("user" | "assistant")))
+        .filter_map(|r| millis(r["timestamp"].as_str()?))
+        .max()
 }
 
 /// The last thing the agent said before you spoke again (or at the end) was its answer.
