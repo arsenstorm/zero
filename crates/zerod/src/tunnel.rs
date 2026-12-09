@@ -1505,7 +1505,10 @@ async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: 
                 && kind == Kind::Phone
                 && let Some(device) = crate::federation::target(zerod, &request) =>
         {
-            crate::federation::forward(zerod, &device, request.clone(), level).await
+            // That an agent asked is zerod's word alone: a phone's line never says it.
+            let mut request = request.clone();
+            crate::federation::mark_agent(&mut request, false);
+            crate::federation::forward(zerod, &device, request, level).await
         }
         Some(level)
             if level >= needs
