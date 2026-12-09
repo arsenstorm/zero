@@ -46,6 +46,11 @@ mod codex;
 mod codex_login;
 #[cfg(unix)]
 mod common;
+/// On Windows, only the program's own temporary folder (`ipc`, `windows`): the rest of `common` speaks Unix.
+#[cfg(not(unix))]
+mod common {
+    pub mod temp;
+}
 #[cfg(unix)]
 mod compact;
 #[cfg(unix)]
@@ -229,6 +234,7 @@ mod temp_folders;
 #[cfg(unix)]
 #[cfg(feature = "standalone")]
 mod terminal;
+#[cfg(unix)]
 mod terminals;
 #[cfg(unix)]
 mod timing;

@@ -116,15 +116,15 @@ async fn ended(runs: &zerod::runs::Runs, handle: &str) -> (String, String) {
 async fn a_runs_output_and_exit_code_come_back() {
     let dir = crate::common::temp::root().join("runs");
     let runs = zerod::runs::Runs::new(dir);
-    let printed = runs.start("printed", "Write-Output \"hello $env:ZERO_ASK_ID\"; cmd /c echo there", None).await.unwrap();
+    let printed = runs.start("printed", "Write-Output \"hello $env:ZERO_ASK_ID\"; cmd /c echo there", None, "").await.unwrap();
     let (code, out) = ended(&runs, &printed).await;
     assert_eq!(code.trim(), "0", "out: {out}");
     assert!(out.contains("hello printed") && out.contains("there"), "out: {out}");
-    let failed = runs.start("failed", "cmd /c exit 7", None).await.unwrap();
+    let failed = runs.start("failed", "cmd /c exit 7", None, "").await.unwrap();
     assert_eq!(ended(&runs, &failed).await.0.trim(), "7", "a native command's own exit code");
-    let exited = runs.start("exited", "exit 3", None).await.unwrap();
+    let exited = runs.start("exited", "exit 3", None, "").await.unwrap();
     assert_eq!(ended(&runs, &exited).await.0.trim(), "3", "the command's own exit");
-    let errored = runs.start("errored", "Write-Error boom", None).await.unwrap();
+    let errored = runs.start("errored", "Write-Error boom", None, "").await.unwrap();
     let (code, out) = ended(&runs, &errored).await;
     assert_eq!(code.trim(), "1", "a failed cmdlet; out: {out}");
     assert!(out.contains("boom") && !out.contains("CLIXML"), "an error as text: {out}");
@@ -141,7 +141,7 @@ async fn a_run_with_a_child(name: &str) -> (zerod::runs::Runs, String, std::path
         child.display()
     );
     let runs = zerod::runs::Runs::new(dir.clone());
-    let handle = runs.start(name, &command, None).await.unwrap();
+    let handle = runs.start(name, &command, None, "").await.unwrap();
     until("the run's child starting", || std::fs::read_to_string(&child).is_ok_and(|pid| !pid.trim().is_empty())).await;
     let pid = std::fs::read_to_string(&child).unwrap().trim().parse().unwrap();
     assert!(runs.alive(&handle).await, "the run is running");
