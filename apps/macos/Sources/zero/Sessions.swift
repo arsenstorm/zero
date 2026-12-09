@@ -41,16 +41,27 @@ import ZeroCore
 @MainActor func sendCommand() async {
     guard positional.count >= 2 else { usage() }
     let text = positional[1...].joined(separator: " ")
-    // From inside a task: another task's words, marked as its and given between turns (as a worker's report is),
-    // never passed off as the user's or steering a turn.
-    if let me = ProcessInfo.processInfo.environment["ZERO_SESSION"], me != positional[0] {
-        // Held rather than given between its turns: said, so the sender doesn't take it as delivered.
-        if let held = await zerod({ try await $0.notify(session: positional[0], text: text, from: me) }) {
-            print("held: \(positional[0]) \(held)")
-        }
-    } else {
-        await zerod { try await $0.send(session: positional[0], text: text) }
+    // zerod restarting (a new build): its socket is back in a few seconds. Only connecting is tried again, never a
+    // request once written, so nothing is sent twice. ZeroFront hands this command here when it can't connect.
+    var link = try? ZerodLink()
+    for _ in 0..<5 where link == nil {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        link = try? ZerodLink()
     }
+    guard let link else { fail("zero: Zero's daemon isn't running (open Zero)") }
+    defer { link.close() }
+    do {
+        // From inside a task: another task's words, marked as its and given between turns (as a worker's report is),
+        // never passed off as the user's or steering a turn.
+        if let me = ProcessInfo.processInfo.environment["ZERO_SESSION"], me != positional[0] {
+            // Held rather than given between its turns: said, so the sender doesn't take it as delivered.
+            if let held = try await link.notify(session: positional[0], text: text, from: me) {
+                print("held: \(positional[0]) \(held)")
+            }
+        } else {
+            try await link.send(session: positional[0], text: text)
+        }
+    } catch { fail("zero: \(error.localizedDescription)") }
 }
 
 @MainActor func notifyCommand() async {
