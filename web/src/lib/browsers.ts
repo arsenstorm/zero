@@ -47,6 +47,56 @@ export const moved = (ordered: Device[], key: string, by: -1 | 1) => {
   return keys;
 };
 
+export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+// Where a row taken from `from` and moved by `dy` would land, among rows of these heights: past each row whose middle
+// its leading edge passed (its bottom going down, its top going up).
+export function landing(heights: number[], from: number, dy: number) {
+  const top = sum(heights.slice(0, from)) + dy;
+  const bottom = top + heights[from];
+  let to = from;
+  let y = 0;
+  heights.forEach((h, i) => {
+    const middle = y + h / 2;
+    if (i > from && bottom > middle) {
+      to += 1;
+    }
+    if (i < from && top < middle) {
+      to -= 1;
+    }
+    y += h;
+  });
+  return to;
+}
+
+// How far a row moves for a drag from `from` to `to` (each row's own, `at`): the taken one to its new place, the
+// rows between by its height, to make room.
+export function shift(heights: number[], from: number, to: number, at: number) {
+  if (at === from && to === from) {
+    return 0;
+  }
+  if (at === from) {
+    return to > from
+      ? sum(heights.slice(from + 1, to + 1))
+      : -sum(heights.slice(to, from));
+  }
+  if (from < at && at <= to) {
+    return -heights[from];
+  }
+  if (to <= at && at < from) {
+    return heights[from];
+  }
+  return 0;
+}
+
+// The order once the row at `from` is put at `to`.
+export const dropped = (ordered: Device[], from: number, to: number) => {
+  const keys = ordered.map((d) => d.key);
+  const [key] = keys.splice(from, 1);
+  keys.splice(to, 0, key);
+  return keys;
+};
+
 // Whether zerod takes a browser picked for a task (browserPick, start's `browser`): its `browsers` rows say
 // `connected` since the same change. Before it, nothing is offered that it would drop.
 export const takesPicks = (rows: { connected?: boolean }[]) =>

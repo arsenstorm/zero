@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import {
   defaultBrowser,
+  dropped,
   extensions,
   firstOf,
+  landing,
   moved,
+  shift,
   siteOf,
   takesPicks,
 } from "./browsers";
@@ -73,4 +76,22 @@ test("a blocked site as typed becomes its host, as zerod matches it; what is no 
   expect(siteOf("intranet:8443/admin")).toBe("intranet:8443");
   expect(siteOf("not a site")).toBeNull();
   expect(siteOf("")).toBeNull();
+});
+
+test("a row dragged lands past the rows whose middle its edge passed; the rows between make room", () => {
+  const h = [50, 60, 40];
+  expect(landing(h, 0, 0)).toBe(0);
+  expect(landing(h, 0, 29)).toBe(0);
+  expect(landing(h, 0, 31)).toBe(1);
+  expect(landing(h, 0, 100)).toBe(2);
+  expect(landing(h, 2, -29)).toBe(2);
+  expect(landing(h, 2, -31)).toBe(1);
+  expect(landing(h, 2, -110)).toBe(0);
+  // From the top to the bottom: the taken row down by the others' heights, they up by its.
+  expect([0, 1, 2].map((at) => shift(h, 0, 2, at))).toEqual([100, -50, -50]);
+  expect([0, 1, 2].map((at) => shift(h, 2, 0, at))).toEqual([40, 40, -110]);
+  expect([0, 1, 2].map((at) => shift(h, 1, 1, at))).toEqual([0, 0, 0]);
+  const three = [device("a"), device("b"), device("c")];
+  expect(dropped(three, 0, 2)).toEqual(["b", "c", "a"]);
+  expect(dropped(three, 2, 0)).toEqual(["c", "a", "b"]);
 });
