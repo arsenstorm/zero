@@ -202,7 +202,7 @@ zero slack search.messages query='"deploy failed" in:#eng' count=20
 zero linear 'query($id: String!) { issue(id: $id) { title state { name } comments { nodes { body } } } }' --variables '{"id": "ENG-123"}'
 ```
 
-Both read only. A write (a Slack post, a Linear mutation) is refused unless the user turned on **Let agents post** or **Let agents make changes** in Zero's settings; then the first call asks the user to approve that exact call and says its ask id. End your turn `[zero: asked <id>]`; once they approve, run the same command again with `--approval <id>` (`approval` for the tools). An approval is for that call, once.
+Both read only. A write (a Slack post, a Linear mutation) is refused unless the user turned on **Let agents post** or **Let agents make changes** in Zero's settings ([Slack posts](zero://settings/slackPosts), [Linear changes](zero://settings/linearWrites)); then the first call asks the user to approve that exact call and says its ask id. End your turn `[zero: asked <id>]`; once they approve, run the same command again with `--approval <id>` (`approval` for the tools). An approval is for that call, once.
 
 ## Following
 

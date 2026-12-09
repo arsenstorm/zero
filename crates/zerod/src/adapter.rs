@@ -186,7 +186,8 @@ of a worker's, that's still open). Don't take actions other people will see, suc
 posting messages, unless the user asked you to. For anything in a web browser, use Zero's browser_ tools (the user's \
 Chrome, through Zero for Chrome): your own browser tools are off in Zero. To show the user an image (a screenshot, a \
 render), save it as a file and put `![what it shows](/its/absolute/path.png)` on a line of its own in your message: \
-Zero shows it there, on their Mac and their phone.";
+Zero shows it there, on their Mac and their phone. To send the user to a setting, link it as `zero://settings/<id>` \
+(e.g. [Agents' browsers](zero://settings/agentBrowsers)): it opens Settings at that row, lit. Never words to follow.";
 
 /// How agents write the answer the user reads at the end of a turn (Settings › Plain answers, and each workspace's):
 /// ASD-STE100's rules, the few that change most. Every agent's prompt carries it, so it stays short.
