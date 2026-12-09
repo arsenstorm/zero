@@ -13,7 +13,7 @@ import {
 import { openCounts, share, sharedWith } from "./tabs.js";
 import { allowed, floor } from "./floor.js";
 import { heldTabs } from "./control.js";
-import { lookOnly } from "./look.js";
+import { granted, lookOnly } from "./look.js";
 import { activity } from "./status.js";
 import { icon } from "./icons.js";
 
@@ -63,9 +63,12 @@ function state(words, tone) {
 
 let links = {};
 
-/** Zero's page at Settings › Browsers, in a tab: where the user lets agents act again. */
+/** Zero's page at Settings › Browsers, in a tab: where the user lets agents act again, or takes back a task's leave
+ * to act here. A Zero that gives no link: its own app's link to that row. */
 function openSettings() {
-  if (links.settings) chrome.tabs.create({ url: links.settings });
+  chrome.tabs.create({
+    url: links.settings || "zero://settings/agentBrowsers",
+  });
   window.close();
 }
 
@@ -83,12 +86,17 @@ async function draw() {
   state(look ? "Look only" : "Connected", look ? "teal" : "green");
   $("here").hidden = false;
   // zerod's links into its page (browserLinks) and each task's (browserTasks' `link`): a Zero without them gives none.
-  const [rows, linked] = await Promise.all([
+  const [rows, linked, grants] = await Promise.all([
     ask("browserTasks").catch(() => []),
     ask("browserLinks").catch(() => ({})),
+    look ? granted() : [],
   ]);
   links = linked || {};
-  await Promise.all([drawTasks(rows, look), drawTab(rows, look)]);
+  const [carded] = await Promise.all([
+    drawTasks(rows, look, grants),
+    drawTab(rows, look),
+  ]);
+  drawGrants(grants, carded);
   if (UPDATES) await drawUpdate();
 }
 
@@ -165,8 +173,8 @@ const LIGHT = {
   done: ["Done", "purple"],
 };
 
-/** "In this Chrome": each task with tabs here, or a tab the user took from it. */
-async function drawTasks(rows, look) {
+/** "In this Chrome": each task with tabs here, or a tab the user took from it. Those it drew a card for, by session. */
+async function drawTasks(rows, look, grants) {
   const [all, held, done, { lights = {} }, { shared = {} }] = await Promise.all(
     [
       openCounts(),
@@ -184,6 +192,7 @@ async function drawTasks(rows, look) {
   const holding = new Set(Object.values(held).map((hold) => hold.session));
   const keys = [...new Set([...Object.keys(counts), ...holding])];
   const byKey = Object.fromEntries(rows.map((row) => [row.session, row]));
+  const mayAct = new Set(grants.map((g) => g.session));
   const list = $("tasks");
   list.replaceChildren(
     ...keys.map((key) =>
@@ -194,13 +203,34 @@ async function drawTasks(rows, look) {
         noted: done[key] || {},
         held: holding.has(key),
         look,
+        acts: mayAct.has(key),
       })
     )
   );
   $("none").hidden = keys.length > 0;
+  return new Set(keys);
 }
 
-function card(key, { row, tabs, light, noted, held, look }) {
+/** Look only, the tasks the user let act here: a line on each one's card, and here those without one; taken back only
+ * on Zero's page (the user's op), so a link there. */
+function drawGrants(grants, carded) {
+  const part = $("granted");
+  part.hidden = !grants.length;
+  if (!grants.length) return;
+  const lines = grants
+    .filter((g) => !carded.has(g.session))
+    .map((g) => {
+      const line = el("div", "grant");
+      line.append(el("span", "grow", g.task), " may act here");
+      return line;
+    });
+  const change = el("button", "link", "Change in Settings");
+  change.type = "button";
+  change.addEventListener("click", openSettings);
+  part.replaceChildren(...lines, change);
+}
+
+function card(key, { row, tabs, light, noted, held, look, acts: mayAct }) {
   const made = el("div", "task");
   const top = el("div", "t1");
   if (held) top.append(markOf("hand", ""));
@@ -228,6 +258,7 @@ function card(key, { row, tabs, light, noted, held, look }) {
           ? "Reading"
           : "Working";
   made.append(line);
+  if (look && mayAct) made.append(el("div", "step", "May act here"));
   const acts = el("div", "acts");
   const control = (action) => async () => {
     await chrome.runtime.sendMessage({

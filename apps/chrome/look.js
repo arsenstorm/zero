@@ -67,3 +67,17 @@ export async function lookOnly() {
   const { lookOnly = false } = await chrome.storage.local.get("lookOnly");
   return lookOnly;
 }
+
+/** zerod's word on the tasks the user let act here though it's Look only (their cards), the latest, for the popup:
+ * `[{session, task}]`, anything else dropped. */
+export async function setGranted(tasks) {
+  const kept = (Array.isArray(tasks) ? tasks : [])
+    .filter((t) => typeof t?.session === "string" && typeof t.task === "string")
+    .map(({ session, task }) => ({ session, task }));
+  await chrome.storage.local.set({ granted: kept });
+}
+
+export async function granted() {
+  const { granted = [] } = await chrome.storage.local.get("granted");
+  return granted;
+}

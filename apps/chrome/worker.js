@@ -8,7 +8,7 @@ import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
 import { floor, guarded } from "./floor.js";
 import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
-import { lookOnly, setLookOnly } from "./look.js";
+import { lookOnly, setGranted, setLookOnly } from "./look.js";
 import {
   noteRefused,
   noteStep,
@@ -66,6 +66,8 @@ async function connect() {
     retry();
   });
   const id = await deviceId();
+  // A new connection: zerod tells its grants after the hello when there are any (a zerod restarted has none).
+  await setGranted([]);
   // Its kept Look only: paired again (a new key), zerod has no word for it, and this keeps it on (it never turns it off).
   const kept = await lookOnly();
   // Ended (and maybe another opened) while the id was read.
@@ -141,6 +143,8 @@ async function received(message) {
     controlled(message.session, message.action).catch(() => {});
   } else if (message.type === "lookOnly") {
     setLookOnly(message.on).then(badge, () => {});
+  } else if (message.type === "granted") {
+    setGranted(message.tasks).catch(() => {});
   } else if (message.type === "reply") {
     const waiting = replies.get(message.id);
     replies.delete(message.id);

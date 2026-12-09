@@ -252,6 +252,39 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* Look only, the tasks the user let act here, and the way to change that on Zero's page. */
+      .granted {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 6px 10px 2px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .grant {
+        display: flex;
+        max-width: 100%;
+        white-space: pre;
+      }
+      .grant .grow {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--ink);
+      }
+      .link {
+        margin-top: 2px;
+        padding: 2px 0;
+        font-weight: 550;
+        color: var(--ink);
+        text-decoration: underline dashed var(--faint);
+        text-underline-offset: 3px;
+        transition: text-decoration-color 150ms;
+      }
+      .link:hover {
+        text-decoration-color: var(--muted);
+      }
       .step.bad {
         color: var(--red-text);
       }
@@ -509,6 +542,7 @@
       <button type="button" id="look"></button>
       <button type="button" id="off">Off</button>
     </div>
+    <div class="granted" id="granted" hidden></div>
     <div id="sites" hidden>
       <div class="label">
         <label for="blocked">Sites agents never open here, one a line</label>

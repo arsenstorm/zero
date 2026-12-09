@@ -135,6 +135,27 @@ test("zerod's Look only switch is kept, on and off, so it holds across the worke
   expect(stored.at(-1)).toEqual({ lookOnly: false });
 });
 
+test("zerod's grants are kept for the popup, the latest only, and cleared as a connection starts", async () => {
+  // Each connection began with none: zerod tells its grants after the hello when it has any.
+  const hello = stored.findIndex((s) => "granted" in s);
+  expect(stored[hello]).toEqual({ granted: [] });
+  const port = opened.at(-1);
+  await port.heard({
+    type: "granted",
+    tasks: [
+      { session: "s1", task: "Fix the login", extra: "dropped" },
+      { session: 2, task: "not a session" },
+    ],
+  });
+  await settle();
+  expect(stored.at(-1)).toEqual({
+    granted: [{ session: "s1", task: "Fix the login" }],
+  });
+  await port.heard({ type: "granted", tasks: [] });
+  await settle();
+  expect(stored.at(-1)).toEqual({ granted: [] });
+});
+
 test("a call's step, or its refusal, is kept for the popup and told to the tab's card; typing never shown", async () => {
   const port = opened.at(-1);
   const task = { session: "s1", group: "s1", name: "Fix checkout" };
