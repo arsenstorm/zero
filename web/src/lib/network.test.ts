@@ -331,3 +331,31 @@ test("an account's machine is a linked Mac's row by its tunnel id or key, never 
     "account:s-m3",
   ]);
 });
+
+test("from an older zerod, which sends no mac, an account's machine is a linked Mac's row by its name", () => {
+  const older = (key: string, name: string): Device => ({
+    addedAt: 0,
+    key,
+    kind: "mac",
+    level: "full",
+    name,
+    state: "online",
+    you: false,
+  });
+  const machine = (id: string, name?: string): AccountMachine => ({
+    mac: id,
+    name,
+    noise: `noise-${id}`,
+    relay: "",
+    signing: `s-${id}`,
+  });
+  const devices = [older("k1", "Studio"), older("noise-m2", "Mini")];
+  const account = [
+    machine("m1", "Studio"),
+    machine("m2"),
+    machine("m3", "Air"),
+  ];
+  expect(notLinked(account, devices).map((r) => r.id)).toEqual([
+    "account:s-m3",
+  ]);
+});

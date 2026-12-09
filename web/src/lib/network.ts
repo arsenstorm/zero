@@ -305,7 +305,8 @@ export const keptMachine = (kept: string | null, list: StartOn[]) =>
   list.find((m) => m.key === kept && !m.off)?.key ?? null;
 
 /** The Zero account's machines no Mac row here stands for, as rows of their own: a linked Mac is the account's machine
- *  when it has its tunnel id (`mac`), or, paired the old way, the tunnel's key as its own (`noise`). */
+ *  when it has its tunnel id (`mac`), or, paired the old way, the tunnel's key as its own (`noise`). An older zerod
+ *  sends no `mac` at all: then its name stands in for the id. */
 export const notLinked = (
   account: AccountMachine[],
   devices: Device[]
@@ -316,7 +317,10 @@ export const notLinked = (
         !devices.some(
           (d) =>
             d.kind === "mac" &&
-            (d.key === m.noise || (!!d.mac && d.mac === m.mac))
+            (d.key === m.noise ||
+              (d.mac === undefined
+                ? !!m.name && d.name === m.name
+                : !!d.mac && d.mac === m.mac))
         )
     )
     .map((m) => ({
