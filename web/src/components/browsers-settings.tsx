@@ -97,6 +97,8 @@ const sample: Device = {
 const extension = (d: Device) => d.kind === "extension";
 const LOOK_HINT =
   "Agents read everything in the tabs you give them, links and tokens included, and can use it elsewhere. Look only stops them acting, not reading. Turning it on or off takes back the tasks you let act.";
+// What a task let act in a Look only Chrome still can't do (zerod refuses browser_js and browser_upload under a grant).
+const GRANT_LIMIT = "no scripts or uploads";
 // zerod couldn't read the settings file: every browser is Look only, and saving is refused (its words say why).
 const ALL = "*";
 const connected = (a: Attached) => a.connected !== false;
@@ -681,14 +683,17 @@ function GrantLine({
   );
   return (
     <li className="flex min-h-11 items-center gap-3 md:min-h-9">
-      <span className="text-muted min-w-0 flex-1 truncate text-[13px]">
+      {/* What a grant leaves barred, as zerod's card says it: wrapped on a phone rather than cut. */}
+      <span className="text-muted min-w-0 flex-1 py-1 text-[13px] text-pretty wrap-anywhere">
         Let act:{" "}
         <Link className={wordLink} params={{ id: grant.session }} to="/t/$id">
           {grant.task}
         </Link>
+        {" · "}
+        {GRANT_LIMIT}
       </span>
       <button
-        aria-label={`Take back ${grant.task}'s leave to act`}
+        aria-label={`Take back: ${grant.task}`}
         className={control}
         onClick={takeBack}
         type="button"
