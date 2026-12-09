@@ -41,6 +41,19 @@ export function scripts(name, args = {}, resolve = (n) => n) {
   return name === "browser_js" || name === "browser_upload";
 }
 
+/** Whether a navigation goes to a web page or a blank one (browser.rs's `web_page`): http, https (no scheme reads as
+ * https; "localhost:8080" is a host and port) or about:blank. A granted call in a Look only browser goes nowhere else. */
+export function webPage(url = "") {
+  const found = /^([a-z][a-z0-9+.-]*):(.?)/i.exec(url.trim());
+  if (!found || /\d/.test(found[2])) return true;
+  const scheme = found[1].toLowerCase();
+  return (
+    scheme === "http" ||
+    scheme === "https" ||
+    url.trim().toLowerCase() === "about:blank"
+  );
+}
+
 /** Why, in zerod's words (browser.rs's look_only_words). */
 export const LOOK_ONLY =
   "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see here (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";

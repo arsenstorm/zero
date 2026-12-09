@@ -232,6 +232,22 @@ pub fn scripts(tool: &str, args: &Value) -> bool {
     }
 }
 
+/// Whether a navigation goes to a web page or a blank one: http, https (a URL with no scheme is one, as the extension
+/// reads it; "localhost:8080" is a host and port), or about:blank. A Look only browser goes nowhere else, granted or
+/// not: a javascript: URL runs the task's script in the signed-in page, and data:, blob: and file: aren't the web.
+pub fn web_page(url: &str) -> bool {
+    let url = url.trim();
+    let scheme = url.split_once(':').map(|(scheme, rest)| (scheme.to_ascii_lowercase(), rest)).filter(|(scheme, rest)| {
+        let shaped = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
+        shaped && !rest.starts_with(|c: char| c.is_ascii_digit())
+    });
+    match scheme {
+        None => true,
+        Some((scheme, _)) => matches!(scheme.as_str(), "http" | "https") || url.eq_ignore_ascii_case("about:blank"),
+    }
+}
+
 /// Why a Look only browser refused a script or an upload, granted or not (`scripts`).
 pub fn scripts_words(name: &str) -> String {
     format!(
@@ -1339,6 +1355,14 @@ impl Browsers {
                 let name = names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone());
                 Self::tell_refused(&browser.send, session, tool, "lookOnly", &args);
                 return Err(if scripted { scripts_words(&name) } else { look_only_words(&name) });
+            }
+            // Granted: web pages alone (`web_page`), each step's too.
+            if granted && let Some(url) = urls(&args).into_iter().find(|url| !web_page(url)) {
+                let scheme = url.split(':').next().unwrap_or("").chars().take(20).collect::<String>();
+                Self::tell_refused(&browser.send, session, tool, "lookOnly", &args);
+                return Err(format!(
+                    "In a Look only browser a task goes only to web pages (http, https) or about:blank, never a {scheme}: URL, even where the user lets it act."
+                ));
             }
             task["lookOnly"] = json!(look_only);
             // The extension's own kept switch gives way to the user's grant for this call alone (apps/chrome/tools.js).

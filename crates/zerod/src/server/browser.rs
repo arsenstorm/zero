@@ -129,8 +129,8 @@ async fn grant(
     let title = format!("Let {label} act in {name}?");
     let body = format!(
         "{name} is Look only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
-or until you take it back in Settings › Browsers. Scripts and uploads stay blocked, so the accounts signed in there stay \
-barred.",
+or until you take it back in Settings › Browsers. It can then click, type and navigate there as the accounts signed in, \
+and read what the pages show. Scripts and uploads stay blocked, so their cookies and storage stay barred.",
         crate::browser::shown_call(tool, args)
     );
     let allow: super::desktop::Allow = {

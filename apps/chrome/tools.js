@@ -29,7 +29,7 @@ import {
 } from "./tabs.js";
 import { RECORD_BYTES, recordBitrate } from "./flavour.js";
 import { STOPPED, heldTabs, isStopped } from "./control.js";
-import { LOOK_ONLY, acts, lookOnly, scripts } from "./look.js";
+import { LOOK_ONLY, acts, lookOnly, scripts, webPage } from "./look.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -84,6 +84,15 @@ export async function run(tool, args, given) {
   if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
   // A grant lifts Look only for clicking, typing and navigating, never for scripts or uploads (look.js `scripts`).
   if (task.granted && (await lookOnly()) && scripts(name, args, resolve))
+    throw new Error(LOOK_ONLY);
+  if (
+    task.granted &&
+    (await lookOnly()) &&
+    name === "browser_navigate" &&
+    args.url !== "back" &&
+    args.url !== "forward" &&
+    !webPage(args.url)
+  )
     throw new Error(LOOK_ONLY);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);

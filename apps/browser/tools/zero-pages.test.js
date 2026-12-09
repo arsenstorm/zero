@@ -416,6 +416,21 @@ test("the user's grant for a task stands over the kept switch, for that call alo
       )
     )
   ).toContain("Look only");
+  for (const url of [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "file:///etc/hosts",
+  ])
+    expect(
+      await refused(
+        call(
+          "browser_navigate",
+          { tabId: 7, url },
+          { ...looking, granted: true }
+        )
+      ),
+      url
+    ).toContain("Look only");
 });
 
 test("Look only: a task has only the tabs the user gave it, none of its own group", async () => {

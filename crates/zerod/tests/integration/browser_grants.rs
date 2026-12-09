@@ -381,3 +381,40 @@ fn a_batchs_card_lists_its_steps_tools() {
     let shown = zerod::browser::shown_call("browser_batch", &batch);
     assert_eq!(shown, "browser_batch (browser_computer, browser_navigate) on a.example, b.example");
 }
+
+/// In a Look only browser, granted or not, a navigation goes only to a web page or a blank one (http, https,
+/// about:blank): never a javascript:, data:, blob: or file: URL, which would run or read what a page can't.
+#[tokio::test]
+async fn a_granted_navigation_goes_only_to_web_pages() {
+    let z = zerod("browser-grant-schemes").await;
+    let mut a = attached(&z, "chrome-a").await;
+    let mut control = Client::connect(&z.socket).await;
+    let call = browse(&z, Some(&z.session), NAVIGATE, json!({"url": "https://shop.example/", "tabId": 3}));
+    pick(&mut control, "Allow for this task").await;
+    let pushed = a.pushed().await;
+    a.answer(&pushed).await;
+    assert_eq!(reply(call).await["ok"], true);
+
+    for url in [
+        "javascript:alert(document.cookie)",
+        "JavaScript:alert(1)",
+        "data:text/html,<script>1</script>",
+        "blob:https://shop.example/1",
+        "file:///etc/hosts",
+        "about:config",
+    ] {
+        let refused = reply(browse(&z, Some(&z.session), NAVIGATE, json!({"url": url, "tabId": 3}))).await;
+        assert!(refused["error"].as_str().is_some_and(|e| e.contains("http")), "{url}: {refused}");
+    }
+    let batch = json!({"actions": [{"name": "navigate", "input": {"url": "javascript:alert(1)", "tabId": 3}}]});
+    let refused = reply(browse(&z, Some(&z.session), "browser_batch", batch)).await;
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("http")), "a batch's step too: {refused}");
+
+    for url in ["shop.example/cart", "http://shop.example/", "localhost:8080/x", "about:blank", "back"] {
+        let call = browse(&z, Some(&z.session), NAVIGATE, json!({"url": url, "tabId": 3}));
+        let pushed = a.pushed().await;
+        assert_eq!(pushed["args"]["url"], url);
+        a.answer(&pushed).await;
+        assert_eq!(reply(call).await["ok"], true, "{url}");
+    }
+}
