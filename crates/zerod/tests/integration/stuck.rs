@@ -366,3 +366,25 @@ async fn a_command_run_in_the_background_is_not_judged_stuck() {
     assert!(now.stalled.clone().unwrap_or_default().starts_with("Running `make test` for "), "{:?}", now.stalled);
     assert_eq!(now.stuck.as_deref(), Some("t2"), "the foreground command, not the background one");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_command_codex_left_open_past_its_turn_is_not_judged_stuck_in_a_later_one() {
+    // Seen 2026-12-10: Codex ended its turn without completing two ssh commands; hours later, in another turn, Zero
+    // called them stuck, and Stop found no process to end.
+    let cwd = "/stuck-test/left-open";
+    let (events, _) = broadcast::channel(4096);
+    let session = Session::new(Conversation::new("s1", Provider::Codex, cwd), None, events).unwrap();
+    let (zero_side, runtime_side) = tokio::io::duplex(1 << 16);
+    let (read, write) = tokio::io::split(zero_side);
+    let (_runtime_read, mut runtime) = tokio::io::split(runtime_side);
+    runtime.write_all(line(json!({"method": "turn/started", "params": {"turn": {"id": "u"}}})).as_bytes()).await.unwrap();
+    runtime.write_all(started("ssh -o BatchMode=yes host 'sh run.sh'", cwd).as_bytes()).await.unwrap();
+    let ended = json!({"method": "turn/completed", "params": {"turn": {"id": "u", "status": "completed"}}});
+    runtime.write_all(line(ended).as_bytes()).await.unwrap();
+    session.attach(zerod::session::Transport::new(read, write));
+    wait_minutes(60).await;
+    runtime.write_all(line(json!({"method": "turn/started", "params": {"turn": {"id": "u2"}}})).as_bytes()).await.unwrap();
+    wait_minutes(5).await;
+    let now = session.snapshot();
+    assert_eq!((now.stalled, now.stuck), (None, None), "not a step of this turn");
+}

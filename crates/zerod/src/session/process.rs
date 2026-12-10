@@ -301,11 +301,19 @@ impl Session {
                     inner.running.entry(item.id.clone()).or_insert_with(Instant::now);
                 }
                 Change::Item { item } => {
+                    inner.commands.left.remove(&item.id);
                     if let Some(started) = inner.running.remove(&item.id) {
                         inner.commands.finished(item, started)
                     }
                 }
                 Change::Delta { item, .. } if inner.running.contains_key(item) => inner.commands.printed(item),
+                // The turn over: a command its agent left open (Codex ends a turn without completing one it runs on)
+                // is no step of the next turn, so not judged in it, nor Zero's to stop.
+                Change::Status { status: crate::model::Status::Idle, .. } => {
+                    let left: Vec<String> = inner.running.drain().map(|(id, _)| id).collect();
+                    inner.commands.left.extend(left);
+                    inner.commands.seen.clear();
+                }
                 _ => {}
             }
         }
@@ -502,7 +510,8 @@ impl Session {
     /// on: its text, and what to tell the agent (why, when it looked stuck). Nothing else is ever stopped.
     pub fn stop_command(&self, item: &str) -> Result<(String, Option<String>), String> {
         let mut inner = self.lock();
-        if !inner.running.contains_key(item) || inner.commands.stopped.contains(item) {
+        let open = inner.running.contains_key(item) || inner.commands.left.contains(item);
+        if !open || inner.commands.stopped.contains(item) {
             return Err("That command isn't running".into());
         }
         let Some(ItemKind::Command { command, .. }) = inner.core().conversation().item(item).map(|i| i.kind.clone()) else {
@@ -594,6 +603,8 @@ pub(super) struct Commands {
     said: Option<(Option<String>, crate::stuck::Expected)>,
     /// Stopped by Zero: how long they ran says nothing of how long they take.
     stopped: HashSet<String>,
+    /// Left open by its agent past the turn that ran them (Codex): no step of a later turn, but still its to stop.
+    left: HashSet<String>,
     /// The one that looks stuck, as last judged.
     stuck: Option<(String, crate::stuck::Stuck)>,
 }
