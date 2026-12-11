@@ -66,7 +66,8 @@ if (typeof window !== "undefined") {
 
 export type Asking =
   | { kind: "archive" | "rename" | "restart" | "pair" }
-  | { kind: "move"; to: { path: string; name: string; files: number } };
+  | { kind: "move"; to: { path: string; name: string; files: number } }
+  | { kind: "machine"; to: { key: string; name: string } };
 export type Ask = (asking: Asking) => void;
 export type Fail = (said: string) => void;
 

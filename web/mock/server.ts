@@ -5437,6 +5437,18 @@ export const ops: Record<
     change(s, { type: "moved", cwd });
     return null;
   },
+  // The Move button (moving.rs op): refused here as zerod refuses a task in a turn, or a machine not linked.
+  move: (_ws, r) => {
+    const s = sessions.get(textOf(r, "session"));
+    if (!s) {
+      throw new Error("No such task");
+    }
+    if (["working", "waiting", "starting"].includes(s.status)) {
+      throw new Error("It's in a turn: move it once the turn ends");
+    }
+    const to = String((r.args as { to?: string } | undefined)?.to ?? "");
+    throw new Error(`No machine ${to} is linked with this one`);
+  },
   openTerminal: (_ws, r) => {
     const s = sessions.get(textOf(r, "session"));
     if (!s) {

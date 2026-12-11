@@ -19,6 +19,7 @@ import {
   type Mirrored,
   machineName,
   machines,
+  startMachines,
   useMacNames,
 } from "../lib/network";
 import {
@@ -66,7 +67,7 @@ import {
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, primary } from "./ui/look";
+import { area, button, field, fieldLabel, primary } from "./ui/look";
 import { WorkspaceGlyph } from "./workspace-mark";
 
 // "Open in" drawn at once from what's known (lib/open-in.ts targetsNow), the task's own list taking its place when
@@ -148,6 +149,8 @@ export function TaskItems({
           (r.workspace ?? "zero") === (row?.workspace ?? "zero")
       );
   const others = rows.some((r) => r.session !== id);
+  // Linked Macs it could move to, with its workers (zerod's moving.rs): a lead of this machine's.
+  const macs = useLinkedMacs(!(worker || row?.device));
   // Out of its own ~/Zero folder into a project of zerod's machine (a joined Mac's projects are its own).
   const movable = !(worker || row?.device) && ownFolder(conversation?.cwd);
   const projects = useZero((s) => s.projects);
@@ -365,6 +368,19 @@ export function TaskItems({
           projects={projects}
         />
       ) : null}
+      {macs.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="monitor" />
+            Move to machine
+          </DropdownMenuSubTrigger>
+          <SubMenu>
+            {macs.map((m) => (
+              <MachineItem ask={ask} key={m.key} machine={m} />
+            ))}
+          </SubMenu>
+        </DropdownMenuSub>
+      )}
       {others && (
         <DropdownMenuItem onClick={pair}>
           <Icon name="link" />
@@ -968,6 +984,21 @@ export function TaskDialogs({
         </DialogContent>
       </Dialog>
 
+      {asking.kind === "machine" && (
+        <MoveToMachine
+          cwd={
+            zero.state.conversations[id]?.cwd ??
+            tasks.find((t) => t.id === id)?.cwd ??
+            ""
+          }
+          finalFocus={back}
+          id={id}
+          name={name}
+          onClose={closeAsk}
+          to={asking.to}
+          workers={workers}
+        />
+      )}
       {kind === "pair" && (
         <PairDialog
           finalFocus={back}
@@ -979,6 +1010,178 @@ export function TaskDialogs({
       )}
     </>
   );
+}
+
+// A linked Mac in Move to machine: picked, the move is asked about first; one offline is there, greyed, saying since
+// when.
+function MachineItem({
+  machine: m,
+  ask,
+}: {
+  machine: { key: string; name: string; off: string | null };
+  ask: Ask;
+}) {
+  const pick = useCallback(
+    () => ask({ kind: "machine", to: { key: m.key, name: m.name } }),
+    [ask, m.key, m.name]
+  );
+  return (
+    <DropdownMenuItem
+      disabled={!!m.off}
+      onClick={pick}
+      title={m.off ?? undefined}
+    >
+      <span className="truncate">{m.name}</span>
+    </DropdownMenuItem>
+  );
+}
+
+// The linked Macs a task may move to: this zerod's, by name; one offline says since when (read once, if not yet).
+function useLinkedMacs(wanted: boolean) {
+  const devices = useZero((s) => s.devices);
+  useEffect(() => {
+    if (wanted && !zero.state.devices) {
+      zero.loadDevices().catch(() => undefined);
+    }
+  }, [wanted]);
+  return wanted ? startMachines(devices ?? []) : [];
+}
+
+// A task and its workers to another Mac: the folders that go (its own, unless others are named) and where they land
+// there (else the same place under its home folder). zerod's refusals are shown as they come.
+function MoveToMachine({
+  id,
+  name,
+  cwd,
+  to,
+  workers,
+  finalFocus,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  cwd: string;
+  to: { key: string; name: string };
+  workers: number;
+  finalFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [folders, setFolders] = useState(cwd);
+  const [path, setPath] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const typeFolders = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) => setFolders(e.target.value),
+    []
+  );
+  const typePath = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setPath(e.target.value),
+    []
+  );
+  const go = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    const open = goesWith(router.state.location.pathname, id, zero.state.tasks);
+    try {
+      const listed = folders
+        .split("\n")
+        .map((f) => f.trim())
+        .filter(Boolean);
+      const moved = (await zero.call("move", {
+        session: id,
+        args: {
+          to: to.key,
+          ...(path.trim() ? { path: path.trim() } : {}),
+          ...(listed.length ? { folders: listed } : {}),
+        },
+      })) as { session?: string } | null;
+      onClose();
+      if (open && moved?.session) {
+        followMoved(moved.session, (there) =>
+          router.navigate({ to: "/t/$id", params: { id: there } })
+        );
+      }
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }, [router, id, folders, path, to.key, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
+  return (
+    <Dialog onOpenChange={openChange} open>
+      <DialogContent
+        className="w-[min(440px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
+      >
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle>
+            Move {name} to {to.name}?
+          </DialogTitle>
+          <DialogDescription>
+            {workers
+              ? `It and its ${workers} worker${workers === 1 ? "" : "s"} carry on there.`
+              : "It carries on there."}{" "}
+            Its folders are copied over; here they stay as they are.
+          </DialogDescription>
+        </div>
+        <label className={fieldLabel}>
+          Folders
+          <textarea
+            className={`${area} min-h-16 font-mono text-[13px]`}
+            disabled={busy}
+            onChange={typeFolders}
+            rows={2}
+            spellCheck={false}
+            value={folders}
+          />
+        </label>
+        <label className={fieldLabel}>
+          Put them in
+          <input
+            className={field}
+            disabled={busy}
+            onChange={typePath}
+            placeholder="The same place under the home folder there"
+            spellCheck={false}
+            value={path}
+          />
+        </label>
+        {error ? (
+          <p className="text-red text-sm text-pretty" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <DialogClose className={button} disabled={busy}>
+            Cancel
+          </DialogClose>
+          <button
+            className={primary}
+            disabled={busy}
+            onClick={go}
+            type="button"
+          >
+            {busy ? "Moving…" : "Move"}
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// The moved task as this page lists it (another Mac's: its id there "@" that Mac's short id), once the list has it.
+// ponytail: polled for 15 s; a list event to wait on if moves land slower.
+function followMoved(session: string, open: (id: string) => void, tries = 30) {
+  const there = zero.state.tasks.find((t) => t.id.startsWith(`${session}@`));
+  if (there) {
+    open(there.id);
+  } else if (tries > 0) {
+    setTimeout(() => followMoved(session, open, tries - 1), 500);
+  }
 }
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).
