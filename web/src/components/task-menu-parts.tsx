@@ -19,6 +19,7 @@ import {
   type Mirrored,
   machineName,
   machines,
+  openMoved,
   startMachines,
   useMacNames,
 } from "../lib/network";
@@ -45,6 +46,7 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
+import { FolderBrowser } from "./folders";
 import { ContinueRow } from "./in-terminal";
 import { leftIcons } from "./left-running";
 import { NameDialog } from "./name-dialog";
@@ -67,7 +69,7 @@ import {
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { area, button, field, fieldLabel, primary } from "./ui/look";
+import { button, primary, textAction } from "./ui/look";
 import { WorkspaceGlyph } from "./workspace-mark";
 
 // "Open in" drawn at once from what's known (lib/open-in.ts targetsNow), the task's own list taking its place when
@@ -1047,8 +1049,9 @@ function useLinkedMacs(wanted: boolean) {
   return wanted ? startMachines(devices ?? []) : [];
 }
 
-// A task and its workers to another Mac: the folders that go (its own, unless others are named) and where they land
-// there (else the same place under its home folder). zerod's refusals are shown as they come.
+// A task and its workers to another Mac, nothing typed: the folders that go, ticked (zerod's suggestion: the
+// repositories it worked in, with their sizes; else its own folder), more added by browsing this machine, and where
+// they land, browsed on that one (else the same place under its home folder). zerod's refusals are shown as they come.
 function MoveToMachine({
   id,
   name,
@@ -1067,38 +1070,54 @@ function MoveToMachine({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [folders, setFolders] = useState(cwd);
-  const [path, setPath] = useState("");
+  const [folders, setFolders] = useState<MoveFolder[] | null>(null);
+  const [path, setPath] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState<"add" | "path" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const typeFolders = useCallback(
-    (e: ChangeEvent<HTMLTextAreaElement>) => setFolders(e.target.value),
+  const back = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    let live = true;
+    suggestedFolders(id, cwd).then((got) => live && setFolders(got));
+    return () => {
+      live = false;
+    };
+  }, [id, cwd]);
+  const flip = useCallback(
+    (at: string) =>
+      setFolders((all) =>
+        (all ?? []).map((f) => (f.path === at ? { ...f, on: !f.on } : f))
+      ),
     []
   );
-  const typePath = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setPath(e.target.value),
+  const added = useCallback(
+    (at: string) =>
+      setFolders((all) => [
+        ...(all ?? []).filter((f) => f.path !== at),
+        { path: at, on: true },
+      ]),
     []
   );
+  const addOne = useCallback(() => setBrowsing("add"), []);
+  const choosePath = useCallback(() => setBrowsing("path"), []);
+  const samePlace = useCallback(() => setPath(null), []);
+  const browse = useCallback(
+    (opening: boolean) => !opening && setBrowsing(null),
+    []
+  );
+  const ticked = (folders ?? []).filter((f) => f.on).map((f) => f.path);
   const go = useCallback(async () => {
     setBusy(true);
     setError(null);
     const open = goesWith(router.state.location.pathname, id, zero.state.tasks);
     try {
-      const listed = folders
-        .split("\n")
-        .map((f) => f.trim())
-        .filter(Boolean);
       const moved = (await zero.call("move", {
         session: id,
-        args: {
-          to: to.key,
-          ...(path.trim() ? { path: path.trim() } : {}),
-          ...(listed.length ? { folders: listed } : {}),
-        },
+        args: { to: to.key, folders: ticked, ...(path ? { path } : {}) },
       })) as { session?: string } | null;
       onClose();
       if (open && moved?.session) {
-        followMoved(moved.session, (there) =>
+        openMoved({ session: moved.session, device: to.key }, (there) =>
           router.navigate({ to: "/t/$id", params: { id: there } })
         );
       }
@@ -1106,7 +1125,7 @@ function MoveToMachine({
       setError(errorText(e));
       setBusy(false);
     }
-  }, [router, id, folders, path, to.key, onClose]);
+  }, [router, id, ticked, path, to.key, onClose]);
   const openChange = useCallback(
     (open: boolean) => !(open || busy) && onClose(),
     [busy, onClose]
@@ -1125,31 +1144,55 @@ function MoveToMachine({
             {workers
               ? `It and its ${workers} worker${workers === 1 ? "" : "s"} carry on there.`
               : "It carries on there."}{" "}
-            Its folders are copied over; here they stay as they are.
+            The folders ticked are copied over; here they stay as they are.
           </DialogDescription>
         </div>
-        <label className={fieldLabel}>
-          Folders
-          <textarea
-            className={`${area} min-h-16 font-mono text-[13px]`}
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Folders</legend>
+          <ul className="border-menu-stroke flex max-h-48 min-h-11 flex-col overflow-y-auto overscroll-contain rounded-xl border p-1">
+            {folders?.map((f) => (
+              <MoveFolderRow flip={flip} folder={f} key={f.path} />
+            ))}
+          </ul>
+          <button
+            className={`${textAction} self-start`}
             disabled={busy}
-            onChange={typeFolders}
-            rows={2}
-            spellCheck={false}
-            value={folders}
-          />
-        </label>
-        <label className={fieldLabel}>
-          Put them in
-          <input
-            className={field}
-            disabled={busy}
-            onChange={typePath}
-            placeholder="The same place under the home folder there"
-            spellCheck={false}
-            value={path}
-          />
-        </label>
+            onClick={addOne}
+            ref={back}
+            type="button"
+          >
+            Add folder
+          </button>
+        </fieldset>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">Put them in</span>
+          <div className="flex min-h-9 items-center gap-2">
+            <span
+              className={`min-w-0 flex-1 truncate text-sm ${path ? "font-mono text-[13px]" : "text-muted"}`}
+              title={path ?? undefined}
+            >
+              {path ?? `The same place under the home folder on ${to.name}`}
+            </span>
+            {path ? (
+              <button
+                className={textAction}
+                disabled={busy}
+                onClick={samePlace}
+                type="button"
+              >
+                Same place
+              </button>
+            ) : null}
+            <button
+              className={textAction}
+              disabled={busy}
+              onClick={choosePath}
+              type="button"
+            >
+              Choose
+            </button>
+          </div>
+        </div>
         {error ? (
           <p className="text-red text-sm text-pretty" role="alert">
             {error}
@@ -1161,27 +1204,82 @@ function MoveToMachine({
           </DialogClose>
           <button
             className={primary}
-            disabled={busy}
+            disabled={busy || !folders || ticked.length === 0}
             onClick={go}
             type="button"
           >
             {busy ? "Moving…" : "Move"}
           </button>
         </DialogFooter>
+        <FolderBrowser
+          action={browsing === "path" ? "Put them in" : "Add"}
+          detail={
+            browsing === "path"
+              ? `The folders land in it on ${to.name}.`
+              : "It's copied over with the others."
+          }
+          device={browsing === "path" ? to.key : undefined}
+          finalFocus={back}
+          onOpenChange={browse}
+          open={!!browsing}
+          pick={browsing === "path" ? setPath : added}
+          title={
+            browsing === "path" ? `A folder on ${to.name}` : "Add a folder"
+          }
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-// The moved task as this page lists it (another Mac's: its id there "@" that Mac's short id), once the list has it.
-// ponytail: polled for 15 s; a list event to wait on if moves land slower.
-function followMoved(session: string, open: (id: string) => void, tries = 30) {
-  const there = zero.state.tasks.find((t) => t.id.startsWith(`${session}@`));
-  if (there) {
-    open(there.id);
-  } else if (tries > 0) {
-    setTimeout(() => followMoved(session, open, tries - 1), 500);
-  }
+// A folder a move may take: its size when zerod knows it.
+interface MoveFolder {
+  on: boolean;
+  path: string;
+  size?: number | null;
+}
+
+// What zerod suggests a move takes (the repositories it and its workers worked in, biggest first), ticked; none, or
+// a zerod without the op: its folder.
+async function suggestedFolders(
+  id: string,
+  cwd: string
+): Promise<MoveFolder[]> {
+  const got = (await zero
+    .call("moveFolders", { session: id })
+    .catch(() => null)) as { path: string; size?: number }[] | null;
+  const listed = Array.isArray(got) ? got.map((f) => ({ ...f, on: true })) : [];
+  return listed.length || !cwd ? listed : [{ path: cwd, on: true }];
+}
+
+function MoveFolderRow({
+  folder: f,
+  flip,
+}: {
+  folder: MoveFolder;
+  flip: (path: string) => void;
+}) {
+  const toggle = useCallback(() => flip(f.path), [flip, f.path]);
+  return (
+    <li>
+      <label className="hover:bg-hover flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-colors duration-150 pointer-coarse:h-11">
+        <input
+          checked={f.on}
+          className="accent-knob size-4 shrink-0"
+          onChange={toggle}
+          type="checkbox"
+        />
+        <span className="min-w-0 flex-1 truncate font-mono" title={f.path}>
+          {f.path}
+        </span>
+        {f.size ? (
+          <span className="text-muted shrink-0 tabular-nums">
+            {bytes(f.size)}
+          </span>
+        ) : null}
+      </label>
+    </li>
+  );
 }
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).

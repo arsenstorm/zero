@@ -51,7 +51,12 @@ import {
   taskDraft,
 } from "../lib/message";
 import type { Permissions } from "../lib/models";
-import { away as awayWith, machineName, useMacNames } from "../lib/network";
+import {
+  away as awayWith,
+  machineName,
+  openMoved,
+  useMacNames,
+} from "../lib/network";
 import { Playback } from "../lib/playback";
 import { branched } from "../lib/rewind";
 import { workerState } from "../lib/sidebar";
@@ -876,19 +881,30 @@ function crumbsFor(
 function useConversationRead(id: string, status: string, held: boolean) {
   const [gone, setGone] = useState<Kept<string>>(null);
   const [late, setLate] = useState<Kept<boolean>>(null);
+  const navigate = useNavigate();
   const read = useCallback(() => {
     setGone(null);
     setLate(null);
     // zerod's refusal is said; a link that dropped isn't: the link's return changes the status, which reads it again,
-    // never the composer gone for good.
-    zero.recent(id).catch((e: Error) => {
-      if (e.message === UNANSWERED) {
-        setLate({ id, value: true });
-      } else if (!linkFailed(e.message)) {
-        setGone({ id, value: e.message });
+    // never the composer gone for good. A task moved to another machine: its link opens it there.
+    zero.recent(id).then(
+      (moved) =>
+        moved &&
+        openMoved(
+          moved,
+          (there) =>
+            navigate({ to: "/t/$id", params: { id: there }, replace: true }),
+          () => setGone({ id, value: MOVED_AWAY })
+        ),
+      (e: Error) => {
+        if (e.message === UNANSWERED) {
+          setLate({ id, value: true });
+        } else if (!linkFailed(e.message)) {
+          setGone({ id, value: e.message });
+        }
       }
-    });
-  }, [id]);
+    );
+  }, [id, navigate]);
   useEffect(() => {
     if (status === "ready") {
       read();
@@ -904,6 +920,9 @@ function useConversationRead(id: string, status: string, held: boolean) {
     read,
   };
 }
+
+const MOVED_AWAY =
+  "It moved to another machine, and this page doesn't list that machine's tasks yet.";
 
 // Over the conversation's skeleton, out of the flow: its read went unanswered (the link still answers), and Try again.
 function Unanswered({

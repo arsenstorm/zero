@@ -5437,6 +5437,14 @@ export const ops: Record<
     change(s, { type: "moved", cwd });
     return null;
   },
+  // The folders a move suggests (moving.rs): the task's own, sized as zerod has none here to measure.
+  moveFolders: (_ws, r) => {
+    const s = sessions.get(textOf(r, "session"));
+    if (!s) {
+      throw new Error("No such task");
+    }
+    return [{ path: s.cwd, size: 0 }];
+  },
   // The Move button (moving.rs op): refused here as zerod refuses a task in a turn, or a machine not linked.
   move: (_ws, r) => {
     const s = sessions.get(textOf(r, "session"));

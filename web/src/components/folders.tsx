@@ -118,11 +118,14 @@ export function ProjectPick({
           )}
         </SelectContent>
       </Select>
-      <AddFolder
+      <FolderBrowser
+        action="Add"
+        detail="New tasks can start in it from now on."
         finalFocus={trigger}
-        onAdded={onChange}
         onOpenChange={setAdding}
         open={adding}
+        pick={addFolder(onChange)}
+        title="Add a folder"
       />
     </>
   );
@@ -156,17 +159,34 @@ interface Listing {
   path: string;
 }
 
-// Finder's panel, as a phone can have it: the folders under the user's home, a level at a time, the one open added.
-function AddFolder({
+// Add folder: the folder kept as a project, then picked.
+const addFolder = (then: (path: string) => void) => async (path: string) => {
+  await zero.addProjectFolder(path).catch((e) => {
+    throw new Error(`Zero couldn't add it: ${errorText(e)}`);
+  });
+  then(path);
+};
+
+// Finder's panel, as a phone can have it: the folders under the user's home on a machine (this one, else `device`), a
+// level at a time, the one open picked (`action` and its name on the button). A refused pick says why and stays open.
+export function FolderBrowser({
   open,
   onOpenChange,
   finalFocus,
-  onAdded,
+  pick,
+  title,
+  detail,
+  action,
+  device,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  finalFocus: RefObject<HTMLButtonElement | null>;
-  onAdded: (path: string) => void;
+  finalFocus: RefObject<HTMLElement | null>;
+  pick: (path: string) => unknown;
+  title: string;
+  detail: string;
+  action: string;
+  device?: string;
 }) {
   const [home, setHome] = useState<string | null>(null);
   const [at, setAt] = useState<Listing | null>(null);
@@ -184,23 +204,26 @@ function AddFolder({
     moved.current = false;
     (list.current?.querySelector("button") ?? list.current)?.focus();
   }, [at]);
-  const go = useCallback((path?: string) => {
-    moved.current = path !== undefined;
-    wanted.current = path;
-    setError(null);
-    zero.browseFolders(path).then(
-      (got) => {
-        if (wanted.current !== path) {
-          return;
-        }
-        setHome((h) => h ?? got.path);
-        setAt(got);
-      },
-      (e) =>
-        wanted.current === path &&
-        setError(`Zero couldn't open it: ${errorText(e)}`)
-    );
-  }, []);
+  const go = useCallback(
+    (path?: string) => {
+      moved.current = path !== undefined;
+      wanted.current = path;
+      setError(null);
+      zero.browseFolders(path, device).then(
+        (got) => {
+          if (wanted.current !== path) {
+            return;
+          }
+          setHome((h) => h ?? got.path);
+          setAt(got);
+        },
+        (e) =>
+          wanted.current === path &&
+          setError(`Zero couldn't open it: ${errorText(e)}`)
+      );
+    },
+    [device]
+  );
   // Opened: from the start again, at its home.
   const opened = useEffectEvent(() => {
     setAt(null);
@@ -225,15 +248,14 @@ function AddFolder({
     setBusy(true);
     setError(null);
     try {
-      await zero.addProjectFolder(at.path);
-      onAdded(at.path);
+      await pick(at.path);
       onOpenChange(false);
     } catch (e) {
-      setError(`Zero couldn't add it: ${errorText(e)}`);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
-  }, [at, onAdded, onOpenChange]);
+  }, [at, pick, onOpenChange]);
   const openChange = useCallback(
     (opening: boolean) => !busy && onOpenChange(opening),
     [busy, onOpenChange]
@@ -249,10 +271,8 @@ function AddFolder({
         finalFocus={finalFocus}
       >
         <div className="flex flex-col gap-1.5">
-          <DialogTitle>Add a folder</DialogTitle>
-          <DialogDescription>
-            New tasks can start in it from now on.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{detail}</DialogDescription>
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex h-11 items-center gap-1 md:h-9">
@@ -307,7 +327,7 @@ function AddFolder({
           >
             {/* The words clipped in a span: clipped on the button, its 44 px to hit on a phone went with them. */}
             <span className="block truncate">
-              Add {name ? `“${name}”` : "folder"}
+              {action} {name ? `“${name}”` : "folder"}
             </span>
           </button>
         </DialogFooter>

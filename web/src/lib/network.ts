@@ -2,7 +2,13 @@ import { useMemo } from "react";
 import type { Machine as AccountMachine } from "./account";
 import type { Device, MacPairing } from "./settings";
 import { stamp } from "./words";
-import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
+import {
+  type BoardRow,
+  type Summary,
+  useZero,
+  type Workspace,
+  zero,
+} from "./zero";
 
 // The other Macs' tasks, as zerod's federation mirrors them to a client that asks with `macs: true` (federation.rs):
 // each id ends "@<that Mac's short id>", `device` is that Mac's key, `deviceName` its name as this Mac knows it. An away Mac keeps its tasks as last seen (status
@@ -24,6 +30,36 @@ export const away = (t: Mirrored | undefined) =>
 
 /** Whether a task or ask is another Mac's: its id ends "@<that Mac>". */
 export const mirrored = (id: string) => id.includes("@");
+
+/** Where a moved task is listed now (zerod's `movedTo`): another Mac's, "<session>@…" with that Mac's key; back on
+ * this one, its own id. */
+export const movedId = (
+  tasks: (Summary & Mirrored)[],
+  to: { session: string; device?: string | null }
+) =>
+  tasks.find(
+    (t) =>
+      t.id === to.session ||
+      (t.id.startsWith(`${to.session}@`) &&
+        (!to.device || t.device === to.device))
+  )?.id;
+
+/** The moved task opened once the list has it: asked every half second for 15 s (a move lands with its list). */
+export function openMoved(
+  to: { session: string; device?: string | null },
+  open: (id: string) => void,
+  never?: () => void,
+  tries = 30
+) {
+  const there = movedId(zero.state.tasks, to);
+  if (there) {
+    open(there);
+  } else if (tries > 0) {
+    setTimeout(() => openMoved(to, open, never, tries - 1), 500);
+  } else {
+    never?.();
+  }
+}
 
 export interface Machine {
   away: boolean;

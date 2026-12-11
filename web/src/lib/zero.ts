@@ -2722,10 +2722,15 @@ class Zero {
       throw e;
     })) as
       | {
-          conversation: Conversation;
+          conversation?: Conversation;
           earlier?: number;
+          // Moved to another machine (zerod's moving.rs): where it is now.
+          movedTo?: { device: string; session: string };
         }
       | undefined;
+    if (result?.movedTo) {
+      return result.movedTo;
+    }
     const held = this.truth.conversations[session];
     if (
       result?.conversation &&
@@ -3437,8 +3442,11 @@ class Zero {
     return projects;
   };
   // The folders in `cwd` (none: the user's home), to add a project from.
-  browseFolders = async (cwd?: string) =>
-    (await this.call("browseFolders", cwd ? { cwd } : {})) as {
+  browseFolders = async (cwd?: string, device?: string) =>
+    (await this.call("browseFolders", {
+      ...(cwd ? { cwd } : {}),
+      ...(device ? { device } : {}),
+    })) as {
       path: string;
       folders: string[];
     };

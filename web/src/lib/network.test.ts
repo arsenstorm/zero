@@ -11,6 +11,7 @@ import {
   machines,
   macNames,
   mirrored,
+  movedId,
   notLinked,
   notSeenLately,
   startMachines,
@@ -358,4 +359,15 @@ test("from an older zerod, which sends no mac, an account's machine is a linked 
   expect(notLinked(account, devices).map((r) => r.id)).toEqual([
     "account:s-m3",
   ]);
+});
+
+test("a moved task's id now: another Mac's by its key, or back here by its own", () => {
+  const tasks = [
+    { id: "n1@ab", device: "keyA", cwd: "/x", provider: "claude" as const },
+    { id: "n1@cd", device: "keyC", cwd: "/x", provider: "claude" as const },
+    { id: "home", cwd: "/x", provider: "claude" as const },
+  ];
+  expect(movedId(tasks, { session: "n1", device: "keyC" })).toBe("n1@cd");
+  expect(movedId(tasks, { session: "home", device: "here" })).toBe("home");
+  expect(movedId(tasks, { session: "n2", device: "keyA" })).toBeUndefined();
 });
