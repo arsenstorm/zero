@@ -172,12 +172,8 @@ async fn a_move_waits_for_the_task_to_be_between_turns_with_nothing_open() {
     assert!(refused.contains("turn"), "{refused}");
 
     a.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
-    let agent = zerod::ask::AgentIdentity {
-        name: "agent".into(),
-        runtime: Some("zerod".into()),
-        reference: Some(id.clone()),
-        ..Default::default()
-    };
+    // Asked as the task's own `zero ask` asks it.
+    let agent = zerod::bridge::identity(&a.zerod.daemon.get(&id).unwrap(), &zerod::bridge::hostname());
     a.zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Question, "Which one?", agent, 3600), false);
     let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
     assert!(refused.contains("open"), "{refused}");
@@ -256,4 +252,76 @@ async fn a_task_asking_to_move_makes_a_card_and_the_users_yes_moves_it() {
     assert!(a.zerod.daemon.get(&id).is_none(), "put away here, and not brought back by the card's answer");
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(a.zerod.daemon.get(&id).is_none(), "still put away");
+}
+
+#[tokio::test]
+async fn a_task_whose_folder_isnt_one_moved_gets_its_own_place_there() {
+    let (a, b, _link) = trusted_pair("move-7").await;
+    let (agent, saved) = (a.home.join("projects/defense-agent"), a.home.join("saved/defense-hardening"));
+    repo(&agent);
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(saved.join("plan.md"), "plan").unwrap();
+    let scratch = a.home.join("scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    std::fs::write(scratch.join("loose.txt"), "stays").unwrap();
+    let id = task_in(&a, &scratch).await;
+    let landing = b.home.join("elsewhere");
+
+    let request = json!({"op": "move", "session": id,
+        "args": {"to": b.device(), "path": landing, "folders": [agent, saved]}});
+    let moved = call(&a.socket, request).await.unwrap();
+
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
+    assert_eq!(there.cwd, landing.join("scratch").to_str().unwrap(), "its own place, not the first folder's");
+    assert!(landing.join("scratch").is_dir() && !landing.join("scratch/loose.txt").exists(), "made, and nothing copied in");
+    assert_eq!(std::fs::read_to_string(landing.join("defense-hardening/plan.md")).unwrap(), "plan");
+    assert!(landing.join("defense-agent/.git").is_dir());
+}
+
+#[tokio::test]
+async fn a_move_that_fails_there_after_the_copy_leaves_the_task_here_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
+    let (a, b, _link) = trusted_pair("move-8").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    a.zerod.daemon.schedule(&id, 4_000_000_000, "Check the deploy").unwrap();
+    // Copied over, then nowhere to unpack it.
+    let landing = b.home.join("locked");
+    std::fs::create_dir_all(&landing).unwrap();
+    std::fs::set_permissions(&landing, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+
+    std::fs::set_permissions(&landing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!refused.is_empty());
+    assert!(b.zerod.daemon.list().is_empty(), "no task there");
+    assert_eq!(std::fs::read_dir(&landing).unwrap().count(), 0, "nothing left half there");
+    assert!(a.zerod.daemon.get(&id).is_some(), "the task stays here");
+    assert_eq!(a.zerod.daemon.schedules(Some(&id)).len(), 1, "with what wakes it");
+    assert!(project.join("notes.md").is_file());
+    // And a move once the place is fixed goes through.
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+    assert!(b.zerod.daemon.get(moved["session"].as_str().unwrap()).is_some());
+}
+
+/// A device below Owner answers no move card: the task leaves only on the owner's word. The page in the standalone
+/// approves at Work by design (own.rs), so this holds for the other builds.
+#[cfg(not(feature = "standalone"))]
+#[tokio::test]
+async fn a_device_below_owner_cant_say_yes_to_a_move() {
+    use crate::tunnel::{code, hello, host, phone, relay};
+    let (dir, relay) = (crate::common::temp_dir("move-9"), relay().await);
+    let (socket, zerod, mac) = host(&dir, &relay, "mv9").await;
+    let agent = zerod::ask::AgentIdentity { name: "agent".into(), ..Default::default() };
+    let mut card = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Move it?", agent, 3600);
+    card.options = vec!["Move it".into(), "Keep it here".into()];
+    let card = zerod.inbox.create_move(card, json!({"task": "nothing", "to": "nowhere"}));
+    let invite = code(&socket, "work").await;
+    let mut paired = phone(&relay, "mv9", mac.public(), &zerod::noise::Key::random(), hello("Phone", &invite.code)).await.unwrap();
+
+    let refused = paired.call(json!({"op": "choose", "ask": card.id, "option": 0})).await.unwrap_err();
+
+    assert!(refused.contains("owner"), "{refused}");
+    assert!(!zerod.inbox.ask(&card.id).unwrap().state.is_final());
 }

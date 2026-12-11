@@ -599,8 +599,14 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let page = kind == crate::devices::Kind::Browser && crate::own::isolated();
             if level < crate::devices::Level::Owner && !page {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
-                if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
+                let ask = request.ask().ok().and_then(|id| zerod.inbox.ask(&id));
+                if answering && ask.as_ref().is_some_and(|a| a.mcp.is_some()) {
                     let error = "An MCP server is the owner's to add: this device's level is lower, set on this Mac";
+                    let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                    continue;
+                }
+                if answering && ask.is_some_and(|a| a.moving.is_some()) {
+                    let error = "Moving a task is the owner's to say: this device's level is lower, set on this Mac";
                     let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                     continue;
                 }
