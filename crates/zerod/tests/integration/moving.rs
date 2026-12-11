@@ -410,3 +410,107 @@ async fn a_task_named_by_its_title_keeps_that_name_there() {
     let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).expect("the task on B");
     assert_eq!(zerod::bridge::label(&there), "Plan Defense work");
 }
+
+/// The task moved away answers on its old id where it went, as do its workers: the page opens the new task, never
+/// "This task is gone".
+#[tokio::test]
+async fn a_moved_tasks_old_id_answers_where_it_went() {
+    let (a, b, _link) = trusted_pair("move-13").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let worker = task_in(&a, &project).await;
+    a.zerod.daemon.set_parent(&worker, Some(&id), None).unwrap();
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+
+    let new = moved["session"].as_str().unwrap();
+    for op in ["get", "recent", "items"] {
+        let answer = call(&a.socket, json!({"op": op, "session": id})).await.unwrap();
+        assert_eq!(answer["movedTo"], json!({"device": b.device(), "session": new}), "{op}");
+    }
+    let new_worker = b.zerod.daemon.workers(new)[0].id.clone();
+    let answer = call(&a.socket, json!({"op": "get", "session": worker})).await.unwrap();
+    assert_eq!(answer["movedTo"], json!({"device": b.device(), "session": new_worker}));
+    let never = call(&a.socket, json!({"op": "get", "session": "01a2000000000000"})).await.unwrap_err();
+    assert!(never.starts_with("No session"), "{never}");
+}
+
+fn worked(mac: &Mac, id: &str, n: usize, kind: ItemKind) {
+    use zerod::model::{Item, ItemStatus};
+    let item = Item { at: None, id: format!("w{n}"), turn: None, kind, status: ItemStatus::Done };
+    mac.zerod.daemon.session(id).unwrap().change(Change::Item { item });
+}
+
+/// A task in a folder of many projects worked in two: those two are suggested, the biggest first, and not the folder.
+#[tokio::test]
+async fn the_git_roots_a_task_worked_in_are_suggested_biggest_first() {
+    let (a, _b, _link) = trusted_pair("move-14").await;
+    let projects = a.home.join("worktrees");
+    let (agent, hardening, untouched) = (projects.join("defense-agent"), projects.join("saved/defense-hardening"), projects.join("other"));
+    for repo_dir in [&agent, &hardening, &untouched] {
+        repo(repo_dir);
+    }
+    std::fs::write(agent.join("big.bin"), vec![7u8; 300_000]).unwrap();
+    std::fs::create_dir_all(agent.join("src")).unwrap();
+    let id = task_in(&a, &projects).await;
+    let cwd = projects.to_str().unwrap().to_string();
+    let command = |command: &str| ItemKind::Command {
+        command: command.into(),
+        cwd: cwd.clone(),
+        output: String::new(),
+        exit_code: Some(0),
+        duration_ms: None,
+        description: String::new(),
+    };
+    worked(&a, &id, 1, command("cd saved/defense-hardening && git status"));
+    worked(&a, &id, 2, ItemKind::Tool { name: "Read".into(), detail: format!("{}/notes.md", agent.display()), output: String::new() });
+    let change = zerod::model::FileChange {
+        path: format!("{}/src/main.rs", agent.display()),
+        kind: "add".into(),
+        move_path: None,
+        diff: String::new(),
+    };
+    worked(&a, &id, 3, ItemKind::FileChange { changes: vec![change] });
+    worked(&a, &id, 4, command("ls"));
+
+    let suggested = call(&a.socket, json!({"op": "moveFolders", "session": id})).await.unwrap();
+
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap().to_string_lossy().into_owned();
+    let paths: Vec<&str> = suggested.as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, vec![real(&agent), real(&hardening)], "{suggested}");
+    assert!(suggested[0]["size"].as_u64().unwrap() > suggested[1]["size"].as_u64().unwrap());
+}
+
+/// The Move dialog browses the target machine's folders and asks the task's machine for suggestions.
+#[test]
+fn the_move_dialogs_reads_are_made_on_another_machine() {
+    for op in ["browseFolders", "moveFolders", "placeInWorkspace"] {
+        assert!(zerod::federation::FORWARD.contains(&op), "{op}");
+    }
+}
+
+/// A task in a workspace the other machine hasn't got keeps it there: it shows in Zero's until that workspace comes
+/// (workspaces are shared state), never dropped.
+#[tokio::test]
+async fn a_moved_task_keeps_its_workspace_even_before_the_other_machine_has_it() {
+    let (a, b, _link) = trusted_pair("move-15").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let workspace = zerod::workspaces::Workspace {
+        id: "better-stack".into(),
+        name: "Better Stack".into(),
+        glyph: "".into(),
+        color: "".into(),
+        plain_answers: None,
+        tasks: vec![],
+    };
+    a.zerod.daemon.workspaces.save(workspace).unwrap();
+    a.zerod.daemon.place_in_workspace(&id, Some("better-stack")).unwrap();
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
+    assert_eq!(there.workspace.as_deref(), Some("better-stack"));
+}

@@ -119,8 +119,9 @@ impl Daemon {
         conversation.advisor = moved.advisor;
         conversation.branch = branch(Path::new(cwd));
         conversation.git_start = Some(self.believed_start(cwd, None));
-        let workspace = moved.workspace.filter(|w| self.workspaces.exists(w));
-        let options = Options { label: moved.label, ticket: moved.ticket, workspace, ..Default::default() };
+        // Kept even where this machine hasn't the workspace yet: it reads as Zero's until it comes (workspaces.of).
+        conversation.workspace = moved.workspace;
+        let options = Options { label: moved.label, ticket: moved.ticket, ..Default::default() };
         let id = self.take_in(conversation, moved.items, options)?;
         self.rethread(&self.session(&id)?)?;
         Ok(id)

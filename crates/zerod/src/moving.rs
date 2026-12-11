@@ -78,8 +78,8 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
         ));
     }
     let held = zerod.daemon.hold_for_move(&id, true);
-    let session = match send(zerod, &id, &device.key, &folders, &conversation, args).await {
-        Ok(session) => session,
+    let (session, ids) = match send(zerod, &id, &device.key, &folders, &conversation, args).await {
+        Ok(made) => made,
         Err(why) => {
             if !held {
                 zerod.daemon.hold_for_move(&id, false);
@@ -95,6 +95,8 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
             let _ = zerod.daemon.unschedule(&schedule.id);
         }
     }
+    // Its old ids answer where they went (`moved_to`): the page opens the task there, never "gone".
+    let _ = record_moved(zerod, &device.key, &ids);
     zerod.daemon.archive(&id).await?;
     if !held {
         zerod.daemon.hold_for_move(&id, false);
@@ -177,7 +179,7 @@ fn megabytes(bytes: u64) -> String {
 /// The move's three steps to the other machine: where each folder lands, the folders, then the task. Its new id.
 async fn send(
     zerod: &Zerod, id: &str, key: &str, folders: &[Folder], conversation: &crate::model::Conversation, args: &Value,
-) -> Result<String, String> {
+) -> Result<(String, HashMap<String, String>), String> {
     let ask = |op: &'static str, args: Value| crate::federation::ask_peer(zerod, key, op, args, STEP);
     let mv = crate::noise::random::<8>().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let home = zerod.daemon.user_folder();
@@ -228,7 +230,113 @@ async fn send(
         Err(why) if why.ends_with("didn't answer") => finishing(finish).await?,
         other => other?,
     };
-    done["session"].as_str().map(String::from).ok_or_else(|| "The other machine didn't say which task it made".into())
+    let session = done["session"].as_str().map(String::from).ok_or("The other machine didn't say which task it made")?;
+    let mut ids: HashMap<String, String> = serde_json::from_value(done["ids"].clone()).unwrap_or_default();
+    ids.entry(id.to_string()).or_insert_with(|| session.clone());
+    Ok((session, ids))
+}
+
+fn moved_file(zerod: &Zerod) -> PathBuf {
+    zerod.daemon.home().join("moved.json")
+}
+
+/// Each old id, where its task went: `{old: {device, session}}`, added to what earlier moves left.
+fn record_moved(zerod: &Zerod, device: &str, ids: &HashMap<String, String>) -> Result<(), String> {
+    let path = moved_file(zerod);
+    let mut all: serde_json::Map<String, Value> =
+        std::fs::read(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+    for (old, new) in ids {
+        all.insert(old.clone(), json!({"device": device, "session": new}));
+    }
+    let partial = path.with_extension("partial");
+    std::fs::write(&partial, Value::Object(all).to_string()).and_then(|_| std::fs::rename(&partial, &path)).map_err(|e| e.to_string())
+}
+
+/// Where the task `session` went, if it moved and isn't here: `{device, session}`.
+pub fn moved_to(zerod: &Zerod, session: &str) -> Option<Value> {
+    if session.is_empty() || zerod.daemon.get(session).is_some() {
+        return None;
+    }
+    let all: Value = serde_json::from_slice(&std::fs::read(moved_file(zerod)).ok()?).ok()?;
+    all.get(session).cloned()
+}
+
+/// The folders a move of `session` would take: the git roots its team worked in (its commands' folders and the paths
+/// in them, the files it read and changed), each with its size, the biggest first. Not the home folder, and none
+/// inside another.
+pub async fn suggest(zerod: &Zerod, session: &str) -> Result<Value, String> {
+    let id = zerod.daemon.resolve(session)?;
+    let home = PathBuf::from(real(&zerod.daemon.user_folder().to_string_lossy()));
+    let mut roots: Vec<String> = vec![];
+    let mut known = HashMap::<PathBuf, Option<String>>::new();
+    for member in zerod.daemon.team(&id) {
+        let Some(conversation) = zerod.daemon.get(&member.id) else { continue };
+        for item in &conversation.items {
+            for (path, cwd) in touched(&item.kind, &conversation.cwd) {
+                let path = match path.strip_prefix("~/") {
+                    Some(rest) => home.join(rest),
+                    None => Path::new(&cwd).join(&path),
+                };
+                if let Some(root) = root_of(&path, &home, &mut known)
+                    && !roots.contains(&root)
+                {
+                    roots.push(root)
+                }
+            }
+        }
+    }
+    let outer: Vec<String> = roots.iter().filter(|r| !roots.iter().any(|o| o != *r && Path::new(r).starts_with(o))).cloned().collect();
+    let mut sized = vec![];
+    for root in outer {
+        let size = size_of(Path::new(&root)).await;
+        sized.push((root, size));
+    }
+    sized.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    Ok(json!(sized.into_iter().map(|(path, size)| json!({"path": path, "size": size})).collect::<Vec<_>>()))
+}
+
+/// The paths an item names, each with the folder a relative one is in: a command's folder and what it `cd`s to or
+/// names whole, a tool's paths, a change's files.
+fn touched(kind: &crate::model::ItemKind, task_cwd: &str) -> Vec<(String, String)> {
+    use crate::model::ItemKind;
+    let whole = |text: &str| -> Vec<String> {
+        text.split(|c: char| c.is_whitespace() || "'\"`;|&()=,<>".contains(c))
+            .map(|t| t.trim_end_matches([':', '.']))
+            .filter(|t| t.len() > 1 && (t.starts_with('/') || t.starts_with("~/")))
+            .map(String::from)
+            .collect()
+    };
+    match kind {
+        ItemKind::Command { command, cwd, .. } => {
+            let cwd = if cwd.is_empty() { task_cwd } else { cwd };
+            let tokens: Vec<&str> =
+                command.split(|c: char| c.is_whitespace() || "'\"`;|&()".contains(c)).filter(|t| !t.is_empty()).collect();
+            let moved_to = tokens.windows(2).filter(|w| w[0] == "cd").map(|w| w[1].to_string());
+            std::iter::once(cwd.to_string()).chain(moved_to).chain(whole(command)).map(|p| (p, cwd.to_string())).collect()
+        }
+        ItemKind::Tool { detail, .. } => whole(detail).into_iter().map(|p| (p, task_cwd.to_string())).collect(),
+        ItemKind::FileChange { changes } => changes
+            .iter()
+            .flat_map(|c| std::iter::once(c.path.clone()).chain(c.move_path.clone()))
+            .map(|p| (p, task_cwd.to_string()))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// The git repo `path` is in (its nearest folder up with a `.git`), short of the home folder; each folder asked once.
+fn root_of(path: &Path, home: &Path, known: &mut HashMap<PathBuf, Option<String>>) -> Option<String> {
+    let mut dir = path.to_path_buf();
+    while !dir.is_dir() {
+        dir = dir.parent()?.to_path_buf();
+    }
+    let dir = std::fs::canonicalize(&dir).ok()?;
+    if let Some(root) = known.get(&dir) {
+        return root.clone();
+    }
+    let root = dir.ancestors().take_while(|d| *d != home).find(|d| d.join(".git").exists()).map(|d| d.to_string_lossy().into_owned());
+    known.insert(dir, root.clone());
+    root
 }
 
 /// `folder`'s whole tree, its repo too, packed by tar on its output: entries relative to it. macOS's tar adds no `._`
@@ -459,9 +567,10 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     }
     let id = made_here.get(tasks[0]["id"].as_str().unwrap_or("")).cloned().ok_or("Not a move: its lead is missing")?;
     // Done once its tasks are: asked again, it answers with them and makes nothing more.
-    let made = json!({"session": id, "workers": made_here.len() - 1});
+    let made = json!({"session": id, "workers": made_here.len() - 1, "ids": made_here});
     std::fs::write(&done, made.to_string()).map_err(|e| e.to_string())?;
-    let workspace = zerod.daemon.get(&id).map(|c| zerod.daemon.workspace_of(&c)).unwrap_or_default();
+    // Its own workspace's servers stay its workspace's, by id, whether this machine has it yet or not.
+    let workspace = zerod.daemon.get(&id).map(|c| c.workspace.clone().unwrap_or_else(|| zerod.daemon.workspace_of(&c))).unwrap_or_default();
     let mut kept_here = vec![];
     let carried: Vec<McpServer> = serde_json::from_value(args["servers"].clone()).unwrap_or_default();
     for mut server in carried {

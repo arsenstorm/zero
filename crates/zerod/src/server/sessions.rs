@@ -292,6 +292,11 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
             }
             Ok(json!(list))
         }
+        // A task moved to another machine answers on its old id where it went (moving.rs).
+        "get" | "recent" | "items" if crate::moving::moved_to(zerod, request.session.as_deref().unwrap_or("")).is_some() => {
+            Ok(json!({"movedTo": crate::moving::moved_to(zerod, request.session.as_deref().unwrap_or(""))}))
+        }
+        "moveFolders" => crate::moving::suggest(zerod, &request.session()?).await,
         "get" => {
             daemon.get(&request.session()?).map(|c| json!(c)).ok_or_else(|| format!("No session {}", request.session.unwrap_or_default()))
         }

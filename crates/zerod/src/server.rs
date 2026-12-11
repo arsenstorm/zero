@@ -970,7 +970,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "label" | "setPermissions" | "setAdvisor" | "placeInWorkspace" | "setStatus" | "attr" | "issue" | "table" | "place" | "expect"
         | "stopCommand" => sessions::properties(zerod, request).await,
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
-        | "outline" | "anchor" => sessions::reads(zerod, request).await,
+        | "outline" | "anchor" | "moveFolders" => sessions::reads(zerod, request).await,
         // "Open in": the apps a task's folder opens in on this machine, and opening it in one (open_in.rs).
         "openTargets" | "openIn" => {
             let folder = std::path::PathBuf::from(zerod.daemon.get(&request.session()?).ok_or("No such task")?.cwd);

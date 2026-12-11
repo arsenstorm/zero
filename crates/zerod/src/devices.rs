@@ -644,6 +644,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("addProjectFolder", Work),
     // Folders' names under the user's home, for adding a project: Work, as it shows what's on the disk.
     ("browseFolders", Work),
+    ("moveFolders", Work),
     // Another of its CLI's accounts for a task, between turns, as at a usage limit.
     ("switchAccount", Work),
     ("removeProjectFolder", Work),

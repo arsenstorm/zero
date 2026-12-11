@@ -77,6 +77,10 @@ pub const FORWARD: &[&str] = &[
     "models",
     "start",
     "workspaces",
+    "placeInWorkspace",
+    // The Move dialog's: the target machine's folders, and the folders the task's machine suggests it takes.
+    "browseFolders",
+    "moveFolders",
     // A task's folder read (devices::FILES): there only if that Mac grants them to this one, which the standalone alone
     // does; Zero itself refuses them to every device. Not watchFiles: its changes are told to the connection that
     // watches, and nothing carries them back over the link; a client reads them again.
