@@ -35,7 +35,8 @@ async fn task_in(mac: &Mac, cwd: &Path) -> String {
     id
 }
 
-/// Two Macs at Owner both ways, each trusting the other (trust in effect), A linked out to B.
+/// Two Macs paired zerod to zerod, A linked out to B. No trust switch: every device is at one level (the user,
+/// 2026-12-05), and the page has none to turn on.
 async fn trusted_pair(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>) {
     let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
     pair(&a, &b);
@@ -44,8 +45,6 @@ async fn trusted_pair(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>) {
             .integrations
             .change_device(&there.device(), |d| {
                 d.mac = Some("plugged".into());
-                d.trusted = true;
-                d.theirs = Some(zerod::devices::Peer { level: zerod::devices::Level::Owner, trusted: true });
                 Ok(())
             })
             .unwrap();
@@ -141,7 +140,7 @@ async fn a_task_moves_with_its_folder_its_conversation_and_its_mcp_servers() {
 }
 
 #[tokio::test]
-async fn a_move_without_trust_in_effect_is_refused_and_changes_nothing() {
+async fn a_move_to_a_machine_not_paired_zerod_to_zerod_is_refused_and_changes_nothing() {
     let (a, b) = (mac("move-2-a").await, mac("move-2-b").await);
     pair(&a, &b);
     let _link = plug(&a, &b);
@@ -153,7 +152,7 @@ async fn a_move_without_trust_in_effect_is_refused_and_changes_nothing() {
 
     let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
 
-    assert!(refused.contains("trust"), "{refused}");
+    assert!(refused.contains("paired zerod to zerod"), "{refused}");
     assert!(a.zerod.daemon.get(&id).is_some());
     assert!(!landing.exists(), "nothing copied");
     assert_eq!(b.zerod.daemon.list().len(), 0);

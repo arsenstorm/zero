@@ -37,6 +37,12 @@ struct Folder {
 
 /// The move asked here: `session` to the linked Mac `args.to`, with `args.folders` (else its folder), each landing in
 /// `args.path` (else the same place under the home folder there).
+/// A machine a task may move to or from: paired zerod to zerod (it shares sign-ins already). No trust switch: every
+/// device is at one level (the user, 2026-12-05). Security note: such a machine gets the task's MCP values.
+fn paired(device: &crate::devices::Device) -> bool {
+    device.kind == crate::devices::Kind::Mac && device.mac.is_some()
+}
+
 pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, String> {
     let id = zerod.daemon.resolve(session)?;
     let conversation = zerod.daemon.may_move(&id)?;
@@ -48,8 +54,8 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
         return Err(format!("It has an open ask ({}): move it once that's answered", open.title));
     }
     let device = machine(zerod, args["to"].as_str().unwrap_or(""))?;
-    if !device.in_effect() {
-        return Err(format!("{} takes a task only when trust is in effect: trust each machine on the other (Devices)", device.name));
+    if !paired(&device) {
+        return Err(format!("{} isn't a machine paired zerod to zerod: add it in Devices as a machine to move a task there", device.name));
     }
     let via = crate::tunnel::link_via(zerod, &device.key).ok_or_else(|| format!("{} isn't linked now: move it once it is", device.name))?;
     let folders = folders(args, &conversation.cwd)?;
@@ -280,15 +286,11 @@ fn servers(zerod: &Zerod, conversation: &crate::model::Conversation) -> Vec<McpS
         .collect()
 }
 
-/// A move's steps as the other machine asks them (tunnel::peer_op), from the linked Mac `key` alone, and only while
-/// trust between the two is in effect.
+/// A move's steps as the other machine asks them (tunnel::peer_op), from a machine paired zerod to zerod alone.
 pub async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
     let device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).ok_or("No such device")?;
-    if !device.in_effect() {
-        return Err(format!(
-            "This machine takes a task from {} only when trust is in effect: trust each machine on the other (Devices)",
-            device.name
-        ));
+    if !paired(&device) {
+        return Err(format!("This machine takes a task only from a machine paired zerod to zerod, which {} isn't", device.name));
     }
     let mv = args["move"].as_str().filter(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_hexdigit())).ok_or("Which move?")?;
     let staging = zerod.daemon.home().join("moving").join(mv);
