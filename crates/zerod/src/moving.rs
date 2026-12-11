@@ -254,7 +254,7 @@ fn record_moved(zerod: &Zerod, device: &str, ids: &HashMap<String, String>) -> R
 
 /// Where the task `session` went, if it moved and isn't here: `{device, session}`.
 pub fn moved_to(zerod: &Zerod, session: &str) -> Option<Value> {
-    if session.is_empty() || zerod.daemon.get(session).is_some() {
+    if session.is_empty() || zerod.daemon.session(session).is_ok() {
         return None;
     }
     let all: Value = serde_json::from_slice(&std::fs::read(moved_file(zerod)).ok()?).ok()?;
@@ -262,17 +262,20 @@ pub fn moved_to(zerod: &Zerod, session: &str) -> Option<Value> {
 }
 
 /// The folders a move of `session` would take: the git roots its team worked in (its commands' folders and the paths
-/// in them, the files it read and changed), each with its size, the biggest first. Not the home folder, and none
-/// inside another.
+/// in them, the files it read and changed), each with its size (null if too long to count), the biggest first. Not the
+/// home folder, and none inside another.
 pub async fn suggest(zerod: &Zerod, session: &str) -> Result<Value, String> {
     let id = zerod.daemon.resolve(session)?;
     let home = PathBuf::from(real(&zerod.daemon.user_folder().to_string_lossy()));
     let mut roots: Vec<String> = vec![];
     let mut known = HashMap::<PathBuf, Option<String>>::new();
+    let mut folders = vec![home.clone()];
     for member in zerod.daemon.team(&id) {
         let Some(conversation) = zerod.daemon.get(&member.id) else { continue };
+        folders.push(PathBuf::from(real(&conversation.cwd)));
+        let own = (conversation.cwd.clone(), conversation.cwd.clone());
         for item in &conversation.items {
-            for (path, cwd) in touched(&item.kind, &conversation.cwd) {
+            for (path, cwd) in std::iter::once(own.clone()).chain(touched(&item.kind, &conversation.cwd)) {
                 let path = match path.strip_prefix("~/") {
                     Some(rest) => home.join(rest),
                     None => Path::new(&cwd).join(&path),
@@ -285,10 +288,19 @@ pub async fn suggest(zerod: &Zerod, session: &str) -> Result<Value, String> {
             }
         }
     }
+    // A repo in the home folder or the team's own folders, as a device may read them (files.rs: none of the home's
+    // hidden folders, its Library, a Zero folder): not one a command merely ran from, such as a package manager's.
+    let readable = |root: &str| {
+        folders.iter().any(|base| {
+            Path::new(root).strip_prefix(base).is_ok_and(|rel| crate::files::resolve(base, &home, &rel.to_string_lossy()).is_some())
+        })
+    };
+    roots.retain(|r| readable(r));
     let outer: Vec<String> = roots.iter().filter(|r| !roots.iter().any(|o| o != *r && Path::new(r).starts_with(o))).cloned().collect();
     let mut sized = vec![];
     for root in outer {
-        let size = size_of(Path::new(&root)).await;
+        // Counted for a while at most: a huge repo has no size (null) rather than holding the dialog.
+        let size = tokio::time::timeout(Duration::from_secs(10), size_of(Path::new(&root))).await.ok();
         sized.push((root, size));
     }
     sized.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
@@ -579,8 +591,12 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             continue;
         }
         server.id = String::new();
+        // Given to it now, in the workspace it reads as here, and still once its own comes (shared state).
         if !server.workspaces.is_empty() {
-            server.workspaces = vec![workspace.clone()]
+            server.workspaces = vec![workspace.clone()];
+            if let Some(effective) = zerod.daemon.get(&id).map(|c| zerod.daemon.workspace_of(&c)).filter(|w| *w != workspace) {
+                server.workspaces.push(effective)
+            }
         }
         let name = server.name.clone();
         if let Err(why) = zerod.daemon.mcp_servers.save(server) {

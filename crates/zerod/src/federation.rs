@@ -752,6 +752,10 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         with(zerod, |macs| macs.get_mut(device).map(|m| m.wanted.insert(id.clone())));
     }
     let mut answer = ask(zerod, device, request).await?;
+    // A task moved away from there: where it went, as that Mac says it.
+    if answer.get("movedTo").is_some() {
+        return Ok(answer);
+    }
     let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
     if op == "recent" {
         suffix_conversation(zerod, &mut answer["conversation"], device, &key);

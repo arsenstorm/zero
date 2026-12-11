@@ -473,6 +473,10 @@ async fn the_git_roots_a_task_worked_in_are_suggested_biggest_first() {
     };
     worked(&a, &id, 3, ItemKind::FileChange { changes: vec![change] });
     worked(&a, &id, 4, command("ls"));
+    // Repos it only named in passing, outside its folder and the home folder's own: not its to move.
+    let outside = crate::common::temp_dir("move-14-outside");
+    repo(&outside);
+    worked(&a, &id, 5, command(&format!("{}/bin/tool --help", outside.display())));
 
     let suggested = call(&a.socket, json!({"op": "moveFolders", "session": id})).await.unwrap();
 
@@ -508,9 +512,34 @@ async fn a_moved_task_keeps_its_workspace_even_before_the_other_machine_has_it()
     };
     a.zerod.daemon.workspaces.save(workspace).unwrap();
     a.zerod.daemon.place_in_workspace(&id, Some("better-stack")).unwrap();
+    let server = json!({"name": "linear", "url": "https://mcp.example/linear", "workspaces": ["better-stack"]});
+    a.zerod.daemon.mcp_servers.save(serde_json::from_value(server).unwrap()).unwrap();
 
     let moved = call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
 
     let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
     assert_eq!(there.workspace.as_deref(), Some("better-stack"));
+    let given = b.zerod.daemon.mcp_servers.for_workspace(&b.zerod.daemon.workspace_of(&there));
+    assert!(given.iter().any(|s| s.name == "linear"), "its workspace's server is given to it there now");
+    assert!(b.zerod.daemon.mcp_servers.for_workspace("better-stack").iter().any(|s| s.name == "linear"), "and once the workspace comes");
+}
+
+/// Through the link: the Move dialog browses the target, asks the task's machine for its folders, and an old id there
+/// answers where its task went, as it is.
+#[tokio::test]
+async fn the_move_dialogs_reads_and_an_old_id_answer_through_the_link() {
+    let (a, b, _link) = trusted_pair("move-16").await;
+    let project = b.home.join("defense");
+    repo(&project);
+    let id = task_in(&b, &project).await;
+    let pointer = json!({"01a2111111111111": {"device": "elsewhere", "session": "01a2222222222222"}});
+    std::fs::write(b.zerod.daemon.home().join("moved.json"), pointer.to_string()).unwrap();
+
+    let browsed = call(&a.socket, json!({"op": "browseFolders", "device": b.device()})).await;
+    let suggested = call(&a.socket, json!({"op": "moveFolders", "session": id, "device": b.device()})).await.unwrap();
+    let gone = call(&a.socket, json!({"op": "recent", "session": "01a2111111111111", "device": b.device()})).await.unwrap();
+
+    assert!(browsed.is_ok(), "{browsed:?}");
+    assert_eq!(suggested[0]["path"], std::fs::canonicalize(&project).unwrap().to_str().unwrap());
+    assert_eq!(gone, json!({"movedTo": {"device": "elsewhere", "session": "01a2222222222222"}}));
 }
