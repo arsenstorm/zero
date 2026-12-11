@@ -1415,7 +1415,7 @@ impl Inbox {
             );
         }
         let reason = ask.answer.as_ref().map(|a| format!(": {a}")).unwrap_or_else(|| ".".into());
-        if ask.mcp.is_some() && ask.state == AskState::Answered {
+        if (ask.mcp.is_some() || ask.moving.is_some()) && ask.state == AskState::Answered {
             return format!("The user approved your ask {id} (\"{}\"). {}", ask.title, ask.output);
         }
         if ask.kind != AskKind::Run {

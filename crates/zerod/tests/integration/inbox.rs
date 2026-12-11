@@ -1002,3 +1002,15 @@ async fn a_run_whose_folder_is_gone_does_not_start() {
     assert!(done.output.contains("Its folder isn't there: /nowhere/at/all"), "{}", done.output);
     assert!(!marker.exists());
 }
+
+#[test]
+fn a_move_the_user_approved_that_did_not_run_tells_its_agent_why() {
+    // Seen 2026-12-11: the agent heard only "answered: Move it", and took the task for moved.
+    let mut card = ask(AskKind::Approve, "Move Plan to compute?", &["Move it", "Not now"]);
+    card.moving = Some(serde_json::json!({"task": "t1", "to": "compute"}));
+    card.state = AskState::Answered;
+    card.answer = Some("Move it".into());
+    card.output = "Not moved: compute isn't a machine paired zerod to zerod".into();
+    let text = Inbox::delivery_text(&card);
+    assert!(text.contains("Not moved: compute isn't a machine paired zerod to zerod"), "{text}");
+}
