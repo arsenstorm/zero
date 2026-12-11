@@ -523,13 +523,23 @@ impl Session {
         }
         inner.commands.stopped.insert(item.to_string());
         let note = inner.commands.stuck.as_ref().filter(|(id, _)| id == item).map(|(_, s)| s.note.clone());
-        let waiting = || {
-            format!(
-                "The user stopped `{}` from Zero so their message is read. Whether to run it again is your call.",
-                crate::stuck::key(&command)
-            )
+        let conversation = inner.core().conversation();
+        // Claude Code holds a message that starts with a slash command until its turn ends, not giving it mid-turn.
+        let slash = (conversation.provider == crate::model::Provider::Claude)
+            .then(|| conversation.users_waiting_message())
+            .flatten()
+            .and_then(|text| text.split_whitespace().next())
+            .filter(|word| word.starts_with('/'));
+        let waiting = |_| {
+            let key = crate::stuck::key(&command);
+            match slash {
+                Some(word) => format!(
+                    "The user stopped `{key}` from Zero so their message is read. It starts with {word}, a command Claude Code runs only between turns: end this turn now, and it comes next."
+                ),
+                None => format!("The user stopped `{key}` from Zero so their message is read. Whether to run it again is your call."),
+            }
         };
-        let note = note.or_else(|| inner.core().conversation().users_message_waiting().then(waiting));
+        let note = note.or_else(|| conversation.users_waiting_message().map(waiting));
         Ok((command, note))
     }
 

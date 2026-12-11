@@ -388,3 +388,23 @@ async fn a_command_codex_left_open_past_its_turn_is_not_judged_stuck_in_a_later_
     let now = session.snapshot();
     assert_eq!((now.stalled, now.stuck), (None, None), "not a step of this turn");
 }
+
+#[tokio::test]
+async fn stop_it_for_a_slash_command_waiting_on_claude_says_it_comes_after_the_turn() {
+    // Seen 2026-12-10: Claude Code holds a message that starts with a slash command until its turn ends; told only
+    // "so their message is read", the agent looked for it in vain and asked the user to send it again.
+    let dir = temp_dir("stuck-stop-slash").canonicalize().unwrap();
+    let use_ = json!({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "c1", "name": "Bash",
+        "input": {"command": "sleep 606"}}]}});
+    let body = format!("echo '{use_}'; /bin/sh -c 'sleep 606; :' & sleep 597 & cat >/dev/null");
+    let (events, _) = broadcast::channel(4096);
+    let session = Session::new(Conversation::new("s1", Provider::Claude, dir.to_str().unwrap()), None, events).unwrap();
+    session.attach(zerod::process::spawn(&["/bin/sh".into(), "-c".into(), body], &dir, "s1", None).unwrap());
+    running(&session, "sleep 606").await;
+    session.change(waiting("/jk-afk\n\nI'm going to sleep"));
+    let (_, note) = session.stop_command("c1").expect("its command is running");
+    let note = note.expect("a note of why");
+    assert!(note.contains("`sleep 606`") && note.contains("/jk-afk") && note.contains("end this turn"), "{note}");
+    assert!(gone("sleep 606").await);
+    session.stop();
+}
