@@ -325,3 +325,72 @@ async fn a_device_below_owner_cant_say_yes_to_a_move() {
     assert!(refused.contains("owner"), "{refused}");
     assert!(!zerod.inbox.ask(&card.id).unwrap().state.is_final());
 }
+
+#[tokio::test]
+async fn a_worktree_inside_its_main_repo_is_copied_once_with_it() {
+    let (a, b, _link) = trusted_pair("move-10").await;
+    let main = a.home.join("zero");
+    repo(&main);
+    let tree = main.join("build-dev/move-wt");
+    git(&main, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    let id = task_in(&a, &tree).await;
+    let landing = b.home.join("landing");
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+
+    let (moved_main, moved_tree) = (landing.join("zero"), landing.join("zero/build-dev/move-wt"));
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
+    assert_eq!(there.cwd, moved_tree.to_str().unwrap());
+    assert!(!landing.join("move-wt").exists(), "copied once, inside its main repo");
+    let names: Vec<_> = std::fs::read_dir(&landing).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("zero")], "nothing else left there");
+    let status = Command::new("git").args(["status", "--porcelain"]).current_dir(&moved_tree).output().unwrap();
+    assert!(status.status.success(), "the worktree works there: {}", String::from_utf8_lossy(&status.stderr));
+    assert!(std::fs::read_to_string(moved_tree.join(".git")).unwrap().contains(moved_main.to_str().unwrap()));
+}
+
+#[tokio::test]
+async fn two_folders_landing_in_one_place_are_refused_before_anything_is_copied() {
+    let (a, b, _link) = trusted_pair("move-11").await;
+    let (one, two) = (a.home.join("a/defense"), a.home.join("b/defense"));
+    std::fs::create_dir_all(&one).unwrap();
+    std::fs::create_dir_all(&two).unwrap();
+    let id = task_in(&a, &one).await;
+    let landing = b.home.join("landing");
+
+    let request = json!({"op": "move", "session": id, "args": {"to": b.device(), "path": landing, "folders": [one, two]}});
+    let refused = call(&a.socket, request).await.unwrap_err();
+
+    assert!(refused.contains("same place"), "{refused}");
+    assert!(!landing.exists() && b.zerod.daemon.list().is_empty() && a.zerod.daemon.get(&id).is_some());
+}
+
+/// The source asks for the finish again when no answer came in time: a second finish while the first unpacks waits for
+/// it and answers with the same task, never a second one or "is there already".
+#[tokio::test]
+async fn a_finish_asked_twice_at_once_makes_one_task() {
+    let (a, b, _link) = trusted_pair("move-12").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let landing = b.home.join("landing");
+    let (here, mv) = (a.device(), "00ff00ff00ff00ff");
+    let folders = json!([{"from": project}]);
+    let begin = json!({"move": mv, "folders": folders, "cwd": project, "home": a.home, "path": landing});
+    zerod::moving::peer(&b.zerod, &here, "peerMoveBegin", &begin).await.unwrap();
+    let tar = Command::new("tar").args(["-cf", "-", "-C"]).arg(&project).arg(".").output().unwrap().stdout;
+    let part = json!({"move": mv, "folder": 0, "part": 0, "data": zerod::images::base64(&tar)});
+    zerod::moving::peer(&b.zerod, &here, "peerMovePart", &part).await.unwrap();
+    let task = json!({"id": id, "cwd": project, "task": a.zerod.daemon.moving(&id).unwrap()});
+    let finish = json!({"move": mv, "tasks": [task], "servers": [], "from": "A"});
+
+    let (one, two) = tokio::join!(
+        zerod::moving::peer(&b.zerod, &here, "peerMoveFinish", &finish),
+        zerod::moving::peer(&b.zerod, &here, "peerMoveFinish", &finish)
+    );
+
+    let (one, two) = (one.unwrap(), two.unwrap());
+    assert_eq!(one["session"], two["session"]);
+    assert_eq!(b.zerod.daemon.list().len(), 1, "one task made");
+    assert!(landing.join("defense/notes.md").is_file());
+}

@@ -4,7 +4,9 @@
 //! from a Mac whose trust is in effect. The task here is put away only once the other machine has it; any failure
 //! before that leaves it as it was, and its folders here are never touched.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +30,9 @@ struct Folder {
     from: String,
     #[serde(default)]
     main: Option<String>,
+    /// Inside another folder that moves: copied with it, its place there under that one's.
+    #[serde(default)]
+    inside: bool,
 }
 
 /// The move asked here: `session` to the linked Mac `args.to`, with `args.folders` (else its folder), each landing in
@@ -49,7 +54,7 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
     let via = crate::tunnel::link_via(zerod, &device.key).ok_or_else(|| format!("{} isn't linked now: move it once it is", device.name))?;
     let folders = folders(args, &conversation.cwd)?;
     let mut size = 0;
-    for folder in &folders {
+    for folder in folders.iter().filter(|f| !f.inside) {
         size += size_of(Path::new(&folder.from)).await;
     }
     if via == "relay" && size > crate::federation::BUDGET {
@@ -119,17 +124,31 @@ fn folders(args: &Value, cwd: &str) -> Result<Vec<Folder>, String> {
     };
     let mut folders: Vec<Folder> = vec![];
     for from in asked {
+        let from = match from.trim_end_matches('/') {
+            "" => from,
+            trimmed => trimmed.to_string(),
+        };
         if !Path::new(&from).is_absolute() || !Path::new(&from).is_dir() {
             return Err(format!("{from} isn't a folder here"));
         }
-        let main = main_repo(Path::new(&from));
-        folders.push(Folder { from, main: main.clone() });
-        let inside = |main: &str| folders.iter().any(|f| Path::new(main).starts_with(&f.from));
-        if let Some(main) = main.filter(|m| !inside(m)) {
-            folders.push(Folder { from: main, main: None });
+        let (from, main) = (real(&from), main_repo(Path::new(&from)).map(|m| real(&m)));
+        folders.push(Folder { from, main: main.clone(), inside: false });
+        if let Some(main) = main {
+            folders.push(Folder { from: main, main: None, inside: false });
         }
     }
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|f| seen.insert(f.from.clone()));
+    let froms: Vec<String> = folders.iter().map(|f| f.from.clone()).collect();
+    for folder in &mut folders {
+        folder.inside = froms.iter().any(|other| *other != folder.from && Path::new(&folder.from).starts_with(other));
+    }
     Ok(folders)
+}
+
+/// `path` with its links resolved, as git writes a worktree's: /var is /private/var on a Mac.
+fn real(path: &str) -> String {
+    std::fs::canonicalize(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string())
 }
 
 /// The main repo of the worktree `folder` is: its `.git` a file naming `<main>/.git/worktrees/<name>`.
@@ -157,11 +176,11 @@ async fn send(
     let mv = crate::noise::random::<8>().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let home = zerod.daemon.user_folder();
     let begun =
-        ask("peerMoveBegin", json!({"move": mv, "folders": folders, "cwd": conversation.cwd, "home": home, "path": args["path"]})).await?;
+        ask("peerMoveBegin", json!({"move": mv, "folders": folders, "cwd": real(&conversation.cwd), "home": real(&home.to_string_lossy()), "path": args["path"]})).await?;
     let landed: Vec<String> =
         serde_json::from_value(begun["to"].clone()).map_err(|_| "The other machine didn't say where it puts the folders")?;
     // Each folder as tar packs it, a part at a time: nothing of it kept here, in memory or on disk.
-    for (n, folder) in folders.iter().enumerate() {
+    for (n, folder) in folders.iter().enumerate().filter(|(_, f)| !f.inside) {
         let mut tar = pack(Path::new(&folder.from))?;
         let mut out = tar.stdout.take().ok_or("tar gave no output")?;
         for part in 0.. {
@@ -189,7 +208,7 @@ async fn send(
             .map(|f| json!({"topic": f.follow.topic, "mine": f.follow.mine, "about": f.follow.about}))
             .collect();
         tasks.push(json!({
-            "id": member.id, "parent": member.parent, "cwd": member.cwd, "task": zerod.daemon.moving(&member.id)?,
+            "id": member.id, "parent": member.parent, "cwd": real(&member.cwd), "task": zerod.daemon.moving(&member.id)?,
             "follows": follows, "schedules": zerod.daemon.schedules(Some(&member.id)), "queued": zerod.daemon.waiting_words(&member.id),
         }));
     }
@@ -197,8 +216,10 @@ async fn send(
         "move": mv, "tasks": tasks, "servers": servers(zerod, conversation), "from": crate::tunnel::mac_name(), "landed": landed,
     });
     // Asked again once if no answer came: the other machine answers a move it finished with the same task.
-    let done = match ask("peerMoveFinish", finish.clone()).await {
-        Err(why) if why.ends_with("didn't answer") => ask("peerMoveFinish", finish).await?,
+    // Unpacking takes longer than a part: up to 4 GB on the other machine's disk.
+    let finishing = |finish: Value| crate::federation::ask_peer(zerod, key, "peerMoveFinish", finish, STEP * 5);
+    let done = match finishing(finish.clone()).await {
+        Err(why) if why.ends_with("didn't answer") => finishing(finish).await?,
         other => other?,
     };
     done["session"].as_str().map(String::from).ok_or_else(|| "The other machine didn't say which task it made".into())
@@ -306,8 +327,8 @@ fn begin(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
             Path::new(from).strip_prefix(home).map_err(|_| format!("{from} is outside the home folder there: say where with --path"))?;
         Ok(zerod.daemon.user_folder().join(within))
     };
-    let mut to = vec![];
-    for folder in &folders {
+    let mut to = vec![String::new(); folders.len()];
+    for (n, folder) in folders.iter().enumerate().filter(|(_, f)| !f.inside) {
         let landing = place(&folder.from)?;
         if landing.components().any(|c| matches!(c, std::path::Component::ParentDir)) || !landing.is_absolute() {
             return Err(format!("{} isn't a place to put it", landing.display()));
@@ -318,7 +339,18 @@ fn begin(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
                 landing.display()
             ));
         }
-        to.push(landing.to_string_lossy().into_owned());
+        if let Some(other) = to.iter().position(|t| !t.is_empty() && (landing.starts_with(t) || Path::new(t).starts_with(&landing))) {
+            return Err(format!(
+                "{} and {} would land in the same place there ({}): nothing moved. Move one at a time",
+                folders[other].from,
+                folder.from,
+                landing.display()
+            ));
+        }
+        to[n] = landing.to_string_lossy().into_owned();
+    }
+    for (n, folder) in folders.iter().enumerate().filter(|(_, f)| f.inside) {
+        to[n] = within(&folders, &to, &folder.from).ok_or_else(|| format!("{} lands nowhere", folder.from))?;
     }
     // The task's own folder: where it landed with one of them, else its own place, made empty if it isn't there.
     let cwd = args["cwd"].as_str().unwrap_or("");
@@ -335,6 +367,10 @@ fn begin(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
 /// The folders unpacked where they land, worktrees joined to their main repos again, and the task made: once. Asked
 /// again, the task it made.
 async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
+    // One finish of a move at a time: asked again while the first unpacks, the second waits for its task.
+    static FINISHING: LazyLock<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+    let one = FINISHING.lock().unwrap().entry(staging.to_path_buf()).or_default().clone();
+    let _one = one.lock().await;
     let done = staging.join("done.json");
     if let Some(made) = std::fs::read(&done).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok()) {
         return Ok(made);
@@ -349,7 +385,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     let landing = |from: &str| folders.iter().zip(&to_all).find(|(f, _)| f.from == from).map(|(_, to)| to.clone());
     // Each unpacked beside where it lands, then put there whole: a failure leaves no half a folder in its place.
     let mut unpacked = vec![];
-    for (n, (folder, to)) in folders.iter().zip(&to).enumerate() {
+    for (n, (folder, to)) in folders.iter().zip(&to).enumerate().filter(|(_, (f, _))| !f.inside) {
         if std::fs::read_dir(to).is_ok_and(|mut entries| entries.next().is_some()) {
             return Err(format!("{to} is there already and has something in it: nothing moved. Pick another place with --path"));
         }
@@ -390,7 +426,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     let new_cwd = begun["cwdTo"].as_str().unwrap_or_default().to_string();
     let tasks = args["tasks"].as_array().filter(|t| !t.is_empty()).ok_or("Not a move: no task in it")?;
     // Each task made here, its worker's lead by its new id; a worker's folder where it landed, else its lead's.
-    let (mut made_here, mut follows) = (std::collections::HashMap::<String, String>::new(), vec![]);
+    let (mut made_here, mut follows, mut missed) = (HashMap::<String, String>::new(), vec![], vec![]);
     for task in tasks {
         let moved: Moved = serde_json::from_value(task["task"].clone()).map_err(|e| format!("Not a task: {e}"))?;
         let parent = task["parent"].as_str().and_then(|p| made_here.get(p)).cloned();
@@ -399,7 +435,19 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             Some(_) => within(&folders, &to, task["cwd"].as_str().unwrap_or("")).unwrap_or_else(|| new_cwd.clone()),
         };
         std::fs::create_dir_all(&here).map_err(|e| e.to_string())?;
-        let id = zerod.daemon.take_moved(moved, &here, parent.as_deref())?;
+        let label = moved.label.clone().unwrap_or_else(|| "a worker".into());
+        let id = match zerod.daemon.take_moved(moved, &here, parent.as_deref()) {
+            Ok(id) => id,
+            // Its lead is here already: the move stands, and the lead hears what didn't come.
+            Err(why) if parent.is_some() => {
+                missed.push(format!(
+                    "Its worker {label} didn't come: {why}. It's archived on {}.",
+                    args["from"].as_str().unwrap_or("the other machine")
+                ));
+                continue;
+            }
+            Err(why) => return Err(why),
+        };
         for schedule in serde_json::from_value::<Vec<crate::schedules::Schedule>>(task["schedules"].clone()).unwrap_or_default() {
             let _ = zerod.daemon.schedule(&id, schedule.at, &schedule.text);
         }
@@ -408,6 +456,9 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
         made_here.insert(task["id"].as_str().unwrap_or("").to_string(), id);
     }
     let id = made_here.get(tasks[0]["id"].as_str().unwrap_or("")).cloned().ok_or("Not a move: its lead is missing")?;
+    // Done once its tasks are: asked again, it answers with them and makes nothing more.
+    let made = json!({"session": id, "workers": made_here.len() - 1});
+    std::fs::write(&done, made.to_string()).map_err(|e| e.to_string())?;
     let workspace = zerod.daemon.get(&id).map(|c| zerod.daemon.workspace_of(&c)).unwrap_or_default();
     let mut kept_here = vec![];
     let carried: Vec<McpServer> = serde_json::from_value(args["servers"].clone()).unwrap_or_default();
@@ -420,10 +471,11 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
         if !server.workspaces.is_empty() {
             server.workspaces = vec![workspace.clone()]
         }
-        zerod.daemon.mcp_servers.save(server)?;
+        let name = server.name.clone();
+        if let Err(why) = zerod.daemon.mcp_servers.save(server) {
+            missed.push(format!("Its MCP server {name} couldn't be added here: {why}."));
+        }
     }
-    let made = json!({"session": id, "workers": made_here.len() - 1});
-    std::fs::write(&done, made.to_string()).map_err(|e| e.to_string())?;
     for n in 0..folders.len() {
         let _ = std::fs::remove_file(staging.join(format!("{n}.tar")));
     }
@@ -441,6 +493,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             }
         }
         let first = first_words(&from, &folders, &to, &cwd, &new_cwd, &kept_here, &not_followed);
+        let first = [first].into_iter().chain(missed).collect::<Vec<_>>().join("\n");
         // Its workers told where their paths went, for when their lead next writes to them.
         for worker in &workers {
             let _ = zerod.daemon.notify(worker, &first);
@@ -454,7 +507,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
 
 /// `path` as it is here: under the folder it was in, where that folder landed.
 fn within(folders: &[Folder], to: &[String], path: &str) -> Option<String> {
-    folders.iter().zip(to).find_map(|(f, to)| {
+    folders.iter().zip(to).filter(|(f, _)| !f.inside).find_map(|(f, to)| {
         let rest = Path::new(path).strip_prefix(&f.from).ok()?;
         Some(Path::new(to).join(rest).to_string_lossy().trim_end_matches('/').to_string())
     })
