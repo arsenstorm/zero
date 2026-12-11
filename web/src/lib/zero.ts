@@ -4136,6 +4136,12 @@ export function placeOf(
 }
 
 // A task's name without its items: its label, else its title, else its folder's last part (PROTOCOL.md, Shapes).
+// A task's workspace as this machine knows it: one it has no such workspace for (moved here from another) is in Zero's.
+export const knownSpace = (
+  id: string | null | undefined,
+  workspaces: Workspace[]
+) => (id && workspaces.some((w) => w.id === id) ? id : "zero");
+
 export const nameOf = (task: Summary) =>
   task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
 // A task by its id, as the Inbox's Agents list names it: its row's title, else its name, else "A task" (put away).

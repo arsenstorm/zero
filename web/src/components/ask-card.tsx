@@ -21,7 +21,14 @@ import { coarsePointer, narrow, reducedMotion } from "../lib/media";
 import { firstWords } from "../lib/run-rules";
 import { FILES, withFiles } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
-import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
+import {
+  type Approval,
+  type Ask,
+  askTask,
+  knownSpace,
+  useZero,
+  zero,
+} from "../lib/zero";
 import {
   type Attached,
   Attachments,
@@ -973,8 +980,11 @@ function Review({ text }: { text: string }) {
 // The run rule a plain run's card offers: its first words, in its task's workspace. None for another Mac's run (its
 // rules are that Mac's) or a command that always asks.
 function useAlways(ask: Ask) {
-  const workspace = useZero(
-    (s) => s.tasks.find((t) => t.id === askTask(ask))?.workspace ?? "zero"
+  const workspace = useZero((s) =>
+    knownSpace(
+      s.tasks.find((t) => t.id === askTask(ask))?.workspace,
+      s.workspaces
+    )
   );
   const words =
     ask.kind === "run" && !ask.device && ask.command
