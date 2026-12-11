@@ -393,3 +393,20 @@ async fn a_finish_asked_twice_at_once_makes_one_task() {
     assert_eq!(b.zerod.daemon.list().len(), 1, "one task made");
     assert!(landing.join("defense/notes.md").is_file());
 }
+
+#[tokio::test]
+async fn a_task_named_by_its_title_keeps_that_name_there() {
+    // Seen 2026-12-11: "Plan Defense work from transcript" (a title, no label) arrived as "Claude Code in worktrees".
+    let (a, b, _link) = trusted_pair("move-title").await;
+    let project = a.home.join("plan");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    a.zerod.daemon.label(&id, None, None).unwrap();
+    a.change(&id, Change::Title { title: Some("Plan Defense work".into()) });
+    let landing = b.home.join("landing");
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).expect("the task on B");
+    assert_eq!(zerod::bridge::label(&there), "Plan Defense work");
+}

@@ -97,7 +97,8 @@ impl Daemon {
         Ok(Moved {
             provider: conversation.provider,
             items: conversation.items,
-            label: conversation.label,
+            // Named by its title (no label of the user's): that name, kept there as its label.
+            label: conversation.label.or(conversation.title),
             ticket: conversation.ticket,
             permissions: conversation.permissions,
             model: conversation.model,
