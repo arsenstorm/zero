@@ -496,7 +496,7 @@ fn hide_values(server: Option<&mut Value>) {
 use Level::{Never, Owner, Watch, Work};
 
 /// What only another Mac's zerod asks, over its link to this one (tunnel::peer_op): no device's, and never the socket's.
-pub const PEER_OPS: &[&str] = &["peerHello", "peerSignIns", "peerPushToken"];
+pub const PEER_OPS: &[&str] = &["peerHello", "peerSignIns", "peerPushToken", "peerMoveBegin", "peerMovePart", "peerMoveFinish"];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
 /// fails when an op is answered but missing here.
@@ -652,6 +652,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     // and running a command or reading a file of the device's choosing on the Mac (as MCP servers can).
     ("configure", Owner),
     ("setPermissions", Owner),
+    // A task to another machine, with its folders and its MCP servers' values (moving.rs).
+    ("move", Owner),
     ("mcpServers", Owner),
     ("saveMcpServer", Owner),
     ("deleteMcpServer", Owner),

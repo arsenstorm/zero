@@ -142,6 +142,8 @@ pub struct Inbox {
     conversations: std::sync::OnceLock<Conversations>,
     /// What an approved MCP server ask does (server.rs): given once.
     mcp: std::sync::OnceLock<McpApply>,
+    /// What an approved move does (moving.rs).
+    mover: std::sync::OnceLock<McpApply>,
     /// Gives a worker's words to its live lead (server.rs): given once.
     to_lead: std::sync::OnceLock<ToLead>,
     /// Decides a run before any card: the user's rules, then Zero's reviewer (server.rs): given once.
@@ -206,6 +208,7 @@ impl Inbox {
             workers: std::sync::OnceLock::new(),
             conversations: std::sync::OnceLock::new(),
             mcp: std::sync::OnceLock::new(),
+            mover: std::sync::OnceLock::new(),
             to_lead: std::sync::OnceLock::new(),
             reviews: std::sync::OnceLock::new(),
         });
@@ -222,6 +225,21 @@ impl Inbox {
             true
         });
         self.ask(&made.id).unwrap_or(made)
+    }
+
+    /// A task's move an agent asked for (`zero move`): an approval whose Yes moves it (`on_move`).
+    pub fn create_move(&self, ask: Ask, moving: serde_json::Value) -> Ask {
+        let made = self.create(ask, false);
+        self.update(&made.id, |a| {
+            a.moving = Some(moving.clone());
+            true
+        });
+        self.ask(&made.id).unwrap_or(made)
+    }
+
+    /// What an approved move does: given once.
+    pub fn on_move(&self, apply: McpApply) {
+        let _ = self.mover.set(apply);
     }
 
     /// What an approved MCP server ask does: given once.
@@ -658,6 +676,7 @@ impl Inbox {
         ask.same_as = None;
         ask.done_check = false;
         ask.mcp_made = false;
+        ask.moving = None;
         ask.askpass = None;
         ask.security = security;
         // Nor a run's answer: only the user's, given after it was made, or zerod's own review's (Inbox::review). Nor its
@@ -1037,6 +1056,11 @@ impl Inbox {
             self.finish(id, AskState::Declined, None)
         } else if ask.kind == AskKind::Run {
             self.run(ask)
+        } else if ask.moving.is_some() {
+            match self.mover.get().cloned() {
+                Some(apply) => self.apply_move(ask, apply),
+                None => self.finish(id, AskState::Declined, None),
+            }
         } else if ask.mcp.is_some() {
             match self.mcp.get().cloned().filter(|_| ask.mcp_made) {
                 Some(apply) => self.apply_mcp(ask, apply),
@@ -1129,6 +1153,34 @@ impl Inbox {
             let Some(inbox) = me.upgrade() else { return };
             inbox.update(&id, |a| {
                 a.output = said;
+                true
+            });
+            inbox.finish(&id, AskState::Answered, None);
+        });
+    }
+
+    /// The move the user approved: its outcome the answer. A task that moved hears nothing here: it was put away, and its
+    /// words would bring it back; one that didn't hears why.
+    fn apply_move(&self, ask: Ask, apply: McpApply) {
+        let id = ask.id.clone();
+        self.update(&id, |a| {
+            a.state = AskState::Running;
+            true
+        });
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            let outcome = apply(ask).await;
+            let Some(inbox) = me.upgrade() else { return };
+            inbox.update(&id, |a| {
+                match &outcome {
+                    Ok(said) => {
+                        a.output = said.clone();
+                        if let Some(moving) = a.moving.as_mut() {
+                            moving["moved"] = true.into()
+                        }
+                    }
+                    Err(why) => a.output = format!("Not moved: {why}"),
+                }
                 true
             });
             inbox.finish(&id, AskState::Answered, None);
@@ -1325,6 +1377,7 @@ impl Inbox {
     pub fn deliver_answer(&self, id: &str) {
         let Some(ask) = self.ask(id) else { return };
         if ask.waits != Some(false)
+            || ask.moving.as_ref().is_some_and(|m| m["moved"] == true)
             || ask.status.as_deref() == Some("withdrawn")
             || (ask.same_as.is_some() && ask.state == AskState::Expired)
             || !ask.state.is_final()

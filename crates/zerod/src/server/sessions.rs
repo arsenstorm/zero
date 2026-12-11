@@ -12,6 +12,15 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
     let daemon = &zerod.daemon;
     match request.op.as_str() {
         "start" => start(zerod, &request),
+        // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
+        "move" => {
+            let args = request.args.clone().unwrap_or_default();
+            let task = args["task"].as_str().map(String::from).map_or_else(|| request.session(), Ok)?;
+            match request.task {
+                true => crate::moving::propose(zerod, &request.session()?, &task, &args),
+                false => crate::moving::op(zerod, &task, &args).await,
+            }
+        }
         "spawn" => spawn(zerod, &request),
         // From a session: the task or Claude Code session becomes its worker.
         // By the task running it (args.by), else the lead itself.

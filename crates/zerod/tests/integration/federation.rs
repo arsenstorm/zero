@@ -22,7 +22,7 @@ pub(crate) struct Mac {
 }
 
 impl Mac {
-    fn device(&self) -> String {
+    pub(crate) fn device(&self) -> String {
         base64(&self.key.public())
     }
 
@@ -33,7 +33,7 @@ impl Mac {
 
     /// A task here, idle. Made idle once its first message is in, so nothing of its start comes after: the start tries
     /// a snapshot of the folder first, which a busy Mac can hold past any fixed wait.
-    async fn task(&self) -> String {
+    pub(crate) async fn task(&self) -> String {
         let options = zerod::daemon::Options { cwd: Some(self.home.to_str().unwrap().into()), ..Default::default() };
         let id = self.zerod.daemon.start(Provider::Claude, "hi", options).unwrap();
         crate::common::until(&self.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
@@ -41,7 +41,7 @@ impl Mac {
         id
     }
 
-    fn change(&self, id: &str, change: Change) {
+    pub(crate) fn change(&self, id: &str, change: Change) {
         self.zerod.daemon.session(id).unwrap().change(change);
     }
 

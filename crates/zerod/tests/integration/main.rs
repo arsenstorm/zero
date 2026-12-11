@@ -166,6 +166,7 @@ mod mesh_versions;
 mod mesh_wired;
 #[cfg(unix)]
 mod mirror;
+mod moving;
 #[cfg(unix)]
 mod naming;
 #[cfg(unix)]

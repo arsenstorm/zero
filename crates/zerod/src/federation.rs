@@ -98,7 +98,7 @@ pub struct Federation {
 }
 
 /// A day's bytes from one Mac: about two hours of a reply streaming, a tenth of the relay's day.
-const BUDGET: u64 = 200 << 20;
+pub(crate) const BUDGET: u64 = 200 << 20;
 
 impl Default for Federation {
     fn default() -> Federation {
@@ -622,7 +622,16 @@ fn listed(zerod: &Zerod, device: &str, list: Value) {
 }
 
 /// A request to the Mac `device` over this Mac's link to it: its answer, or why there's none.
-async fn ask(zerod: &Zerod, device: &str, mut request: Value) -> Result<Value, String> {
+async fn ask(zerod: &Zerod, device: &str, request: Value) -> Result<Value, String> {
+    ask_within(zerod, device, request, Duration::from_secs(30)).await
+}
+
+/// One of devices::PEER_OPS asked of the linked Mac `key`, over this Mac's link to it: its answer within `wait`.
+pub(crate) async fn ask_peer(zerod: &Zerod, key: &str, op: &str, args: Value, wait: Duration) -> Result<Value, String> {
+    ask_within(zerod, &short(key), json!({"op": op, "args": args}), wait).await
+}
+
+async fn ask_within(zerod: &Zerod, device: &str, mut request: Value, wait: Duration) -> Result<Value, String> {
     let (answer, answered) = oneshot::channel();
     let asked = with(zerod, |macs| {
         let mirror = macs.get_mut(device).filter(|m| m.online)?;
@@ -636,7 +645,7 @@ async fn ask(zerod: &Zerod, device: &str, mut request: Value) -> Result<Value, S
     let (id, link) = asked.ok_or_else(|| offline_now(zerod, device))?;
     link.send(request.to_string().into_bytes()).await.map_err(|_| offline_now(zerod, device))?;
     let name = || name(zerod, device);
-    match tokio::time::timeout(Duration::from_secs(30), answered).await {
+    match tokio::time::timeout(wait, answered).await {
         Ok(Ok(answer)) => answer,
         Ok(Err(_)) => Err(format!("{} went offline", name())),
         Err(_) => {

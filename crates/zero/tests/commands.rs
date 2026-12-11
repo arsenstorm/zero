@@ -705,6 +705,7 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
             "openTerminal": {"terminal": "123"}, "usage": [{"provider": "codex", "usage": {"limited": false, "windows": [{"name": "5h", "used": 0.42}]}}],
             "mesh": {"on": true, "identity": {"signing": "k1"}, "network": "n", "members": ["k1", "k2"]},
             "machines": {"members": [{"name": "m", "machine": "0123456789abcdef0123", "linked": true}], "pairings": []},
+            "move": {"id": "k2m4p6"},
         }),
         json!({}),
     );
@@ -732,6 +733,12 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         (&["loop", "issue"], json!({"op": "loop", "name": "issue"}), "Do the issue.\n"),
         (&["result", "01a2000000000002"], json!({"op": "result", "session": "01a2000000000002"}), "All done.\n"),
         (&["close", "01a2000000000002"], json!({"op": "archive", "session": "01a2000000000002"}), ""),
+        (
+            &["move", "--to", "compute", "--folder", "/a", "--folder", "/b"],
+            json!({"op": "move", "session": "01a2000000000001",
+                "args": {"task": "01a2000000000001", "to": "compute", "path": null, "folders": ["/a", "/b"]}}),
+            "Asked the user (ask k2m4p6): it moves on their Yes. End your turn [zero: asked k2m4p6].\n",
+        ),
         (&["pause", "01a2000000000002"], json!({"op": "pause", "sessions": ["01a2000000000002"]}), "zero: paused 01a2000000000002\n"),
         (&["board"], json!({"op": "board"}), "[{\"id\":\"x\"}]\n"),
         (&["attr", "PR", "https://x/1"], json!({"op": "attr", "session": "01a2000000000001", "name": "PR", "value": "https://x/1"}), ""),

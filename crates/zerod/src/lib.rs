@@ -62,6 +62,7 @@ pub mod mcp_servers;
 pub mod memory;
 pub mod mesh;
 pub mod model;
+pub mod moving;
 pub mod naming;
 pub mod noise;
 pub mod open_in;

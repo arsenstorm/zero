@@ -219,6 +219,21 @@ pub fn close() -> ! {
     std::process::exit(0)
 }
 
+/// `zero move [task] --to MACHINE [--path DIR] [--folder DIR]...`: the task (else this one) to another machine. An
+/// agent's makes a card; the user's Yes moves it.
+pub fn move_task() -> ! {
+    let Some(to) = flag("to") else { usage() };
+    let own = env("ZERO_SESSION");
+    let Some(task) = positional().first().cloned().or_else(|| own.clone()) else { usage() };
+    let args = json!({"task": task, "to": to, "path": flag("path"), "folders": flags("folder")});
+    let answer = zerod("move", json!({"session": own.unwrap_or_else(|| task.clone()), "args": args}));
+    match answer["id"].as_str() {
+        Some(ask) => println!("Asked the user (ask {ask}): it moves on their Yes. End your turn [zero: asked {ask}]."),
+        None => println!("{}: the task there is {}", answer["said"].as_str().unwrap_or("Moved"), answer["session"].as_str().unwrap_or("")),
+    }
+    std::process::exit(0)
+}
+
 pub fn pause(command: &str) -> ! {
     let done: Vec<String> =
         list_of(&zerod(command, json!({"sessions": positional()}))).iter().filter_map(|s| s.as_str().map(String::from)).collect();

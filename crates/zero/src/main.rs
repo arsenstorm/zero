@@ -104,6 +104,7 @@ fn main() {
         "spawn" => tasks::spawn(),
         "send" => tasks::send(),
         "close" => tasks::close(),
+        "move" => tasks::move_task(),
         "workers" => tasks::workers(),
         "adopt" => tasks::adopt(),
         "detach" => tasks::detach(),

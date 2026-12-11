@@ -1,0 +1,127 @@
+//! A task moving to another machine (moving.rs): whether it may go now, and on the other side, the task it becomes.
+
+use super::send::{busy_turn, has_background};
+use super::*;
+
+/// What a moved task brings: its record and how it ran, not its process or its provider's thread.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct Moved {
+    pub provider: Provider,
+    pub items: Vec<crate::model::Item>,
+    pub label: Option<String>,
+    pub ticket: Option<String>,
+    pub permissions: crate::model::Permissions,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub advisor: Option<String>,
+    pub workspace: Option<String>,
+}
+
+impl Daemon {
+    /// The lead `id` as it moves, if it may go now: between turns, nothing of its own running, no worker working.
+    pub fn may_move(&self, id: &str) -> Result<Conversation, String> {
+        let session = self.session(id)?;
+        let conversation = session.snapshot();
+        if conversation.parent.is_some() {
+            return Err("A worker moves with its lead: move the lead".into());
+        }
+        if busy_turn(&conversation) {
+            return Err("It's in a turn: move it once the turn ends".into());
+        }
+        if has_background(&session) {
+            return Err("A command of its own is still running: move it once that ends".into());
+        }
+        if let Some(busy) =
+            self.team(id).into_iter().skip(1).find(|w| busy_turn(w) || self.session(&w.id).is_ok_and(|s| has_background(&s)))
+        {
+            return Err(format!("Its worker {} is working: move it once its workers are between turns", crate::bridge::label(&busy)));
+        }
+        Ok(conversation)
+    }
+
+    /// `lead` and the workers under it, at any depth: the lead first, each worker after the one it works for.
+    pub fn team(&self, lead: &str) -> Vec<Conversation> {
+        let mut team: Vec<Conversation> = self.get(lead).into_iter().collect();
+        let mut at = 0;
+        while at < team.len() {
+            let next = self.workers(&team[at].id);
+            team.extend(next);
+            at += 1;
+        }
+        team
+    }
+
+    /// Holds what's sent to `id` while it moves (as the user's Stop does), or lets it go: whether it was held before.
+    pub fn hold_for_move(&self, id: &str, on: bool) -> bool {
+        let was = self.held.lock().unwrap().contains(id);
+        self.hold(id, on);
+        was
+    }
+
+    /// A notice in `id`'s conversation, Zero's own line.
+    pub fn notice(&self, id: &str, text: &str) {
+        if let Ok(session) = self.session(id) {
+            let item = crate::model::Item {
+                at: None,
+                id: format!("notice-{}", session.summary().seq),
+                turn: None,
+                kind: crate::model::ItemKind::Notice { text: text.into(), error: false },
+                status: crate::model::ItemStatus::Done,
+            };
+            session.change(Change::Item { item })
+        }
+    }
+
+    /// Every word waiting for `id`, Zero's and other tasks' too, as kept.
+    pub fn waiting_words(&self, id: &str) -> Vec<crate::model::Queued> {
+        self.pending.lock().unwrap().get(id).cloned().unwrap_or_default()
+    }
+
+    /// Words that waited for a task elsewhere, waiting for `id` here as they were.
+    pub fn carry_words(&self, id: &str, words: Vec<crate::model::Queued>) {
+        if words.is_empty() {
+            return;
+        }
+        self.pending.lock().unwrap().entry(id.into()).or_default().extend(words);
+        self.keep_pending(id);
+    }
+
+    /// The user's home folder here: where a moved folder lands by default.
+    pub fn user_folder(&self) -> PathBuf {
+        self.user_home()
+    }
+
+    /// What `id` brings when it moves.
+    pub fn moving(&self, id: &str) -> Result<Moved, String> {
+        let conversation = self.session(id)?.snapshot();
+        Ok(Moved {
+            provider: conversation.provider,
+            items: conversation.items,
+            label: conversation.label,
+            ticket: conversation.ticket,
+            permissions: conversation.permissions,
+            model: conversation.model,
+            effort: conversation.effort,
+            advisor: conversation.advisor,
+            workspace: conversation.workspace,
+        })
+    }
+
+    /// A task moved here, in `cwd` (a worker under `parent`): its record taken in, offline, and a Claude Code session
+    /// made from it for this folder. Its first words start it.
+    pub fn take_moved(&self, moved: Moved, cwd: &str, parent: Option<&str>) -> Result<String, String> {
+        let mut conversation = Conversation::new(&own_id(&self.home)?, moved.provider, cwd);
+        conversation.parent = parent.map(String::from);
+        conversation.permissions = moved.permissions;
+        conversation.model = moved.model;
+        conversation.effort = moved.effort;
+        conversation.advisor = moved.advisor;
+        conversation.branch = branch(Path::new(cwd));
+        conversation.git_start = Some(self.believed_start(cwd, None));
+        let workspace = moved.workspace.filter(|w| self.workspaces.exists(w));
+        let options = Options { label: moved.label, ticket: moved.ticket, workspace, ..Default::default() };
+        let id = self.take_in(conversation, moved.items, options)?;
+        self.rethread(&self.session(&id)?)?;
+        Ok(id)
+    }
+}

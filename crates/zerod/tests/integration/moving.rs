@@ -1,0 +1,259 @@
+//! Moving a task to another machine (`zero move`, moving.rs): its folders copied over the two zerods' own link, its
+//! conversation picked up there by a new lead, its MCP servers carried with their values, and the task here put away
+//! only once the other machine has it. Two zerods joined over a plug, as in federation.rs.
+
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::{Value, json};
+use zerod::model::{Change, ItemKind, Provider, Status};
+
+use crate::federation::{Mac, mac, pair, plug};
+use crate::tunnel::call;
+
+fn git(dir: &Path, args: &[&str]) {
+    let done = Command::new("git").args(["-c", "commit.gpgsign=false"]).args(args).current_dir(dir).output().unwrap();
+    assert!(done.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+}
+
+/// A git repo with one file committed.
+fn repo(dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("notes.md"), "kept").unwrap();
+    git(dir, &["init", "-q"]);
+    git(dir, &["add", "."]);
+    git(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"]);
+}
+
+/// An idle Claude task in `cwd`, named.
+async fn task_in(mac: &Mac, cwd: &Path) -> String {
+    let options = zerod::daemon::Options { cwd: Some(cwd.to_str().unwrap().into()), ..Default::default() };
+    let id = mac.zerod.daemon.start(Provider::Claude, "hi", options).unwrap();
+    crate::common::until(&mac.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
+    mac.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
+    mac.zerod.daemon.label(&id, Some("Defense"), None).unwrap();
+    id
+}
+
+/// Two Macs at Owner both ways, each trusting the other (trust in effect), A linked out to B.
+async fn trusted_pair(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>) {
+    let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
+    pair(&a, &b);
+    for (here, there) in [(&a, &b), (&b, &a)] {
+        here.zerod
+            .integrations
+            .change_device(&there.device(), |d| {
+                d.mac = Some("plugged".into());
+                d.trusted = true;
+                d.theirs = Some(zerod::devices::Peer { level: zerod::devices::Level::Owner, trusted: true });
+                Ok(())
+            })
+            .unwrap();
+    }
+    let link = plug(&a, &b);
+    linked(&a, &b).await;
+    (a, b, link)
+}
+
+/// Until A's link to B is up and B has said it honours a forwarded request's level.
+async fn linked(a: &Mac, b: &Mac) {
+    for _ in 0..500 {
+        if call(&a.socket, json!({"op": "home", "device": b.device()})).await.is_ok() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await
+    }
+    panic!("A never linked to B")
+}
+
+/// Its conversation's words and what's queued for it.
+fn texts(mac: &Mac, id: &str) -> String {
+    let conversation = mac.zerod.daemon.session(id).map(|s| s.snapshot()).unwrap();
+    conversation
+        .items
+        .iter()
+        .map(|item| match &item.kind {
+            ItemKind::User { text, .. } | ItemKind::Agent { text, .. } => text.clone(),
+            ItemKind::Notice { text, .. } => text.clone(),
+            _ => String::new(),
+        })
+        .chain(mac.zerod.daemon.waiting_words(id).into_iter().map(|q| q.text))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn moving(id: &str, to: &str, path: &Path) -> Value {
+    json!({"op": "move", "session": id, "args": {"to": to, "path": path}})
+}
+
+#[tokio::test]
+async fn a_task_moves_with_its_folder_its_conversation_and_its_mcp_servers() {
+    let (a, b, _link) = trusted_pair("move-1").await;
+    let project = a.home.join("work/defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    // A worker in a folder of its own that doesn't move: it works in its lead's there.
+    let helper = a.home.join("helper");
+    std::fs::create_dir_all(&helper).unwrap();
+    let worker = task_in(&a, &helper).await;
+    a.zerod.daemon.set_parent(&worker, Some(&id), None).unwrap();
+    let server = json!({"name": "agentmail", "url": "https://mcp.example/mcp",
+        "headers": [{"name": "Authorization", "value": "Bearer kept", "from": "file"}]});
+    a.zerod.daemon.mcp_servers.save(serde_json::from_value(server).unwrap()).unwrap();
+    let said = a.zerod.daemon.get(&id).unwrap().items.len();
+    a.zerod.daemon.schedule(&id, 4_000_000_000, "Check the deploy").unwrap();
+
+    let landing = b.home.join("landing");
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+
+    let new = moved["session"].as_str().unwrap().to_string();
+    let there = b.zerod.daemon.get(&new).expect("the task on B");
+    let cwd = landing.join("defense");
+    assert_eq!(there.cwd, cwd.to_str().unwrap());
+    assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "kept");
+    assert!(cwd.join(".git").is_dir(), "its repo comes with it");
+    assert_eq!(there.label.as_deref(), Some("Defense"));
+    assert!(there.items.len() >= said, "its conversation comes with it");
+    assert!(there.thread.is_some(), "a Claude Code session made there, for its new folder");
+    let map = format!("{} is now {}", project.display(), cwd.display());
+    for _ in 0..500 {
+        if texts(&b, &new).contains(&map) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await
+    }
+    assert!(texts(&b, &new).contains(&map), "told the path map: {}", texts(&b, &new));
+    let carried = b.zerod.daemon.mcp_servers.list();
+    let header = &carried.iter().find(|s| s.name == "agentmail").expect("its MCP server").headers[0];
+    assert_eq!(header.value.as_deref(), Some("Bearer kept"));
+
+    assert_eq!(b.zerod.daemon.schedules(Some(&new)).len(), 1, "its schedule wakes it there");
+    let workers = b.zerod.daemon.workers(&new);
+    assert_eq!(workers.len(), 1, "its idle worker moves with it");
+    assert_eq!(workers[0].cwd, cwd.to_str().unwrap());
+    assert!(texts(&b, &workers[0].id).contains(&map), "the worker is told the path map too");
+    assert!(a.zerod.daemon.get(&worker).is_none(), "and put away here with its lead");
+    assert!(a.zerod.daemon.schedules(Some(&id)).is_empty(), "and nothing wakes it here");
+    assert!(a.zerod.daemon.get(&id).is_none(), "put away here once B has it");
+    assert!(project.join("notes.md").is_file(), "its folder here kept");
+    let archived = a.zerod.daemon.archived(10);
+    assert!(archived.iter().any(|t| t["id"] == id.as_str()), "{archived:?}");
+}
+
+#[tokio::test]
+async fn a_move_without_trust_in_effect_is_refused_and_changes_nothing() {
+    let (a, b) = (mac("move-2-a").await, mac("move-2-b").await);
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    linked(&a, &b).await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let landing = b.home.join("landing");
+
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+
+    assert!(refused.contains("trust"), "{refused}");
+    assert!(a.zerod.daemon.get(&id).is_some());
+    assert!(!landing.exists(), "nothing copied");
+    assert_eq!(b.zerod.daemon.list().len(), 0);
+}
+
+#[tokio::test]
+async fn a_move_waits_for_the_task_to_be_between_turns_with_nothing_open() {
+    let (a, b, _link) = trusted_pair("move-3").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let landing = b.home.join("landing");
+
+    a.change(&id, Change::Status { status: Status::Working, turn: Some("t".into()), error: None });
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+    assert!(refused.contains("turn"), "{refused}");
+
+    a.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
+    let agent = zerod::ask::AgentIdentity {
+        name: "agent".into(),
+        runtime: Some("zerod".into()),
+        reference: Some(id.clone()),
+        ..Default::default()
+    };
+    a.zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Question, "Which one?", agent, 3600), false);
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+    assert!(refused.contains("open"), "{refused}");
+    assert!(!landing.exists() && b.zerod.daemon.list().is_empty());
+}
+
+#[tokio::test]
+async fn a_move_never_writes_over_a_folder_there_that_has_something_in_it() {
+    let (a, b, _link) = trusted_pair("move-4").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let landing = b.home.join("landing");
+    std::fs::create_dir_all(landing.join("defense")).unwrap();
+    std::fs::write(landing.join("defense/mine.txt"), "theirs").unwrap();
+
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+
+    assert!(refused.contains(landing.join("defense").to_str().unwrap()), "{refused}");
+    assert_eq!(std::fs::read_to_string(landing.join("defense/mine.txt")).unwrap(), "theirs");
+    assert!(a.zerod.daemon.get(&id).is_some() && b.zerod.daemon.list().is_empty());
+}
+
+#[tokio::test]
+async fn a_worktree_moves_with_its_main_repo_and_still_works_there() {
+    let (a, b, _link) = trusted_pair("move-5").await;
+    let main = a.home.join("repos/defense-agent");
+    repo(&main);
+    let tree = a.home.join("trees/hardening");
+    git(&main, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    let id = task_in(&a, &tree).await;
+    let landing = b.home.join("landing");
+
+    let request = json!({"op": "move", "session": id, "args": {"to": b.device(), "path": landing}});
+    call(&a.socket, request).await.unwrap();
+
+    let (moved_tree, moved_main) = (landing.join("hardening"), landing.join("defense-agent"));
+    assert!(moved_main.join(".git").is_dir(), "its main repo comes too");
+    let status = Command::new("git").args(["status", "--porcelain"]).current_dir(&moved_tree).output().unwrap();
+    assert!(status.status.success(), "the worktree works there: {}", String::from_utf8_lossy(&status.stderr));
+    let pointer = std::fs::read_to_string(moved_tree.join(".git")).unwrap();
+    assert!(pointer.contains(moved_main.to_str().unwrap()), "{pointer}");
+}
+
+#[tokio::test]
+async fn a_task_asking_to_move_makes_a_card_and_the_users_yes_moves_it() {
+    let (a, b, _link) = trusted_pair("move-6").await;
+    a.zerod.inbox.configure(std::time::Duration::ZERO, 3600);
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let inside = id.clone();
+    a.zerod.daemon.set_inside(std::sync::Arc::new(move |_, session| session == inside));
+    let agents = a.home.join("agents.sock");
+    tokio::spawn(zerod::server::serve_agents(a.zerod.clone(), agents.clone()));
+    while tokio::net::UnixStream::connect(&agents).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let landing = b.home.join("landing");
+
+    let asked = call(&agents, moving(&id, &b.device(), &landing)).await.unwrap();
+
+    let card = asked["id"].as_str().expect("a card, not a move").to_string();
+    assert!(b.zerod.daemon.list().is_empty() && a.zerod.daemon.get(&id).is_some(), "nothing moves before the user says");
+    let open = a.zerod.inbox.ask(&card).unwrap();
+    assert!(open.title.starts_with("Move "), "{}", open.title);
+    call(&a.socket, json!({"op": "choose", "ask": card, "option": 0})).await.unwrap();
+    for _ in 0..500 {
+        if a.zerod.inbox.ask(&card).is_some_and(|ask| ask.state.is_final()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await
+    }
+    let done = a.zerod.inbox.ask(&card).unwrap();
+    assert_eq!(b.zerod.daemon.list().len(), 1, "moved on the user's Yes: {:?} {} {:?}", done.state, done.output, done.moving);
+    assert!(a.zerod.daemon.get(&id).is_none(), "put away here, and not brought back by the card's answer");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(a.zerod.daemon.get(&id).is_none(), "still put away");
+}

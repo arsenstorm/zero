@@ -1834,6 +1834,11 @@ async fn run_link(
     live.is_some()
 }
 
+/// How this Mac reaches the linked Mac `key` now: "direct" or "relay"; none while it isn't linked.
+pub(crate) fn link_via(zerod: &Zerod, key: &str) -> Option<&'static str> {
+    zerod.integrations.tunnel.links.lock().unwrap().get(key).copied()
+}
+
 /// This Mac's sign-ins given to the Mac at the other end of `lines` (`peerSignIns`), which answers with its own: each
 /// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
 /// link has no room for now goes at the next tick.
@@ -1931,6 +1936,10 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             let page = zerod.integrations.devices.list().into_iter().find(|d| d.key == args["device"] && d.kind == Kind::Browser);
             keep_push(zerod, page.ok_or("No such page")?, args).map(|_| Value::Null)
         }
+        // A task moving here (moving.rs): from a Mac whose trust is in effect alone.
+        "peerMoveBegin" => crate::moving::peer(zerod, key, op, args).await,
+        "peerMovePart" => crate::moving::peer(zerod, key, op, args).await,
+        "peerMoveFinish" => crate::moving::peer(zerod, key, op, args).await,
         other => Err(format!("Unknown peer op {other}")),
     }
 }

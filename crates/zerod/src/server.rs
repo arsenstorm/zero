@@ -962,7 +962,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "pad" | "padPurge" | "later" | "loops" | "loop" | "saveLoop" | "deleteLoop" => notes::handle(zerod, request),
         "watch" | "watchFile" | "watches" | "unwatch" | "remind" | "schedule" | "schedules" | "unschedule" | "follow" | "unfollow"
         | "following" => watches::handle(zerod, request).await,
-        "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "migrate" | "archive" | "unarchive" | "archived"
+        "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "move" | "migrate" | "archive" | "unarchive" | "archived"
         | "saveForLater" | "resumeLater" | "restartStatus" | "restart" | "stopLeft" => sessions::lifecycle(zerod, request).await,
         "release" | "resume" | "openTerminal" | "closeTerminal" | "rewindPreview" | "rewind" | "unrewind" | "branch" | "switch"
         | "interrupt" | "stop" | "restartAgent" | "pause" | "unpause" => sessions::control(zerod, request).await,

@@ -191,6 +191,10 @@ pub struct Ask {
     /// zerod alone, never taken from a client; kept in the log, so an ask outlives a restart of zerod.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mcp_made: bool,
+    /// A task to move to another machine, as an agent's `zero move` asked (moving.rs): moved once the user approves.
+    /// Set by zerod alone (Inbox::create_move), never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moving: Option<serde_json::Value>,
     /// Zero's own word of a change to who reaches this machine or what it holds (a device added or removed, the Secret
     /// Key set or read, a sign-up for an account, a key or an MCP server saved by a device): never rewritten by the
     /// note after it, and kept past the inbox's day until someone dismisses it. Set by zerod alone, never taken from a
@@ -309,6 +313,7 @@ impl Ask {
             about: None,
             replies: vec![],
             mcp: None,
+            moving: None,
         }
     }
 

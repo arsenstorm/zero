@@ -929,12 +929,12 @@ pub(super) fn kept_pending(dir: &Path) -> Vec<Queued> {
 }
 
 /// Work of its own still running between turns (Session::background), which stopping its process would end.
-fn has_background(session: &Session) -> bool {
+pub(super) fn has_background(session: &Session) -> bool {
     session.background().is_some_and(|runs| !runs.is_empty())
 }
 
 /// A turn under way: a change of model or permissions waits for it to end.
-fn busy_turn(conversation: &Conversation) -> bool {
+pub(super) fn busy_turn(conversation: &Conversation) -> bool {
     matches!(conversation.status, Status::Working | Status::Waiting | Status::Starting)
 }
 

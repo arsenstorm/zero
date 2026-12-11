@@ -91,7 +91,7 @@ impl Daemon {
     }
 
     /// A conversation from elsewhere, with its history, kept as a task: offline until a message resumes it.
-    fn take_in(&self, conversation: Conversation, items: Vec<crate::model::Item>, options: Options) -> Result<String, String> {
+    pub(super) fn take_in(&self, conversation: Conversation, items: Vec<crate::model::Item>, options: Options) -> Result<String, String> {
         let id = conversation.id.clone();
         let dir = self.home.join("sessions").join(&id);
         let session = Session::new(conversation, Some(dir.clone()), self.events.clone()).map_err(|e| {

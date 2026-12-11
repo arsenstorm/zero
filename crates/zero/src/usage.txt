@@ -82,6 +82,10 @@ sessions Zero runs (from inside one, the session you are in is the lead):
   zero unpause [session...]   (takes them off hold: those with words waiting resume for them)
   zero open-terminal [session]   (the task in the user's terminal app, on its CLI's own resume, its turn stopped
                first; Zero has it back, with what happened there, once that CLI exits)
+  zero move    [session] --to MACHINE [--path DIR] [--folder DIR]...
+               (the task, else yours, to a linked machine whose trust is in effect: its folders copied (--folder,
+               else its own; a worktree's main repo with it), its conversation carried on there, its MCP servers with
+               their values; put away here once there. Between turns only. From an agent: a card, moved on the user's Yes)
   zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)
   zero table   "Title" --column NAME... --row "cell | cell | …"...   [--session ID]
                (a table for the user, drawn by Zero in your conversation: a cell that is a state (working, waiting,

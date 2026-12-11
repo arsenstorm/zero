@@ -5,7 +5,9 @@
 mod adopt;
 mod archive;
 mod heard;
+mod moving;
 pub(crate) use heard::users_own;
+pub use moving::Moved;
 mod inbox;
 mod pause;
 mod rewind;

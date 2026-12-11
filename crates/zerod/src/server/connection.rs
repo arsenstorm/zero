@@ -21,6 +21,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
         None => text,
     }));
     zerod.integrations.tell_damaged(&zerod.inbox);
+    crate::moving::on_cards(&zerod);
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.
@@ -75,6 +76,8 @@ const AGENT_OPS: &[&str] = &[
     "wait",
     "result",
     "archive",
+    // To another machine: a card for the user, whose Yes moves it (moving::propose).
+    "move",
     "pause",
     "unpause",
     "workers",
