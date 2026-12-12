@@ -559,16 +559,18 @@ impl Daemon {
                 true
             });
         }
-        let mut signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
-        // The standalone's Claude task with no account (moved before a move gave one): one a new task would start as,
-        // kept, as every account is on every machine. Without one Claude Code starts signed out ("Not logged in").
-        if conversation.provider == Provider::Claude && crate::own::STANDALONE && signin.is_none() {
-            signin = self
-                .signins
-                .start_as(Provider::Claude, now(), conversation.model.as_deref())
-                .or_else(|| self.signins.default_for(Provider::Claude));
-            if let (Some(chosen), Ok(session)) = (&signin, self.session(&conversation.id)) {
-                session.change(Change::SignedIn { signin: Some(chosen.id.clone()) });
+        let provider = conversation.provider;
+        let kept = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        // An account of another CLI (the task switched CLIs) is none of this one's.
+        let other_cli = kept.as_ref().is_some_and(|s| s.cli != provider);
+        let mut signin = kept.filter(|s| s.cli == provider);
+        // One a new task would start as, kept: for a task switched from another CLI, and the standalone's Claude task
+        // with none (moved before a move gave one), as every account is on every machine. Without one Claude Code
+        // starts signed out ("Not logged in").
+        if signin.is_none() && (other_cli || (provider == Provider::Claude && crate::own::STANDALONE)) {
+            signin = self.signins.start_as(provider, now(), conversation.model.as_deref()).or_else(|| self.signins.default_for(provider));
+            if let Ok(session) = self.session(&conversation.id) {
+                session.change(Change::SignedIn { signin: signin.as_ref().map(|s| s.id.clone()) });
             }
         }
         // The standalone's OpenCode tasks: only on a key Zero keeps, the task's own or OpenCode's default (a migrated

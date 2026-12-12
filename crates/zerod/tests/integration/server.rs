@@ -2044,3 +2044,29 @@ async fn a_tasks_rows_say_which_sign_in_it_runs_as() {
     assert_eq!((&task(&lead)["signin"], &task(&worker)["signin"]), (&json!(signin), &json!(signin)), "{listed}");
     assert!(!board.to_string().contains("a stand-in key") && !listed.to_string().contains("a stand-in key"));
 }
+
+/// Switched from Codex to Claude, a task starts as a Claude account, never its Codex one: Claude Code started as a
+/// Codex account found no account folder, nor the conversation handed to it (seen 2026-12-12).
+#[tokio::test]
+async fn a_task_switched_to_another_cli_starts_as_an_account_of_that_cli() {
+    let h = harness("server-switch-signin").await;
+    h.daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+    let codex = serde_json::from_value(json!({"cli": "codex", "kind": "apiKey", "label": "Codex", "variable": "X"})).unwrap();
+    let codex = h.daemon.signins.save(codex).unwrap().id;
+    let claude = serde_json::from_value(json!({"cli": "claude", "kind": "token", "label": "Claude"})).unwrap();
+    let claude = h.daemon.signins.save(claude).unwrap().id;
+    let mut client = Client::connect(&h.socket).await;
+    let started = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls", "signin": codex})).await;
+    let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    client.call(json!({"op": "wait", "sessions": [session], "timeout": 5})).await;
+    client.call(json!({"op": "stop", "session": session})).await;
+    let task = h.daemon.session(&session).unwrap();
+    task.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
+
+    let switched = client.call(json!({"op": "switch", "session": session, "provider": "claude", "model": "opus"})).await;
+    assert_eq!(switched["ok"], true, "{switched}");
+    client.call(json!({"op": "send", "session": session, "text": "carry on"})).await;
+
+    crate::common::until(&task, |c| c.signin.as_deref() != Some(codex.as_str())).await;
+    assert_eq!(h.daemon.get(&session).unwrap().signin.as_deref(), Some(claude.as_str()));
+}
