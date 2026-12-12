@@ -789,3 +789,61 @@ async fn project_memory_reaches_the_same_repository_at_another_path() {
     assert_eq!(std::fs::read_to_string(memory(&a, "work/other").join("MEMORY.md")).unwrap(), "other's");
     drop(links);
 }
+
+/// Claude Code's plugins (agent_files.rs): the marketplaces and the user's plugins on one machine installed on the
+/// others by Claude Code itself, never copied, never with the user's confirmation taken for them (no -y). Each tried
+/// once, not every minute.
+#[tokio::test]
+async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code() {
+    let plugins = |home: &std::path::Path, markets: Value, installed: Value| {
+        std::fs::create_dir_all(home.join(".claude/plugins")).unwrap();
+        std::fs::write(home.join(".claude/plugins/known_marketplaces.json"), markets.to_string()).unwrap();
+        std::fs::write(home.join(".claude/plugins/installed_plugins.json"), json!({"version": 2, "plugins": installed}).to_string())
+            .unwrap();
+    };
+    // A stand-in claude: what it was asked, and in which home.
+    let stand_in = |home: &std::path::Path| {
+        let program = home.join("claude");
+        std::fs::write(&program, "#!/bin/sh\necho \"$HOME|$*\" >> \"$HOME/calls.txt\"\n").unwrap();
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        zerod::agent_files::use_claude(home, program);
+    };
+    let a = mac_with("shared-plugins-a", |home| {
+        stand_in(home);
+        plugins(
+            home,
+            json!({
+                "tools": {"source": {"source": "github", "repo": "me/tools"}, "installLocation": "/Users/a/.claude/plugins/marketplaces/tools"},
+                "local": {"source": {"source": "directory", "path": "/Users/a/nowhere/plugin"}},
+            }),
+            json!({
+                "lint@tools": [{"scope": "user", "installPath": "/Users/a/.claude/plugins/cache/tools/lint"}],
+                "mine@tools": [{"scope": "project", "installPath": "/x"}],
+                "both@tools": [{"scope": "user", "installPath": "/x"}],
+            }),
+        );
+    })
+    .await;
+    let b = mac_with("shared-plugins-b", |home| {
+        stand_in(home);
+        plugins(home, json!({}), json!({"both@tools": [{"scope": "user", "installPath": "/y"}]}));
+    })
+    .await;
+    pair(&a, &b);
+    let links = [plug(&a, &b), plug(&b, &a)];
+    let calls = || std::fs::read_to_string(b.home.join("calls.txt")).unwrap_or_default();
+    until("B installs A's", || calls().contains("plugin install lint@tools")).await;
+    let home = b.home.to_string_lossy();
+    assert!(calls().contains(&format!("{home}|plugin marketplace add me/tools")), "{}", calls());
+    assert!(calls().contains(&format!("{home}|plugin install lint@tools --scope user --json")), "{}", calls());
+    assert!(!calls().contains("-y") && !calls().contains("--yes"), "the user confirms commands themselves: {}", calls());
+    assert!(!calls().contains("mine@tools"), "a project's plugin stays the project's");
+    assert!(!calls().contains("both@tools"), "B has it");
+    assert!(!calls().contains("nowhere"), "a folder B doesn't have");
+    let before = calls();
+    zerod::agent_files::sync(&b.zerod).await;
+    assert_eq!(calls(), before, "tried once");
+    assert!(!a.home.join("calls.txt").exists(), "A has them all");
+    assert!(!file(&b, "shared.json").contains("installPath"), "no paths of A's");
+    drop(links);
+}

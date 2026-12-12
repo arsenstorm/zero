@@ -10,7 +10,7 @@
 //! Claude Code's memory of a project (~/.claude/projects/<folder>/memory) goes by the repository, not the path, which
 //! differs from machine to machine: `agentfile/memory/<repository>/<file>`, the repository its origin (else its first
 //! commit), written into the memory of each folder here that is a clone of it and that Claude Code or a task of Zero's
-//! ran in.
+//! ran in. Claude Code's plugins are installed by Claude Code on each machine (`take_plugins`).
 // ponytail: no deletes go across; a file deleted on one machine stays on the others (the user deletes it there).
 
 use std::collections::BTreeMap;
@@ -101,13 +101,19 @@ pub async fn sync(zerod: &Zerod) {
             REPOS.lock().unwrap().insert(home.clone(), repos.clone());
             scan(&shared, &home, &index, &repos);
             scan_settings(&shared, &home, &settings);
+            scan_plugins(&shared, &home);
             repos
         })
         .await
     };
     let Ok(repos) = scanned else { return };
     fetch(zerod, &home, &index, &repos).await;
-    let _ = tokio::task::spawn_blocking(move || take_settings(&shared, &home, &settings)).await;
+    let plugins = zerod.daemon.home().join("agent-plugins.json");
+    let _ = tokio::task::spawn_blocking(move || {
+        take_settings(&shared, &home, &settings);
+        take_plugins(&shared, &home, &plugins);
+    })
+    .await;
 }
 
 /// While a link is up: a change made with none goes as the next link comes up (shared.rs `ready`).
@@ -581,6 +587,119 @@ fn take_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
         {
             let _ = std::fs::write(index, data);
         }
+    }
+}
+
+/// Claude Code's plugins (~/.claude/plugins): the marketplaces the user added (`pluginmarket/<name>`, its source) and
+/// the plugins installed for the user (`plugin/<id>`), installed on each machine by Claude Code itself
+/// (`claude plugin marketplace add`, `claude plugin install`), which fetches them: never the files, whose paths are
+/// each machine's own. A plugin that runs a command to install asks the user: Zero doesn't accept it for them (no -y).
+const MARKET: &str = "pluginmarket/";
+const PLUGIN: &str = "plugin/";
+
+/// The `claude` a home's plugins are installed with: the login PATH's, or a test's own.
+static CLAUDE: std::sync::Mutex<BTreeMap<PathBuf, PathBuf>> = std::sync::Mutex::new(BTreeMap::new());
+
+pub fn use_claude(home: &Path, program: PathBuf) {
+    CLAUDE.lock().unwrap().insert(home.to_path_buf(), program);
+}
+
+fn plugins_here(home: &Path) -> (serde_json::Map<String, Value>, Vec<String>) {
+    let read = |name: &str| -> Value {
+        std::fs::read(home.join(".claude/plugins").join(name)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    };
+    let markets = read("known_marketplaces.json").as_object().cloned().unwrap_or_default();
+    let installed = read("installed_plugins.json")["plugins"]
+        .as_object()
+        .map(|plugins| {
+            plugins
+                .iter()
+                .filter(|(_, installs)| installs.as_array().is_some_and(|i| i.iter().any(|i| i["scope"] == "user")))
+                .map(|(id, _)| id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    (markets, installed)
+}
+
+/// This machine's marketplaces and user plugins the state never had, written into it.
+fn scan_plugins(shared: &crate::shared::Shared, home: &Path) {
+    let (markets, installed) = plugins_here(home);
+    let mut writes = vec![];
+    for (name, market) in &markets {
+        let key = format!("{MARKET}{name}");
+        if !shared.knows(&key) && market["source"].is_object() {
+            writes.push((key, Some(json!({"source": market["source"]}))));
+        }
+    }
+    for id in installed {
+        let key = format!("{PLUGIN}{id}");
+        if !shared.knows(&key) {
+            writes.push((key, Some(json!({}))));
+        }
+    }
+    let _ = shared.write_all(writes);
+}
+
+/// What `claude plugin marketplace add` takes for a source, on this machine: a folder's path under this home.
+fn source_argument(home: &Path, source: &Value) -> Option<String> {
+    match source["source"].as_str()? {
+        "github" => source["repo"].as_str().map(str::to_string),
+        "git" | "url" => source["url"].as_str().map(str::to_string),
+        "directory" | "file" => {
+            let path = source["path"].as_str()?;
+            let under = ["/Users/", "/home/"].iter().find_map(|top| path.strip_prefix(top)).and_then(|rest| rest.split_once('/'));
+            let here = under.map_or_else(|| PathBuf::from(path), |(_, rest)| home.join(rest));
+            here.exists().then(|| here.to_string_lossy().into_owned())
+        }
+        _ => None,
+    }
+}
+
+/// The shared marketplaces and plugins this machine lacks, added by Claude Code. Each tried once per entry as it
+/// stands (`agent-plugins.json`), not every minute: one that fails waits for the entry to change.
+fn take_plugins(shared: &crate::shared::Shared, home: &Path, index: &Path) {
+    let program = CLAUDE.lock().unwrap().get(home).cloned().or_else(|| crate::adapter::program_on(crate::adapter::login_path(), "claude"));
+    let Some(program) = program else { return };
+    let mut tried: BTreeMap<String, Value> = std::fs::read(index).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+    // Two minutes each: one that hangs (a prompt it waits on) is stopped, never the whole sync held.
+    let run = |args: &[&str]| {
+        let mut command = std::process::Command::new(&program);
+        command.args(args).env("HOME", home).env_remove("CLAUDE_CONFIG_DIR");
+        command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        let Ok(mut child) = command.spawn() else { return };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while matches!(child.try_wait(), Ok(None)) {
+            if std::time::Instant::now() > deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    };
+    let (markets, _) = plugins_here(home);
+    for (key, entry, _) in shared.under(MARKET) {
+        let name = &key[MARKET.len()..];
+        if markets.contains_key(name) || tried.get(&key) == Some(&entry) {
+            continue;
+        }
+        if let Some(source) = source_argument(home, &entry["source"]) {
+            run(&["plugin", "marketplace", "add", &source]);
+        }
+        tried.insert(key, entry);
+    }
+    let (_, installed) = plugins_here(home);
+    for (key, entry, _) in shared.under(PLUGIN) {
+        let id = &key[PLUGIN.len()..];
+        if installed.iter().any(|i| i == id) || tried.get(&key) == Some(&entry) {
+            continue;
+        }
+        run(&["plugin", "install", id, "--scope", "user", "--json"]);
+        tried.insert(key, entry);
+    }
+    if let Ok(data) = serde_json::to_vec(&tried) {
+        let _ = std::fs::write(index, data);
     }
 }
 

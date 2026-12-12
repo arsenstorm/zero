@@ -321,7 +321,7 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
         let _ = zerod.notices.send("later");
     }
     zerod.integrations.adopt_setup(&keys);
-    if keys.iter().any(|k| k.starts_with("agentfile/") || k.starts_with("claudesetting/")) {
+    if keys.iter().any(|k| k.starts_with("agentfile/") || k.starts_with("claudesetting/") || k.starts_with("plugin")) {
         let zerod = zerod.clone();
         tokio::spawn(async move { crate::agent_files::sync(&zerod).await });
     }
