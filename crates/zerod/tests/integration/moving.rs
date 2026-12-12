@@ -139,6 +139,34 @@ async fn a_task_moves_with_its_folder_its_conversation_and_its_mcp_servers() {
     assert!(archived.iter().any(|t| t["id"] == id.as_str()), "{archived:?}");
 }
 
+/// Claude Code's memory of the project (`~/.claude/projects/<its folder>/memory`) comes along to the folder's new place,
+/// merged into what that machine has, nothing there overwritten.
+#[tokio::test]
+async fn a_moved_task_keeps_claude_codes_memory_of_its_project() {
+    let (a, b, _link) = trusted_pair("move-memory").await;
+    for mac in [&a, &b] {
+        mac.zerod.daemon.place(&mac.home);
+    }
+    let project = a.home.join("work/defense");
+    repo(&project);
+    let memory = zerod::handoff::claude_folder(&a.home, project.to_str().unwrap()).join("memory");
+    std::fs::create_dir_all(memory.join("notes")).unwrap();
+    std::fs::write(memory.join("MEMORY.md"), "A's index").unwrap();
+    std::fs::write(memory.join("notes/deploy.md"), "deploy steps").unwrap();
+    let id = task_in(&a, &project).await;
+    // B remembers something of that place already.
+    let cwd = b.home.join("landing/defense");
+    std::fs::create_dir_all(&cwd).unwrap();
+    let theirs = zerod::handoff::claude_folder(&b.home, cwd.to_str().unwrap()).join("memory");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("MEMORY.md"), "B's index").unwrap();
+
+    call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+
+    assert_eq!(std::fs::read_to_string(theirs.join("notes/deploy.md")).unwrap(), "deploy steps");
+    assert_eq!(std::fs::read_to_string(theirs.join("MEMORY.md")).unwrap(), "B's index", "nothing there overwritten");
+}
+
 #[tokio::test]
 async fn a_move_to_a_machine_not_paired_zerod_to_zerod_is_refused_and_changes_nothing() {
     let (a, b) = (mac("move-2-a").await, mac("move-2-b").await);

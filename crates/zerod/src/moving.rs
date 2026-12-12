@@ -218,6 +218,7 @@ async fn send(
         tasks.push(json!({
             "id": member.id, "parent": member.parent, "cwd": real(&member.cwd), "task": zerod.daemon.moving(&member.id)?,
             "follows": follows, "schedules": zerod.daemon.schedules(Some(&member.id)), "queued": zerod.daemon.waiting_words(&member.id),
+            "memory": memory_of(&home, &member),
         }));
     }
     let finish = json!({
@@ -234,6 +235,47 @@ async fn send(
     let mut ids: HashMap<String, String> = serde_json::from_value(done["ids"].clone()).unwrap_or_default();
     ids.entry(id.to_string()).or_insert_with(|| session.clone());
     Ok((session, ids))
+}
+
+/// Claude Code's memory of a Claude task's folder (`~/.claude/projects/<folder>/memory`), its files by their path in it:
+/// it's kept by the folder's path, which the move changes. ponytail: whole, in the finish; up to a part's size.
+fn memory_of(home: &Path, conversation: &crate::model::Conversation) -> Value {
+    fn walk(dir: &Path, under: &Path, files: &mut serde_json::Map<String, Value>, room: &mut usize) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                walk(&entry.path(), &under.join(entry.file_name()), files, room);
+            } else if let Some(data) = kind.is_file().then(|| std::fs::read(entry.path()).ok()).flatten().filter(|d| d.len() <= *room) {
+                *room -= data.len();
+                files.insert(under.join(entry.file_name()).to_string_lossy().into_owned(), json!(crate::images::base64(&data)));
+            }
+        }
+    }
+    if conversation.provider != crate::model::Provider::Claude {
+        return Value::Null;
+    }
+    let mut files = serde_json::Map::new();
+    walk(&crate::handoff::claude_folder(home, &conversation.cwd).join("memory"), Path::new(""), &mut files, &mut (PART / 2));
+    Value::Object(files)
+}
+
+/// A moved task's memory (`memory_of`) written into `memory`, the folder's here: each file that isn't there already,
+/// never one that is. A path that would leave it is refused.
+fn take_memory(memory: &Path, files: &Value) -> Result<(), String> {
+    for (path, data) in files.as_object().into_iter().flatten() {
+        let inside = Path::new(path).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        let data =
+            data.as_str().and_then(crate::images::unbase64).filter(|_| inside).ok_or_else(|| format!("{path} isn't a file of it"))?;
+        let file = memory.join(path);
+        if file.symlink_metadata().is_err() {
+            file.parent()
+                .map(std::fs::create_dir_all)
+                .transpose()
+                .and_then(|_| std::fs::write(&file, data))
+                .map_err(|e| format!("{path}: {e}"))?;
+        }
+    }
+    Ok(())
 }
 
 fn moved_file(zerod: &Zerod) -> PathBuf {
@@ -555,6 +597,10 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             }
             Err(why) => return Err(why),
         };
+        let memory = crate::handoff::claude_folder(&zerod.daemon.user_folder(), &here).join("memory");
+        if let Err(why) = take_memory(&memory, &task["memory"]) {
+            missed.push(format!("Claude Code's memory of the project didn't all come: {why}."));
+        }
         for schedule in serde_json::from_value::<Vec<crate::schedules::Schedule>>(task["schedules"].clone()).unwrap_or_default() {
             let _ = zerod.daemon.schedule(&id, schedule.at, &schedule.text);
         }
