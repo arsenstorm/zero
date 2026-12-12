@@ -207,3 +207,18 @@ fn codex_saying_a_limit_was_reached_is_a_limit() {
         !zerod::codex::usage(&json!({"primary": {"usedPercent": 40, "windowDurationMins": 300}, "rateLimitReachedType": null})).limited
     );
 }
+
+/// Codex says "systemError" before it says why (codex-cli 0.160, a model the account can't use): the failure
+/// shows Codex's own words, and as a model to change.
+#[test]
+fn a_system_error_shows_what_codex_said_went_wrong() {
+    let mut core = core();
+    core.receive(&json!({"method": "turn/started", "params": {"turn": {"id": "u", "status": "inProgress"}}}));
+    let said = "The 'gpt-6.3' model is not supported when using Codex with a ChatGPT account.";
+    core.receive(&json!({"method": "thread/status/changed", "params": {"status": {"type": "systemError"}, "threadId": "t1"}}));
+    core.receive(&json!({"method": "error", "params": {"error": {"codexErrorInfo": "modelNotFound", "message": said}, "turnId": "u", "willRetry": false}}));
+    core.receive(&json!({"method": "turn/completed", "params": {"turn": {"id": "u", "status": "failed", "error": {"codexErrorInfo": "modelNotFound", "message": said}}}}));
+    let failure = core.conversation().failure.clone().expect("a failure");
+    assert_eq!(failure.message, said);
+    assert_eq!(failure.kind, zerod::model::FailureKind::Model);
+}

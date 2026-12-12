@@ -704,3 +704,14 @@ fn every_thinking_of_a_message_is_kept() {
         .collect();
     assert_eq!(thoughts, ["First.", "Second."]);
 }
+
+/// Claude Code says why a turn didn't start in `errors`, with no `result` (a resume of a conversation it can't find):
+/// the failure says that, not its subtype.
+#[test]
+fn a_turn_that_never_started_says_why() {
+    let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
+    core.sent(&json!({"type": "user", "message": {"role": "user", "content": "go"}}));
+    let said = "No conversation found with session ID: 47573973-c021-4fa6-ac5d-7a18d9e800e6";
+    core.receive(&json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": [said]}));
+    assert_eq!(core.conversation().failure.as_ref().map(|f| f.message.as_str()), Some(said));
+}

@@ -676,7 +676,10 @@ impl Claude {
         if std::mem::take(&mut self.interrupting) && message["subtype"] == "error_during_execution" {
             effects.notice(conversation, "Interrupted", false);
         } else if message["is_error"] == true || message["subtype"] != "success" {
-            let text = message["result"].as_str().or(message["subtype"].as_str()).unwrap_or("The turn failed").to_string();
+            let errors: Vec<&str> = message["errors"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let errors = (!errors.is_empty()).then(|| errors.join("\n"));
+            let text = message["result"].as_str().map(Into::into).or(errors).or(message["subtype"].as_str().map(Into::into));
+            let text = text.unwrap_or_else(|| "The turn failed".into());
             effects.notice(conversation, &text, true);
             error = Some(text);
         }

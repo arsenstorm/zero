@@ -309,6 +309,10 @@ fn notification(conversation: &Conversation, method: &str, params: &Value, effec
                 Some("active") => Status::Working,
                 _ => return,
             };
+            // Mid-turn, the turn's own end follows with what went wrong (turn/completed): that ends it, once.
+            if params["status"]["type"] == "systemError" && conversation.turn.is_some() {
+                return;
+            }
             let error = if params["status"]["type"] == "systemError" {
                 Some("Codex had a system error".into())
             } else {

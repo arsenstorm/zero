@@ -622,7 +622,8 @@ impl FailureKind {
         if any(&["not logged in", "/login", "unauthorized", "oauth", "401", "403", "sign in", "authentication"]) {
             return FailureKind::SignIn;
         }
-        if any(&["overloaded", "529"]) || (text.contains("model") && any(&["not available", "unavailable", "not found", "does not exist"]))
+        if any(&["overloaded", "529"])
+            || (text.contains("model") && any(&["not available", "unavailable", "not found", "does not exist", "not supported"]))
         {
             return FailureKind::Model;
         }
