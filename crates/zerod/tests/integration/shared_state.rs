@@ -732,3 +732,60 @@ async fn claude_codes_portable_settings_merge_into_each_machines_own_file() {
     assert_eq!(read(&b)["theme"], "light");
     drop(links);
 }
+
+/// Claude Code's memory of a project (agent_files.rs) on every machine with a clone of it: keyed by the repository
+/// (its origin), not the path, which differs from machine to machine. Another repository's stays its own.
+#[tokio::test]
+async fn project_memory_reaches_the_same_repository_at_another_path() {
+    let clone = |home: &std::path::Path, at: &str, origin: &str| -> std::path::PathBuf {
+        let repo = home.join(at);
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(
+            repo.join(".git/config"),
+            format!("[core]\n\tbare = false\n[remote \"origin\"]\n\turl = {origin}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"),
+        )
+        .unwrap();
+        repo
+    };
+    // A Claude Code session there, as it writes them: the folder it ran in, in its lines.
+    let session = |home: &std::path::Path, repo: &std::path::Path| -> std::path::PathBuf {
+        let folder = zerod::handoff::claude_folder(home, repo.to_str().unwrap());
+        std::fs::create_dir_all(&folder).unwrap();
+        let line = json!({"type": "user", "cwd": repo.canonicalize().unwrap(), "sessionId": "s1"});
+        std::fs::write(folder.join("s1.jsonl"), format!("{line}\n")).unwrap();
+        folder
+    };
+    let a = mac_with("shared-memory-a", |home| {
+        let repo = clone(home, "work/app", "git@github.com:me/app.git");
+        let folder = session(home, &repo);
+        std::fs::create_dir_all(folder.join("memory")).unwrap();
+        std::fs::write(folder.join("memory/MEMORY.md"), "- [Build](build.md) — one cargo at a time").unwrap();
+        std::fs::write(folder.join("memory/build.md"), "one cargo at a time").unwrap();
+        let other = clone(home, "work/other", "git@github.com:me/other.git");
+        let folder = session(home, &other);
+        std::fs::create_dir_all(folder.join("memory")).unwrap();
+        std::fs::write(folder.join("memory/MEMORY.md"), "other's").unwrap();
+    })
+    .await;
+    let b = mac_with("shared-memory-b", |home| {
+        let repo = clone(home, "code/app-clone", "https://github.com/me/app");
+        session(home, &repo);
+        clone(home, "code/elsewhere", "https://github.com/me/elsewhere.git");
+    })
+    .await;
+    pair(&a, &b);
+    let links = [plug(&a, &b), plug(&b, &a)];
+    let memory = |mac: &Mac, at: &str| zerod::handoff::claude_folder(&mac.home, mac.home.join(at).to_str().unwrap()).join("memory");
+    until("B's clone has A's memory", || {
+        std::fs::read_to_string(memory(&b, "code/app-clone").join("build.md")).ok().as_deref() == Some("one cargo at a time")
+    })
+    .await;
+    assert!(memory(&b, "code/app-clone").join("MEMORY.md").exists());
+    assert!(!memory(&b, "code/elsewhere").exists(), "another repository gets none");
+    // B learns something there: A has it.
+    std::fs::write(memory(&b, "code/app-clone").join("tests.md"), "targeted tests").unwrap();
+    zerod::agent_files::sync(&b.zerod).await;
+    until("A has B's", || std::fs::read_to_string(memory(&a, "work/app").join("tests.md")).ok().as_deref() == Some("targeted tests")).await;
+    assert_eq!(std::fs::read_to_string(memory(&a, "work/other").join("MEMORY.md")).unwrap(), "other's");
+    drop(links);
+}

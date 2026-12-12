@@ -7,6 +7,10 @@
 //! its own, never the trash. Account folders link the user's (signins.rs `share`), so tasks read them there.
 //! Claude Code's settings.json goes key by key (`claudesetting/<key>`), its portable keys alone, merged into each
 //! machine's own file: its hooks and status line run that machine's programs.
+//! Claude Code's memory of a project (~/.claude/projects/<folder>/memory) goes by the repository, not the path, which
+//! differs from machine to machine: `agentfile/memory/<repository>/<file>`, the repository its origin (else its first
+//! commit), written into the memory of each folder here that is a clone of it and that Claude Code or a task of Zero's
+//! ran in.
 // ponytail: no deletes go across; a file deleted on one machine stays on the others (the user deletes it there).
 
 use std::collections::BTreeMap;
@@ -19,6 +23,8 @@ use sha2::{Digest, Sha256};
 use crate::server::Zerod;
 
 const KEY: &str = "agentfile/";
+/// Under KEY: a project's memory, by repository.
+const MEMORY: &str = "memory/";
 /// Under the user's home: what the CLIs read as the user's own instructions, skills, agents and commands.
 const ROOTS: [&str; 12] = [
     ".claude/CLAUDE.md",
@@ -64,6 +70,11 @@ struct SeenSetting {
     synced: bool,
 }
 
+/// Each repository with a clone here, by its id (`repository`): the Claude Code project folders of its clones.
+type Repos = BTreeMap<String, Vec<PathBuf>>;
+/// As the last scan found them, by home: what `give` looks a project's memory up in.
+static REPOS: std::sync::Mutex<BTreeMap<PathBuf, Repos>> = std::sync::Mutex::new(BTreeMap::new());
+
 /// One sync at a time per zerod home: two (a scan and a take's fetch) would each read the other's half-written index.
 type Running = std::sync::Mutex<BTreeMap<PathBuf, std::sync::Arc<tokio::sync::Mutex<()>>>>;
 static RUNNING: Running = std::sync::Mutex::new(BTreeMap::new());
@@ -81,18 +92,21 @@ pub async fn sync(zerod: &Zerod) {
     let _running = running.lock().await;
     let shared = zerod.daemon.shared.clone();
     let settings = zerod.daemon.home().join("agent-settings.json");
+    let tasks: Vec<String> =
+        zerod.daemon.list().into_iter().filter(|c| c.provider == crate::model::Provider::Claude).map(|c| c.cwd).collect();
     let scanned = {
         let (shared, home, index, settings) = (shared.clone(), home.clone(), index.clone(), settings.clone());
         tokio::task::spawn_blocking(move || {
-            scan(&shared, &home, &index);
+            let repos = repositories(&home, &tasks);
+            REPOS.lock().unwrap().insert(home.clone(), repos.clone());
+            scan(&shared, &home, &index, &repos);
             scan_settings(&shared, &home, &settings);
+            repos
         })
         .await
     };
-    if scanned.is_err() {
-        return;
-    }
-    fetch(zerod, &home, &index).await;
+    let Ok(repos) = scanned else { return };
+    fetch(zerod, &home, &index, &repos).await;
     let _ = tokio::task::spawn_blocking(move || take_settings(&shared, &home, &settings)).await;
 }
 
@@ -177,6 +191,145 @@ fn walk(home: &Path) -> Vec<(String, PathBuf, Option<String>)> {
     found
 }
 
+/// Each project's memory files here: as `memory/<repository>/<file>`, from each clone's folder. Through no link.
+fn memories(repos: &Repos) -> Vec<(String, PathBuf, Option<String>)> {
+    fn files(dir: &Path, rel: &str, depth: usize, found: &mut Vec<(String, PathBuf)>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else { continue };
+            let under = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            if skipped(&name) || kind.is_symlink() {
+                continue;
+            } else if kind.is_file() {
+                found.push((under, entry.path()));
+            } else if kind.is_dir() && depth < DEEPEST {
+                files(&entry.path(), &under, depth + 1, found);
+            }
+        }
+    }
+    let mut found = vec![];
+    for (id, folders) in repos {
+        for folder in folders {
+            let mut here = vec![];
+            files(&folder.join("memory"), "", 0, &mut here);
+            found.extend(here.into_iter().map(|(rel, path)| (format!("{MEMORY}{id}/{rel}"), path, None)));
+        }
+    }
+    found
+}
+
+/// Where the entry `rel` is on this machine: under the home for the user's files, in each clone's memory for a
+/// project's. None for a name that leads out.
+fn places(home: &Path, repos: &Repos, rel: &str) -> Vec<PathBuf> {
+    let Some(memory) = rel.strip_prefix(MEMORY) else {
+        return if allowed(rel) { vec![home.join(rel)] } else { vec![] };
+    };
+    let Some((id, file)) = memory.split_once('/') else { return vec![] };
+    let plain = Path::new(file).components().all(|c| matches!(c, Component::Normal(n) if !skipped(&n.to_string_lossy())));
+    match repos.get(id) {
+        Some(folders) if plain && !file.is_empty() => folders.iter().map(|folder| folder.join("memory").join(file)).collect(),
+        _ => vec![],
+    }
+}
+
+/// A path's name in the index: under the home, as the user's files' entries are.
+fn local(home: &Path, path: &Path) -> String {
+    path.strip_prefix(home).unwrap_or(path).to_string_lossy().into_owned()
+}
+
+/// The repositories with a clone here that Claude Code ran in (a folder of its projects, by the folder its sessions
+/// say) or a Claude task of Zero's runs in (`tasks`), each with its project folders.
+fn repositories(home: &Path, tasks: &[String]) -> Repos {
+    let mut repos = Repos::new();
+    let mut add = |cwd: &Path, folder: PathBuf| {
+        if let Some(id) = repository(cwd) {
+            let folders = repos.entry(id).or_default();
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+    };
+    for entry in std::fs::read_dir(home.join(".claude/projects")).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|k| k.is_dir())
+            && let Some(cwd) = session_folder(&entry.path())
+        {
+            add(&cwd, entry.path());
+        }
+    }
+    for cwd in tasks {
+        add(Path::new(cwd), crate::handoff::claude_folder(home, cwd));
+    }
+    repos
+}
+
+/// The folder a Claude Code project's sessions ran in, as their lines say.
+fn session_folder(project: &Path) -> Option<PathBuf> {
+    use std::io::BufRead;
+    for entry in std::fs::read_dir(project).ok()?.flatten() {
+        if !entry.file_name().to_string_lossy().ends_with(".jsonl") {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(entry.path()) else { continue };
+        for line in std::io::BufReader::new(file).lines().take(20).map_while(Result::ok) {
+            if let Some(cwd) = serde_json::from_str::<Value>(&line).ok().and_then(|v| v["cwd"].as_str().map(PathBuf::from)) {
+                return Some(cwd);
+            }
+        }
+    }
+    None
+}
+
+/// A repository's id, the same on every machine: its origin's address (an SSH or HTTPS form of it alike), else its
+/// first commit. None outside a repository.
+fn repository(cwd: &Path) -> Option<String> {
+    let top = cwd.ancestors().find(|dir| dir.join(".git").exists())?;
+    let dot = top.join(".git");
+    // A worktree's .git names its folder in the repository's, whose commondir names the repository's own.
+    let git = match std::fs::read_to_string(&dot) {
+        Ok(text) => {
+            let tree = top.join(text.trim().strip_prefix("gitdir:")?.trim());
+            std::fs::read_to_string(tree.join("commondir")).map_or(tree.clone(), |c| tree.join(c.trim()))
+        }
+        Err(_) => dot,
+    };
+    let config = std::fs::read_to_string(git.join("config")).unwrap_or_default();
+    let mut origin = false;
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            origin = line == "[remote \"origin\"]";
+        } else if origin && let Some(url) = line.strip_prefix("url").map(str::trim_start).and_then(|l| l.strip_prefix('=')) {
+            return Some(format!("o{}", &hash(normal(url.trim()).as_bytes())[..16]));
+        }
+    }
+    first_commit(top).map(|commit| format!("r{}", &commit[..16.min(commit.len())]))
+}
+
+/// An origin's address as host/path, whichever form it's in: git@github.com:me/app.git and https://github.com/me/app
+/// are one.
+fn normal(url: &str) -> String {
+    let url = url.trim_end_matches('/').trim_end_matches(".git");
+    let rest = match url.split_once("://") {
+        Some((_, rest)) => rest.to_string(),
+        None => url.replacen(':', "/", 1),
+    };
+    let rest = rest.rsplit_once('@').map_or(rest.as_str(), |(_, after)| after);
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = host.split(':').next().unwrap_or(host);
+    format!("{}/{path}", host.to_lowercase())
+}
+
+/// A repository's first commit, asked of git once per run.
+fn first_commit(top: &Path) -> Option<String> {
+    static FOUND: std::sync::Mutex<BTreeMap<PathBuf, Option<String>>> = std::sync::Mutex::new(BTreeMap::new());
+    if let Some(found) = FOUND.lock().unwrap().get(top) {
+        return found.clone();
+    }
+    let out = crate::git::on_task_tree(top, &["rev-list", "--max-parents=0", "HEAD"]).stdin(std::process::Stdio::null()).output().ok();
+    let found = out.filter(|o| o.status.success()).and_then(|o| String::from_utf8_lossy(&o.stdout).lines().last().map(str::to_string));
+    FOUND.lock().unwrap().insert(top.to_path_buf(), found.clone());
+    found
+}
+
 /// `rel` and below: a file as (path, its place, None), a link into another root as (path, its place, its target).
 fn visit(home: &Path, roots: &[(&str, PathBuf)], rel: String, depth: usize, found: &mut Vec<(String, PathBuf, Option<String>)>) {
     let path = home.join(&rel);
@@ -210,10 +363,10 @@ fn visit(home: &Path, roots: &[(&str, PathBuf)], rel: String, depth: usize, foun
 
 /// Each file the shared state doesn't have as this machine does written into it: one it never had, or one edited here
 /// since it last matched. One this machine had its own of before it ever took the state's (the first sync) stays its own.
-fn scan(shared: &crate::shared::Shared, home: &Path, index: &Path) {
+fn scan(shared: &crate::shared::Shared, home: &Path, index: &Path, repos: &Repos) {
     let mut seen = load(index);
     let mut writes = vec![];
-    for (rel, path, link) in walk(home) {
+    for (rel, path, link) in walk(home).into_iter().chain(memories(repos)) {
         let key = format!("{KEY}{rel}");
         let theirs = shared.get(&key);
         if let Some(to) = link {
@@ -226,7 +379,8 @@ fn scan(shared: &crate::shared::Shared, home: &Path, index: &Path) {
         if meta.len() > MOST {
             continue;
         }
-        let before = seen.get(&rel).cloned();
+        let at = local(home, &path);
+        let before = seen.get(&at).cloned();
         let changed = before.as_ref().is_none_or(|s| s.len != meta.len() || s.modified != modified(&meta));
         let hash = match before.as_ref().filter(|_| !changed) {
             Some(s) => s.hash.clone(),
@@ -243,56 +397,58 @@ fn scan(shared: &crate::shared::Shared, home: &Path, index: &Path) {
             writes.push((key, Some(json!({"hash": hash, "runs": runs(&meta), "base": base}))));
         }
         let synced = before.as_ref().is_some_and(|s| s.synced && !changed);
-        seen.insert(rel, Seen { len: meta.len(), modified: modified(&meta), hash, synced });
+        seen.insert(at, Seen { len: meta.len(), modified: modified(&meta), hash, synced });
     }
     let _ = shared.write_all(writes);
     keep(index, &seen);
 }
 
 /// Each entry this machine should write, fetched from a linked machine that has it, and written.
-async fn fetch(zerod: &Zerod, home: &Path, index: &Path) {
+async fn fetch(zerod: &Zerod, home: &Path, index: &Path, repos: &Repos) {
     let mut seen = load(index);
     let mut linked: Vec<String> = zerod.integrations.tunnel.links.lock().unwrap().keys().cloned().collect();
     let mut wrote = false;
     for (key, entry, _) in zerod.daemon.shared.under(KEY) {
         let rel = key[KEY.len()..].to_string();
-        if !allowed(&rel) || through_link(home, &rel) {
-            continue;
-        }
-        let path = home.join(&rel);
-        let local = std::fs::symlink_metadata(&path);
-        if let Some(to) = entry["link"].as_str() {
-            if local.is_err() && allowed(to) && !seen.contains_key(&rel) {
-                let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
-                let _ = std::os::unix::fs::symlink(home.join(to), &path);
+        for path in places(home, repos, &rel) {
+            let at = local(home, &path);
+            if through_link(home, &at) {
+                continue;
             }
-            continue;
-        }
-        let Some(hash) = entry["hash"].as_str() else { continue };
-        let writable = match (&local, seen.get(&rel)) {
-            // Deleted here: stays deleted.
-            (Err(_), Some(_)) => false,
-            (Err(_), None) => true,
-            (Ok(meta), _) if !meta.is_file() => false,
-            (Ok(meta), before) => {
-                let unchanged = before.filter(|s| s.len == meta.len() && s.modified == modified(meta));
-                let now = match unchanged {
-                    Some(s) => Some(s.hash.clone()),
-                    None => std::fs::read(&path).ok().map(|data| self::hash(&data)),
-                };
-                // As Zero wrote it, or the very one the newer replaced.
-                now.as_deref() != Some(hash) && (unchanged.is_some_and(|s| s.synced) || now.as_deref() == entry["base"].as_str())
+            let local = std::fs::symlink_metadata(&path);
+            if let Some(to) = entry["link"].as_str() {
+                if local.is_err() && allowed(to) && allowed(&rel) && !seen.contains_key(&at) {
+                    let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
+                    let _ = std::os::unix::fs::symlink(home.join(to), &path);
+                }
+                continue;
             }
-        };
-        if !writable {
-            continue;
-        }
-        let Some(data) = ask(zerod, &mut linked, &rel, hash).await else { continue };
-        if put(&path, &data, entry["runs"] == true).is_ok()
-            && let Ok(meta) = std::fs::metadata(&path)
-        {
-            seen.insert(rel, Seen { len: meta.len(), modified: modified(&meta), hash: hash.to_string(), synced: true });
-            wrote = true;
+            let Some(hash) = entry["hash"].as_str() else { continue };
+            let writable = match (&local, seen.get(&at)) {
+                // Deleted here: stays deleted.
+                (Err(_), Some(_)) => false,
+                (Err(_), None) => true,
+                (Ok(meta), _) if !meta.is_file() => false,
+                (Ok(meta), before) => {
+                    let unchanged = before.filter(|s| s.len == meta.len() && s.modified == modified(meta));
+                    let now = match unchanged {
+                        Some(s) => Some(s.hash.clone()),
+                        None => std::fs::read(&path).ok().map(|data| self::hash(&data)),
+                    };
+                    // As Zero wrote it, or the very one the newer replaced.
+                    now.as_deref() != Some(hash) && (unchanged.is_some_and(|s| s.synced) || now.as_deref() == entry["base"].as_str())
+                }
+            };
+            if !writable {
+                continue;
+            }
+            let Some(data) = ask(zerod, &mut linked, &rel, hash).await else { continue };
+            if put(&path, &data, entry["runs"] == true).is_ok()
+                && let Ok(meta) = std::fs::metadata(&path)
+            {
+                seen.insert(at, Seen { len: meta.len(), modified: modified(&meta), hash: hash.to_string(), synced: true });
+                wrote = true;
+            }
         }
     }
     if wrote {
@@ -418,19 +574,26 @@ fn take_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
 
 /// `peerAgentFile`: one of the user's agent files, read through links, for a linked machine fetching `hash` of it.
 pub fn give(zerod: &Zerod, args: &Value) -> Result<Value, String> {
-    let rel = args["path"].as_str().filter(|rel| allowed(rel)).ok_or("Not an agent file")?;
+    let rel = args["path"].as_str().ok_or("Not an agent file")?;
     let home = zerod.daemon.user_home();
-    let path = home.join(rel);
-    if !path.canonicalize().is_ok_and(|real| safe(&home, &real_roots(&home), &real)) {
-        return Err("Not an agent file".into());
+    let repos = REPOS.lock().unwrap().get(&home).cloned().unwrap_or_default();
+    let roots = real_roots(&home);
+    for path in places(&home, &repos, rel) {
+        // The user's files read through links, to where they may lead; a project's memory through none.
+        let readable = match rel.starts_with(MEMORY) {
+            true => std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()),
+            false => path.canonicalize().is_ok_and(|real| safe(&home, &roots, &real)),
+        };
+        let Some(data) = std::fs::metadata(&path)
+            .ok()
+            .filter(|meta| readable && meta.is_file() && meta.len() <= MOST)
+            .and_then(|_| std::fs::read(&path).ok())
+        else {
+            continue;
+        };
+        if args["hash"].as_str() == Some(hash(&data).as_str()) {
+            return Ok(json!({"data": crate::images::base64(&data)}));
+        }
     }
-    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-    if !meta.is_file() || meta.len() > MOST {
-        return Err("Not an agent file".into());
-    }
-    let data = std::fs::read(&path).map_err(|e| e.to_string())?;
-    if args["hash"].as_str() != Some(hash(&data).as_str()) {
-        return Err("Changed since".into());
-    }
-    Ok(json!({"data": crate::images::base64(&data)}))
+    Err("Not an agent file here, or changed since".into())
 }
