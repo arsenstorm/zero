@@ -30,11 +30,14 @@ pub(super) fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
                 request.workspace.as_ref().and_then(Value::as_str),
                 request.new,
             )?;
+            crate::shared::loop_written(zerod, &saved.name);
             let _ = zerod.notices.send("loops");
             Ok(json!(placed(zerod, saved)))
         }
         "deleteLoop" => {
-            zerod.loops.delete(request.name.as_deref().ok_or("Which loop?")?)?;
+            let name = request.name.as_deref().ok_or("Which loop?")?;
+            zerod.loops.delete(name)?;
+            crate::shared::loop_written(zerod, name);
             let _ = zerod.notices.send("loops");
             Ok(Value::Null)
         }
@@ -76,6 +79,10 @@ fn pad(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     }
     // Reads say no change: the trash read once did, and every open page read again, round and round.
     if result.is_ok() && !matches!(tool, "list" | "read" | "find" | "trash") {
+        let touched = result.as_ref().ok().and_then(|r| r["id"].as_str().map(str::to_string));
+        if let Some(id) = touched.or_else(|| args["pad"].as_str().map(|p| crate::pads::parse_link(p).0)) {
+            crate::shared::pad_written(zerod, &id);
+        }
         let _ = zerod.notices.send("pads");
     }
     result
@@ -108,6 +115,10 @@ fn later(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         tokio::spawn(async move { daemon.bring_back(&session).await });
     }
     if result.is_ok() && !matches!(tool, "list" | "view") {
+        let touched = result.as_ref().ok().and_then(|r| r["id"].as_str().map(str::to_string));
+        if let Some(id) = touched.or_else(|| args["item"].as_str().map(crate::later::parse)) {
+            crate::shared::later_written(zerod, &id);
+        }
         let _ = zerod.notices.send("later");
     }
     result

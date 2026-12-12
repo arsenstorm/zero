@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::daemon::Moved;
-use crate::mcp_servers::{McpServer, Source};
+use crate::mcp_servers::McpServer;
 use crate::server::Zerod;
 
 /// A folder's part on the way, before base64: small enough that a part crosses the relay well within its wait.
@@ -388,22 +388,7 @@ async fn read_part(out: &mut tokio::process::ChildStdout) -> std::io::Result<Vec
 /// other machine may have no Keychain). A value its command fetches stays its command's.
 fn servers(zerod: &Zerod, conversation: &crate::model::Conversation) -> Vec<McpServer> {
     let workspace = zerod.daemon.workspace_of(conversation);
-    zerod
-        .daemon
-        .mcp_servers
-        .for_workspace(&workspace)
-        .into_iter()
-        .map(|mut server| {
-            let resolved = server.resolve(&crate::mcp_servers::keychain);
-            for (values, given) in [(&mut server.env, &resolved.env), (&mut server.headers, &resolved.headers)] {
-                for value in values.iter_mut().filter(|v| v.from != Source::Command) {
-                    value.value = given.iter().find(|(name, _)| *name == value.name).map(|(_, v)| v.clone());
-                    value.from = Source::File;
-                }
-            }
-            server
-        })
-        .collect()
+    zerod.daemon.mcp_servers.for_workspace(&workspace).iter().map(crate::mcp_servers::shareable).collect()
 }
 
 /// A move's steps as the other machine asks them (tunnel::peer_op), from a machine paired zerod to zerod alone.

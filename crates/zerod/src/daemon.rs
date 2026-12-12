@@ -512,8 +512,7 @@ impl Daemon {
             signed_out: Mutex::default(),
             endings: Default::default(),
             workspaces: crate::workspaces::Workspaces::open_with(home, shared.clone()),
-            shared,
-            mcp_servers: crate::mcp_servers::McpServers::open(home),
+            mcp_servers: crate::mcp_servers::McpServers::open_with(home, shared.clone()),
             mcp_auth: {
                 let auth = crate::mcp_auth::McpAuth::new(crate::mcp_auth::runner());
                 auth.keep_in(home.join("mcp-asks.json"));
@@ -521,6 +520,7 @@ impl Daemon {
             },
             integrations: Default::default(),
             signins: crate::signins::SignIns::open(home),
+            shared,
             resuming: Mutex::new(HashMap::new()),
             watches: Mutex::new(crate::watches::load(home).into_iter().map(|w| (w.id.clone(), w)).collect()),
             schedules: Mutex::new(crate::schedules::load(home)),

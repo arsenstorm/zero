@@ -516,6 +516,11 @@ impl SignIns {
         *self.claude.lock().unwrap() = dir
     }
 
+    /// The user's own Claude Code state file (its MCP servers among it), beside their ~/.claude as `folder` reads it.
+    pub fn claude_json(&self) -> PathBuf {
+        self.claude.lock().unwrap().parent().map(|p| p.join(".claude.json")).unwrap_or_default()
+    }
+
     pub fn list(&self) -> Vec<SignIn> {
         self.kept.lock().unwrap().signins.clone()
     }

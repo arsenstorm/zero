@@ -4,9 +4,17 @@
 //! Zero's own MCP server (mcp.rs) isn't one of these: it's set up with each CLI by the app.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::shared::Shared;
+
+/// The shared keys (shared.rs): `mcp/<id>` a server as every machine runs it (`shareable`), and
+/// `mcp-from-claude/<name>` once one of Claude Code's own was taken into the list.
+const SHARED: &str = "mcp/";
+const FROM_CLAUDE: &str = "mcp-from-claude/";
 
 /// The Keychain service a value is kept under; its account is "<server id>.<name>".
 pub const KEYCHAIN: &str = "Zero MCP";
@@ -335,13 +343,110 @@ pub struct McpServers {
     list: Mutex<Vec<McpServer>>,
     /// How many times the user has had each started again (Reload), since zerod started.
     reloads: Mutex<std::collections::HashMap<String, u32>>,
+    shared: Arc<Shared>,
+}
+
+/// A server as another machine runs it: each value it is given here kept in the file (the other machine may have no
+/// Keychain). A value its command fetches stays its command's. Values travel end to end, never logged.
+pub fn shareable(server: &McpServer) -> McpServer {
+    let mut server = server.clone();
+    let resolved = server.resolve(&keychain);
+    for (values, given) in [(&mut server.env, &resolved.env), (&mut server.headers, &resolved.headers)] {
+        for value in values.iter_mut().filter(|v| v.from != Source::Command) {
+            value.value = given.iter().find(|(name, _)| *name == value.name).map(|(_, v)| v.clone());
+            value.from = Source::File;
+        }
+    }
+    server
+}
+
+/// One of Claude Code's own servers (an entry of `mcpServers` in ~/.claude.json) as a server in Zero's list, for every
+/// workspace, its values in the file. None for one Zero can't give as Claude Code has it (a headers helper, its own
+/// sign-in setup, a kind Zero doesn't run).
+fn from_claude(name: &str, config: &serde_json::Value) -> Option<McpServer> {
+    if !config["headersHelper"].is_null() || !config["oauth"].is_null() {
+        return None;
+    }
+    let values = |field: &str| -> Vec<Value> {
+        let object = config[field].as_object().cloned().unwrap_or_default();
+        object.into_iter().map(|(name, v)| Value { name, value: v.as_str().map(str::to_string), from: Source::File }).collect()
+    };
+    let remote = matches!(config["type"].as_str(), Some("http" | "sse"));
+    Some(McpServer {
+        id: String::new(),
+        name: name.into(),
+        command: if remote { None } else { Some(config["command"].as_str()?.into()) },
+        args: config["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_string)).collect(),
+        url: if remote { Some(config["url"].as_str()?.into()) } else { None },
+        env: if remote { vec![] } else { values("env") },
+        headers: if remote { values("headers") } else { vec![] },
+        workspaces: vec![],
+        enabled: true,
+        lazy: false,
+    })
 }
 
 impl McpServers {
     pub fn open(home: &Path) -> McpServers {
+        McpServers::open_with(home, Arc::new(Shared::open(home)))
+    }
+
+    pub fn open_with(home: &Path, shared: Arc<Shared>) -> McpServers {
         let file = home.join("mcp-servers.json");
         let list = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
-        McpServers { file, list: Mutex::new(list), reloads: Mutex::default() }
+        McpServers { file, list: Mutex::new(list), reloads: Mutex::default(), shared }
+    }
+
+    /// Before the state leaves or comes in: each server here the shared state never had (the first sync's union)
+    /// written into it, and each of the user's own servers in Claude Code (`claude_json`, ~/.claude.json's
+    /// `mcpServers`; a project's stay that project's) taken into the list once: one removed from Zero stays removed.
+    /// Whether the list changed.
+    pub fn import(&self, claude_json: &Path) -> bool {
+        for server in self.list() {
+            let key = format!("{SHARED}{}", server.id);
+            if !self.shared.knows(&key) {
+                let _ = self.shared.write(&key, Some(json!(shareable(&server))));
+            }
+        }
+        let config = std::fs::read(claude_json).ok().and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
+        let mut added = false;
+        for (name, entry) in config.as_ref().and_then(|c| c["mcpServers"].as_object()).into_iter().flatten() {
+            let taken = format!("{FROM_CLAUDE}{name}");
+            if self.shared.knows(&taken) {
+                continue;
+            }
+            let here = self.list().iter().any(|s| s.name.eq_ignore_ascii_case(name));
+            if !here && let Some(server) = from_claude(name, entry) {
+                added |= self.save(server).is_ok();
+            }
+            let _ = self.shared.write(&taken, Some(json!(true)));
+        }
+        added
+    }
+
+    /// The list made what the shared state says: a server written elsewhere taken (its values in the file), one deleted
+    /// elsewhere gone. One unchanged keeps its own form here (its values in the Keychain). Whether it changed.
+    pub fn project(&self) -> bool {
+        let wanted: Vec<McpServer> =
+            self.shared.under(SHARED).into_iter().filter_map(|(_, value, _)| serde_json::from_value(value).ok()).collect();
+        let mut list = self.list.lock().unwrap();
+        let mut projected: Vec<McpServer> = list
+            .iter()
+            .filter(|s| self.shared.get(&format!("{SHARED}{}", s.id)).is_some() || !self.shared.knows(&format!("{SHARED}{}", s.id)))
+            .cloned()
+            .collect();
+        for server in wanted {
+            match projected.iter_mut().find(|s| s.id == server.id) {
+                Some(kept) if shareable(kept) == server => {}
+                Some(kept) => *kept = server,
+                None => projected.push(server),
+            }
+        }
+        if *list == projected || self.keep(&projected).is_err() {
+            return false;
+        }
+        *list = projected;
+        true
     }
 
     /// Started again in every task that has it (Settings' Reload): its stamp changes.
@@ -439,6 +544,7 @@ impl McpServers {
             return Err(format!("No server {}", server.id));
         }
         self.keep(&list)?;
+        self.shared.write(&format!("{SHARED}{}", server.id), Some(json!(shareable(&server))))?;
         Ok(server)
     }
 
@@ -449,7 +555,8 @@ impl McpServers {
         if list.len() == before {
             return Err(format!("No server {id}"));
         }
-        self.keep(&list)
+        self.keep(&list)?;
+        self.shared.write(&format!("{SHARED}{id}"), None)
     }
 
     fn keep(&self, list: &[McpServer]) -> Result<(), String> {

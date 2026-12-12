@@ -132,6 +132,12 @@ impl Shared {
     fn keep(&self, file: &File) -> Result<(), String> {
         let next = self.path.with_extension("json.next");
         std::fs::write(&next, serde_json::to_vec(file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        // MCP servers' values are in it: the owner's alone, as mcp-servers.json.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+        }
         std::fs::rename(&next, &self.path).map_err(|e| e.to_string())
     }
 }
@@ -145,6 +151,27 @@ pub fn here(zerod: &Zerod) -> Option<String> {
 /// older build's, a hand edit, the first sync's whole union) written into it.
 pub fn ready(zerod: &Zerod) {
     zerod.daemon.workspaces.import(here(zerod).as_deref());
+    import_folder(&zerod.daemon.shared, LOOP, zerod.loops.root());
+    share_settings(zerod, false);
+    for id in zerod.pads.ids() {
+        if !zerod.daemon.shared.knows(&format!("{PAD}{id}")) {
+            pad_written(zerod, &id);
+        }
+    }
+    for id in zerod.later.ids() {
+        if !zerod.daemon.shared.knows(&format!("{LATER}{id}")) {
+            later_written(zerod, &id);
+        }
+    }
+    if zerod.daemon.mcp_servers.import(&zerod.daemon.signins.claude_json()) {
+        mcp_changed(zerod);
+    }
+}
+
+/// Every task given the servers as they are now.
+fn mcp_changed(zerod: &Zerod) {
+    zerod.daemon.push_mcp_everywhere();
+    let _ = zerod.notices.send("mcp");
 }
 
 /// A linked machine's state taken, and what changed of it projected into this machine's files. Whether it changed.
@@ -154,5 +181,158 @@ pub fn take(zerod: &Zerod, given: &Value) -> bool {
     }
     zerod.daemon.workspaces.project(here(zerod).as_deref());
     let _ = zerod.notices.send("workspaces");
+    if zerod.daemon.mcp_servers.project() {
+        mcp_changed(zerod);
+    }
+    if project_folder(&zerod.daemon.shared, LOOP, zerod.loops.root(), crate::loops::named) {
+        let _ = zerod.notices.send("loops");
+    }
+    project_settings(zerod);
+    if adopt_all(zerod, PAD, |id, value| zerod.pads.adopt(id, value)) {
+        let _ = zerod.notices.send("pads");
+    }
+    if adopt_all(zerod, LATER, |id, value| zerod.later.adopt(id, value)) {
+        let _ = zerod.notices.send("later");
+    }
     true
+}
+
+/// Pads (pads.rs) and Later (later.rs): `pad/<id>`, `later/<id>`, each one's shared form.
+const PAD: &str = "pad/";
+const LATER: &str = "later/";
+
+/// A pad changed here (written, moved, placed, deleted, restored): shared as it now is.
+pub fn pad_written(zerod: &Zerod, id: &str) {
+    let _ = zerod.daemon.shared.write(&format!("{PAD}{id}"), zerod.pads.shared_form(id));
+}
+
+/// A Later item changed here: shared as it now is.
+pub fn later_written(zerod: &Zerod, id: &str) {
+    let _ = zerod.daemon.shared.write(&format!("{LATER}{id}"), zerod.later.shared_form(id));
+}
+
+/// Each entry under `prefix` given to `adopt` (its id, its value or none once deleted). Whether any changed.
+fn adopt_all(zerod: &Zerod, prefix: &str, adopt: impl Fn(&str, Option<&Value>) -> bool) -> bool {
+    let entries: Vec<(String, Option<Value>)> = {
+        let file = zerod.daemon.shared.file.lock().unwrap();
+        let under = file.entries.range(prefix.to_string()..).take_while(|(k, _)| k.starts_with(prefix));
+        under.map(|(k, e)| (k[prefix.len()..].to_string(), e.value.clone())).collect()
+    };
+    entries.iter().fold(false, |changed, (id, value)| adopt(id, value.as_ref()) | changed)
+}
+
+/// Settings (server.rs `Settings`), `setting/<name>` each, as settings.json names them. Not shared: `terminal` and
+/// `places` (a path, a command this machine runs), `mesh` (this machine's switches), and git's `folders` (paths).
+const SETTING: &str = "setting/";
+const SETTINGS: &[&str] =
+    &["takeBack", "ttl", "archiveCompleted", "git", "subagents", "models", "compactWindow", "buildCache", "stuck", "plainAnswers"];
+
+/// A setting as every machine has it: git without this machine's folders.
+fn shared_setting(name: &str, value: &Value) -> Value {
+    let mut value = value.clone();
+    if name == "git"
+        && let Some(git) = value.as_object_mut()
+    {
+        git.remove("folders");
+    }
+    value
+}
+
+/// This machine's settings written into the shared state: all of them after a change here (`configure`), or only
+/// those it never had (`ready`: the first sync's union).
+pub fn share_settings(zerod: &Zerod, changed: bool) {
+    let settings = json!(crate::server::Settings::load(zerod.daemon.home()));
+    for name in SETTINGS {
+        let key = format!("{SETTING}{name}");
+        let value = settings.get(*name).filter(|v| !v.is_null()).map(|v| shared_setting(name, v));
+        if (changed && (value.is_some() || zerod.daemon.shared.knows(&key)))
+            || (!changed && value.is_some() && !zerod.daemon.shared.knows(&key))
+        {
+            let _ = zerod.daemon.shared.write(&key, value);
+        }
+    }
+}
+
+/// settings.json made what the shared state says, this machine's own keys kept, and applied.
+fn project_settings(zerod: &Zerod) {
+    let home = zerod.daemon.home();
+    let mut settings = json!(crate::server::Settings::load(home));
+    let before = settings.clone();
+    for name in SETTINGS {
+        let key = format!("{SETTING}{name}");
+        if !zerod.daemon.shared.knows(&key) {
+            continue;
+        }
+        match zerod.daemon.shared.get(&key) {
+            Some(mut value) => {
+                if *name == "git"
+                    && let Some(folders) = settings["git"].get("folders").cloned()
+                {
+                    value["folders"] = folders
+                }
+                settings[*name] = value
+            }
+            None => {
+                if let Some(object) = settings.as_object_mut() {
+                    object.remove(*name);
+                }
+            }
+        }
+    }
+    if settings == before {
+        return;
+    }
+    let Ok(parsed) = serde_json::from_value::<crate::server::Settings>(settings) else { return };
+    if std::fs::write(home.join("settings.json"), serde_json::to_vec_pretty(&parsed).unwrap_or_default()).is_ok() {
+        parsed.apply_git(home);
+        parsed.apply(&zerod.inbox);
+        let _ = zerod.notices.send("settings");
+    }
+}
+
+/// Loops (loops.rs): `loop/<name>`, its file's whole text.
+const LOOP: &str = "loop/";
+
+/// A loop saved or deleted here: shared as its file now is.
+pub fn loop_written(zerod: &Zerod, name: &str) {
+    let text = std::fs::read_to_string(zerod.loops.root().join(format!("{name}.md"))).ok();
+    let _ = zerod.daemon.shared.write(&format!("{LOOP}{name}"), text.map(Value::String));
+}
+
+/// Each `<name>.md` in `dir` the shared state never had, written into it (the first sync's union, an older build's).
+fn import_folder(shared: &Shared, prefix: &str, dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".md")) else { continue };
+        let key = format!("{prefix}{name}");
+        if !shared.knows(&key)
+            && let Ok(text) = std::fs::read_to_string(&path)
+        {
+            let _ = shared.write(&key, Some(Value::String(text)));
+        }
+    }
+}
+
+/// The folder made what the shared state says: each file written elsewhere written here, each deleted elsewhere gone.
+/// A name `named` refuses is never a file here (no path out of the folder). Whether anything changed.
+fn project_folder(shared: &Shared, prefix: &str, dir: &Path, named: fn(&str) -> bool) -> bool {
+    let entries: Vec<(String, Option<Value>)> = {
+        let file = shared.file.lock().unwrap();
+        let under = file.entries.range(prefix.to_string()..).take_while(|(k, _)| k.starts_with(prefix));
+        under.map(|(k, e)| (k[prefix.len()..].to_string(), e.value.clone())).collect()
+    };
+    let mut changed = false;
+    for (name, value) in entries.into_iter().filter(|(name, _)| named(name)) {
+        let path = dir.join(format!("{name}.md"));
+        let now = std::fs::read_to_string(&path).ok();
+        match value.as_ref().and_then(Value::as_str) {
+            Some(text) if now.as_deref() != Some(text) => {
+                let _ = std::fs::create_dir_all(dir);
+                changed |= std::fs::write(&path, text).is_ok();
+            }
+            None if now.is_some() => changed |= std::fs::remove_file(&path).is_ok(),
+            _ => {}
+        }
+    }
+    changed
 }

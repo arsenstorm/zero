@@ -1269,6 +1269,7 @@ fn configure(zerod: &Zerod, given: Settings) -> Result<Value, String> {
     let restarting = daemon.clone();
     tokio::spawn(async move { restarting.compact_window_changed().await });
     let _ = std::fs::write(daemon.home().join("settings.json"), serde_json::to_vec_pretty(&settings).unwrap_or_default());
+    crate::shared::share_settings(zerod, true);
     Ok(Value::Null)
 }
 

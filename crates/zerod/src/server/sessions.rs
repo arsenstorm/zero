@@ -86,6 +86,7 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             let session = item.resume.ok_or("That item isn't a task saved for later")?;
             daemon.bring_back(&session).await;
             zerod.later.edit(&item.id, crate::later::Edit { done: Some(true), ..Default::default() })?;
+            crate::shared::later_written(zerod, &item.id);
             let _ = zerod.notices.send("later");
             Ok(json!({"session": session}))
         }
@@ -497,6 +498,7 @@ fn save_for_later(zerod: &Zerod, id: &str) -> Result<Value, String> {
         resume: Some(id.into()),
         ..Default::default()
     })?;
+    crate::shared::later_written(zerod, &item.id);
     daemon.save_for_later(id)?;
     let _ = zerod.notices.send("later");
     Ok(json!(item))

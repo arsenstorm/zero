@@ -288,9 +288,16 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut challenge = None;
     // The devices as this connection last knew them: one added or removed is told to every device's (the standalone).
     let mut paired = zerod.integrations.devices.list();
+    // The shared state (shared.rs), told to a linked Mac as it changes here: the Mac that dialed hears this side's
+    // changes too, as the answer to a `peerState` it never asked.
+    let mut state = zerod.daemon.shared.subscribe();
     loop {
         let line = tokio::select! {
             line = lines.next_line() => match line { Ok(Some(line)) => line, _ => break },
+            _ = state.changed(), if mac_link => {
+                let _ = out.send(json!({"id": "state", "ok": true, "result": zerod.daemon.shared.all()}));
+                continue
+            }
             // A device's level changed, or it's gone: removed, its connections close.
             changed = devices.changed(), if bound.get().is_some() => {
                 if changed.is_err() || bound.get().is_some_and(|key| zerod.integrations.devices.level(key).is_none()) {
@@ -358,6 +365,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });
+            // Its answer gave the Mac this side's whole state: what taking its own changed isn't told it again.
+            if matches!(request.op.as_str(), "peerState") {
+                state.borrow_and_update();
+            }
             continue;
         }
         // A code for Zero for Mac's page (web::BrowserCodes): its signature on this socket alone, never a device's

@@ -48,6 +48,8 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
     };
     // Never the user's own input on this Mac: with no app, a test's user is away unless it says otherwise.
     zerod::alerts::idle_from(&zerod, || None);
+    // Never the user's own Claude Code setup (~/.claude, ~/.claude.json and its MCP servers): one in its home.
+    zerod.daemon.signins.set_claude_dir(home.join(".claude"));
     zerod
 }
 

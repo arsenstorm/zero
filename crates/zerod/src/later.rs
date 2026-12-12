@@ -253,6 +253,36 @@ impl Later {
         self.view(&id, None)
     }
 
+    /// Every item's id.
+    pub fn ids(&self) -> Vec<String> {
+        let dirs = std::fs::read_dir(&self.root).into_iter().flatten().flatten();
+        dirs.filter(|d| d.path().join("item.json").exists()).filter_map(|d| d.file_name().to_str().map(str::to_string)).collect()
+    }
+
+    /// An item as every machine has it (shared.rs): its item.json and artifact as kept. Its files stay here.
+    // ponytail: attached files and earlier versions' texts aren't shared; send them as the move sends folders if wanted.
+    pub fn shared_form(&self, id: &str) -> Option<serde_json::Value> {
+        let dir = self.root.join(id);
+        let item: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("item.json")).ok()?).ok()?;
+        let artifact = std::fs::read_to_string(dir.join("artifact.md")).unwrap_or_default();
+        Some(serde_json::json!({"item": item, "artifact": artifact}))
+    }
+
+    /// An item as another machine wrote it, made so here under its id; None, into the trash. Whether it changed.
+    pub fn adopt(&self, id: &str, shared: Option<&serde_json::Value>) -> bool {
+        let Some(shared) = shared else {
+            return self.root.join(id).join("item.json").exists() && self.delete(id).is_ok();
+        };
+        if crate::short_id(id).is_err() || shared["item"]["id"] != id || self.shared_form(id).as_ref() == Some(shared) {
+            return false;
+        }
+        let dir = self.root.join(id);
+        let item = serde_json::to_vec_pretty(&shared["item"]).unwrap_or_default();
+        std::fs::create_dir_all(&dir).is_ok()
+            && std::fs::write(dir.join("artifact.md"), shared["artifact"].as_str().unwrap_or("")).is_ok()
+            && std::fs::write(dir.join("item.json"), item).is_ok()
+    }
+
     /// Into the trash, where it can be got back from by hand.
     pub fn delete(&self, item: &str) -> Result<(), String> {
         let id = parse(item);
@@ -344,7 +374,7 @@ fn link(id: &str) -> String {
 }
 
 /// An id from itself or its link; no slashes or dots, so it stays a folder in the root.
-fn parse(item: &str) -> String {
+pub fn parse(item: &str) -> String {
     item.trim().trim_start_matches("zero://later/").chars().filter(|c| c.is_ascii_alphanumeric()).collect()
 }
 

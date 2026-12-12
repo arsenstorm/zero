@@ -284,6 +284,59 @@ impl Pads {
         Ok(self.pad(&id, &file, &text))
     }
 
+    /// Every pad's id.
+    pub fn ids(&self) -> Vec<String> {
+        self.index.lock().unwrap().keys().cloned().collect()
+    }
+
+    /// A pad as every machine has it (shared.rs): its file, text and workspace. None once it's gone.
+    pub fn shared_form(&self, id: &str) -> Option<serde_json::Value> {
+        let (file, text) = self.load(id).ok()?;
+        let workspace = self.workspaces.lock().unwrap().get(id).cloned().unwrap_or_default();
+        Some(serde_json::json!({"file": file, "text": text, "workspace": workspace}))
+    }
+
+    /// A pad as another machine wrote it, made so here under its id: at its file (inside the scratchpads alone, no
+    /// hidden name), with its text and workspace; None, into the trash. Whether anything changed.
+    // ponytail: last writer wins per pad; two machines editing one pad at once keep the later whole.
+    pub fn adopt(&self, id: &str, shared: Option<&serde_json::Value>) -> bool {
+        let Some(shared) = shared else {
+            return self.index.lock().unwrap().contains_key(id) && self.delete(id).is_ok();
+        };
+        if crate::short_id(id).is_err() || self.shared_form(id).as_ref() == Some(shared) {
+            return false;
+        }
+        let (file, text) = (shared["file"].as_str().unwrap_or(""), shared["text"].as_str().unwrap_or(""));
+        let (Ok(folder), Ok(title)) = (clean_folder(&folder_of(file)), clean_title(&title_of(file))) else { return false };
+        if join(&folder, &title) != file {
+            return false;
+        }
+        let here = self.index.lock().unwrap().get(id).cloned();
+        match here {
+            Some(from) if from != file => {
+                if std::fs::create_dir_all(self.root.join(&folder)).is_err() || self.relocate(id, &from, file.to_string()).is_err() {
+                    return false;
+                }
+            }
+            Some(_) => {}
+            None => {
+                let files = self.files.lock().unwrap();
+                if self.root.join(file).exists() || std::fs::create_dir_all(self.root.join(&folder)).is_err() {
+                    return false;
+                }
+                if std::fs::write(self.root.join(file), text).is_err() {
+                    return false;
+                }
+                self.index.lock().unwrap().insert(id.into(), file.into());
+                drop(files);
+                self.save_index();
+            }
+        }
+        let _ = self.store(id, file, text);
+        self.set_workspace(id, shared["workspace"].as_str().unwrap_or(""));
+        true
+    }
+
     /// Into the scratchpads' .trash folder, not away: a pad is the user's writing.
     pub fn delete(&self, pad: &str) -> Result<(), String> {
         let (id, _) = parse_link(pad);
