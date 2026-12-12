@@ -160,6 +160,8 @@ pub struct Daemon {
     saved: Mutex<HashSet<String>>,
     seen: Mutex<HashMap<String, (String, i64)>>,
     pub workspaces: crate::workspaces::Workspaces,
+    /// What every paired machine shares (shared.rs): the workspaces' store writes into it.
+    pub shared: Arc<crate::shared::Shared>,
     /// The MCP servers set up in Zero, each task's CLI given its workspace's as it starts.
     pub mcp_servers: crate::mcp_servers::McpServers,
     /// Sign-ins to MCP servers tasks' CLIs say need one (mcp_auth.rs).
@@ -465,6 +467,7 @@ impl Daemon {
                 Err(error) => eprintln!("zerod: skipped {}: {error}", dir.display()),
             }
         }
+        let shared = Arc::new(crate::shared::Shared::open(home));
         let daemon = Arc::new_cyclic(|me| Daemon {
             home: home.into(),
             sessions: Mutex::new(sessions),
@@ -508,7 +511,8 @@ impl Daemon {
             no_sandbox: Default::default(),
             signed_out: Mutex::default(),
             endings: Default::default(),
-            workspaces: crate::workspaces::Workspaces::open(home),
+            workspaces: crate::workspaces::Workspaces::open_with(home, shared.clone()),
+            shared,
             mcp_servers: crate::mcp_servers::McpServers::open(home),
             mcp_auth: {
                 let auth = crate::mcp_auth::McpAuth::new(crate::mcp_auth::runner());

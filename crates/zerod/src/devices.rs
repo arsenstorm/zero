@@ -498,7 +498,8 @@ fn hide_values(server: Option<&mut Value>) {
 use Level::{Never, Owner, Watch, Work};
 
 /// What only another Mac's zerod asks, over its link to this one (tunnel::peer_op): no device's, and never the socket's.
-pub const PEER_OPS: &[&str] = &["peerHello", "peerSignIns", "peerPushToken", "peerMoveBegin", "peerMovePart", "peerMoveFinish"];
+pub const PEER_OPS: &[&str] =
+    &["peerHello", "peerSignIns", "peerState", "peerPushToken", "peerMoveBegin", "peerMovePart", "peerMoveFinish"];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
 /// fails when an op is answered but missing here.

@@ -80,6 +80,7 @@ pub mod seatbelt;
 pub mod self_check;
 pub mod server;
 pub mod session;
+pub mod shared;
 pub mod signins;
 pub mod snapshots;
 pub mod storage;

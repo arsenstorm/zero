@@ -55,7 +55,13 @@ impl Mac {
 }
 
 pub(crate) async fn mac(name: &str) -> Mac {
+    mac_with(name, |_| {}).await
+}
+
+/// The same, `before` given its home before its zerod opens it (files an older build left there).
+pub(crate) async fn mac_with(name: &str, before: impl FnOnce(&Path)) -> Mac {
     let home = temp_dir(name);
+    before(&home);
     let (socket, zerod) = zerod_at(&home).await;
     let key = Key::random();
     let keys = zerod::tunnel::Keys { key: base64(&key.bytes()), token: "t".into(), mac: name.into(), relay: String::new() };

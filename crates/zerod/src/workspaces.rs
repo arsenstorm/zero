@@ -2,15 +2,25 @@
 //! sidebar; a task belongs to the workspace it was started in (or moved to), else to Zero, the workspace that is always
 //! there. A worker is its lead's. Switching workspaces
 //! in the app changes what is shown, nothing about what runs: zerod runs every workspace's sessions alike.
-//! Kept in workspaces.json in zerod's home.
+//! Kept in workspaces.json in zerod's home, a projection of the state every paired machine shares (shared.rs): each
+//! workspace's record, their order and each one's Manual sort, one key each.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::shared::Shared;
 
 /// The workspace that is always there, and the one a task is in when nothing says otherwise.
 pub const DEFAULT: &str = "zero";
+
+/// The shared keys: `workspace/<id>` its record (no tasks), `workspace-tasks/<id>` its Manual sort with every id as
+/// the other machines know it (`<id>@<machine>`), and the order.
+const RECORD: &str = "workspace/";
+const TASKS: &str = "workspace-tasks/";
+const ORDER: &str = "workspaces/order";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -48,16 +58,97 @@ impl Workspace {
 pub struct Workspaces {
     file: PathBuf,
     list: Mutex<Vec<Workspace>>,
+    shared: Arc<Shared>,
+}
+
+fn record(workspace: &Workspace) -> Value {
+    json!(Workspace { tasks: vec![], ..workspace.clone() })
+}
+
+/// A Manual sort as every machine knows it: this machine's own tasks suffixed with its short id, `here`.
+fn global(tasks: &[String], here: &str) -> Vec<String> {
+    tasks.iter().map(|t| if t.contains('@') { t.clone() } else { format!("{t}@{here}") }).collect()
+}
+
+/// And back: this machine's own as their bare ids.
+fn local(tasks: Vec<String>, here: &str) -> Vec<String> {
+    let mine = format!("@{here}");
+    tasks.into_iter().map(|t| t.strip_suffix(&mine).map(str::to_string).unwrap_or(t)).collect()
 }
 
 impl Workspaces {
     pub fn open(home: &Path) -> Workspaces {
+        Workspaces::open_with(home, Arc::new(Shared::open(home)))
+    }
+
+    pub fn open_with(home: &Path, shared: Arc<Shared>) -> Workspaces {
         let file = home.join("workspaces.json");
         let mut list: Vec<Workspace> = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         if !list.iter().any(|w| w.id == DEFAULT) {
             list.insert(0, Workspace::zero())
         }
-        Workspaces { file, list: Mutex::new(list) }
+        let workspaces = Workspaces { file, list: Mutex::new(list), shared };
+        workspaces.import(None);
+        workspaces
+    }
+
+    /// What this machine's file holds that the shared state never had (the first sync's union, an older build's new
+    /// workspace) written into it, then the file made its projection again. Only keys never written: a key the state
+    /// has, deleted or changed elsewhere, is never stamped again from a file that may be behind it. A Manual sort
+    /// waits for `here`, this machine's short id.
+    pub fn import(&self, here: Option<&str>) {
+        for workspace in self.list() {
+            let key = format!("{RECORD}{}", workspace.id);
+            if !self.shared.knows(&key) {
+                let _ = self.shared.write(&key, Some(record(&workspace)));
+            }
+            let tasks = format!("{TASKS}{}", workspace.id);
+            if let Some(here) = here
+                && !workspace.tasks.is_empty()
+                && !self.shared.knows(&tasks)
+            {
+                let _ = self.shared.write(&tasks, Some(json!(global(&workspace.tasks, here))));
+            }
+        }
+        if !self.shared.knows(ORDER) {
+            let _ = self.shared.write(ORDER, Some(json!(self.list().iter().map(|w| &w.id).collect::<Vec<_>>())));
+        }
+        self.project(here);
+    }
+
+    /// The file made what the shared state says: the workspaces in its order (any it leaves out after, by id), each
+    /// one's Manual sort as this machine names its tasks. Zero always there.
+    pub fn project(&self, here: Option<&str>) {
+        let mut records: Vec<Workspace> =
+            self.shared.under(RECORD).into_iter().filter_map(|(_, value, _)| serde_json::from_value(value).ok()).collect();
+        records.sort_by(|a, b| a.id.cmp(&b.id));
+        let order: Vec<String> = self.shared.get(ORDER).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        let mut projected = vec![];
+        for id in order {
+            if let Some(i) = records.iter().position(|w| w.id == id) {
+                projected.push(records.remove(i))
+            }
+        }
+        projected.extend(records);
+        if !projected.iter().any(|w| w.id == DEFAULT) {
+            projected.insert(0, Workspace::zero())
+        }
+        let mut list = self.list.lock().unwrap();
+        for workspace in projected.iter_mut() {
+            let shared = here.and_then(|here| {
+                let tasks = self.shared.get(&format!("{TASKS}{}", workspace.id))?;
+                Some(local(serde_json::from_value(tasks).ok()?, here))
+            });
+            let kept = || list.iter().find(|w| w.id == workspace.id).map(|w| w.tasks.clone()).unwrap_or_default();
+            workspace.tasks = shared.unwrap_or_else(kept);
+        }
+        if *list != projected && self.keep(&projected).is_ok() {
+            *list = projected
+        }
+    }
+
+    fn share_order(&self, list: &[Workspace]) -> Result<(), String> {
+        self.shared.write(ORDER, Some(json!(list.iter().map(|w| &w.id).collect::<Vec<_>>())))
     }
 
     /// In the user's order: Zero first and the others as made, until they're put in another.
@@ -106,18 +197,24 @@ impl Workspaces {
         if workspace.id == DEFAULT {
             workspace.name = "Zero".into()
         }
-        match list.iter_mut().position(|w| w.id == workspace.id) {
+        let added = match list.iter_mut().position(|w| w.id == workspace.id) {
             // Its tasks' order is `arrange`'s alone: a save (its name, its glyph) keeps it, whatever the page sent.
             Some(i) => {
                 workspace.tasks = std::mem::take(&mut list[i].tasks);
-                list[i] = workspace.clone()
+                list[i] = workspace.clone();
+                false
             }
             None => {
                 workspace.tasks = vec![];
-                list.push(workspace.clone())
+                list.push(workspace.clone());
+                true
             }
-        }
+        };
         self.keep(&list)?;
+        self.shared.write(&format!("{RECORD}{}", workspace.id), Some(record(&workspace)))?;
+        if added {
+            self.share_order(&list)?;
+        }
         Ok(workspace)
     }
 
@@ -137,11 +234,13 @@ impl Workspaces {
         ordered.extend(rest);
         self.keep(&ordered)?;
         *list = ordered.clone();
+        self.share_order(&ordered)?;
         Ok(ordered)
     }
 
-    /// A workspace's tasks in the user's order, replaced whole by `tasks` (each once, as given).
-    pub fn arrange(&self, id: &str, tasks: Vec<String>) -> Result<(), String> {
+    /// A workspace's tasks in the user's order, replaced whole by `tasks` (each once, as given), and shared once this
+    /// machine has its short id, `here`, to name its own tasks to the others by (`import` shares it then).
+    pub fn arrange(&self, id: &str, tasks: Vec<String>, here: Option<&str>) -> Result<(), String> {
         let mut list = self.list.lock().unwrap();
         let mut arranged = list.clone();
         let workspace = arranged.iter_mut().find(|w| w.id == id).ok_or_else(|| format!("No workspace {id}"))?;
@@ -152,8 +251,12 @@ impl Workspaces {
             }
         }
         self.keep(&arranged)?;
+        let tasks = arranged.iter().find(|w| w.id == id).map(|w| w.tasks.clone()).unwrap_or_default();
         *list = arranged;
-        Ok(())
+        match here {
+            Some(here) => self.shared.write(&format!("{TASKS}{id}"), Some(json!(global(&tasks, here)))),
+            None => Ok(()),
+        }
     }
 
     /// Removes a workspace; its tasks are Zero's again (they keep no record of it). Zero stays.
@@ -167,7 +270,8 @@ impl Workspaces {
         if list.len() == before {
             return Err(format!("No workspace {id}"));
         }
-        self.keep(&list)
+        self.keep(&list)?;
+        self.shared.write(&format!("{RECORD}{id}"), None)
     }
 
     pub fn exists(&self, id: &str) -> bool {

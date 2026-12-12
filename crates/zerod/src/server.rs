@@ -1159,8 +1159,11 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "arrangeTasks" => {
             let workspace = request.workspace_id().ok_or("Which workspace?")?;
             let sessions = request.sessions.clone().ok_or("Which tasks, in which order?")?;
-            let known = sessions.into_iter().filter(|id| daemon.get(id).is_some()).collect();
-            daemon.workspaces.arrange(&workspace, known)?;
+            // Another machine's tasks too, by their ids here (federation.rs): one order on every machine.
+            let mirrored: std::collections::HashSet<String> =
+                crate::federation::list(zerod).into_iter().filter_map(|s| s["id"].as_str().map(str::to_string)).collect();
+            let known = sessions.into_iter().filter(|id| daemon.get(id).is_some() || mirrored.contains(id)).collect();
+            daemon.workspaces.arrange(&workspace, known, crate::shared::here(zerod).as_deref())?;
             let _ = zerod.notices.send("workspaces");
             Ok(Value::Null)
         }

@@ -219,6 +219,8 @@ mod settled;
 #[cfg(unix)]
 mod shared_signins;
 #[cfg(unix)]
+mod shared_state;
+#[cfg(unix)]
 mod signins;
 #[cfg(unix)]
 mod snapshots;
