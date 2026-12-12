@@ -118,6 +118,18 @@ async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         Some("mcp") => mcp_ask(daemon, &args, &conversation, agent, ttl)?,
         _ => ask_of(&args, &conversation, agent, ttl)?,
     };
+    // `zero run --on <machine>`: its card made on that linked machine, which runs it; a worker's goes to its lead.
+    if let Some((key, machine)) = crate::federation::machine_named(zerod, args["on"].as_str().unwrap_or(""))? {
+        if ask.kind != crate::ask::AskKind::Run {
+            return Err("Only a run goes to another machine (zero run --on)".into());
+        }
+        ask.cwd = args["cwd"].as_str().map(String::from);
+        ask.body = format!("{} (On {machine}: it asks with zero run --on \"{machine}\".)", ask.body);
+        if let Some(told) = zerod.inbox.pass_up(&ask) {
+            return Ok(json!({"passed": told}));
+        }
+        return crate::federation::run_on(zerod, &key, &conversation, &args).await;
+    }
     // A tool call returns at once, so nothing waits on the answer: it goes to the task as a message, as `--async`'s.
     if ask.kind != crate::ask::AskKind::Note {
         ask.waits = Some(false)

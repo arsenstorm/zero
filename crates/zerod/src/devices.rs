@@ -513,6 +513,8 @@ pub const PEER_OPS: &[&str] = &[
     // A task's words for a task on the other machine, and its turn's end told back (federation.rs).
     "peerAgent",
     "peerEnded",
+    // What came of a run a task asked for on the other machine (`zero run --on`), back to it.
+    "peerAnswer",
 ];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)

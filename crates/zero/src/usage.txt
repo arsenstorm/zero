@@ -10,9 +10,11 @@ usage:
                left out, the card shows your words just before the ask
                an option ending with "…" asks the user for text; the answer is then "label: text"
   zero approve "what you want to do" [--body "details"] [--code 'command or snippet']   (Yes / Reject / Something else…)
-  zero run     'command' --why "what you need the output for" [--cwd DIR] [--title T]
+  zero run     'command' --why "what you need the output for" [--cwd DIR] [--title T] [--on MACHINE]
                runs on the user's Mac, outside the task's limits, after they press Run on that Mac; each run is
                asked; the command is shown whole (1000 characters at most: put more in a script file)
+               --on: runs on that linked machine instead (zero tasks names them), in --cwd there, else its home
+               folder; never waits: what came of it reaches you as a message
                from a worker (a task under a lead), ask, approve and run go to its lead as its messages, not
                to the user: Zero says so (exit code 5: nothing answered or run), and the answer comes as a message
   zero note    "where you are now" [--waiting] [--needs "what the user should do, when they can"]

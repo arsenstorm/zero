@@ -67,8 +67,9 @@ fn texts(mac: &Mac, id: &str) -> String {
     said.chain(mac.zerod.daemon.waiting_words(id).into_iter().map(|q| q.text)).collect::<Vec<_>>().join("\n")
 }
 
+/// Until `id` heard `words`, for up to 30 seconds: a run's output comes from a shell of its own, slow on a busy Mac.
 async fn until_said(mac: &Mac, id: &str, words: &str) -> String {
-    for _ in 0..250 {
+    for _ in 0..1500 {
         let said = texts(mac, id);
         if said.contains(words) {
             return said;
@@ -184,4 +185,31 @@ async fn a_name_on_both_machines_is_the_task_here_to_a_waiter_here() {
     assert!(!texts(&a, &lead).contains("Reviewed the other one."), "B's Reviewer woke A's waiter on its own: {}", texts(&a, &lead));
     turn(&a, &here, 1, "Reviewed it.").await;
     until_said(&a, &lead, "Reviewed it.").await;
+}
+
+#[tokio::test]
+async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_output_back_to_the_task() {
+    use zerod::run_rules::{Rule, RunRules};
+    let (a, b, _links) = linked_pair("cross-run").await;
+    let lead = named(&a, "Lead").await;
+    // B's rules would run `echo` unasked: a run from another machine's task always waits for the user.
+    zerod::server::review_runs(&b.zerod.daemon, &b.zerod.inbox, &b.zerod.integrations);
+    b.zerod.integrations.set_run_rules(RunRules { ask: vec![], run: vec![Rule { words: "echo".into(), workspace: None }] }).unwrap();
+    let (a_agents, a_inside) = agents(&a).await;
+    *a_inside.lock().unwrap() = lead.clone();
+    let run =
+        |on: &str| json!({"op": "agentAsk", "args": {"tool": "run", "command": "echo hi from b", "why": "To see it run there.", "on": on}});
+    let nowhere = call(&a_agents, run("Nowhere")).await;
+    assert!(nowhere.as_ref().is_err_and(|e| e.contains("Nowhere")), "{nowhere:?}");
+    let asked = call(&a_agents, run(&format!("mac {}", b.short()))).await.expect("a run on B");
+    let id = asked["id"].as_str().unwrap().to_string();
+    let (bare, at) = id.split_once('@').expect("its id says its machine");
+    assert_eq!(at, b.short());
+    let card = b.zerod.inbox.ask(bare).expect("the card is B's");
+    assert_eq!(card.state, zerod::ask::AskState::Waiting, "never run by B's rules");
+    assert_eq!(card.agent.label.as_deref(), Some(format!("Lead on Mac {}", a.short()).as_str()));
+    assert_eq!(card.cwd.as_deref(), Some(b.zerod.daemon.user_folder().to_str().unwrap()), "B's own folder, not A's");
+    // Answered on A, as from any device: B runs it, and the task on A hears how it went.
+    call(&a.socket, json!({"op": "choose", "ask": id, "option": 0})).await.expect("answered from A");
+    until_said(&a, &lead, "hi from b").await;
 }

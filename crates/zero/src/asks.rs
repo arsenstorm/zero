@@ -166,6 +166,23 @@ pub fn run() -> ! {
     let why = flag("why").or_else(|| flag("body"));
     let Some(why) = why else { fail("zero run needs --why: say what you need the output for, so the user knows what they are running") };
     short_detail(Some(&why), "why");
+    // On another linked machine: its card made there, answered from any device, what came of it given to this task as
+    // a message (as --async). Its folder there: --cwd, else that machine's home folder.
+    if let Some(on) = flag("on") {
+        let args = json!({"tool": "run", "command": shell, "why": why, "cwd": flag("cwd"), "on": on});
+        let made = wire::zerod("agentAsk", json!({"session": crate::tasks::target_session(), "args": args}));
+        match (made["passed"].as_str(), made["id"].as_str()) {
+            (Some(told), _) => {
+                println!("{told}");
+                std::process::exit(5)
+            }
+            (None, Some(id)) => {
+                println!("{id}: asked on {}; what comes of it reaches you as a message", made["on"].as_str().unwrap_or(&on))
+            }
+            _ => fail("zero: zerod asked nothing"),
+        }
+        std::process::exit(0)
+    }
     let folder = flag("cwd").unwrap_or_else(|| std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned());
     let title = flag("title").or_else(|| flag("ticket")).unwrap_or_else(|| "Run a command".into());
     let options = ["Run", "Reject", "Something else…"].map(String::from);

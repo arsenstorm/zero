@@ -969,6 +969,7 @@ fn the_rest_of_the_commands_against_zerod() {
         }
         let result = match op {
             "schedule" => json!({"id": "s2", "at": request["at"]}),
+            "agentAsk" if request["args"]["tool"] == "run" => json!({"id": "a1@0badf00d", "on": "Lab Mac"}),
             "subscribe" => return vec![json!({"event": "sessions"}), json!({"event": "board", "rows": [{"id": "x"}]}), json!("<close>")],
             _ => results.get(op).cloned().unwrap_or(Value::Null),
         };
@@ -982,6 +983,12 @@ fn the_rest_of_the_commands_against_zerod() {
             "Login 01a2000000000002 done:\nMerged.\n",
         ),
         (&["unpause"], &[json!({"op": "unpause", "sessions": []})], "zero: nothing to unpause\n"),
+        (
+            &["run", "ssh lab uptime", "--why", "To see the lab is up.", "--on", "lab"],
+            &[json!({"op": "agentAsk", "session": "01a2000000000001",
+                "args": {"tool": "run", "command": "ssh lab uptime", "why": "To see the lab is up.", "cwd": null, "on": "lab"}})],
+            "a1@0badf00d: asked on Lab Mac; what comes of it reaches you as a message\n",
+        ),
         (
             &["mcp", "list"],
             &[json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "mcp_list"}})],

@@ -144,6 +144,8 @@ pub struct Inbox {
     mcp: std::sync::OnceLock<McpApply>,
     /// What an approved move does (moving.rs).
     mover: std::sync::OnceLock<McpApply>,
+    /// Where an ask's outcome goes when its task is on another machine (federation.rs): given once.
+    elsewhere: std::sync::OnceLock<Elsewhere>,
     /// Gives a worker's words to its live lead (server.rs): given once.
     to_lead: std::sync::OnceLock<ToLead>,
     /// Decides a run before any card: the user's rules, then Zero's reviewer (server.rs): given once.
@@ -173,6 +175,9 @@ pub type ToLead = Box<dyn Fn(&AgentIdentity, &str) -> Option<String> + Send + Sy
 
 /// Keeps and gives out the MCP server of an ask the user approved (`zero mcp add`): what its task is told of it.
 pub type McpApply = Arc<dyn Fn(Ask) -> Fut<'static, Result<String, String>> + Send + Sync>;
+
+/// Gives the outcome of an ask made here for a task on a linked machine (`Ask::origin`) to that task, over the link.
+pub type Elsewhere = Arc<dyn Fn(Ask, String) -> Fut<'static, Result<(), String>> + Send + Sync>;
 
 /// Whether an agent is a worker, given once by whoever holds the daemon (server.rs).
 pub type WorkerTest = Box<dyn Fn(&AgentIdentity) -> bool + Send + Sync>;
@@ -209,6 +214,7 @@ impl Inbox {
             conversations: std::sync::OnceLock::new(),
             mcp: std::sync::OnceLock::new(),
             mover: std::sync::OnceLock::new(),
+            elsewhere: std::sync::OnceLock::new(),
             to_lead: std::sync::OnceLock::new(),
             reviews: std::sync::OnceLock::new(),
         });
@@ -237,9 +243,25 @@ impl Inbox {
         self.ask(&made.id).unwrap_or(made)
     }
 
+    /// A run a task on a linked machine asked for here (`zero run --on`): a card, never decided by the rules or the
+    /// reviewer, its outcome going back to that task (`origin`, `deliver_elsewhere`).
+    pub fn create_elsewhere(&self, ask: Ask, origin: serde_json::Value) -> Ask {
+        let made = self.create_with(ask, false, false, Review::None);
+        self.update(&made.id, |a| {
+            a.origin = Some(origin.clone());
+            true
+        });
+        self.ask(&made.id).unwrap_or(made)
+    }
+
     /// What an approved move does: given once.
     pub fn on_move(&self, apply: McpApply) {
         let _ = self.mover.set(apply);
+    }
+
+    /// Where an ask's outcome goes when its task is on another machine: given once.
+    pub fn deliver_elsewhere(&self, deliver: Elsewhere) {
+        let _ = self.elsewhere.set(deliver);
     }
 
     /// What an approved MCP server ask does: given once.
@@ -677,6 +699,7 @@ impl Inbox {
         ask.done_check = false;
         ask.mcp_made = false;
         ask.moving = None;
+        ask.origin = None;
         ask.askpass = None;
         ask.security = security;
         // Nor a run's answer: only the user's, given after it was made, or zerod's own review's (Inbox::review). Nor its
@@ -1390,6 +1413,20 @@ impl Inbox {
             true
         });
         let (me, id, name) = (self.me.clone(), id.to_string(), ask.agent.name.clone());
+        // A task on another machine: told over the link (Ask::origin).
+        if ask.origin.is_some() {
+            let Some(deliver) = self.elsewhere.get().cloned() else { return };
+            tokio::spawn(async move {
+                let delivered = deliver(ask, text).await.is_ok();
+                if let Some(inbox) = me.upgrade() {
+                    inbox.update(&id, |a| {
+                        a.delivery = Some(if delivered { Delivery::Delivered } else { Delivery::Failed });
+                        true
+                    });
+                }
+            });
+            return;
+        }
         tokio::spawn(async move {
             let Some(inbox) = me.upgrade() else { return };
             let outcome = inbox.reach(&name, &text).await;

@@ -1037,6 +1037,42 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             let held = zerod.daemon.notify_and_start(&id, &from, &format!("{name} on {machine}: {text}")).await?;
             Ok(held.map_or(Value::Null, |why| json!({"held": why})))
         }
+        // `zero run --on` here: a card for the user, never run by this machine's rules or reviewer, in a folder of this
+        // machine's; what comes of it goes back to the task (answer_peer).
+        "agentAsk" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("From which task?")?;
+            let asked = &args["args"];
+            if asked["tool"] != "run" {
+                return Err("Only a run is asked for a task on another machine (zero run --on)".into());
+            }
+            let text = |field: &str| asked[field].as_str().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
+            let here = crate::server::own_name(zerod);
+            let cwd = match text("cwd") {
+                Some(cwd) if std::path::Path::new(&cwd).is_dir() => cwd,
+                Some(cwd) => return Err(format!("{cwd} isn't a folder on {here}")),
+                None => zerod.daemon.user_folder().to_string_lossy().into_owned(),
+            };
+            let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
+            let name = args["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(task);
+            let from = format!("{task}@{}", short(key));
+            let agent = crate::ask::AgentIdentity {
+                name: format!("zerod-{from}"),
+                host: machine.clone(),
+                label: Some(format!("{name} on {machine}")),
+                reference: Some(from),
+                ..Default::default()
+            };
+            let ttl = crate::server::Settings::load(zerod.daemon.home()).ttl.unwrap_or(3600);
+            let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Run, "Run a command", agent, ttl);
+            ask.body = text("why").ok_or("A run says why: what you need its output for, so the user knows what they're running")?;
+            ask.command = Some(text("command").ok_or("Run what? command")?);
+            ask.cwd = Some(cwd);
+            ask.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
+            ask.waits = Some(false);
+            zerod.inbox.admit(&mut ask)?;
+            let made = zerod.inbox.create_elsewhere(ask, json!({"device": key, "task": task}));
+            Ok(json!({"id": made.id}))
+        }
         other => Err(format!("{other} isn't made for a task on another machine yet: make it on that machine")),
     }
 }
@@ -1056,7 +1092,16 @@ pub fn agents_across(zerod: &Zerod) {
             });
         }
     };
-    zerod.daemon.know_elsewhere(Box::new(ended), Box::new(move |on| waits_elsewhere(&known, on)))
+    zerod.daemon.know_elsewhere(Box::new(ended), Box::new(move |on| waits_elsewhere(&known, on)));
+    // What comes of a run asked for here by a task on another machine: back to it, over the link.
+    let delivering = zerod.clone();
+    zerod.inbox.deliver_elsewhere(Arc::new(move |ask, text| {
+        let zerod = delivering.clone();
+        Box::pin(async move {
+            let key = ask.origin.as_ref().and_then(|o| o["device"].as_str()).ok_or("No machine to tell")?.to_string();
+            ask_peer(&zerod, &key, "peerAnswer", json!({"ask": ask.id, "text": text}), Duration::from_secs(30)).await.map(|_| ())
+        })
+    }));
 }
 
 /// Whether a task on a linked machine, as this one last heard of its tasks, is `on`: by its id, suffixed with its
@@ -1084,5 +1129,67 @@ pub(crate) fn ended_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value
     let (id, name) = (format!("{task}@{}", short(key)), format!("{label} on {machine}"));
     let what = args["what"].as_str().unwrap_or("ended its turn");
     zerod.daemon.wake_waiting_elsewhere(&id, label, &name, what, args["quiet"] == true, args["waits"].as_str());
+    Ok(Value::Null)
+}
+
+/// The linked machine `on` names (its name, key or short id), for `zero run --on`: none when it names nothing, or this
+/// machine itself.
+pub fn machine_named(zerod: &Zerod, on: &str) -> Result<Option<(String, String)>, String> {
+    let on = on.trim();
+    if on.is_empty() || on.eq_ignore_ascii_case(&crate::server::own_name(zerod)) {
+        return Ok(None);
+    }
+    let device = crate::moving::machine(zerod, on)?;
+    if !crate::moving::paired(&device) {
+        return Err(format!("{} isn't a machine paired zerod to zerod", device.name));
+    }
+    Ok(Some((device.key, device.name)))
+}
+
+/// `zero run --on` for `conversation`'s task: its card made on the linked machine `key` (peerAgent agentAsk), the
+/// card's id suffixed with that machine's, and kept, so what comes of it reaches this task (answer_peer).
+pub async fn run_on(zerod: &Zerod, key: &str, conversation: &Conversation, args: &Value) -> Result<Value, String> {
+    let mut asked = args.clone();
+    if let Some(fields) = asked.as_object_mut() {
+        fields.remove("on");
+    }
+    let request = json!({"op": "agentAsk", "task": conversation.id, "name": crate::bridge::label(conversation), "args": asked});
+    let made = ask_peer(zerod, key, "peerAgent", request, AGENT_WAIT).await?;
+    let id = made["id"].as_str().ok_or("The other machine made no card")?;
+    asked_elsewhere(zerod, |asked| {
+        asked.insert(format!("{}:{id}", short(key)), json!(conversation.id));
+    })?;
+    Ok(json!({"id": format!("{id}@{}", short(key)), "on": named(zerod, key)}))
+}
+
+/// The runs this machine's tasks asked for on others (`{"<machine>:<ask>": task}`), changed by `change`: kept on disk,
+/// as a run's outcome may come after a restart.
+fn asked_elsewhere(
+    zerod: &Zerod, change: impl FnOnce(&mut serde_json::Map<String, Value>),
+) -> Result<serde_json::Map<String, Value>, String> {
+    let path = zerod.daemon.home().join("asked-elsewhere.json");
+    let mut all: serde_json::Map<String, Value> =
+        std::fs::read(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+    let before = all.clone();
+    change(&mut all);
+    if all != before {
+        let partial = path.with_extension("partial");
+        std::fs::write(&partial, Value::Object(all.clone()).to_string())
+            .and_then(|_| std::fs::rename(&partial, &path))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(all)
+}
+
+/// What came of a run a task here asked for on the linked machine `key` (peerAnswer): told the task as Zero's words,
+/// for a run this machine asked for there alone.
+pub(crate) async fn answer_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return Err("No such device".into());
+    }
+    let asked = format!("{}:{}", short(key), args["ask"].as_str().unwrap_or(""));
+    let task = asked_elsewhere(zerod, |_| {})?.get(&asked).and_then(Value::as_str).map(String::from).ok_or("No such ask")?;
+    let text = args["text"].as_str().ok_or("Answer with text")?;
+    zerod.daemon.notify_and_start(&task, "zero", text).await?;
     Ok(Value::Null)
 }

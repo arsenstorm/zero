@@ -39,7 +39,7 @@ struct Folder {
 /// `args.path` (else the same place under the home folder there).
 /// A machine a task may move to or from: paired zerod to zerod (it shares sign-ins already). No trust switch: every
 /// device is at one level (the user, 2026-12-05). Security note: such a machine gets the task's MCP values.
-fn paired(device: &crate::devices::Device) -> bool {
+pub(crate) fn paired(device: &crate::devices::Device) -> bool {
     device.kind == crate::devices::Kind::Mac && device.mac.is_some()
 }
 
@@ -109,7 +109,7 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
 }
 
 /// The linked machine `to` names: by its key, its short id or its name.
-fn machine(zerod: &Zerod, to: &str) -> Result<crate::devices::Device, String> {
+pub(crate) fn machine(zerod: &Zerod, to: &str) -> Result<crate::devices::Device, String> {
     if to.is_empty() {
         return Err("Move it to which machine?".into());
     }

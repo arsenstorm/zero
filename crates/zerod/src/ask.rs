@@ -195,6 +195,10 @@ pub struct Ask {
     /// Set by zerod alone (Inbox::create_move), never taken from a client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<serde_json::Value>,
+    /// A run a task on a linked machine asked for here (`zero run --on`): `{device, task}`, that machine's key and the
+    /// task's id there. Its outcome goes back over their link (federation.rs). Set by zerod alone, never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<serde_json::Value>,
     /// Zero's own word of a change to who reaches this machine or what it holds (a device added or removed, the Secret
     /// Key set or read, a sign-up for an account, a key or an MCP server saved by a device): never rewritten by the
     /// note after it, and kept past the inbox's day until someone dismisses it. Set by zerod alone, never taken from a
@@ -314,6 +318,7 @@ impl Ask {
             replies: vec![],
             mcp: None,
             moving: None,
+            origin: None,
         }
     }
 

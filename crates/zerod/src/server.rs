@@ -28,6 +28,7 @@ use crate::model::{Permissions, Provider};
 
 pub(crate) use connection::{AGENT_OPS, next_connection, serve_browser, serve_device};
 pub use connection::{serve, serve_agents};
+pub(crate) use machines::own_name;
 pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
