@@ -55,6 +55,8 @@ pub struct Shared {
     clock: Mutex<(u64, u32)>,
     /// The last change's seq, bumped on each change from here or taken: the links give what changed since.
     changed: tokio::sync::watch::Sender<u64>,
+    /// About how many bytes a part of `batches` holds: 4 MB, well inside one sealed message (noise.rs); less in tests.
+    part: std::sync::atomic::AtomicUsize,
 }
 
 impl Shared {
@@ -66,7 +68,8 @@ impl Shared {
         }
         let clock = file.entries.values().map(|e| (e.wall, e.count)).max().unwrap_or_default();
         file.entries.values_mut().for_each(|e| e.seq = 1);
-        Shared { path, file: Mutex::new(file), clock: Mutex::new(clock), changed: tokio::sync::watch::channel(1).0 }
+        let part = (4 << 20).into();
+        Shared { path, file: Mutex::new(file), clock: Mutex::new(clock), changed: tokio::sync::watch::channel(1).0, part }
     }
 
     pub fn subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
@@ -106,16 +109,16 @@ impl Shared {
     }
 
     /// The entries changed here since `since` (a seq), for the linked machine `to`, none of those it gave: in parts
-    /// of about 4 MB, each well inside one sealed message (noise.rs). The seq they reach.
+    /// of about `part` bytes. The seq they reach.
     pub fn batches(&self, since: u64, to: &str) -> (Vec<Value>, u64) {
-        const PART: usize = 4 << 20;
+        let part = self.part.load(std::sync::atomic::Ordering::Relaxed);
         let file = self.file.lock().unwrap();
         let mut parts = vec![serde_json::Map::new()];
         let mut size = 0;
         for (key, entry) in file.entries.iter().filter(|(_, e)| e.seq > since && e.from.as_deref() != Some(to)) {
             let value = json!(entry);
             let length = key.len() + value.to_string().len();
-            if size + length > PART && size > 0 {
+            if size + length > part && size > 0 {
                 parts.push(serde_json::Map::new());
                 size = 0;
             }
@@ -146,6 +149,11 @@ impl Shared {
             self.changed.send_replace(seq);
         }
         changed
+    }
+
+    /// Parts of about `bytes` (a test's, so a few small pads make several).
+    pub fn set_part(&self, bytes: usize) {
+        self.part.store(bytes, std::sync::atomic::Ordering::Relaxed)
     }
 
     fn tick(&self) -> (u64, u32) {

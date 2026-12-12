@@ -617,3 +617,15 @@ fn a_claude_login_is_read_as_security_prints_it() {
     assert_eq!(answer(None, b""), Err(Unread::NotNow), "it didn't run or was killed");
     assert_eq!(answer(Some(0), &[0xff, 0xfe]), Ok(None), "not text: nothing");
 }
+
+#[tokio::test]
+async fn an_older_answer_never_makes_a_sign_in_taken_from_a_mac_new_to_it() {
+    let ((a, _), (b, _)) = (machine("shared-race-a").await, machine("shared-race-b").await);
+    keep(&b, signin(Provider::Claude, Kind::ApiKey, "Console key", None), Some("sk-race"));
+    let mut given = b.zerod.daemon.signins.shared();
+    assert!(a.zerod.daemon.signins.take_shared("mac-b", &given));
+    // An answer B gave before, come late over the other link: B had nothing then.
+    (given["has"], given["signins"]) = (json!([]), json!([]));
+    a.zerod.daemon.signins.take_shared("mac-b", &given);
+    assert!(a.zerod.daemon.signins.shares_for(Some("mac-b")).is_empty(), "B's own key told B as new");
+}

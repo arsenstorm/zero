@@ -392,23 +392,25 @@ async fn an_edit_made_outside_zero_survives_an_unrelated_sync() {
 }
 
 #[tokio::test]
-async fn large_pads_cross_whole_and_a_later_change_sends_only_itself() {
+async fn pads_cross_whole_in_parts_and_a_later_change_sends_only_itself() {
     let (a, b) = (mac("shared-large-a").await, mac("shared-large-b").await);
-    pair(&a, &b);
-    let (_plug, from_b) = super::federation::counted(&a, &b);
-    // Over 4 MB in all: more than one part (Shared::batches).
-    let text = "word ".repeat(430_000);
+    // Parts of 50 KB: three pads of 40 KB take three (production's are 4 MB, too slow to fill in a debug build).
+    b.zerod.daemon.shared.set_part(50_000);
+    let text = "word ".repeat(8_000);
     let mut ids = vec![];
-    for title in ["Big one", "Big two"] {
+    for title in ["Big one", "Big two", "Big three"] {
         let made = pad_tool(&b, "create", json!({"title": title, "content": text})).await;
         ids.push(made["id"].as_str().unwrap().to_string());
     }
-    until("A has all of both", || ids.iter().all(|id| a.zerod.pads.read(id, None).is_ok_and(|p| p.content.len() == text.len()))).await;
+    assert!(b.zerod.daemon.shared.batches(0, "a machine").0.len() >= 3, "the first sync goes in parts");
+    pair(&a, &b);
+    let (_plug, from_b) = super::federation::counted(&a, &b);
+    until("A has all of them", || ids.iter().all(|id| a.zerod.pads.read(id, None).is_ok_and(|p| p.content.len() == text.len()))).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let before = from_b.load(std::sync::atomic::Ordering::SeqCst);
     call(&b.socket, json!({"op": "saveLoop", "name": "small", "body": "A small change"})).await.unwrap();
     until("A has the loop", || loop_text(&a, "small").is_some()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let spent = from_b.load(std::sync::atomic::Ordering::SeqCst) - before;
-    assert!(spent < 50_000, "a loop's change sent the pads again: {spent} bytes");
+    assert!(spent < 20_000, "a loop's change sent the pads again: {spent} bytes");
 }
