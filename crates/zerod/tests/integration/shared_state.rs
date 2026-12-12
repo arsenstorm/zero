@@ -804,7 +804,9 @@ async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code(
     // A stand-in claude: what it was asked, and in which home.
     let stand_in = |home: &std::path::Path| {
         let program = home.join("claude");
-        std::fs::write(&program, "#!/bin/sh\necho \"$HOME|$*\" >> \"$HOME/calls.txt\"\n").unwrap();
+        // One that needs a command the user confirms: refused, as Claude Code refuses it without -y.
+        let script = "#!/bin/sh\necho \"$HOME|$*\" >> \"$HOME/calls.txt\"\ncase \"$*\" in *risky@tools*) echo 'it runs a command: confirm it with -y' >&2; exit 1;; esac\n";
+        std::fs::write(&program, script).unwrap();
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         zerod::agent_files::use_claude(home, program);
     };
@@ -818,6 +820,7 @@ async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code(
             }),
             json!({
                 "lint@tools": [{"scope": "user", "installPath": "/Users/a/.claude/plugins/cache/tools/lint"}],
+                "risky@tools": [{"scope": "user", "installPath": "/x"}],
                 "mine@tools": [{"scope": "project", "installPath": "/x"}],
                 "both@tools": [{"scope": "user", "installPath": "/x"}],
             }),
@@ -840,9 +843,15 @@ async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code(
     assert!(!calls().contains("mine@tools"), "a project's plugin stays the project's");
     assert!(!calls().contains("both@tools"), "B has it");
     assert!(!calls().contains("nowhere"), "a folder B doesn't have");
+    // The one that failed told the user, with the CLI's reason, once.
+    let told = || b.zerod.inbox.asks().into_iter().filter(|a| a.title.contains("risky@tools")).collect::<Vec<_>>();
+    until("B's user told", || told().len() == 1).await;
+    assert!(told()[0].body.contains("confirm it with -y"), "{}", told()[0].body);
+    assert!(!b.zerod.inbox.asks().iter().any(|a| a.title.contains("lint@tools")), "an install that worked tells no one");
     let before = calls();
     zerod::agent_files::sync(&b.zerod).await;
     assert_eq!(calls(), before, "tried once");
+    assert_eq!(told().len(), 1, "told once");
     assert!(!a.home.join("calls.txt").exists(), "A has them all");
     assert!(!file(&b, "shared.json").contains("installPath"), "no paths of A's");
     drop(links);

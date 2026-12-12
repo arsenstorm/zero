@@ -109,11 +109,12 @@ pub async fn sync(zerod: &Zerod) {
     let Ok(repos) = scanned else { return };
     fetch(zerod, &home, &index, &repos).await;
     let plugins = zerod.daemon.home().join("agent-plugins.json");
-    let _ = tokio::task::spawn_blocking(move || {
+    let failed = tokio::task::spawn_blocking(move || {
         take_settings(&shared, &home, &settings);
-        take_plugins(&shared, &home, &plugins);
+        take_plugins(&shared, &home, &plugins)
     })
     .await;
+    tell_failed(zerod, failed.unwrap_or_default());
 }
 
 /// While a link is up: a change made with none goes as the next link comes up (shared.rs `ready`).
@@ -657,35 +658,58 @@ fn source_argument(home: &Path, source: &Value) -> Option<String> {
 }
 
 /// The shared marketplaces and plugins this machine lacks, added by Claude Code. Each tried once per entry as it
-/// stands (`agent-plugins.json`), not every minute: one that fails waits for the entry to change.
-fn take_plugins(shared: &crate::shared::Shared, home: &Path, index: &Path) {
+/// stands (`agent-plugins.json`), not every minute: one that fails waits for the entry to change. What failed, each
+/// with Claude Code's reason, for the user (`tell_failed`).
+fn take_plugins(shared: &crate::shared::Shared, home: &Path, index: &Path) -> Vec<(String, String)> {
     let program = CLAUDE.lock().unwrap().get(home).cloned().or_else(|| crate::adapter::program_on(crate::adapter::login_path(), "claude"));
-    let Some(program) = program else { return };
+    let Some(program) = program else { return vec![] };
     let mut tried: BTreeMap<String, Value> = std::fs::read(index).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
-    // Two minutes each: one that hangs (a prompt it waits on) is stopped, never the whole sync held.
-    let run = |args: &[&str]| {
+    let (out, err) = (index.with_extension("out"), index.with_extension("err"));
+    // Two minutes each: one that hangs (a prompt it waits on) is stopped, never the whole sync held. Its output in
+    // files, which a pipe left unread would fill and stop it on.
+    let run = |args: &[&str]| -> Result<(), String> {
+        let (Ok(stdout), Ok(stderr)) = (std::fs::File::create(&out), std::fs::File::create(&err)) else {
+            return Err("Zero couldn't keep its output".into());
+        };
         let mut command = std::process::Command::new(&program);
         command.args(args).env("HOME", home).env_remove("CLAUDE_CONFIG_DIR");
-        command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-        let Ok(mut child) = command.spawn() else { return };
+        command.stdin(std::process::Stdio::null()).stdout(stdout).stderr(stderr);
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
-        while matches!(child.try_wait(), Ok(None)) {
-            if std::time::Instant::now() > deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if std::time::Instant::now() > deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("it didn't finish in two minutes".into());
+                }
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(e) => return Err(e.to_string()),
             }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        if status.success() {
+            return Ok(());
         }
+        let last = |path: &Path| {
+            std::fs::read_to_string(path).ok().and_then(|t| t.lines().rev().find(|l| !l.trim().is_empty()).map(str::to_string))
+        };
+        let said = last(&out)
+            .and_then(|line| serde_json::from_str::<Value>(&line).ok())
+            .and_then(|v| v["error"].as_str().or(v["message"].as_str()).map(str::to_string));
+        Err(last(&err).or(said).unwrap_or_else(|| format!("it ended with {status}")))
     };
+    let mut failed = vec![];
     let (markets, _) = plugins_here(home);
     for (key, entry, _) in shared.under(MARKET) {
         let name = &key[MARKET.len()..];
         if markets.contains_key(name) || tried.get(&key) == Some(&entry) {
             continue;
         }
-        if let Some(source) = source_argument(home, &entry["source"]) {
-            run(&["plugin", "marketplace", "add", &source]);
+        if let Some(source) = source_argument(home, &entry["source"])
+            && let Err(why) = run(&["plugin", "marketplace", "add", &source])
+        {
+            failed.push((format!("Claude Code's plugin marketplace {name}"), why));
         }
         tried.insert(key, entry);
     }
@@ -695,11 +719,25 @@ fn take_plugins(shared: &crate::shared::Shared, home: &Path, index: &Path) {
         if installed.iter().any(|i| i == id) || tried.get(&key) == Some(&entry) {
             continue;
         }
-        run(&["plugin", "install", id, "--scope", "user", "--json"]);
+        if let Err(why) = run(&["plugin", "install", id, "--scope", "user", "--json"]) {
+            failed.push((format!("Claude Code's plugin {id}"), why));
+        }
         tried.insert(key, entry);
     }
+    let _ = (std::fs::remove_file(&out), std::fs::remove_file(&err));
     if let Ok(data) = serde_json::to_vec(&tried) {
         let _ = std::fs::write(index, data);
+    }
+    failed
+}
+
+/// Each plugin or marketplace Claude Code couldn't add here, told the user once (its entry is tried once).
+fn tell_failed(zerod: &Zerod, failed: Vec<(String, String)>) {
+    for (what, why) in failed {
+        let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+        let mut note = crate::ask::Ask::new(crate::ask::AskKind::Note, &format!("{what} wasn't added on this machine"), agent, 0);
+        note.body = format!("Another of your machines has it. Claude Code said: {why}");
+        zerod.inbox.create(note, false);
     }
 }
 
