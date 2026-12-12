@@ -568,12 +568,37 @@ async fn only_the_ops_meant_for_another_mac_go_to_it() {
         json!({"op": "signIns", "device": b.device()}),
         json!({"op": "restart", "device": b.short()}),
         json!({"op": "saveMcpServer", "device": b.short(), "server": {"name": "x"}}),
-        json!({"op": "restartAgent", "session": theirs}),
     ] {
         let refused = call(&a.socket, request.clone()).await.unwrap_err();
         assert!(refused.contains("isn't made on another Mac"), "{request}: {refused}");
     }
     call(&a.socket, json!({"op": "seen", "session": theirs})).await.unwrap();
+}
+
+/// A task's controls work wherever the user is, as its machine is only where it runs (the user, 2026-12-11): its
+/// advisor, model, restart, rewind, branch and Later, made on its machine.
+#[tokio::test]
+async fn a_tasks_controls_are_made_on_the_machine_it_runs_on() {
+    for op in [
+        "setAdvisor",
+        "switch",
+        "restartAgent",
+        "rewindPreview",
+        "rewind",
+        "unrewind",
+        "branch",
+        "stopCommand",
+        "saveForLater",
+        "resume",
+        "setStatus",
+    ] {
+        assert!(zerod::federation::FORWARD.contains(&op), "{op}");
+    }
+    let (a, b, _plug, id, theirs) = steered("federation-controls").await;
+    call(&a.socket, json!({"op": "setAdvisor", "session": theirs, "advisor": "opus"})).await.unwrap();
+    let there = b.zerod.daemon.get(&id).unwrap();
+    let next = b.zerod.daemon.next(&id).and_then(|n| n.advisor);
+    assert!(there.advisor.as_deref() == Some("opus") || next.as_deref() == Some("opus"), "on B");
 }
 
 #[tokio::test]

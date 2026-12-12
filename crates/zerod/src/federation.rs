@@ -78,6 +78,18 @@ pub const FORWARD: &[&str] = &[
     "start",
     "workspaces",
     "placeInWorkspace",
+    // A task's controls: its machine is only where it runs (the user, 2026-12-11).
+    "setAdvisor",
+    "switch",
+    "restartAgent",
+    "rewindPreview",
+    "rewind",
+    "unrewind",
+    "branch",
+    "stopCommand",
+    "saveForLater",
+    "resume",
+    "setStatus",
     // The Move dialog's: the target machine's folders, and the folders the task's machine suggests it takes.
     "browseFolders",
     "moveFolders",
