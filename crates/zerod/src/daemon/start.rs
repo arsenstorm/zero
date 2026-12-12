@@ -560,6 +560,17 @@ impl Daemon {
             });
         }
         let mut signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        // The standalone's Claude task with no account (moved before a move gave one): one a new task would start as,
+        // kept, as every account is on every machine. Without one Claude Code starts signed out ("Not logged in").
+        if conversation.provider == Provider::Claude && crate::own::STANDALONE && signin.is_none() {
+            signin = self
+                .signins
+                .start_as(Provider::Claude, now(), conversation.model.as_deref())
+                .or_else(|| self.signins.default_for(Provider::Claude));
+            if let (Some(chosen), Ok(session)) = (&signin, self.session(&conversation.id)) {
+                session.change(Change::SignedIn { signin: Some(chosen.id.clone()) });
+            }
+        }
         // The standalone's OpenCode tasks: only on a key Zero keeps, the task's own or OpenCode's default (a migrated
         // task has none of its own), never started without one: OpenCode would offer no model, at every try.
         if conversation.provider == Provider::Opencode && crate::seatbelt::armed() {

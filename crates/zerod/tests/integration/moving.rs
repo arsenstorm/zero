@@ -573,3 +573,39 @@ async fn a_moved_task_runs_as_a_sign_in_of_the_machine_it_moved_to() {
     let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).expect("the task on B");
     assert_eq!(there.signin.as_deref(), Some(account.id.as_str()));
 }
+
+/// A task already moved with no sign-in (before the move gave one) starts as this machine's account all the same:
+/// every account is on every machine, so nothing is the user's to switch. Seen on compute, 2026-12-12.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn a_task_with_no_sign_in_starts_as_an_account_of_this_machine() {
+    let (a, b, _link) = trusted_pair("move-unsigned").await;
+    let account = b
+        .zerod
+        .daemon
+        .signins
+        .save(zerod::signins::SignIn {
+            id: String::new(),
+            cli: Provider::Claude,
+            kind: zerod::signins::Kind::ClaudeHome,
+            label: "claude@example.com".into(),
+            plan: None,
+            variable: None,
+            pending: false,
+            at_limit: None,
+        })
+        .unwrap();
+    let project = a.home.join("unsigned");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let moved = call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+    let there = moved["session"].as_str().unwrap();
+    b.change(there, Change::SignedIn { signin: None });
+    call(&b.socket, json!({"op": "restartAgent", "session": there})).await.unwrap();
+
+    call(&b.socket, json!({"op": "send", "session": there, "text": "carry on"})).await.unwrap();
+
+    let session = b.zerod.daemon.session(there).unwrap();
+    crate::common::until(&session, |c| c.signin.is_some()).await;
+    assert_eq!(b.zerod.daemon.get(there).unwrap().signin.as_deref(), Some(account.id.as_str()));
+}
