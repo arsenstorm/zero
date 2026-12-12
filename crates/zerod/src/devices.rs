@@ -504,6 +504,8 @@ pub const PEER_OPS: &[&str] = &[
     // An agent's commit there signed with this machine's agents' key (git.rs `sign_here`).
     "peerSign",
     "peerState",
+    // One of the user's agent files, for a machine fetching it (agent_files.rs).
+    "peerAgentFile",
     "peerPushToken",
     "peerMoveBegin",
     "peerMovePart",

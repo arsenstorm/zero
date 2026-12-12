@@ -11,7 +11,7 @@ fn secrets() -> Secrets {
     Arc::new(|service: &str, account: &str| (service == KEYCHAIN).then(|| format!("secret-for-{account}")))
 }
 
-fn signin(cli: Provider, kind: Kind, label: &str) -> SignIn {
+pub(crate) fn signin(cli: Provider, kind: Kind, label: &str) -> SignIn {
     SignIn { id: String::new(), cli, kind, label: label.into(), plan: None, variable: None, pending: false, at_limit: None }
 }
 

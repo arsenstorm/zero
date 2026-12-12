@@ -236,7 +236,7 @@ pub struct Tunnel {
     /// The relay socket's state: off, connecting, connected, failed: …, limited: ….
     status: Mutex<String>,
     /// The paired Macs this one is linked to, by key, and how (direct or relay).
-    links: Mutex<HashMap<String, &'static str>>,
+    pub(crate) links: Mutex<HashMap<String, &'static str>>,
     /// Every device link's lines, for what the app tells them all (tellDevices).
     told: Mutex<Vec<mpsc::Sender<Vec<u8>>>>,
     app: Mutex<App>,
@@ -465,6 +465,7 @@ pub async fn run(zerod: Zerod) {
     let mut changed = tunnel.changed.subscribe();
     // The standalone's tunnel serves browsers and the standalones linked in its page (job 24); never the mesh (remote.md).
     tokio::spawn(peers(zerod.clone()));
+    tokio::spawn(crate::agent_files::every_minute(zerod.clone()));
     if !crate::own::isolated() {
         tokio::spawn(crate::mesh::links::keep(zerod.clone()));
     }
@@ -2042,6 +2043,13 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             }
             crate::shared::take(zerod, &args["entries"], key);
             Ok(Value::Null)
+        }
+        // One of the user's agent files (agent_files.rs), for a linked machine at a level above Never, as peerState.
+        "peerAgentFile" => {
+            if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+                return Err("No such device".into());
+            }
+            crate::agent_files::give(zerod, args)
         }
         // A page's push token, told the linked Mac it's on (push_token): kept for the same page here. A page's alone.
         "peerPushToken" => {

@@ -18,6 +18,7 @@ pub mod about;
 pub mod account;
 pub mod acp;
 pub mod adapter;
+pub mod agent_files;
 pub mod agent_models;
 pub mod alerts;
 pub mod ask;

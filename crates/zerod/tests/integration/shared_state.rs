@@ -596,3 +596,139 @@ async fn the_latest_token_wins_on_both_machines_however_they_link() {
         assert!(file(mac, "secrets.json").contains("xoxp-newer") && !file(mac, "secrets.json").contains("xoxp-one"));
     }
 }
+
+/// The user's own agent files (agent_files.rs) on every machine: written where no file is, read through links, a link
+/// into another of them kept a link, a change on one reaching the others. Never a file the machine has its own of,
+/// never through a link of its own, never the trash.
+#[tokio::test]
+async fn the_users_agent_files_reach_every_machine_and_overwrite_none_of_theirs() {
+    let write = |path: std::path::PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let a = mac_with("shared-files-a", |home| {
+        // CLAUDE.md a link into a folder of the user's own, outside every shared folder.
+        write(home.join("rules/CLAUDE.md"), "the rules");
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        std::os::unix::fs::symlink(home.join("rules/CLAUDE.md"), home.join(".claude/CLAUDE.md")).unwrap();
+        write(home.join(".claude/skills/own/SKILL.md"), "A's own");
+        write(home.join(".claude/skills/.trash/old/SKILL.md"), "thrown away");
+        write(home.join(".claude/commands/go.md"), "go");
+        write(home.join(".agents/skills/both/SKILL.md"), "both v1");
+        write(home.join(".agents/skills/both/run.sh"), "#!/bin/sh\n");
+        std::fs::set_permissions(home.join(".agents/skills/both/run.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("../../.agents/skills/both", home.join(".claude/skills/both")).unwrap();
+        write(home.join(".codex/AGENTS.md"), "codex rules");
+        // A link a task could plant, to a hidden folder of the home: what it points to stays here.
+        write(home.join(".ssh/id"), "secret");
+        std::os::unix::fs::symlink(home.join(".ssh"), home.join(".claude/skills/leak")).unwrap();
+    })
+    .await;
+    let b = mac_with("shared-files-b", |home| {
+        write(home.join(".claude/skills/own/SKILL.md"), "B's own");
+        write(home.join(".claude/agents/reviewer.md"), "B's reviewer");
+        // Its commands folder a link elsewhere: nothing written through it.
+        write(home.join("elsewhere/keep.md"), "keep");
+        std::os::unix::fs::symlink(home.join("elsewhere"), home.join(".claude/commands")).unwrap();
+    })
+    .await;
+    pair(&a, &b);
+    let links = [plug(&a, &b), plug(&b, &a)];
+    let read = |mac: &Mac, path: &str| std::fs::read_to_string(mac.home.join(path)).ok();
+    until("B has A's files", || {
+        read(&b, ".claude/CLAUDE.md").as_deref() == Some("the rules")
+            && read(&b, ".agents/skills/both/SKILL.md").as_deref() == Some("both v1")
+            && read(&b, ".codex/AGENTS.md").as_deref() == Some("codex rules")
+            && read(&b, ".claude/skills/both/SKILL.md").is_some()
+    })
+    .await;
+    until("A has B's", || read(&a, ".claude/agents/reviewer.md").as_deref() == Some("B's reviewer")).await;
+    assert!(std::fs::symlink_metadata(b.home.join(".claude/skills/both")).unwrap().file_type().is_symlink(), "a link, not a copy");
+    let mode = std::fs::metadata(b.home.join(".agents/skills/both/run.sh")).unwrap().permissions();
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&mode) & 0o111, 0o111, "still runs");
+    assert_eq!(read(&b, ".claude/skills/own/SKILL.md").as_deref(), Some("B's own"), "B's own file stays");
+    assert_eq!(read(&a, ".claude/skills/own/SKILL.md").as_deref(), Some("A's own"));
+    assert!(!b.home.join(".claude/skills/.trash").exists(), "no trash");
+    assert!(!b.home.join("elsewhere/go.md").exists(), "nothing through B's link");
+    assert!(std::fs::symlink_metadata(b.home.join(".claude/skills/leak")).is_err(), "nothing from a hidden folder");
+    // Where a Claude task reads them: its account's folder, linked to the user's.
+    b.zerod.daemon.signins.set_claude_dir(b.home.join(".claude"));
+    let account = b
+        .zerod
+        .daemon
+        .signins
+        .save(crate::signins::signin(zerod::model::Provider::Claude, zerod::signins::Kind::ClaudeHome, "a@example.com"))
+        .unwrap();
+    let folder = b.zerod.daemon.signins.folder(zerod::model::Provider::Claude, &account.id).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("CLAUDE.md")).unwrap(), "the rules");
+    assert_eq!(std::fs::read_to_string(folder.join("skills/both/SKILL.md")).unwrap(), "both v1");
+    // A change on A reaches B; B's own file stays B's.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(a.home.join(".agents/skills/both/SKILL.md"), "both v2, longer").unwrap();
+    zerod::agent_files::sync(&a.zerod).await;
+    until("B has the change", || read(&b, ".agents/skills/both/SKILL.md").as_deref() == Some("both v2, longer")).await;
+    assert_eq!(read(&b, ".claude/skills/own/SKILL.md").as_deref(), Some("B's own"));
+    // Each edits its own file of that name in turn: the other still keeps its own.
+    let own = "agentfile/.claude/skills/own/SKILL.md";
+    for (here, there, text, theirs) in [(&a, &b, "A's own, edited", "B's own"), (&b, &a, "B's own, edited", "A's own, edited")] {
+        let before = there.zerod.daemon.shared.get(own);
+        std::fs::write(here.home.join(".claude/skills/own/SKILL.md"), text).unwrap();
+        zerod::agent_files::sync(&here.zerod).await;
+        until("the edit's entry is there", || there.zerod.daemon.shared.get(own) != before).await;
+        zerod::agent_files::sync(&there.zerod).await;
+        assert_eq!(read(there, ".claude/skills/own/SKILL.md").as_deref(), Some(theirs), "its own stays");
+        assert_eq!(read(here, ".claude/skills/own/SKILL.md").as_deref(), Some(text));
+    }
+    drop(links);
+}
+
+/// Claude Code's settings the user's machines share (agent_files.rs): the portable keys, merged into each machine's
+/// own settings.json. Its hooks and status line run its own programs and stay; a key it has its own of stays its own;
+/// a change on one reaches the others.
+#[tokio::test]
+async fn claude_codes_portable_settings_merge_into_each_machines_own_file() {
+    let settings = |home: &std::path::Path, value: Value| {
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        std::fs::write(home.join(".claude/settings.json"), serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+    };
+    let a = mac_with("shared-claude-settings-a", |home| {
+        settings(
+            home,
+            json!({
+                "attribution": {"commit": "", "pr": "", "sessionUrl": false},
+                "model": "opus",
+                "theme": "dark",
+                "hooks": {"Stop": [{"command": "/Applications/A.app/notify"}]},
+                "statusLine": {"command": "/Users/a/bin/line"},
+            }),
+        )
+    })
+    .await;
+    let b = mac_with("shared-claude-settings-b", |home| settings(home, json!({"theme": "light", "hooks": {"Stop": []}, "verbose": true})))
+        .await;
+    pair(&a, &b);
+    let links = [plug(&a, &b), plug(&b, &a)];
+    let read = |mac: &Mac| -> Value {
+        std::fs::read(mac.home.join(".claude/settings.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    };
+    until("B has A's attribution and model", || read(&b)["attribution"]["sessionUrl"] == false && read(&b)["model"] == "opus").await;
+    let theirs = read(&b);
+    assert_eq!(theirs["theme"], "light", "B's own stays");
+    assert_eq!(theirs["hooks"], json!({"Stop": []}), "B's hooks stay B's");
+    assert_eq!(theirs["verbose"], true, "the rest of B's file stays");
+    assert!(theirs.get("statusLine").is_none(), "A's status line runs A's program");
+    assert_eq!(read(&a)["theme"], "dark");
+    assert!(read(&a).get("verbose").is_none(), "not a shared key");
+    // A changes its attribution: B takes it.
+    let key = "claudesetting/attribution";
+    let before = b.zerod.daemon.shared.get(key);
+    let mut mine = read(&a);
+    mine["attribution"]["commit"] = json!("Made by the agents");
+    settings(&a.home, mine);
+    zerod::agent_files::sync(&a.zerod).await;
+    until("the change's entry", || b.zerod.daemon.shared.get(key) != before).await;
+    zerod::agent_files::sync(&b.zerod).await;
+    assert_eq!(read(&b)["attribution"]["commit"], "Made by the agents");
+    assert_eq!(read(&b)["theme"], "light");
+    drop(links);
+}

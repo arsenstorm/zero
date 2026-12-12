@@ -95,16 +95,27 @@ impl Shared {
 
     /// Writes a key here (None deletes it), at the clock now. Nothing when it already holds that.
     pub fn write(&self, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.write_all(vec![(key.to_string(), value)])
+    }
+
+    /// Writes several, the file kept once: a first scan of many files (agent_files.rs) rewrites it once, not per file.
+    pub fn write_all(&self, writes: Vec<(String, Option<Value>)>) -> Result<(), String> {
         let mut file = self.file.lock().unwrap();
-        if file.entries.get(key).is_some_and(|e| e.value == value) {
-            return Ok(());
-        }
-        let (wall, count) = self.tick();
         let seq = *self.changed.borrow() + 1;
-        let entry = Entry { value, wall, count, by: file.me.clone(), seq, from: None };
-        file.entries.insert(key.to_string(), entry);
-        self.keep(&file)?;
-        self.changed.send_replace(seq);
+        let mut wrote = false;
+        for (key, value) in writes {
+            if file.entries.get(&key).is_some_and(|e| e.value == value) {
+                continue;
+            }
+            let (wall, count) = self.tick();
+            let entry = Entry { value, wall, count, by: file.me.clone(), seq, from: None };
+            file.entries.insert(key, entry);
+            wrote = true;
+        }
+        if wrote {
+            self.keep(&file)?;
+            self.changed.send_replace(seq);
+        }
         Ok(())
     }
 
@@ -204,6 +215,8 @@ pub fn ready(zerod: &Zerod) {
     import_claude_servers(zerod);
     let keys: Vec<String> = zerod.daemon.shared.under(CLAUDE_MCP).into_iter().map(|(k, _, _)| k).collect();
     give_claude_servers(zerod, &keys);
+    let zerod = zerod.clone();
+    tokio::spawn(async move { crate::agent_files::sync(&zerod).await });
 }
 
 /// Claude Code's own MCP servers, the user's (~/.claude.json `mcpServers`): `claude-mcp/<name>`, its entry as Claude
@@ -308,6 +321,10 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
         let _ = zerod.notices.send("later");
     }
     zerod.integrations.adopt_setup(&keys);
+    if keys.iter().any(|k| k.starts_with("agentfile/") || k.starts_with("claudesetting/")) {
+        let zerod = zerod.clone();
+        tokio::spawn(async move { crate::agent_files::sync(&zerod).await });
+    }
     !keys.is_empty()
 }
 

@@ -692,7 +692,7 @@ impl Daemon {
         *self.terminal_opener.lock().unwrap() = opener;
     }
 
-    fn user_home(&self) -> PathBuf {
+    pub(crate) fn user_home(&self) -> PathBuf {
         self.user.lock().unwrap().clone()
     }
 
