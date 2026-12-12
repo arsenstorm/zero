@@ -121,6 +121,9 @@ impl Daemon {
         conversation.git_start = Some(self.believed_start(cwd, None));
         // Kept even where this machine hasn't the workspace yet: it reads as Zero's until it comes (workspaces.of).
         conversation.workspace = moved.workspace;
+        // A sign-in of this machine's, as a new task gets one: its lead's, else the default. None ran it signed out.
+        let lead = parent.and_then(|lead| self.get(lead)).filter(|lead| lead.provider == moved.provider).and_then(|lead| lead.signin);
+        conversation.signin = lead.or_else(|| self.signins.default_for(moved.provider).map(|s| s.id));
         let options = Options { label: moved.label, ticket: moved.ticket, ..Default::default() };
         let id = self.take_in(conversation, moved.items, options)?;
         self.rethread(&self.session(&id)?)?;

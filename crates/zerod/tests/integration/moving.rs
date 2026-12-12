@@ -543,3 +543,33 @@ async fn the_move_dialogs_reads_and_an_old_id_answer_through_the_link() {
     assert_eq!(suggested[0]["path"], std::fs::canonicalize(&project).unwrap().to_str().unwrap());
     assert_eq!(gone, json!({"movedTo": {"device": "elsewhere", "session": "01a2222222222222"}}));
 }
+
+/// A moved task runs as this machine's sign-in: with none it started Claude Code signed out ("Not logged in"), as
+/// the moved defense task did on compute, 2026-12-12.
+#[tokio::test]
+async fn a_moved_task_runs_as_a_sign_in_of_the_machine_it_moved_to() {
+    let (a, b, _link) = trusted_pair("move-signin").await;
+    let account = b
+        .zerod
+        .daemon
+        .signins
+        .save(zerod::signins::SignIn {
+            id: String::new(),
+            cli: Provider::Claude,
+            kind: zerod::signins::Kind::ClaudeHome,
+            label: "claude@example.com".into(),
+            plan: None,
+            variable: None,
+            pending: false,
+            at_limit: None,
+        })
+        .unwrap();
+    let project = a.home.join("signed");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).expect("the task on B");
+    assert_eq!(there.signin.as_deref(), Some(account.id.as_str()));
+}
