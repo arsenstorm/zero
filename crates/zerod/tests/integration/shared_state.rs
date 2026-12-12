@@ -314,11 +314,12 @@ async fn shared_settings_reach_the_other_machine_and_each_keeps_its_own() {
     pair(&a, &b);
     let _link = plug(&a, &b);
     let git = json!({"enabled": true, "login": "agent-bot", "name": "Agent", "email": "a@example.com", "folders": ["/only/on/a"]});
-    let given = json!({"op": "configure", "ttl": 120, "subagents": true, "terminal": "/Applications/Elsewhere.app", "places": "echo []", "git": git});
+    // Not "subagents": configure sets that process-wide, and other tests read it.
+    let given = json!({"op": "configure", "ttl": 120, "plainAnswers": true, "terminal": "/Applications/Elsewhere.app", "places": "echo []", "git": git});
     call(&a.socket, given).await.unwrap();
     for _ in 0..500 {
         let theirs = settings(&b).await;
-        if theirs["ttl"] == 120 && theirs["subagents"] == true {
+        if theirs["ttl"] == 120 && theirs["plainAnswers"] == true {
             assert!(theirs["terminal"].is_null(), "a machine's terminal is its own: {theirs}");
             assert!(theirs["places"].is_null(), "a machine's places command is its own: {theirs}");
             assert!(theirs["git"].is_null(), "agents' git rests on this machine's own key: {theirs}");
