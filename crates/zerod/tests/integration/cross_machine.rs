@@ -126,7 +126,8 @@ async fn a_task_waiting_on_one_on_another_machine_is_woken_when_its_turn_ends() 
     a.zerod.daemon.set_following(a.zerod.following.clone());
     let (lead, worker) = (named(&a, "Lead").await, named(&b, "Builder").await);
     let (a_agents, a_inside) = agents(&a).await;
-    send(&a_agents, &a_inside, &lead, &worker, "build it").await.unwrap();
+    // By the id its from-line gives, as a reply goes: nothing on A asked for B's tasks before.
+    send(&a_agents, &a_inside, &lead, &format!("{worker}@{}", b.short()), "build it").await.unwrap();
     until_said(&b, &worker, "build it").await;
     let waits = format!("[zero: waiting on {worker}@{}]", b.short());
     turn(&a, &lead, 1, &format!("Asked Builder.\n\n{waits}")).await;
@@ -166,4 +167,21 @@ async fn an_agents_task_list_has_every_machines_tasks_with_where_each_runs() {
     assert!(rows.iter().any(|t| t["id"] == lead.as_str()), "{list}");
     let there = rows.iter().find(|t| t["id"] == format!("{worker}@{}", b.short())).unwrap_or_else(|| panic!("B's task: {list}"));
     assert_eq!(there["deviceName"], format!("Mac {}", b.short()));
+}
+
+#[tokio::test]
+async fn a_name_on_both_machines_is_the_task_here_to_a_waiter_here() {
+    let (a, b, _links) = linked_pair("cross-same-name").await;
+    let (lead, here) = (named(&a, "Lead").await, named(&a, "Reviewer").await);
+    let there = named(&b, "Reviewer").await;
+    let (b_agents, b_inside) = agents(&b).await;
+    // B's Reviewer has written to A, so A knows of it.
+    send(&b_agents, &b_inside, &there, &format!("{lead}@{}", a.short()), "hello").await.unwrap();
+    until_said(&a, &lead, "hello").await;
+    turn(&a, &lead, 1, "[zero: waiting on Reviewer]").await;
+    turn(&b, &there, 1, "Reviewed the other one.").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!texts(&a, &lead).contains("Reviewed the other one."), "B's Reviewer woke A's waiter on its own: {}", texts(&a, &lead));
+    turn(&a, &here, 1, "Reviewed it.").await;
+    until_said(&a, &lead, "Reviewed it.").await;
 }

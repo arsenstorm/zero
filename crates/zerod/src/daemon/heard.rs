@@ -787,7 +787,9 @@ impl Daemon {
             let waited_on =
                 waits.is_some_and(|on| on.split('@').next() == Some(waiter.id.as_str()) || on.eq_ignore_ascii_case(&waiter_name));
             let Some(on) = waiter.answer().and_then(crate::board::waits_on) else { continue };
-            if (quiet && waited_on) || !(on == id || on == bare || on.eq_ignore_ascii_case(label)) {
+            // A task here by that id or name is the one it waits on: the other machine's is named by its suffixed id.
+            let here = || self.list().iter().any(|c| c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on));
+            if (quiet && waited_on) || !(on == id || ((on == bare || on.eq_ignore_ascii_case(label)) && !here())) {
                 continue;
             }
             let words = if matches!(waiter.status, Status::Working | Status::Waiting) {

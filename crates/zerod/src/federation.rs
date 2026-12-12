@@ -967,7 +967,14 @@ pub async fn send_words(zerod: &Zerod, from: Option<&str>, to: &str, text: &str)
     };
     let name = zerod.daemon.get(from).map(|c| crate::bridge::label(&c)).unwrap_or_default();
     let args = json!({"op": "notify", "task": from, "name": name, "session": id, "text": text});
-    ask_peer(zerod, &key, "peerAgent", args, AGENT_WAIT).await
+    let answer = ask_peer(zerod, &key, "peerAgent", args, AGENT_WAIT).await;
+    // Its machine's tasks known here, so the sender may wait on the one it wrote to (waits_elsewhere).
+    tokio::spawn(refreshed(zerod.clone()));
+    answer
+}
+
+async fn refreshed(zerod: Zerod) {
+    refresh(&zerod).await
 }
 
 /// The one task on a linked machine by the id or name `to`, with that machine's key: none when no machine has one.
@@ -1013,6 +1020,8 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
             let name = args["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(task);
             let from = format!("{task}@{}", short(key));
+            // The writer's machine's tasks known here, so a reply may wait on it (waits_elsewhere).
+            tokio::spawn(refreshed(zerod.clone()));
             let held = zerod.daemon.notify_and_start(&id, &from, &format!("{name} on {machine}: {text}")).await?;
             Ok(held.map_or(Value::Null, |why| json!({"held": why})))
         }
@@ -1041,6 +1050,10 @@ pub fn agents_across(zerod: &Zerod) {
 /// Whether a task on a linked machine, as this one last heard of its tasks, is `on`: by its id, suffixed with its
 /// machine's or bare, or its name.
 fn waits_elsewhere(zerod: &Zerod, on: &str) -> bool {
+    // A task here by that id or name is the one it waits on (Daemon::can_wake looks at those).
+    if !on.contains('@') && zerod.daemon.list().iter().any(|c| c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)) {
+        return false;
+    }
     list(zerod).iter().any(|row| {
         let id = row["id"].as_str().unwrap_or("");
         let named = || serde_json::from_value::<Conversation>(row.clone()).is_ok_and(|c| crate::bridge::label(&c).eq_ignore_ascii_case(on));
