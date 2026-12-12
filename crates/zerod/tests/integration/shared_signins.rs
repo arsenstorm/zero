@@ -585,6 +585,41 @@ async fn read_claude_logins_is_refused_on_the_agents_socket() {
     assert!(refused.contains("only Zero.app"), "{refused}");
 }
 
+/// The MCP servers' sign-ins go over a link once, and again only when they change: a link through the relay doesn't
+/// carry them every half minute. Both ways: the Mac that dials, and the one that answers.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn mcp_sign_ins_cross_a_link_only_when_they_change() {
+    let ((a, a_values), (b, b_values)) = (machine("shared-mcp-once-a").await, machine("shared-mcp-once-b").await);
+    pair(&a, &b);
+    let big = "x".repeat(40_000);
+    for (mac, values) in [(&a, &a_values), (&b, &b_values)] {
+        let id = keep(mac, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+        let folder = mac.zerod.daemon.signins.folder(Provider::Claude, &id).unwrap();
+        let service = zerod::signins::claude_keychain(Some(&folder));
+        let item = json!({"claudeAiOauth": login("at-held"), "mcpOAuth": {"amie|cd34": {"accessToken": big}}});
+        values.lock().unwrap().insert(format!("{service}|{}", zerod::signins::claude_user()), item.to_string());
+        read_in_the_background(&mac.zerod.daemon.signins).await;
+    }
+    let (_plug, from_b, from_a) = crate::federation::counted_both(&a, &b, "relay");
+    let both = || (from_a.load(std::sync::atomic::Ordering::SeqCst), from_b.load(std::sync::atomic::Ordering::SeqCst));
+    for _ in 0..500 {
+        if both().0 > 40_000 && both().1 > 40_000 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let first = both();
+    assert!(first.0 > 40_000 && first.1 > 40_000, "each gave its own once: {first:?}");
+    for _ in 0..5 {
+        a.zerod.daemon.signins.want_fresh();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let after = both();
+    assert!(after.0 - first.0 < 40_000 && after.1 - first.1 < 40_000, "given again unchanged: {first:?} then {after:?}");
+}
+
 /// An MCP server's sign-in Claude Code renews in a held folder's item, ending before its login does: a usage read
 /// reads the item again, so the linked Macs' copies follow.
 #[cfg(target_os = "macos")]

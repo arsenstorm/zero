@@ -292,6 +292,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     // full): the Mac that dialed hears this side's too, as answers to a `peerState` it never asked. The seq it has.
     let mut state = zerod.daemon.shared.subscribe();
     let mut gave: Option<u64> = None;
+    // The MCP sign-ins this connection's answers gave the linked Mac last (tunnel.rs `mcp_once`).
+    let mut mcp_gave: Option<Value> = None;
     let give = |gave: &mut Option<u64>| {
         let (Some(since), Some(key)) = (*gave, bound.get()) else { return };
         let Some((parts, now)) = crate::tunnel::state_parts(&zerod, key, since) else { return };
@@ -366,10 +368,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let mac = bound.get().filter(|key| {
                 linked && zerod.integrations.devices.list().iter().any(|d| &&d.key == key && d.kind == crate::devices::Kind::Mac)
             });
-            let answer = match mac {
+            let mut answer = match mac {
                 Some(key) => crate::tunnel::peer_op(&zerod, key, &request.op, request.args.as_ref().unwrap_or(&Value::Null)).await,
                 None => Err(format!("{} is between paired Macs, over their link", request.op)),
             };
+            if let (Ok(given), "peerSignIns") = (&mut answer, request.op.as_str()) {
+                crate::tunnel::mcp_once(given, &mut mcp_gave);
+            }
             let _ = out.send(match answer {
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),

@@ -96,29 +96,36 @@ pub fn counted(a: &Mac, b: &Mac) -> (tokio::task::JoinHandle<()>, std::sync::Arc
 
 /// The same, the link going `via` the relay or direct.
 fn counted_via(a: &Mac, b: &Mac, via: &'static str) -> (tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    let (pump, down, _) = counted_both(a, b, via);
+    (pump, down)
+}
+
+/// The same, with the bytes A sends too: (pump, from B, from A).
+pub fn counted_both(a: &Mac, b: &Mac, via: &'static str) -> (tokio::task::JoinHandle<()>, Counter, Counter) {
     use tokio::io::AsyncReadExt;
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let (near, far) = tokio::io::duplex(1 << 16);
     tokio::spawn(zerod::tunnel::accept(b.zerod.clone(), theirs, "192.168.1.63".parse().unwrap()));
     tokio::spawn(zerod::tunnel::link_through(a.zerod.clone(), b.device(), via, far));
-    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counting = count.clone();
+    let (count, sent) = (Counter::default(), Counter::default());
+    let (counting, sending) = (count.clone(), sent.clone());
     let pump = tokio::spawn(async move {
-        let ((mut from_b, mut to_b), (mut from_a, mut to_a)) = (tokio::io::split(ours), tokio::io::split(near));
-        let up = async move { tokio::io::copy(&mut from_a, &mut to_b).await };
-        let down = async move {
+        let ((from_b, to_b), (from_a, to_a)) = (tokio::io::split(ours), tokio::io::split(near));
+        async fn pass(mut from: impl AsyncReadExt + Unpin, mut to: impl tokio::io::AsyncWriteExt + Unpin, count: Counter) {
             let mut buffer = vec![0; 1 << 16];
-            while let Ok(n) = from_b.read(&mut buffer).await {
-                if n == 0 || to_a.write_all(&buffer[..n]).await.is_err() {
+            while let Ok(n) = from.read(&mut buffer).await {
+                if n == 0 || to.write_all(&buffer[..n]).await.is_err() {
                     break;
                 }
-                counting.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
+                count.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
             }
-        };
-        tokio::select! { _ = up => {}, _ = down => {} }
+        }
+        tokio::select! { _ = pass(from_a, to_b, sending) => {}, _ = pass(from_b, to_a, counting) => {} }
     });
-    (pump, count)
+    (pump, count, sent)
 }
+
+pub type Counter = std::sync::Arc<std::sync::atomic::AtomicUsize>;
 
 /// The list with the other Macs' tasks, once `check` holds of it, for up to ten seconds.
 async fn listed(socket: &Path, check: impl Fn(&[Value]) -> bool) -> Vec<Value> {

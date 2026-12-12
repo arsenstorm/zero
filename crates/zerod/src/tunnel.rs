@@ -1765,6 +1765,8 @@ async fn run_link(
     let mut state = zerod.daemon.shared.subscribe();
     // The shared state's seq this link gave the other up to: none before it's up.
     let mut gave = None;
+    // The MCP sign-ins this link gave the other last (mcp_once).
+    let mut mcp_gave = None;
     let mut tick = tokio::time::interval(Duration::from_secs(30));
     let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
     let mut live = None;
@@ -1777,19 +1779,19 @@ async fn run_link(
                 }
                 crate::federation::tick(zerod, key);
                 if live.is_some() {
-                    share_signins(zerod, key, &lines);
+                    share_signins(zerod, key, &lines, &mut mcp_gave);
                     share_state(zerod, key, &lines, &mut gave);
                 }
             }
             // This Mac's sign-ins changed: the other's copies follow at once.
-            notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines) },
+            notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines, &mut mcp_gave) },
             // A copy's token ran out here: the other's answer brings its holder's new one.
-            _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines) },
+            _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines, &mut mcp_gave) },
             // A connection's token or a switch changed here (integrations.rs): the other's follows at once, after the
             // state, so the connection a token is for is there first.
             _ = tokens.changed() => if live.is_some() {
                 share_state(zerod, key, &lines, &mut gave);
-                share_signins(zerod, key, &lines)
+                share_signins(zerod, key, &lines, &mut mcp_gave)
             },
             // The shared state changed, here or taken from another machine: what changed given on, so it reaches every machine.
             _ = state.changed() => if live.is_some() { share_state(zerod, key, &lines, &mut gave) },
@@ -1819,7 +1821,7 @@ async fn run_link(
                         // The state first: the connections a token is for are there by the time it comes.
                         crate::shared::ready(zerod);
                         share_state(zerod, key, &lines, &mut gave);
-                        share_signins(zerod, key, &lines);
+                        share_signins(zerod, key, &lines, &mut mcp_gave);
                     }
                 } else if said["id"] == "state" {
                     // Its shared state, all of it once and then what changes, taken where it wins: told the other
@@ -1867,14 +1869,24 @@ pub(crate) fn link_via(zerod: &Zerod, key: &str) -> Option<&'static str> {
 /// This Mac's sign-ins given to the Mac at the other end of `lines` (`peerSignIns`), which answers with its own: each
 /// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
 /// link has no room for now goes at the next tick.
-fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
+fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>, mcp_gave: &mut Option<Value>) {
     // Copies from a Mac no longer linked go, so the same Mac linked again under a new key gives them again.
     let linked: Vec<String> = zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Mac).map(|d| d.key).collect();
     zerod.daemon.signins.drop_copies_not_of(&linked);
     keychain_note(zerod);
-    let said = json!({"id": "signins", "op": "peerSignIns", "args": signins_and_tokens(zerod)});
-    if lines.try_send(said.to_string().into_bytes()).is_ok() {
-        gave_signins(zerod, key)
+    let mut given = signins_and_tokens(zerod);
+    mcp_once(&mut given, mcp_gave);
+    let said = json!({"id": "signins", "op": "peerSignIns", "args": given});
+    if lines.try_send(said.to_string().into_bytes()).is_ok() { gave_signins(zerod, key) } else { *mcp_gave = None }
+}
+
+/// `given`'s MCP servers' sign-ins (signins.rs `mcp_to_give`) left out where this link gave them already, unchanged:
+/// they'd cross it every half minute, and a link through the relay pays for each byte. The other keeps what it had.
+pub(crate) fn mcp_once(given: &mut Value, gave: &mut Option<Value>) {
+    let Some(mcp) = given.as_object_mut().and_then(|given| given.remove("mcp")) else { return };
+    if gave.as_ref() != Some(&mcp) {
+        given["mcp"] = mcp.clone();
+        *gave = Some(mcp);
     }
 }
 
