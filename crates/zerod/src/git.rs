@@ -274,7 +274,11 @@ pub fn on_task_tree_with(dir: &Path, args: &[&str], own: Option<Option<&(PathBuf
 /// The environment for an agent's process working in `cwd`, as the settings stand.
 pub fn variables(cwd: &Path) -> Variables {
     let Some((settings, key)) = CURRENT.lock().unwrap().clone() else { return vec![] };
-    let vars = variables_for(&settings, &key, cwd);
+    let token = if settings.scoped_token { crate::mcp_servers::keychain(TOKEN_SERVICE, TOKEN_ACCOUNT) } else { None };
+    let socket = crate::own::sockets().into_iter().find(|(name, _)| name == "ZERO_DAEMON").map(|(_, socket)| PathBuf::from(socket));
+    let linked =
+        LINKED.lock().unwrap().clone().and_then(|public| Some(Linked { public, zerod: std::env::current_exe().ok()?, socket: socket? }));
+    let vars = variables_for_linked(&settings, &key, cwd, token, linked.as_ref());
     // Under the standalone's profile the key file is refused to agents (seatbelt.rs): they sign through zerod's ssh-agent.
     if crate::seatbelt::on() { through_agent(vars, &key) } else { vars }
 }
@@ -373,17 +377,50 @@ pub fn variables_for(settings: &AgentGit, key: &Path, cwd: &Path) -> Variables {
 
 /// The same environment with a supplied token, so tests never read the user's Keychain.
 pub fn variables_for_with_token(settings: &AgentGit, key: &Path, cwd: &Path, token: Option<String>) -> Variables {
+    variables_for_linked(settings, key, cwd, token, None)
+}
+
+/// A machine without the agents' signing key, whose linked machine with it signs (tunnel.rs `peerSign`): that key's
+/// public half, this zerod's program, and the socket its agents reach it on.
+pub struct Linked {
+    pub public: String,
+    pub zerod: PathBuf,
+    pub socket: PathBuf,
+}
+
+/// The public half of the key a linked machine signs with (shared.rs `git/signer`), where this one has none.
+static LINKED: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn set_linked(public: Option<String>) {
+    *LINKED.lock().unwrap() = public;
+}
+
+/// Git's signer on a machine without the key: zerod's `git-sign` (`sign_command`), through the machine that has it.
+const SIGN_LINK: &str = "#!/bin/sh\nexec \"$ZERO_GIT_SIGNER\" git-sign \"$@\"\n";
+
+/// The same, signing through `linked` where there's no key here: commits still signed (and fail when it can't be).
+pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: Option<String>, linked: Option<&Linked>) -> Variables {
     let inside = settings.folders.is_empty() || settings.folders.iter().any(|f| cwd.starts_with(expand(f)));
     if !inside {
         return vec![];
     }
-    let identity = settings.enabled && key.exists() && !settings.email.trim().is_empty();
+    let home = key.parent().unwrap_or_else(|| Path::new("/"));
+    let signer = linked.filter(|_| !key.exists());
+    let identity = settings.enabled && (key.exists() || signer.is_some()) && !settings.email.trim().is_empty();
     let mut config = Vec::new();
     if identity {
+        let (program, signing) = match signer {
+            Some(linked) => {
+                let sign = home.join("git-sign-link");
+                let _ = script(&sign, SIGN_LINK);
+                (sign.to_string_lossy().into_owned(), format!("key::{}", linked.public))
+            }
+            None => ("ssh-keygen".to_string(), key.to_string_lossy().to_string()),
+        };
         config.extend([
             ("gpg.format", "ssh".to_string()),
-            ("gpg.ssh.program", "ssh-keygen".to_string()),
-            ("user.signingKey", key.to_string_lossy().to_string()),
+            ("gpg.ssh.program", program),
+            ("user.signingKey", signing),
             ("commit.gpgSign", "true".to_string()),
             ("tag.gpgSign", "true".to_string()),
         ]);
@@ -393,7 +430,6 @@ pub fn variables_for_with_token(settings: &AgentGit, key: &Path, cwd: &Path, tok
         config.push(("url.https://github.com/.insteadOf", "git@github.com:".to_string()));
         config.push(("url.https://github.com/.insteadOf", "ssh://git@github.com/".to_string()));
     }
-    let home = key.parent().unwrap_or_else(|| Path::new("/"));
     let helpers = if (identity && settings.agents_author) || settings.scoped_token { install_helpers(home).ok() } else { None };
     if identity
         && settings.agents_author
@@ -432,6 +468,10 @@ pub fn variables_for_with_token(settings: &AgentGit, key: &Path, cwd: &Path, tok
     if let Some(token) = token {
         vars.push(("GH_TOKEN".into(), token));
     }
+    if let Some(linked) = signer.filter(|_| identity) {
+        vars.push(("ZERO_GIT_SIGNER".into(), linked.zerod.to_string_lossy().into_owned()));
+        vars.push(("ZERO_GIT_SIGN_ZEROD".into(), linked.socket.to_string_lossy().into_owned()));
+    }
     for (i, (key, value)) in config.into_iter().enumerate() {
         vars.push((format!("GIT_CONFIG_KEY_{i}"), key.to_string()));
         vars.push((format!("GIT_CONFIG_VALUE_{i}"), value));
@@ -439,12 +479,82 @@ pub fn variables_for_with_token(settings: &AgentGit, key: &Path, cwd: &Path, tok
     vars
 }
 
-/// A folder as the user wrote it, "~/" as their home.
+/// A folder as the user wrote it, "~/" as their home. One under another machine's home (the settings are shared:
+/// /Users/<name>/… on a Mac, /home/<name>/… elsewhere) is the same place under this one's.
 fn expand(folder: &str) -> PathBuf {
-    match folder.strip_prefix("~/") {
-        Some(rest) => PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest),
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let other = ["/Users/", "/home/"].iter().find_map(|root| folder.strip_prefix(root)?.split_once('/').map(|(_, rest)| rest));
+    match folder.strip_prefix("~/").or(other.filter(|_| !Path::new(folder).starts_with(&home))) {
+        Some(rest) => home.join(rest),
         None => PathBuf::from(folder),
     }
+}
+
+/// `zerod git-sign <ssh-keygen's arguments>`: git's signer on a machine without the agents' key (`SIGN_LINK`). A
+/// signature (`-Y sign -n git <file>`) is asked of this zerod (`gitSign`), which asks the machine with the key, and
+/// written to `<file>.sig` as ssh-keygen writes it; anything else (verifying) is ssh-keygen's own. Its exit code.
+pub fn sign_command(args: &[String]) -> i32 {
+    use std::io::{BufRead, Write};
+    if !args.windows(2).any(|w| w[0] == "-Y" && w[1] == "sign") {
+        return std::process::Command::new("ssh-keygen").args(args).status().ok().and_then(|s| s.code()).unwrap_or(1);
+    }
+    let fail = |why: &str| {
+        eprintln!("zerod git-sign: {why}");
+        1
+    };
+    if !args.windows(2).any(|w| w[0] == "-n" && w[1] == "git") {
+        return fail("only git's signatures are signed this way");
+    }
+    let Some(file) = args.last() else { return fail("nothing to sign") };
+    let Ok(data) = std::fs::read(file) else { return fail("can't read what to sign") };
+    let Some(socket) = std::env::var_os("ZERO_GIT_SIGN_ZEROD") else { return fail("no zerod to ask") };
+    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&socket) else { return fail("zerod isn't running") };
+    // zerod asks the other machine for 15 seconds at most (tunnel.rs `sign_over_link`): a commit never waits for good.
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
+    let request = serde_json::json!({"id": 1, "op": "gitSign", "args": {"data": crate::images::base64(&data)}});
+    let mut answer = String::new();
+    if writeln!(stream, "{request}").is_err() || std::io::BufReader::new(&stream).read_line(&mut answer).is_err() {
+        return fail("zerod didn't answer");
+    }
+    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+    match answer["result"]["signature"].as_str() {
+        Some(signature) if answer["ok"] == true => match std::fs::write(format!("{file}.sig"), signature) {
+            Ok(()) => 0,
+            Err(e) => fail(&e.to_string()),
+        },
+        _ => fail(answer["error"].as_str().unwrap_or("not signed")),
+    }
+}
+
+/// `data` signed as git signs a commit (`ssh-keygen -Y sign -n git`) with the agents' key in `home`: what a linked
+/// machine without it asks (tunnel.rs `peerSign`). Only git's namespace, so it signs nothing else (no ssh sign-in).
+pub fn sign_here(home: &Path, data: &[u8]) -> Result<String, String> {
+    let key = key_path(home);
+    if !key.exists() {
+        return Err("No agents' signing key on this machine".into());
+    }
+    let dir = std::env::temp_dir().join(format!(
+        "zero-sign-{}-{}",
+        std::process::id(),
+        crate::noise::random::<4>().iter().map(|b| format!("{b:02x}")).collect::<String>()
+    ));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join("buffer");
+    let signed = std::fs::write(&file, data).map_err(|e| e.to_string()).and_then(|_| {
+        let out = std::process::Command::new("ssh-keygen")
+            .args(["-Y", "sign", "-n", "git", "-f"])
+            .arg(&key)
+            .arg(&file)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!("ssh-keygen didn't sign: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        }
+        std::fs::read_to_string(dir.join("buffer.sig")).map_err(|e| e.to_string())
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    signed
 }
 
 /// Takes the private key at `from` as the agents' signing key: checked to be one ssh-keygen can sign with (no

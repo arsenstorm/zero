@@ -1920,6 +1920,17 @@ pub(crate) fn state_parts(zerod: &Zerod, key: &str, since: u64) -> Option<(Vec<V
     Some(zerod.daemon.shared.batches(since, key))
 }
 
+/// An agent's commit signed by the linked machine with the agents' key (shared.rs `git/signer`, `peerSign`): never
+/// unsigned, so it fails when that machine can't be reached. `{signature}`.
+pub(crate) async fn sign_over_link(zerod: &Zerod, args: &Value) -> Result<Value, String> {
+    let signer = zerod.daemon.shared.get(crate::shared::SIGNER).ok_or("No linked machine has the agents' signing key")?;
+    let (device, name) = (signer["device"].as_str().unwrap_or_default(), signer["name"].as_str().unwrap_or("the machine with it"));
+    let data = args["data"].as_str().ok_or("Nothing to sign")?;
+    crate::federation::ask_peer(zerod, device, "peerSign", json!({"data": data}), Duration::from_secs(15))
+        .await
+        .map_err(|why| format!("The agents' signing key is on {name}, which isn't reachable now ({why}): not signed, not committed"))
+}
+
 /// This machine's sign-ins and, beside them, its connections' tokens (integrations.rs `shared_tokens`), Linear's refreshed
 /// ahead where it's held so the others' copy lasts.
 fn signins_and_tokens(zerod: &Zerod) -> Value {
@@ -2005,6 +2016,20 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             gave_signins(zerod, key);
             keychain_note(zerod);
             Ok(signins_and_tokens(zerod))
+        }
+        // An agent's commit there signed with this machine's agents' key (git.rs `sign_here`): git's namespace alone, for
+        // a linked machine at a level above Never, and only while agents here commit as Zero's (Settings `git`).
+        "peerSign" => {
+            if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+                return Err("No such device".into());
+            }
+            let home = zerod.daemon.home().to_path_buf();
+            if !crate::server::Settings::load(&home).git.is_some_and(|git| git.enabled) {
+                return Err(format!("Agents on {} don't sign commits now", mac_name()));
+            }
+            let data = args["data"].as_str().and_then(crate::images::unbase64).filter(|d| d.len() <= 16 << 20).ok_or("Nothing to sign")?;
+            let signature = tokio::task::spawn_blocking(move || crate::git::sign_here(&home, &data)).await.map_err(|e| e.to_string())??;
+            Ok(json!({"signature": signature}))
         }
         // Its shared state (shared.rs), taken where it wins: a linked machine's alone, at a level above Never, as
         // peerSignIns. The first (`full`) has this machine's given back, by the connection it came on (connection.rs).

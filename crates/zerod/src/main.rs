@@ -61,6 +61,10 @@ async fn main() {
     // Zero Dev's zerod and the standalone keep to a folder of their own, so nothing of the user's Zero is shared.
     let zero = zerod::own::zero_home();
     let mut args = std::env::args().skip(1).peekable();
+    // `zerod git-sign <ssh-keygen's arguments>`: an agent's commit signed by the linked machine with the key (git.rs).
+    if args.next_if_eq("git-sign").is_some() {
+        std::process::exit(zerod::git::sign_command(&args.collect::<Vec<_>>()));
+    }
     // `zerod serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
     let serve = zerod::own::STANDALONE && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
@@ -323,6 +327,8 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     // A connection's change goes into the shared state from the start, before any link (shared.rs).
     integrations.share_into(daemon.shared.clone());
+    // Agents commit signed through the machine with their key, linked now or not (never unsigned: shared.rs).
+    zerod::shared::apply_signer(&daemon.shared, &integrations);
     zerod::server::mcp_sign_ins(daemon, &integrations);
     zerod::server::review_runs(daemon, &inbox, &integrations);
     if cfg!(feature = "dev") && !zerod::own::STANDALONE {

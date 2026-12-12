@@ -322,7 +322,8 @@ async fn shared_settings_reach_the_other_machine_and_each_keeps_its_own() {
         if theirs["ttl"] == 120 && theirs["plainAnswers"] == true {
             assert!(theirs["terminal"].is_null(), "a machine's terminal is its own: {theirs}");
             assert!(theirs["places"].is_null(), "a machine's places command is its own: {theirs}");
-            assert!(theirs["git"].is_null(), "agents' git rests on this machine's own key: {theirs}");
+            // Agents' git too (the lead, 2026-12-12): its key stays on A, which signs for B (`git/signer`).
+            assert_eq!(theirs["git"]["login"], "agent-bot", "agents commit as the same account everywhere: {theirs}");
             call(&b.socket, json!({"op": "configure", "ttl": 60})).await.unwrap();
             until("A has B's change", || zerod::server::Settings::load(a.zerod.daemon.home()).ttl == Some(60)).await;
             let ours = settings(&a).await;
@@ -485,6 +486,76 @@ async fn zeros_own_mcp_sign_in_reaches_the_other_machine_as_its_access_alone() {
         json!({"mcp/srv1": {"value": {"resource": url, "access": "their-access", "expires": 9_999_999_999i64}, "at": zerod::now_ms()}});
     assert!(!c.zerod.integrations.take_tokens(&newer));
     assert_eq!(c.zerod.integrations.mcp_access("srv1", url), Some(Some("own-access".into())));
+}
+
+/// Agents' commits on a machine without the signing key are signed by the machine that has it, over their link: the
+/// settings come along, the key never does. With no link the commit fails, never made unsigned.
+#[tokio::test]
+async fn agents_commits_are_signed_over_the_link_by_the_machine_with_the_key() {
+    let settings = json!({"git": {"enabled": true, "name": "Agent", "email": "agent@example.com"}}).to_string();
+    let a = mac_with("shared-sign-a", |home| {
+        std::fs::write(home.join("settings.json"), &settings).unwrap();
+        let made = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "agent", "-f"])
+            .arg(zerod::git::key_path(home))
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+    })
+    .await;
+    let b = mac("shared-sign-b").await;
+    pair(&a, &b);
+    // B asks A over its own link out to A (federation's asks go on the link the asker made).
+    let links = [plug(&a, &b), plug(&b, &a)];
+    until("B has the settings and who signs", || {
+        zerod::server::Settings::load(&b.home).git.is_some_and(|g| g.enabled && g.email == "agent@example.com")
+            && b.zerod.daemon.shared.get("git/signer").is_some()
+    })
+    .await;
+    assert!(!zerod::git::key_path(&b.home).exists(), "the key stays where it is");
+    for mac in [&a, &b] {
+        assert!(!file(mac, "shared.json").contains("PRIVATE KEY"));
+    }
+    // A commit on B, in an agent's environment there.
+    let public = b.zerod.daemon.shared.get("git/signer").unwrap()["public"].as_str().unwrap().to_string();
+    let linked = zerod::git::Linked { public: public.clone(), zerod: env!("CARGO_BIN_EXE_zerod").into(), socket: b.socket.clone() };
+    let settings = zerod::server::Settings::load(&b.home).git.unwrap();
+    let repo = b.home.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let vars = zerod::git::variables_for_linked(&settings, &zerod::git::key_path(&b.home), &repo, None, Some(&linked));
+    // Off the test's one thread, where both zerods answer: git waits on B's, which asks A's.
+    let git = |args: &[&str]| {
+        let mut git = tokio::process::Command::new("git");
+        git.args(args)
+            .current_dir(&repo)
+            .env("HOME", &b.home)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "Agent")
+            .env("GIT_AUTHOR_EMAIL", "agent@example.com")
+            .envs(vars.clone())
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        async move { tokio::time::timeout(Duration::from_secs(60), git.output()).await.expect("git never waits for good").unwrap() }
+    };
+    assert!(git(&["init", "-q"]).await.status.success());
+    let first = git(&["commit", "-q", "--allow-empty", "-m", "signed"]).await;
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let commit = String::from_utf8_lossy(&git(&["cat-file", "commit", "HEAD"]).await.stdout).into_owned();
+    assert!(commit.contains("-----BEGIN SSH SIGNATURE-----"), "{commit}");
+    let signers = b.home.join("allowed");
+    std::fs::write(&signers, format!("agent@example.com {public}\n")).unwrap();
+    let verified = git(&["-c", &format!("gpg.ssh.allowedSignersFile={}", signers.display()), "verify-commit", "HEAD"]).await;
+    assert!(verified.status.success(), "{}", String::from_utf8_lossy(&verified.stderr));
+    // The link gone: the commit fails.
+    links.iter().for_each(|link| link.abort());
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let second = git(&["commit", "-q", "--allow-empty", "-m", "unsigned?"]).await;
+    assert!(!second.status.success(), "made without a signature");
+    let said = String::from_utf8_lossy(&second.stderr);
+    assert!(said.contains("signing key is on") && said.contains("isn't reachable"), "{said}");
+    let count = String::from_utf8_lossy(&git(&["rev-list", "--count", "HEAD"]).await.stdout).trim().to_string();
+    assert_eq!(count, "1");
 }
 
 /// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.

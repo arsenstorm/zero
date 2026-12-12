@@ -295,6 +295,9 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
         let _ = zerod.notices.send("loops");
     }
     project_settings(zerod, &under(SETTING));
+    if keys.iter().any(|k| k == SIGNER) {
+        apply_signer(&zerod.daemon.shared, &zerod.integrations);
+    }
     let adopt = |prefix: &str, adopt: &dyn Fn(&str, Option<&Value>) -> bool| {
         under(prefix).into_iter().fold(false, |changed, id| adopt(id, zerod.daemon.shared.get(&format!("{prefix}{id}")).as_ref()) | changed)
     };
@@ -323,15 +326,50 @@ pub fn later_written(zerod: &Zerod, id: &str) {
 }
 
 /// Settings (server.rs `Settings`), `setting/<name>` each, as settings.json names them. Not shared: `terminal` and
-/// `places` (a path, a command this machine runs), `mesh` (this machine's switches), and `git` (agents commit with a
-/// signing key this machine holds, git-signing-key, and folders that are its paths).
+/// `places` (a path, a command this machine runs) and `mesh` (this machine's switches). `git` is: its folders are read
+/// under each machine's home (git.rs `expand`), and its signing key stays where it is, signing for the others
+/// (`SIGNER`).
 const SETTING: &str = "setting/";
 const SETTINGS: &[&str] =
-    &["takeBack", "ttl", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "plainAnswers"];
+    &["takeBack", "ttl", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "plainAnswers", "git"];
+
+/// The machine with the agents' signing key, which signs their commits for the others (tunnel.rs `peerSign`): its
+/// device key, name and the key's public half. Never the key.
+pub const SIGNER: &str = "git/signer";
+
+/// This machine said as the signer while its agents commit as Zero's with a key here; taken back when it no longer is.
+fn share_signer(zerod: &Zerod) {
+    let home = zerod.daemon.home();
+    let own = zerod.integrations.tunnel.key().map(|key| crate::images::base64(&key.public()));
+    let enabled = crate::server::Settings::load(home).git.is_some_and(|git| git.enabled);
+    let public = crate::git::public_key(home).filter(|_| enabled && crate::git::key_path(home).exists());
+    let said = zerod.daemon.shared.get(SIGNER);
+    match (public, &own) {
+        (Some(public), Some(own)) => {
+            let signer = json!({"public": public, "device": own, "name": crate::tunnel::mac_name()});
+            if said.as_ref() != Some(&signer) {
+                let _ = zerod.daemon.shared.write(SIGNER, Some(signer));
+            }
+        }
+        _ if said.is_some_and(|s| own.is_some() && s["device"].as_str() == own.as_deref()) => {
+            let _ = zerod.daemon.shared.write(SIGNER, None);
+        }
+        _ => {}
+    }
+    apply_signer(&zerod.daemon.shared, &zerod.integrations);
+}
+
+/// Agents here sign through the signer (git.rs `set_linked`) when it's another machine.
+pub fn apply_signer(shared: &Shared, integrations: &crate::integrations::Integrations) {
+    let own = integrations.tunnel.key().map(|key| crate::images::base64(&key.public()));
+    let signer = shared.get(SIGNER).filter(|s| s["device"].as_str() != own.as_deref());
+    crate::git::set_linked(signer.and_then(|s| s["public"].as_str().map(String::from)));
+}
 
 /// This machine's settings written into the shared state: all of them after a change here (`configure`), or only
 /// those it never had (`ready`: the first sync's union).
 pub fn share_settings(zerod: &Zerod, changed: bool) {
+    share_signer(zerod);
     let settings = json!(crate::server::Settings::load(zerod.daemon.home()));
     for name in SETTINGS {
         let key = format!("{SETTING}{name}");
@@ -365,6 +403,9 @@ fn project_settings(zerod: &Zerod, names: &[&str]) {
     let Ok(parsed) = serde_json::from_value::<crate::server::Settings>(settings) else { return };
     if std::fs::write(home.join("settings.json"), serde_json::to_vec_pretty(&parsed).unwrap_or_default()).is_ok() {
         parsed.apply(&zerod.inbox);
+        if names.contains(&"git") {
+            parsed.apply_git(home);
+        }
         // Running agents read the window only as they start (configure, server.rs).
         if names.contains(&"compactWindow") {
             let daemon = zerod.daemon.clone();

@@ -982,6 +982,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
             let opened = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map_err(|e| format!("Couldn't open it: {e}"))?;
             if opened.success() { Ok(Value::Null) } else { Err("The app didn't open it".into()) }
         }
+        // An agent's commit signed where the agents' key is, over the link (git.rs `sign_command`).
+        "gitSign" => crate::tunnel::sign_over_link(zerod, request.args.as_ref().unwrap_or(&Value::Null)).await,
         // The branch a task's folder is on now (it may have moved since the task began); none off a repository.
         "branchNow" => Ok(json!({"branch": zerod.daemon.branch_now(&request.session()?)?})),
         // The relay link's state, keys left out: the user's own to read from a terminal (`tunnel` is the app's).
@@ -1231,7 +1233,9 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
         // The agents' signing key, taken from a file the user chose: its public half back, for GitHub.
         "gitKey" => {
             let from = request.args.as_ref().and_then(|a| a["path"].as_str()).ok_or("Which key file?")?;
-            crate::git::take_key(std::path::Path::new(from), daemon.home()).map(|key| json!({"publicKey": key}))
+            let taken = crate::git::take_key(std::path::Path::new(from), daemon.home()).map(|key| json!({"publicKey": key}));
+            crate::shared::share_settings(zerod, true);
+            taken
         }
         "configure" => {
             zerod.integrations.set_writes(request.slack_posts, request.linear_changes)?;

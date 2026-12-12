@@ -501,6 +501,8 @@ use Level::{Never, Owner, Watch, Work};
 pub const PEER_OPS: &[&str] = &[
     "peerHello",
     "peerSignIns",
+    // An agent's commit there signed with this machine's agents' key (git.rs `sign_here`).
+    "peerSign",
     "peerState",
     "peerPushToken",
     "peerMoveBegin",
@@ -787,6 +789,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("desktopAnswer", Never),
     ("zeroBrowser", Never),
     ("gitKey", Never),
+    // An agent's commit signed (git.rs `sign_command`): its own machine's agents alone, never a device.
+    ("gitSign", Never),
 ];
 
 /// A device's name as zerod keeps it: plain text, its words one space apart, at most 64 characters. Control and

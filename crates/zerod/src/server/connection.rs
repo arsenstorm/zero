@@ -64,6 +64,8 @@ pub(super) fn serve_one(zerod: Zerod, stream: tokio::net::UnixStream) {
 
 /// The ops agents' tools send (the agents' `zero`, its MCP server): all the agents' socket answers.
 pub(crate) const AGENT_OPS: &[&str] = &[
+    // A commit signed by the linked machine with the agents' key (git.rs `sign_command`).
+    "gitSign",
     "issue",
     "send",
     "notify",
