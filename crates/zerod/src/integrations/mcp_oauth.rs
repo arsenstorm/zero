@@ -170,6 +170,34 @@ impl Integrations {
         changed
     }
 
+    /// The sign-ins the linked machines get a copy of (`carried`): each signed in, as its access token, expiry and URL
+    /// alone. Its refresh token never leaves: the machine that made it refreshes it (`refresh_mcp`) and gives it on.
+    pub(super) fn mcp_carried(&self) -> Vec<(String, Value)> {
+        let tokens = self.mcp.lock().unwrap();
+        tokens
+            .iter()
+            .filter_map(|(id, t)| Some((id.clone(), json!({"resource": t.resource, "access": t.access.as_ref()?, "expires": t.expires}))))
+            .collect()
+    }
+
+    /// A linked machine's copy of `id`'s sign-in (`mcp_carried`), kept where this machine has none of its own (a refresh
+    /// token). Never refreshed here; saved by the caller (`take_tokens`). Whether it was kept.
+    pub(super) fn take_mcp_copy(&self, id: &str, copy: &Value) -> bool {
+        let (Some(resource), Some(access)) = (copy["resource"].as_str(), copy["access"].as_str()) else { return false };
+        let mut tokens = self.mcp.lock().unwrap();
+        if tokens.get(id).is_some_and(|t| t.refresh.is_some()) {
+            return false;
+        }
+        let token = McpToken {
+            resource: resource.into(),
+            access: Some(access.into()),
+            expires: copy["expires"].as_i64().unwrap_or(0),
+            ..Default::default()
+        };
+        tokens.insert(id.into(), token);
+        true
+    }
+
     /// A server's sign-in let go (the server deleted).
     pub fn forget_mcp(&self, id: &str) {
         if self.mcp.lock().unwrap().contains_key(id) {

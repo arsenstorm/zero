@@ -215,6 +215,8 @@ pub struct Integrations {
 const SLACK: &str = "slack/";
 const LINEAR: &str = "linear";
 const WRITES: &str = "writes";
+/// Zero's own MCP sign-ins' copies, by server id (mcp_oauth.rs `mcp_carried`).
+const MCP: &str = "mcp/";
 
 impl Integrations {
     /// With its tokens in a file of `home`'s own (secrets.json): a zerod on a home other than the user's.
@@ -994,6 +996,7 @@ impl Integrations {
             carried.insert(LINEAR.into(), json!({"access": account.access, "expires": account.expires}));
         }
         carried.insert(WRITES.into(), json!(self.writes()));
+        carried.extend(self.mcp_carried().into_iter().map(|(id, copy)| (format!("{MCP}{id}"), copy)));
         carried
     }
 
@@ -1051,6 +1054,8 @@ impl Integrations {
                 }
             } else if key == WRITES {
                 serde_json::from_value::<Writes>(value.clone()).map(|w| *self.writes.lock().unwrap() = w).is_ok()
+            } else if let Some(id) = key.strip_prefix(MCP) {
+                self.take_mcp_copy(id, &value)
             } else {
                 false
             };

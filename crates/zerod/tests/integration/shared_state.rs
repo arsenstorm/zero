@@ -458,6 +458,35 @@ async fn integrations_setup_reaches_the_other_machine_and_their_tokens_only_over
         .await;
 }
 
+/// Zero's own sign-in to an MCP server: the machine that made it keeps its refresh token, the others get its access
+/// token, never in shared.json; one that signed in itself keeps its own.
+#[tokio::test]
+async fn zeros_own_mcp_sign_in_reaches_the_other_machine_as_its_access_alone() {
+    let url = "https://mcp.example.com/mcp";
+    let vault = |access: &str, refresh: &str| {
+        json!({"mcp": {"srv1": {"resource": url, "token_endpoint": "https://auth.example.com/token", "client_id": "c1",
+                                "access": access, "refresh": refresh, "expires": 9_999_999_999i64}}})
+        .to_string()
+    };
+    let held = vault("mcp-access", "mcp-refresh");
+    let a = mac_with("shared-zmcp-a", |home| std::fs::write(home.join("secrets.json"), &held).unwrap()).await;
+    let b = mac("shared-zmcp-b").await;
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    until("B has A's access token", || b.zerod.integrations.mcp_access("srv1", url) == Some(Some("mcp-access".into()))).await;
+    assert!(!file(&b, "secrets.json").contains("mcp-refresh"), "the refresh token stays where it was made");
+    for mac in [&a, &b] {
+        assert!(!file(mac, "shared.json").contains("mcp-access"), "a token in shared.json");
+    }
+    // One signed in on its own: a newer copy never goes over it.
+    let own = vault("own-access", "own-refresh");
+    let c = mac_with("shared-zmcp-c", |home| std::fs::write(home.join("secrets.json"), &own).unwrap()).await;
+    let newer =
+        json!({"mcp/srv1": {"value": {"resource": url, "access": "their-access", "expires": 9_999_999_999i64}, "at": zerod::now_ms()}});
+    assert!(!c.zerod.integrations.take_tokens(&newer));
+    assert_eq!(c.zerod.integrations.mcp_access("srv1", url), Some(Some("own-access".into())));
+}
+
 /// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.
 #[tokio::test]
 async fn a_write_switch_set_before_sharing_reaches_a_machine_left_at_the_default() {
