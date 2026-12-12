@@ -1832,6 +1832,9 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   );
 }
 
+// zerod's line for words from another machine's task (federation.rs agent_peer): "<task> on <machine>: …".
+const SAYS_WHO = /^[^\n:]+ on [^\n:]+: /u;
+
 // A given message's parts: who it's from and their task, its first line and the rest, and its icon.
 function givenParts(
   sender: string,
@@ -1853,7 +1856,8 @@ function givenParts(
     named = { name: went.name, id: went.id };
   } else if (reported) {
     named = { name: reported.name, id: sender };
-  } else if (known) {
+  } else if (known && !(sender.includes("@") && SAYS_WHO.test(text))) {
+    // Another machine's task: zerod's line already says "<task> on <machine>: ", so no name before it.
     named = { name: known, id: sender };
   }
   const line = (reported?.says ?? text.split("\n")[0])
