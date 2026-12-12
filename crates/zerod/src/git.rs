@@ -351,7 +351,8 @@ fn hold(key: &Path) -> Option<PathBuf> {
 /// `vars` with commits signed through zerod's ssh-agent: the signing key named by its public half, git's signer the
 /// script that points ssh-keygen at the agent. As they were when there's no key or no agent.
 pub fn through_agent(mut vars: Variables, key: &Path) -> Variables {
-    let Some(home) = key.parent() else { return vars };
+    // No key here: a linked machine's signer (`SIGN_LINK`) may be in `git-sign`, and stays.
+    let Some(home) = key.parent().filter(|_| key.exists()) else { return vars };
     let named = |vars: &Variables, name: &str| {
         vars.iter().find(|(k, v)| k.starts_with("GIT_CONFIG_KEY_") && v == name).map(|(k, _)| k.replacen("KEY", "VALUE", 1))
     };
@@ -411,7 +412,9 @@ pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: 
     if identity {
         let (program, signing) = match signer {
             Some(linked) => {
-                let sign = home.join("git-sign-link");
+                // The name the sandboxes already show a task whose git names it (bwrap.rs, seatbelt.rs `SIGNER`):
+                // with no key here, `through_agent` leaves it.
+                let sign = home.join("git-sign");
                 let _ = script(&sign, SIGN_LINK);
                 (sign.to_string_lossy().into_owned(), format!("key::{}", linked.public))
             }

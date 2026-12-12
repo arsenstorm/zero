@@ -518,11 +518,22 @@ async fn agents_commits_are_signed_over_the_link_by_the_machine_with_the_key() {
     }
     // A commit on B, in an agent's environment there.
     let public = b.zerod.daemon.shared.get("git/signer").unwrap()["public"].as_str().unwrap().to_string();
-    let linked = zerod::git::Linked { public: public.clone(), zerod: env!("CARGO_BIN_EXE_zerod").into(), socket: b.socket.clone() };
+    // Through B's agents' socket, where an agent's git reaches it (ZERO_DAEMON): not Zero's.
+    let mut agents = b.zerod.clone();
+    agents.peers = std::sync::Arc::new(|_| false);
+    let socket = b.home.join("agents.sock");
+    tokio::spawn(zerod::server::serve(agents, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let linked = zerod::git::Linked { public: public.clone(), zerod: env!("CARGO_BIN_EXE_zerod").into(), socket };
     let settings = zerod::server::Settings::load(&b.home).git.unwrap();
     let repo = b.home.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     let vars = zerod::git::variables_for_linked(&settings, &zerod::git::key_path(&b.home), &repo, None, Some(&linked));
+    // As a Mac's sandboxed task gets them: with no key here, the ssh-agent's signer doesn't replace the link's.
+    let vars = zerod::git::through_agent(vars, &zerod::git::key_path(&b.home));
+    assert!(std::fs::read_to_string(b.home.join("git-sign")).unwrap().contains("ZERO_GIT_SIGNER"));
     // Off the test's one thread, where both zerods answer: git waits on B's, which asks A's.
     let git = |args: &[&str]| {
         let mut git = tokio::process::Command::new("git");
