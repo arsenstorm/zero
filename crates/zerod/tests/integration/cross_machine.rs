@@ -64,7 +64,9 @@ fn texts(mac: &Mac, id: &str) -> String {
         ItemKind::User { text, .. } | ItemKind::Agent { text, .. } | ItemKind::Notice { text, .. } => Some(text.clone()),
         _ => None,
     });
-    said.chain(mac.zerod.daemon.waiting_words(id).into_iter().map(|q| q.text)).collect::<Vec<_>>().join("\n")
+    // Zero's own words waiting for it too (a send-back is queued as a report, which waiting_words leaves out).
+    let queued = std::fs::read_to_string(mac.zerod.daemon.home().join("sessions").join(id).join("pending.json")).unwrap_or_default();
+    said.chain(mac.zerod.daemon.waiting_words(id).into_iter().map(|q| q.text)).chain([queued]).collect::<Vec<_>>().join("\n")
 }
 
 /// Until `id` heard `words`, for up to 30 seconds: a run's output comes from a shell of its own, slow on a busy Mac.
@@ -192,9 +194,21 @@ async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_o
     use zerod::run_rules::{Rule, RunRules};
     let (a, b, _links) = linked_pair("cross-run").await;
     let lead = named(&a, "Lead").await;
-    // B's rules would run `echo` unasked: a run from another machine's task always waits for the user.
+    // Its turn's ending checked as Zero checks it: an ask on another machine is an open ask of its own.
+    zerod::server::know_endings(&a.zerod.daemon, &a.zerod.inbox);
+    zerod::server::know_what_wakes(&a.zerod.daemon, &a.zerod.inbox);
+    a.zerod.daemon.require_endings();
+    a.zerod.daemon.set_following(a.zerod.following.clone());
+    // B's rules run `echo` unasked for B's own tasks: a run from another machine's task always waits for the user.
     zerod::server::review_runs(&b.zerod.daemon, &b.zerod.inbox, &b.zerod.integrations);
     b.zerod.integrations.set_run_rules(RunRules { ask: vec![], run: vec![Rule { words: "echo".into(), workspace: None }] }).unwrap();
+    let own = named(&b, "Own").await;
+    let (b_agents, b_inside) = agents(&b).await;
+    *b_inside.lock().unwrap() = own;
+    let ran =
+        call(&b_agents, json!({"op": "agentAsk", "args": {"tool": "run", "command": "echo mine", "why": "To see it."}})).await.unwrap();
+    let mine = b.zerod.inbox.ask(ran["id"].as_str().unwrap()).unwrap();
+    assert_ne!(mine.state, zerod::ask::AskState::Waiting, "B's rule runs B's own task's echo with no card");
     let (a_agents, a_inside) = agents(&a).await;
     *a_inside.lock().unwrap() = lead.clone();
     let run =
@@ -209,6 +223,19 @@ async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_o
     assert_eq!(card.state, zerod::ask::AskState::Waiting, "never run by B's rules");
     assert_eq!(card.agent.label.as_deref(), Some(format!("Lead on Mac {}", a.short()).as_str()));
     assert_eq!(card.cwd.as_deref(), Some(b.zerod.daemon.user_folder().to_str().unwrap()), "B's own folder, not A's");
+    // Where it runs, in Zero's words on the card, whichever device answers it.
+    let machine = zerod::server::own_name(&b.zerod);
+    assert!(card.terms.as_deref().is_some_and(|t| t.starts_with(&format!("Runs on {machine}"))), "{:?}", card.terms);
+    // On hold, so what Zero would send back stays in its queue to be read here. A turn Zero started (the user's own
+    // turns are theirs to end as they like).
+    a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1)).await;
+    let woken = ItemKind::User { text: zerod::model::from_line("zero", "Go on."), images: vec![], sent: None, delivery: None };
+    let item = Item { at: None, id: "u-woken".into(), turn: None, kind: woken, status: ItemStatus::Done };
+    a.zerod.daemon.session(&lead).unwrap().change(Change::Item { item });
+    turn(&a, &lead, 1, &format!("Asked for the run.\n\n[zero: asked {id}]")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let said = texts(&a, &lead);
+    assert!(!said.contains("isn't an open ask") && !said.contains(zerod::daemon::NOTHING_WAKES_MARK), "{said}");
     // Answered on A, as from any device: B runs it, and the task on A hears how it went.
     call(&a.socket, json!({"op": "choose", "ask": id, "option": 0})).await.expect("answered from A");
     until_said(&a, &lead, "hi from b").await;

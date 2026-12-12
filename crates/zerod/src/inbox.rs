@@ -245,10 +245,11 @@ impl Inbox {
 
     /// A run a task on a linked machine asked for here (`zero run --on`): a card, never decided by the rules or the
     /// reviewer, its outcome going back to that task (`origin`, `deliver_elsewhere`).
-    pub fn create_elsewhere(&self, ask: Ask, origin: serde_json::Value) -> Ask {
+    /// `terms`: what approving it means, which machine runs it among them.
+    pub fn create_elsewhere(&self, ask: Ask, origin: serde_json::Value, terms: String) -> Ask {
         let made = self.create_with(ask, false, false, Review::None);
         self.update(&made.id, |a| {
-            a.origin = Some(origin.clone());
+            (a.origin, a.terms) = (Some(origin.clone()), Some(terms.clone()));
             true
         });
         self.ask(&made.id).unwrap_or(made)

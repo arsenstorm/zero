@@ -28,7 +28,7 @@ use crate::model::{Permissions, Provider};
 
 pub(crate) use connection::{AGENT_OPS, next_connection, serve_browser, serve_device};
 pub use connection::{serve, serve_agents};
-pub(crate) use machines::own_name;
+pub use machines::own_name;
 pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
@@ -518,14 +518,14 @@ impl Zerod {
 /// What a turn's ending is checked against (Daemon::check_ending): the ask `[zero: asked <id>]` names, open (not
 /// answered, withdrawn or expired) and made by the task or a worker of its own; `[zero: done]`'s confirmed note.
 pub fn know_endings(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
-    let (asks, notes) = (Arc::downgrade(inbox), Arc::downgrade(inbox));
+    let (asks, notes, home) = (Arc::downgrade(inbox), Arc::downgrade(inbox), daemon.home().to_path_buf());
     daemon.know_endings(
         Box::new(move |id, owners| {
             asks.upgrade().and_then(|inbox| inbox.ask(id)).is_some_and(|a| {
                 !a.state.is_final()
                     && !matches!(a.kind, crate::ask::AskKind::Note | crate::ask::AskKind::Message)
                     && owners.iter().any(|o| a.agent.reference.as_deref() == Some(o) || a.agent.name == format!("zerod-{o}"))
-            })
+            }) || crate::federation::asked_open(&home, id, owners)
         }),
         Box::new(move |conversation| notes.upgrade().is_some_and(|inbox| crate::board::done_confirmed(conversation, &inbox.asks()))),
     );

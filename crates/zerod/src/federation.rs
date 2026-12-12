@@ -1070,7 +1070,11 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             ask.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
             ask.waits = Some(false);
             zerod.inbox.admit(&mut ask)?;
-            let made = zerod.inbox.create_elsewhere(ask, json!({"device": key, "task": task}));
+            let terms = format!(
+                "Runs on {here}, as you, outside the task's limits, in {}. Its output goes to {name} on {machine}: that task can do and read what you can here.",
+                ask.cwd.as_deref().unwrap_or("")
+            );
+            let made = zerod.inbox.create_elsewhere(ask, json!({"device": key, "task": task}), terms);
             Ok(json!({"id": made.id}))
         }
         other => Err(format!("{other} isn't made for a task on another machine yet: make it on that machine")),
@@ -1167,7 +1171,17 @@ pub async fn run_on(zerod: &Zerod, key: &str, conversation: &Conversation, args:
 fn asked_elsewhere(
     zerod: &Zerod, change: impl FnOnce(&mut serde_json::Map<String, Value>),
 ) -> Result<serde_json::Map<String, Value>, String> {
-    let path = zerod.daemon.home().join("asked-elsewhere.json");
+    asked_in(zerod.daemon.home(), change)
+}
+
+/// One change at a time, so two tasks asking at once both keep theirs.
+static ASKED: Mutex<()> = Mutex::new(());
+
+fn asked_in(
+    home: &std::path::Path, change: impl FnOnce(&mut serde_json::Map<String, Value>),
+) -> Result<serde_json::Map<String, Value>, String> {
+    let _one = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    let path = home.join("asked-elsewhere.json");
     let mut all: serde_json::Map<String, Value> =
         std::fs::read(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
     let before = all.clone();
@@ -1191,5 +1205,14 @@ pub(crate) async fn answer_peer(zerod: &Zerod, key: &str, args: &Value) -> Resul
     let task = asked_elsewhere(zerod, |_| {})?.get(&asked).and_then(Value::as_str).map(String::from).ok_or("No such ask")?;
     let text = args["text"].as_str().ok_or("Answer with text")?;
     zerod.daemon.notify_and_start(&task, "zero", text).await?;
+    // Told: no longer an ask of the task's open on another machine (asked_open).
+    asked_elsewhere(zerod, |all| drop(all.remove(&asked)))?;
     Ok(Value::Null)
+}
+
+/// Whether ask `id` (suffixed with its machine's id) is one of `owners`' asks open on a linked machine (`zero run
+/// --on`): an ending `[zero: asked <id>]` stands, and its answer will wake the task.
+pub fn asked_open(home: &std::path::Path, id: &str, owners: &[String]) -> bool {
+    let Some(wanted) = split(id).map(|(ask, device)| format!("{device}:{ask}")) else { return false };
+    asked_in(home, |_| {}).is_ok_and(|all| all.get(&wanted).and_then(Value::as_str).is_some_and(|task| owners.iter().any(|o| o == task)))
 }
