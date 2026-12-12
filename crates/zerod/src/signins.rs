@@ -178,6 +178,9 @@ pub struct SignIns {
     replaced: Mutex<std::collections::HashMap<String, (String, i64)>>,
     /// The sign-ins each linked Mac has, by its device key, as its last `peerSignIns` said: where an account is.
     elsewhere: Mutex<std::collections::HashMap<String, std::collections::BTreeSet<String>>>,
+    /// The linked Mac each sign-in was last taken from, by id: never new to that Mac (`shares_for`), whatever an older
+    /// answer of its said it had (two links each carry its word, and one can be behind the other).
+    taken_from: Mutex<std::collections::HashMap<String, String>>,
     /// Counts each time a copy's token ran out here: every link to a linked Mac asks it for its sign-ins then
     /// (tunnel.rs), so a holder's new token comes at once.
     wanted: Arc<tokio::sync::watch::Sender<u64>>,
@@ -298,6 +301,7 @@ impl SignIns {
             failed: Mutex::default(),
             replaced: Mutex::default(),
             elsewhere: Mutex::default(),
+            taken_from: Mutex::default(),
             wanted: Arc::new(tokio::sync::watch::channel(0).0),
         }
     }
@@ -892,7 +896,9 @@ impl SignIns {
     /// The same, but what the Mac `key` said it has already (its own, given back): what it gets that's new.
     pub fn shares_for(&self, key: Option<&str>) -> Vec<&'static str> {
         let has = key.and_then(|key| self.elsewhere.lock().unwrap().get(key).cloned()).unwrap_or_default();
-        let signins: Vec<SignIn> = self.list().into_iter().filter(|s| !has.contains(&s.id)).collect();
+        let taken_from = self.taken_from.lock().unwrap().clone();
+        let new_to = |s: &SignIn| !has.contains(&s.id) && key.is_none_or(|key| taken_from.get(&s.id).is_none_or(|from| from != key));
+        let signins: Vec<SignIn> = self.list().into_iter().filter(new_to).collect();
         let any = |test: &dyn Fn(&SignIn) -> bool| signins.iter().any(|s| !s.pending && test(s));
         let mut shares = vec![];
         if any(&|s| s.kind == Kind::ApiKey && shared_kind(s)) {
@@ -976,6 +982,7 @@ impl SignIns {
                 None => kept.signins.push(SignIn { at_limit: None, ..signin.clone() }),
             }
             kept.changed.insert(signin.id.clone(), at);
+            self.taken_from.lock().unwrap().insert(signin.id.clone(), from.into());
             changed |= self.persist(&kept).is_ok();
         }
         for entry in given["logins"].as_array().into_iter().flatten() {
