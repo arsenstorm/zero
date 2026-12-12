@@ -504,7 +504,6 @@ fn expand(folder: &str) -> PathBuf {
 /// signature (`-Y sign -n git <file>`) is asked of this zerod (`gitSign`), which asks the machine with the key, and
 /// written to `<file>.sig` as ssh-keygen writes it; anything else (verifying) is ssh-keygen's own. Its exit code.
 pub fn sign_command(args: &[String]) -> i32 {
-    use std::io::{BufRead, Write};
     if !args.windows(2).any(|w| w[0] == "-Y" && w[1] == "sign") {
         return std::process::Command::new("ssh-keygen").args(args).status().ok().and_then(|s| s.code()).unwrap_or(1);
     }
@@ -518,21 +517,30 @@ pub fn sign_command(args: &[String]) -> i32 {
     let Some(file) = args.last() else { return fail("nothing to sign") };
     let Ok(data) = std::fs::read(file) else { return fail("can't read what to sign") };
     let Some(socket) = std::env::var_os("ZERO_GIT_SIGN_ZEROD") else { return fail("no zerod to ask") };
-    let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&socket) else { return fail("zerod isn't running") };
-    // zerod asks the other machine for 15 seconds at most (tunnel.rs `sign_over_link`): a commit never waits for good.
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
-    let request = serde_json::json!({"id": 1, "op": "gitSign", "args": {"data": crate::images::base64(&data)}});
-    let mut answer = String::new();
-    if writeln!(stream, "{request}").is_err() || std::io::BufReader::new(&stream).read_line(&mut answer).is_err() {
-        return fail("zerod didn't answer");
+    #[cfg(not(unix))]
+    {
+        let _ = data;
+        fail(&format!("{} has no Unix socket to reach zerod by", socket.to_string_lossy()))
     }
-    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
-    match answer["result"]["signature"].as_str() {
-        Some(signature) if answer["ok"] == true => match std::fs::write(format!("{file}.sig"), signature) {
-            Ok(()) => 0,
-            Err(e) => fail(&e.to_string()),
-        },
-        _ => fail(answer["error"].as_str().unwrap_or("not signed")),
+    #[cfg(unix)]
+    {
+        use std::io::{BufRead, Write};
+        let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&socket) else { return fail("zerod isn't running") };
+        // zerod asks the other machine for 15 seconds at most (tunnel.rs `sign_over_link`): a commit never waits for good.
+        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
+        let request = serde_json::json!({"id": 1, "op": "gitSign", "args": {"data": crate::images::base64(&data)}});
+        let mut answer = String::new();
+        if writeln!(stream, "{request}").is_err() || std::io::BufReader::new(&stream).read_line(&mut answer).is_err() {
+            return fail("zerod didn't answer");
+        }
+        let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
+        match answer["result"]["signature"].as_str() {
+            Some(signature) if answer["ok"] == true => match std::fs::write(format!("{file}.sig"), signature) {
+                Ok(()) => 0,
+                Err(e) => fail(&e.to_string()),
+            },
+            _ => fail(answer["error"].as_str().unwrap_or("not signed")),
+        }
     }
 }
 

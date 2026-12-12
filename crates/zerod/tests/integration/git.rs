@@ -174,7 +174,7 @@ fn nothing_changes_when_its_off_or_outside_its_folders_and_no_key_fails_a_commit
     assert!(git(&["init", "-q"]).status.success());
     let vars = zerod::git::variables_for(&ssh, &key, &repo);
     let commit = std::process::Command::new("git")
-        .args(["commit", "-q", "--allow-empty", "-m", "x"])
+        .args(["-c", "user.name=Agent", "-c", "user.email=agent@example.com", "commit", "-q", "--allow-empty", "-m", "x"])
         .current_dir(&repo)
         .envs(vars)
         .output()

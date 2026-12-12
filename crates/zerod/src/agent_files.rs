@@ -143,9 +143,15 @@ fn hash(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+#[cfg(unix)]
 fn runs(meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn runs(_: &std::fs::Metadata) -> bool {
+    false
 }
 
 /// A path under the home one of the roots holds, with no way out of it and nothing skipped on the way.
@@ -419,6 +425,7 @@ async fn fetch(zerod: &Zerod, home: &Path, index: &Path, repos: &Repos) {
             if let Some(to) = entry["link"].as_str() {
                 if local.is_err() && allowed(to) && allowed(&rel) && !seen.contains_key(&at) {
                     let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
+                    #[cfg(unix)]
                     let _ = std::os::unix::fs::symlink(home.join(to), &path);
                 }
                 continue;
@@ -490,11 +497,16 @@ async fn ask(zerod: &Zerod, linked: &mut Vec<String>, rel: &str, hash: &str) -> 
 
 /// Written beside it and moved over it, its parents made, running if it ran.
 fn put(path: &Path, data: &[u8], runs: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new("/")))?;
     let next = path.with_file_name(format!(".{}.zero-next", path.file_name().unwrap_or_default().to_string_lossy()));
     std::fs::write(&next, data)?;
-    std::fs::set_permissions(&next, std::fs::Permissions::from_mode(if runs { 0o755 } else { 0o644 }))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&next, std::fs::Permissions::from_mode(if runs { 0o755 } else { 0o644 }))?;
+    }
+    #[cfg(not(unix))]
+    let _ = runs;
     std::fs::rename(&next, path)
 }
 
