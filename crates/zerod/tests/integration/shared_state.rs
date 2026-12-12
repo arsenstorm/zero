@@ -392,12 +392,23 @@ async fn an_edit_made_outside_zero_survives_an_unrelated_sync() {
 }
 
 #[tokio::test]
-async fn a_large_pad_crosses_whole() {
+async fn large_pads_cross_whole_and_a_later_change_sends_only_itself() {
     let (a, b) = (mac("shared-large-a").await, mac("shared-large-b").await);
     pair(&a, &b);
-    let _link = plug(&a, &b);
-    let text = "word ".repeat(220_000);
-    let made = pad_tool(&a, "create", json!({"title": "Big", "content": text})).await;
-    let id = made["id"].as_str().unwrap().to_string();
-    until("B has all of it", || b.zerod.pads.read(&id, None).is_ok_and(|p| p.content.len() == text.len())).await;
+    let (_plug, from_b) = super::federation::counted(&a, &b);
+    // Over 4 MB in all: more than one part (Shared::batches).
+    let text = "word ".repeat(430_000);
+    let mut ids = vec![];
+    for title in ["Big one", "Big two"] {
+        let made = pad_tool(&b, "create", json!({"title": title, "content": text})).await;
+        ids.push(made["id"].as_str().unwrap().to_string());
+    }
+    until("A has all of both", || ids.iter().all(|id| a.zerod.pads.read(id, None).is_ok_and(|p| p.content.len() == text.len()))).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let before = from_b.load(std::sync::atomic::Ordering::SeqCst);
+    call(&b.socket, json!({"op": "saveLoop", "name": "small", "body": "A small change"})).await.unwrap();
+    until("A has the loop", || loop_text(&a, "small").is_some()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let spent = from_b.load(std::sync::atomic::Ordering::SeqCst) - before;
+    assert!(spent < 50_000, "a loop's change sent the pads again: {spent} bytes");
 }

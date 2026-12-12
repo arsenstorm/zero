@@ -90,7 +90,7 @@ pub(crate) fn plug(a: &Mac, b: &Mac) -> tokio::task::JoinHandle<()> {
 }
 
 /// A's link out to B over a plug that counts the bytes B sends A, as if direct; aborting the handle pulls it.
-fn counted(a: &Mac, b: &Mac) -> (tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+pub fn counted(a: &Mac, b: &Mac) -> (tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     counted_via(a, b, "direct")
 }
 

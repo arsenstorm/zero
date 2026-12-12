@@ -174,8 +174,9 @@ pub fn here(zerod: &Zerod) -> Option<String> {
     zerod.integrations.tunnel.keys()?.key().map(|key| crate::federation::short_of(&key.public()))
 }
 
-/// Before the state leaves or comes in over a link: what this machine's own files say that the state doesn't yet (an
-/// older build's, a hand edit, the first sync's whole union) written into it.
+/// As a link comes up: what this machine's own files have that the state never had (an older build's, the first sync's
+/// whole union) written into it. A file edited by hand under a key the state has is never shared.
+// ponytail: hand edits stay on their machine until Zero writes that key again; compare files to the state if it matters.
 pub fn ready(zerod: &Zerod) {
     zerod.daemon.workspaces.import(here(zerod).as_deref());
     import_folder(&zerod.daemon.shared, LOOP, zerod.loops.root());
@@ -214,38 +215,50 @@ fn import_claude_servers(zerod: &Zerod) {
     }
 }
 
-/// The servers under `keys` written into each of Zero's Claude account folders that lacks them by name: never over one
-/// a folder has, never into the user's own ~/.claude.json.
-// ponytail: a Claude Code running in a folder may write its .claude.json back without them; the next link gives them again.
+/// The servers under `keys` written into each of Zero's Claude account folders that lacks them by name.
 fn give_claude_servers(zerod: &Zerod, keys: &[String]) {
-    let servers: Vec<(&str, Value)> = keys
-        .iter()
-        .filter_map(|k| Some((k.strip_prefix(CLAUDE_MCP)?, zerod.daemon.shared.get(k)?)))
-        .filter(|(_, v)| v.is_object())
-        .collect();
+    let servers = claude_servers(&zerod.daemon.shared, keys);
     if servers.is_empty() {
         return;
     }
-    let homes = zerod.daemon.home().join("claude-homes");
-    for folder in std::fs::read_dir(homes).into_iter().flatten().flatten() {
-        let file = folder.path().join(".claude.json");
-        let Some(mut config) = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok()) else { continue };
-        if !config.is_object() {
-            continue;
+    for folder in std::fs::read_dir(zerod.daemon.home().join("claude-homes")).into_iter().flatten().flatten() {
+        into_folder(&folder.path(), &servers);
+    }
+}
+
+/// Every shared Claude Code server written into the Claude folder `folder`, a task's as it starts, where it lacks one by
+/// that name.
+pub fn give_claude_servers_into(shared: &Shared, folder: &Path) {
+    let keys: Vec<String> = shared.under(CLAUDE_MCP).into_iter().map(|(k, _, _)| k).collect();
+    into_folder(folder, &claude_servers(shared, &keys));
+}
+
+fn claude_servers(shared: &Shared, keys: &[String]) -> Vec<(String, Value)> {
+    let server = |k: &String| Some((k.strip_prefix(CLAUDE_MCP)?.to_string(), shared.get(k).filter(Value::is_object)?));
+    keys.iter().filter_map(server).collect()
+}
+
+/// `servers` written into the `.claude.json` in `folder` where it lacks one by that name: never over one it has, and
+/// never into a folder without one (the user's own ~/.claude.json is never a folder here).
+// ponytail: a Claude Code running there may write its .claude.json back without them; the next link or task start gives them again.
+fn into_folder(folder: &Path, servers: &[(String, Value)]) {
+    let file = folder.join(".claude.json");
+    let Some(mut config) = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok()) else { return };
+    if servers.is_empty() || !config.is_object() {
+        return;
+    }
+    if !config["mcpServers"].is_object() {
+        config["mcpServers"] = json!({});
+    }
+    let mut added = false;
+    for (name, entry) in servers {
+        if config["mcpServers"].get(name).is_none() {
+            config["mcpServers"][name] = entry.clone();
+            added = true;
         }
-        if !config["mcpServers"].is_object() {
-            config["mcpServers"] = json!({});
-        }
-        let mut added = false;
-        for (name, entry) in &servers {
-            if config["mcpServers"].get(*name).is_none() {
-                config["mcpServers"][*name] = entry.clone();
-                added = true;
-            }
-        }
-        if added {
-            let _ = crate::integrations::write_private(&file, &serde_json::to_vec_pretty(&config).unwrap_or_default());
-        }
+    }
+    if added {
+        let _ = crate::integrations::write_private(&file, &serde_json::to_vec_pretty(&config).unwrap_or_default());
     }
 }
 

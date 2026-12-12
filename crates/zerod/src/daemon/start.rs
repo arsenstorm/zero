@@ -596,6 +596,10 @@ impl Daemon {
             Some(signin) => self.signins.task_environment(signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };
+        // Claude Code's own servers from the other machines (shared.rs), in a folder made since the link came up too.
+        if let Some((_, folder)) = env.iter().find(|(name, _)| name == "CLAUDE_CONFIG_DIR") {
+            crate::shared::give_claude_servers_into(&self.shared, std::path::Path::new(folder));
+        }
         // A Codex account has a home per mode, its own folder that home (Auto) or the account's (Unrestricted). A thread
         // taken in from the user's own Codex (or a task from before) gets the user's record there, if it has none.
         if conversation.provider == Provider::Codex
