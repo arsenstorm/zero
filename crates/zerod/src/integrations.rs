@@ -290,6 +290,11 @@ impl Integrations {
             refreshing: Default::default(),
         });
         *integrations.carried.lock().unwrap() = integrations.carried();
+        // Switches set before zerod shared them have no stamp: stamped older than any change made since, they still win
+        // over a machine left at the default (stamp 0, never taken over its own).
+        if integrations.writes() != Writes::default() {
+            integrations.stamps.lock().unwrap().entry(WRITES.into()).or_insert(1);
+        }
         if left_in_files && let Err(error) = integrations.save() {
             eprintln!("zerod: couldn't move the integrations' tokens out of their files: {error}")
         }

@@ -458,6 +458,18 @@ async fn integrations_setup_reaches_the_other_machine_and_their_tokens_only_over
         .await;
 }
 
+/// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.
+#[tokio::test]
+async fn a_write_switch_set_before_sharing_reaches_a_machine_left_at_the_default() {
+    let a = mac_with("shared-sw-a", |home| std::fs::write(home.join("secrets.json"), r#"{"slackPosts":true}"#).unwrap()).await;
+    assert!(a.zerod.integrations.writes().slack_posts);
+    let b = mac("shared-sw-b").await;
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    until("the switch reached B", || b.zerod.integrations.writes().slack_posts).await;
+    assert!(a.zerod.integrations.writes().slack_posts, "A keeps it");
+}
+
 #[tokio::test]
 async fn the_latest_token_wins_on_both_machines_however_they_link() {
     let a = mac_with("shared-tok-a", connected_integrations).await;
