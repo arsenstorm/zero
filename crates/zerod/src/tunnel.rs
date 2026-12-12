@@ -1761,6 +1761,7 @@ async fn run_link(
     let mut changed = zerod.integrations.devices.subscribe();
     let mut notices = zerod.notices.subscribe();
     let mut wanted = zerod.daemon.signins.wanted();
+    let mut tokens = zerod.integrations.tokens_changed.subscribe();
     let mut state = zerod.daemon.shared.subscribe();
     // The shared state's seq this link gave the other up to: none before it's up.
     let mut gave = None;
@@ -1784,6 +1785,12 @@ async fn run_link(
             notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines) },
             // A copy's token ran out here: the other's answer brings its holder's new one.
             _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines) },
+            // A connection's token or a switch changed here (integrations.rs): the other's follows at once, after the
+            // state, so the connection a token is for is there first.
+            _ = tokens.changed() => if live.is_some() {
+                share_state(zerod, key, &lines, &mut gave);
+                share_signins(zerod, key, &lines)
+            },
             // The shared state changed, here or taken from another machine: what changed given on, so it reaches every machine.
             _ = state.changed() => if live.is_some() { share_state(zerod, key, &lines, &mut gave) },
             changed = changed.changed() => if changed.is_err() || redial() { break },
@@ -1809,9 +1816,10 @@ async fn run_link(
                             true => crate::federation::linked(zerod, key, lines.clone()),
                             false => crate::federation::older(zerod, key),
                         }
-                        share_signins(zerod, key, &lines);
+                        // The state first: the connections a token is for are there by the time it comes.
                         crate::shared::ready(zerod);
                         share_state(zerod, key, &lines, &mut gave);
+                        share_signins(zerod, key, &lines);
                     }
                 } else if said["id"] == "state" {
                     // Its shared state, all of it once and then what changes, taken where it wins: told the other
@@ -1823,6 +1831,9 @@ async fn run_link(
                     // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken.
                     if said["ok"] == true && zerod.daemon.signins.take_shared(key, &said["result"]) {
                         let _ = zerod.notices.send("signins");
+                    }
+                    if said["ok"] == true {
+                        zerod.integrations.take_tokens(&said["result"]["integrations"]);
                     }
                 } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
@@ -1861,7 +1872,7 @@ fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
     let linked: Vec<String> = zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Mac).map(|d| d.key).collect();
     zerod.daemon.signins.drop_copies_not_of(&linked);
     keychain_note(zerod);
-    let said = json!({"id": "signins", "op": "peerSignIns", "args": zerod.daemon.signins.shared()});
+    let said = json!({"id": "signins", "op": "peerSignIns", "args": signins_and_tokens(zerod)});
     if lines.try_send(said.to_string().into_bytes()).is_ok() {
         gave_signins(zerod, key)
     }
@@ -1895,6 +1906,16 @@ pub(crate) fn state_parts(zerod: &Zerod, key: &str, since: u64) -> Option<(Vec<V
         return None;
     }
     Some(zerod.daemon.shared.batches(since, key))
+}
+
+/// This machine's sign-ins and, beside them, its connections' tokens (integrations.rs `shared_tokens`), Linear's refreshed
+/// ahead where it's held so the others' copy lasts.
+fn signins_and_tokens(zerod: &Zerod) -> Value {
+    let integrations = zerod.integrations.clone();
+    tokio::spawn(async move { integrations.refresh_linear_ahead().await });
+    let mut given = zerod.daemon.signins.shared();
+    given["integrations"] = zerod.integrations.shared_tokens();
+    given
 }
 
 /// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): that it does, and
@@ -1968,9 +1989,10 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             if zerod.daemon.signins.take_shared(key, args) {
                 let _ = zerod.notices.send("signins");
             }
+            zerod.integrations.take_tokens(&args["integrations"]);
             gave_signins(zerod, key);
             keychain_note(zerod);
-            Ok(zerod.daemon.signins.shared())
+            Ok(signins_and_tokens(zerod))
         }
         // Its shared state (shared.rs), taken where it wins: a linked machine's alone, at a level above Never, as
         // peerSignIns. The first (`full`) has this machine's given back, by the connection it came on (connection.rs).

@@ -321,6 +321,8 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     // The standalone joins no network tonight: no mesh node, no relay.
     let mesh = Arc::new(if zerod::own::STANDALONE { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
+    // A connection's change goes into the shared state from the start, before any link (shared.rs).
+    integrations.share_into(daemon.shared.clone());
     zerod::server::mcp_sign_ins(daemon, &integrations);
     zerod::server::review_runs(daemon, &inbox, &integrations);
     if cfg!(feature = "dev") && !zerod::own::STANDALONE {

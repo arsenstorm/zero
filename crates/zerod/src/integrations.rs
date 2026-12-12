@@ -145,6 +145,9 @@ struct Secrets {
     mcp: BTreeMap<String, McpToken>,
     #[serde(default, flatten)]
     writes: Writes,
+    /// When each value the linked Macs share changed (`carried`'s keys), in ms: the latest wins over a link.
+    #[serde(default, rename = "tokenStamps")]
+    stamps: BTreeMap<String, i64>,
     /// The devices paired with this Mac, and their levels (devices.rs).
     #[serde(default)]
     devices: Vec<crate::devices::Device>,
@@ -195,7 +198,23 @@ pub struct Integrations {
     /// Why the vault couldn't be read, if it couldn't: nothing is saved over it then.
     damaged: Option<String>,
     told_damaged: std::sync::atomic::AtomicBool,
+    /// The state every machine shares (shared.rs): the connections' setup goes there as it changes, their tokens never.
+    shared: std::sync::OnceLock<Arc<crate::shared::Shared>>,
+    /// Bumped as a token or switch changes here: the links give them again (tunnel.rs `share_signins`).
+    pub tokens_changed: tokio::sync::watch::Sender<u64>,
+    /// The values the linked Macs share (`carried`) as last saved, and when each changed (Secrets' `stamps`).
+    carried: Mutex<BTreeMap<String, Value>>,
+    stamps: Mutex<BTreeMap<String, i64>>,
+    /// Held while Linear's token is refreshed: two refreshes at once would spend one refresh token twice.
+    refreshing: tokio::sync::Mutex<()>,
 }
+
+/// The connections' setup in the shared state: `slack/<team id>` a workspace, `linear` the Linear workspace. Their
+/// tokens and the write switches stay in the vault and go over the links alone, beside the sign-ins (`shared_tokens`,
+/// `take_tokens`), the latest change winning.
+const SLACK: &str = "slack/";
+const LINEAR: &str = "linear";
+const WRITES: &str = "writes";
 
 impl Integrations {
     /// With its tokens in a file of `home`'s own (secrets.json): a zerod on a home other than the user's.
@@ -264,7 +283,13 @@ impl Integrations {
             tailscale: Default::default(),
             damaged,
             told_damaged: false.into(),
+            shared: Default::default(),
+            tokens_changed: tokio::sync::watch::channel(0).0,
+            carried: Mutex::default(),
+            stamps: Mutex::new(secrets.stamps),
+            refreshing: Default::default(),
         });
+        *integrations.carried.lock().unwrap() = integrations.carried();
         if left_in_files && let Err(error) = integrations.save() {
             eprintln!("zerod: couldn't move the integrations' tokens out of their files: {error}")
         }
@@ -414,7 +439,20 @@ impl Integrations {
         }
         let slack = self.slack.lock().unwrap().clone();
         let linear = self.linear.lock().unwrap().clone();
+        // What the linked Macs share, stamped where it changed here.
+        let carried = self.carried();
+        let mut last = self.carried.lock().unwrap();
+        let mut stamps = self.stamps.lock().unwrap();
+        let moved = *last != carried;
+        for (key, value) in &carried {
+            if last.get(key) != Some(value) {
+                stamps.insert(key.clone(), crate::now_ms());
+            }
+        }
+        *last = carried;
+        drop(last);
         let secrets = Secrets {
+            stamps: stamps.clone(),
             slack: slack.iter().map(|a| (a.team.id.clone(), a.token.clone())).collect(),
             linear: linear.as_ref().map(|a| (a.access.clone(), a.refresh.clone())),
             mcp: self.mcp.lock().unwrap().clone(),
@@ -424,7 +462,11 @@ impl Integrations {
             tunnel: self.tunnel.keys(),
             run_rules: self.run_rules.lock().unwrap().clone(),
         };
+        drop(stamps);
         self.vault.write(&serde_json::to_vec(&secrets).map_err(|e| e.to_string())?)?;
+        if moved {
+            self.tokens_changed.send_modify(|n| *n += 1);
+        }
         let (slack_file, linear_file) = (self.home.join("slack.json"), self.home.join("linear.json"));
         match slack.is_empty() {
             true => drop(std::fs::remove_file(slack_file)),
@@ -531,8 +573,20 @@ impl Integrations {
 
     /// The connection's access token, refreshed first if it has run out.
     async fn linear_access(&self) -> Result<String, String> {
+        self.linear_access_within(60).await
+    }
+
+    /// The same, refreshed first if it runs out within `margin` seconds.
+    async fn linear_access_within(&self, margin: i64) -> Result<String, String> {
+        let due = |account: &Account| account.expires <= now() + margin && account.refresh.is_some();
+        let account = self.linear.lock().unwrap().clone().ok_or("Linear isn't connected")?;
+        if !due(&account) {
+            return Ok(account.access);
+        }
+        // One refresh at a time: the one that waited reads what the other got.
+        let _refreshing = self.refreshing.lock().await;
         let mut account = self.linear.lock().unwrap().clone().ok_or("Linear isn't connected")?;
-        if account.expires <= now() + 60
+        if due(&account)
             && let Some(refresh) = account.refresh.clone()
         {
             let form = encode_form(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", LINEAR_CLIENT)]);
@@ -680,7 +734,9 @@ impl Integrations {
     }
 
     pub fn disconnect_linear(&self) -> Result<(), String> {
-        self.keep(None)
+        self.keep(None)?;
+        self.share(LINEAR, None);
+        Ok(())
     }
 
     /// Each connected Slack workspace and its channels' ids by name, for the app: `[{"team", "channels"}]`.
@@ -741,7 +797,9 @@ impl Integrations {
     /// The workspace `team` let go of; the others stay.
     pub fn disconnect_slack(&self, team: &str) -> Result<(), String> {
         let accounts = self.slack.lock().unwrap().iter().filter(|a| a.team.id != team).cloned().collect();
-        self.keep_slack(accounts)
+        self.keep_slack(accounts)?;
+        self.share(&format!("{SLACK}{team}"), None);
+        Ok(())
     }
 
     /// Every workspace's channels again: new ones get ids too.
@@ -831,8 +889,12 @@ impl Integrations {
 
     fn keep_slack(&self, accounts: Vec<SlackAccount>) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
-        *self.slack.lock().unwrap() = accounts;
-        self.save()
+        *self.slack.lock().unwrap() = accounts.clone();
+        self.save()?;
+        for account in &accounts {
+            self.share(&format!("{SLACK}{}", account.team.id), Some(slack_setup(account)));
+        }
+        Ok(())
     }
 
     /// Tokens for a form sent to Linear's token endpoint: access, refresh, when the access runs out.
@@ -853,9 +915,173 @@ impl Integrations {
     /// The Linear connection kept; none removes it.
     fn keep(&self, account: Option<Account>) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
-        *self.linear.lock().unwrap() = account;
-        self.save()
+        *self.linear.lock().unwrap() = account.clone();
+        self.save()?;
+        if let Some(account) = account.filter(|a| !a.name.is_empty()) {
+            self.share(LINEAR, Some(linear_setup(&account)));
+        }
+        Ok(())
     }
+
+    /// The shared state the setup goes into (shared::ready), and this machine's setup it never had written into it.
+    pub fn share_into(&self, shared: Arc<crate::shared::Shared>) {
+        let shared = self.shared.get_or_init(|| shared);
+        let mut setup: Vec<(String, Value)> =
+            self.slack.lock().unwrap().iter().map(|a| (format!("{SLACK}{}", a.team.id), slack_setup(a))).collect();
+        setup.extend(self.linear.lock().unwrap().as_ref().filter(|a| !a.name.is_empty()).map(|a| (LINEAR.into(), linear_setup(a))));
+        for (key, value) in setup.into_iter().filter(|(key, _)| !shared.knows(key)) {
+            let _ = shared.write(&key, Some(value));
+        }
+    }
+
+    fn share(&self, key: &str, value: Option<Value>) {
+        if let Some(shared) = self.shared.get() {
+            let _ = shared.write(key, value);
+        }
+    }
+
+    /// The setup another machine changed (`keys`) made so here: a workspace added with no token until its token comes
+    /// (`take_tokens`), one disconnected gone with its token. Whether anything changed.
+    pub fn adopt_setup(&self, keys: &[String]) -> bool {
+        let Some(shared) = self.shared.get() else { return false };
+        if !keys.iter().any(|k| k.starts_with(SLACK) || k == LINEAR) {
+            return false;
+        }
+        let _saving = self.saving.lock().unwrap();
+        let mut slack = self.slack.lock().unwrap().clone();
+        for team in keys.iter().filter_map(|k| k.strip_prefix(SLACK)) {
+            let setup = shared.get(&format!("{SLACK}{team}")).and_then(|v| serde_json::from_value::<SlackAccount>(v).ok());
+            match (setup, slack.iter().position(|a| a.team.id == team)) {
+                (Some(setup), Some(at)) => slack[at] = SlackAccount { token: std::mem::take(&mut slack[at].token), ..setup },
+                (Some(setup), None) => slack.push(setup),
+                (None, Some(at)) => drop(slack.remove(at)),
+                (None, None) => {}
+            }
+        }
+        let mut linear = self.linear.lock().unwrap().clone();
+        if keys.iter().any(|k| k == LINEAR) {
+            let none =
+                || Account { name: String::new(), url_key: String::new(), access: String::new(), refresh: None, expires: 0, teams: vec![] };
+            linear = shared.get(LINEAR).map(|setup| Account {
+                name: setup["name"].as_str().unwrap_or_default().into(),
+                url_key: setup["urlKey"].as_str().unwrap_or_default().into(),
+                teams: serde_json::from_value(setup["teams"].clone()).unwrap_or_default(),
+                ..linear.unwrap_or_else(none)
+            });
+        }
+        *self.slack.lock().unwrap() = slack;
+        *self.linear.lock().unwrap() = linear;
+        self.save().is_ok()
+    }
+
+    /// What the linked Macs share of the vault, by key: each Slack workspace's token (`slack/<team id>`), Linear's
+    /// access token (`linear`) and the write switches (`writes`). Linear's refresh token never leaves its machine.
+    fn carried(&self) -> BTreeMap<String, Value> {
+        let mut carried: BTreeMap<String, Value> = self
+            .slack
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| !a.token.is_empty())
+            .map(|a| (format!("{SLACK}{}", a.team.id), json!(a.token)))
+            .collect();
+        if let Some(account) = self.linear.lock().unwrap().as_ref().filter(|a| !a.access.is_empty()) {
+            carried.insert(LINEAR.into(), json!({"access": account.access, "expires": account.expires}));
+        }
+        carried.insert(WRITES.into(), json!(self.writes()));
+        carried
+    }
+
+    /// The vault's shared values this machine gives a linked Mac, beside its sign-ins (tunnel.rs `peerSignIns`, sealed
+    /// end to end), each with when it changed. Never logged.
+    pub fn shared_tokens(&self) -> Value {
+        let stamps = self.stamps.lock().unwrap().clone();
+        let carried = self.carried();
+        json!(
+            carried
+                .into_iter()
+                .map(|(k, v)| (k.clone(), json!({"value": v, "at": stamps.get(&k).copied().unwrap_or(0)})))
+                .collect::<BTreeMap<_, _>>()
+        )
+    }
+
+    /// The values a linked Mac gave, each kept where it changed later than this one's (or this one has none): Slack's
+    /// for the workspaces connected here, Linear's only where this machine holds no refresh token of its own. Whether
+    /// any changed.
+    pub fn take_tokens(&self, given: &Value) -> bool {
+        let _saving = self.saving.lock().unwrap();
+        let mut taken = vec![];
+        {
+            let stamps = self.stamps.lock().unwrap();
+            let carried = self.carried.lock().unwrap();
+            for (key, entry) in given.as_object().into_iter().flatten() {
+                let at = entry["at"].as_i64().unwrap_or(0);
+                let ours = carried.get(key);
+                let newer = ours.is_none() || at > stamps.get(key).copied().unwrap_or(0);
+                if newer && ours != Some(&entry["value"]) && !entry["value"].is_null() {
+                    taken.push((key.clone(), entry["value"].clone(), at));
+                }
+            }
+        }
+        let mut changed = vec![];
+        for (key, value, at) in taken {
+            let kept = if let Some(team) = key.strip_prefix(SLACK) {
+                let mut slack = self.slack.lock().unwrap();
+                let account = slack.iter_mut().find(|a| a.team.id == team);
+                match (account, value.as_str()) {
+                    (Some(account), Some(token)) => {
+                        account.token = token.into();
+                        true
+                    }
+                    _ => false,
+                }
+            } else if key == LINEAR {
+                let mut linear = self.linear.lock().unwrap();
+                match (linear.as_mut().filter(|a| a.refresh.is_none()), value["access"].as_str()) {
+                    (Some(account), Some(access)) => {
+                        (account.access, account.expires) = (access.into(), value["expires"].as_i64().unwrap_or_default());
+                        true
+                    }
+                    _ => false,
+                }
+            } else if key == WRITES {
+                serde_json::from_value::<Writes>(value.clone()).map(|w| *self.writes.lock().unwrap() = w).is_ok()
+            } else {
+                false
+            };
+            if kept {
+                changed.push((key, at));
+            }
+        }
+        if changed.is_empty() {
+            return false;
+        }
+        // Kept with the stamps they came with, not stamped anew (save_with): the next link gets them as they were.
+        let now = self.carried();
+        *self.carried.lock().unwrap() = now;
+        self.stamps.lock().unwrap().extend(changed);
+        let saved = self.save().is_ok();
+        self.tokens_changed.send_modify(|n| *n += 1);
+        saved
+    }
+
+    /// Linear's token refreshed ahead, an hour before it runs out, where its refresh token is: the machines given it
+    /// (`shared_tokens`) have one that lasts.
+    pub async fn refresh_linear_ahead(&self) {
+        if self.linear.lock().unwrap().as_ref().is_some_and(|a| a.refresh.is_some()) {
+            let _ = self.linear_access_within(3600).await;
+        }
+    }
+}
+
+/// A Slack workspace's setup as every machine has it: not its token.
+fn slack_setup(account: &SlackAccount) -> Value {
+    json!({"team": account.team, "userId": account.user_id, "channels": account.channels})
+}
+
+/// The Linear workspace's setup as every machine has it: not its tokens.
+fn linear_setup(account: &Account) -> Value {
+    json!({"name": account.name, "urlKey": account.url_key, "teams": account.teams})
 }
 
 /// Writes `file` readable by the user alone.

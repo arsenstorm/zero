@@ -415,3 +415,61 @@ async fn pads_cross_whole_in_parts_and_a_later_change_sends_only_itself() {
     let spent = from_b.load(std::sync::atomic::Ordering::SeqCst) - before;
     assert!(spent < 20_000, "a loop's change sent the pads again: {spent} bytes");
 }
+
+/// A home with Slack and Linear connected by an older build: their tokens in the files, moved into the vault as it opens.
+fn connected_integrations(home: &std::path::Path) {
+    let slack =
+        json!([{"token": "xoxp-one", "team": {"id": "T1", "name": "Acme", "domain": "acme"}, "userId": "U1", "channels": {"eng": "C1"}}]);
+    std::fs::write(home.join("slack.json"), slack.to_string()).unwrap();
+    let linear = json!({"name": "Acme", "url_key": "acme", "access": "lin_access", "refresh": "lin_refresh", "expires": 9_999_999_999i64, "teams": ["ENG"]});
+    std::fs::write(home.join("linear.json"), linear.to_string()).unwrap();
+}
+
+fn file(mac: &Mac, name: &str) -> String {
+    std::fs::read_to_string(mac.home.join(name)).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn integrations_setup_reaches_the_other_machine_and_their_tokens_only_over_the_link() {
+    let a = mac_with("shared-int-a", connected_integrations).await;
+    let b = mac("shared-int-b").await;
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    until("B has Slack and Linear with their tokens", || {
+        b.zerod.integrations.slack_teams().len() == 1
+            && b.zerod.integrations.linear_workspace().as_deref() == Some("Acme")
+            && file(&b, "secrets.json").contains("xoxp-one")
+            && file(&b, "secrets.json").contains("lin_access")
+    })
+    .await;
+    assert_eq!(b.zerod.integrations.slack_state()[0]["channels"]["eng"], "C1");
+    assert!(!file(&b, "secrets.json").contains("lin_refresh"), "Linear's refresh token stays where it was made");
+    for mac in [&a, &b] {
+        let shared = file(mac, "shared.json");
+        assert!(!["xoxp-one", "lin_access", "lin_refresh"].iter().any(|t| shared.contains(t)), "a token in shared.json");
+    }
+    a.zerod.integrations.set_writes(Some(true), None).unwrap();
+    until("the switch reached B", || b.zerod.integrations.writes().slack_posts).await;
+    b.zerod.integrations.disconnect_slack("T1").unwrap();
+    until("disconnected on A too", || a.zerod.integrations.slack_teams().is_empty() && !file(&a, "secrets.json").contains("xoxp-one"))
+        .await;
+    a.zerod.integrations.disconnect_linear().unwrap();
+    until("Linear gone from B", || b.zerod.integrations.linear_workspace().is_none() && !file(&b, "secrets.json").contains("lin_access"))
+        .await;
+}
+
+#[tokio::test]
+async fn the_latest_token_wins_on_both_machines_however_they_link() {
+    let a = mac_with("shared-tok-a", connected_integrations).await;
+    let b = mac_with("shared-tok-b", connected_integrations).await;
+    // B's connected again since: a newer token (as if given by a third machine, stamped then).
+    let newer = json!({"slack/T1": {"value": "xoxp-newer", "at": zerod::now_ms()}});
+    assert!(b.zerod.integrations.take_tokens(&newer));
+    pair(&a, &b);
+    let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
+    until("A has B's newer token", || file(&a, "secrets.json").contains("xoxp-newer")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for mac in [&a, &b] {
+        assert!(file(mac, "secrets.json").contains("xoxp-newer") && !file(mac, "secrets.json").contains("xoxp-one"));
+    }
+}

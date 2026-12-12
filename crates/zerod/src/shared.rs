@@ -186,6 +186,7 @@ pub fn here(zerod: &Zerod) -> Option<String> {
 /// whole union) written into it. A file edited by hand under a key the state has is never shared.
 // ponytail: hand edits stay on their machine until Zero writes that key again; compare files to the state if it matters.
 pub fn ready(zerod: &Zerod) {
+    zerod.integrations.share_into(zerod.daemon.shared.clone());
     zerod.daemon.workspaces.import(here(zerod).as_deref());
     import_folder(&zerod.daemon.shared, LOOP, zerod.loops.root());
     share_settings(zerod, false);
@@ -303,6 +304,7 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
     if adopt(LATER, &|id, value| zerod.later.adopt(id, value)) {
         let _ = zerod.notices.send("later");
     }
+    zerod.integrations.adopt_setup(&keys);
     !keys.is_empty()
 }
 
