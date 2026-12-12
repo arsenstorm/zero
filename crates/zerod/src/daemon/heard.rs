@@ -743,7 +743,12 @@ impl Daemon {
         self.following.get().is_some_and(|following| following.wakes(id))
             || self.says_who.get().is_some_and(|says| says(conversation))
             || conversation.answer().and_then(crate::board::waits_on).is_some_and(|on| {
-                self.list().iter().any(|c| c.id != id && (c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)) && under_way(c))
+                // A task on a linked machine: its machine tells this one when its turn ends.
+                self.waits_elsewhere.get().is_some_and(|elsewhere| elsewhere(on))
+                    || self
+                        .list()
+                        .iter()
+                        .any(|c| c.id != id && (c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)) && under_way(c))
             })
             || self.background(id).is_some()
             || self.workers(id).iter().any(under_way)
@@ -765,7 +770,34 @@ impl Daemon {
             _ => format!("ended its turn: {}", said.as_deref().unwrap_or("nothing")),
         };
         let quiet = said.is_none() && !matches!(now, Attention::Failed | Attention::Offline);
+        if let Some(elsewhere) = self.ended_elsewhere.get() {
+            elsewhere(ended, &what, quiet)
+        }
         self.wake_waiters(ended, &format!("{what}\n\n{}", reply_to(ended)), quiet)
+    }
+
+    /// A task on another machine (`id`, suffixed with it; `name`, with the machine's) came to the end of a turn: every
+    /// session here waiting on it, by its id, bare or suffixed, or its name, is told `what`, as `wake_waiters` tells of
+    /// one here. A `quiet` end doesn't wake the one it itself `waits` on.
+    pub fn wake_waiting_elsewhere(&self, id: &str, label: &str, name: &str, what: &str, quiet: bool, waits: Option<&str>) {
+        let bare = id.split('@').next().unwrap_or(id);
+        for session in self.sessions() {
+            let waiter = session.summary();
+            let waiter_name = crate::bridge::label(&waiter);
+            let waited_on =
+                waits.is_some_and(|on| on.split('@').next() == Some(waiter.id.as_str()) || on.eq_ignore_ascii_case(&waiter_name));
+            let Some(on) = waiter.answer().and_then(crate::board::waits_on) else { continue };
+            if (quiet && waited_on) || !(on == id || on == bare || on.eq_ignore_ascii_case(label)) {
+                continue;
+            }
+            let words = if matches!(waiter.status, Status::Working | Status::Waiting) {
+                format!("While your turn ran, {name} {what}")
+            } else {
+                format!("{name}, which you wait on, {what}")
+            };
+            let reply = format!("(It is session {id}: `zero send {id} \"…\"` to reply to it.)");
+            self.tell(&waiter.id, crate::model::from_line(id, &format!("{words}\n\n{reply}")));
+        }
     }
 
     /// Every session whose last answer ends `[zero: waiting on <ended>]` (its id or name) is told `what` became of it,

@@ -2030,6 +2030,9 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
         "peerMoveBegin" => crate::moving::peer(zerod, key, op, args).await,
         "peerMovePart" => crate::moving::peer(zerod, key, op, args).await,
         "peerMoveFinish" => crate::moving::peer(zerod, key, op, args).await,
+        // A task there acting toward one here (federation.rs): the agents' ops alone, checked here.
+        "peerAgent" => crate::federation::agent_peer(zerod, key, args).await,
+        "peerEnded" => crate::federation::ended_peer(zerod, key, args),
         other => Err(format!("Unknown peer op {other}")),
     }
 }

@@ -60,6 +60,10 @@ pub type SaysWho = Box<dyn Fn(&Conversation) -> bool + Send + Sync>;
 pub type OpenAsk = Box<dyn Fn(&str, &[String]) -> bool + Send + Sync>;
 /// What else hears a task's turn end (the inbox, keeping the agent's answer with the ask it answers).
 pub type Ended = Box<dyn Fn(&Conversation) + Send + Sync>;
+/// A turn's end told to the machines whose tasks wrote to it (federation::tell_ended): what became of it, and whether quietly.
+pub type EndedElsewhere = Box<dyn Fn(&Conversation, &str, bool) + Send + Sync>;
+/// Whether a task on a linked machine has the id or name a waiter waits on (federation::waits_elsewhere).
+pub type WaitsElsewhere = Box<dyn Fn(&str) -> bool + Send + Sync>;
 pub type Noted = Box<dyn Fn(&str, String) -> String + Send + Sync>;
 
 /// The agents' processes one zerod hands the next across a restart (Daemon::hand_off, take_over).
@@ -130,6 +134,8 @@ pub struct Daemon {
     open_ask: std::sync::OnceLock<OpenAsk>,
     done_confirmed: std::sync::OnceLock<SaysWho>,
     ended: std::sync::OnceLock<Ended>,
+    ended_elsewhere: std::sync::OnceLock<EndedElsewhere>,
+    waits_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
     /// Tasks told nothing wakes them: not again until something could (a follow, a background run, a note saying who).
     /// ponytail: in memory; a restart may tell one once more.
     told_nothing_wakes: Mutex<HashSet<String>>,
@@ -505,6 +511,8 @@ impl Daemon {
             open_ask: Default::default(),
             done_confirmed: Default::default(),
             ended: Default::default(),
+            ended_elsewhere: Default::default(),
+            waits_elsewhere: Default::default(),
             told_nothing_wakes: Mutex::default(),
             naming: Default::default(),
             fake: Default::default(),
@@ -784,6 +792,13 @@ impl Daemon {
     /// What else hears a turn end, given once (server::link_asks).
     pub fn when_ended(&self, ended: Ended) {
         let _ = self.ended.set(ended);
+    }
+
+    /// Who hears, on other machines, of a turn's end that wakes waiters, and whether a waiter waits on a task there
+    /// (federation::agents_across), given once.
+    pub fn know_elsewhere(&self, ended: EndedElsewhere, waits: WaitsElsewhere) {
+        let _ = self.ended_elsewhere.set(ended);
+        let _ = self.waits_elsewhere.set(waits);
     }
 
     /// What's added to a user's queued words as they go to the agent.

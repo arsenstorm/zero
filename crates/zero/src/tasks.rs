@@ -324,7 +324,8 @@ pub fn migrate() -> ! {
 
 pub fn tasks() -> ! {
     let home = wire::account_home();
-    for task in list_of(&zerod("list", json!({}))) {
+    // Every linked machine's tasks too, as if all were on one.
+    for task in list_of(&zerod("list", json!({"macs": true}))) {
         let cwd = text(&task, "cwd");
         // Its folder last: what another task needs to tell whether this one works on what it touches.
         let folder = match cwd.strip_prefix(&home) {
@@ -338,6 +339,8 @@ pub fn tasks() -> ! {
             task["ticket"].as_str().unwrap_or("-").into(),
             task["thread"].as_str().unwrap_or("-").into(),
             task_name(&task),
+            // Where it runs: here, or a linked machine (its id then suffixed with it, which `zero send` takes).
+            task["deviceName"].as_str().map_or("here".into(), |machine| format!("on {machine}")),
             folder,
         ];
         println!("{}", columns.join("  "));

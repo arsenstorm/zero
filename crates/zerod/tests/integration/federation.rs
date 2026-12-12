@@ -27,7 +27,7 @@ impl Mac {
     }
 
     /// Its short id, as ids from it are suffixed: the first 4 bytes of its key, in hex.
-    fn short(&self) -> String {
+    pub(crate) fn short(&self) -> String {
         self.key.public()[..4].iter().map(|b| format!("{b:02x}")).collect()
     }
 

@@ -60,6 +60,8 @@ mod compare;
 #[cfg(unix)]
 mod coordination;
 #[cfg(unix)]
+mod cross_machine;
+#[cfg(unix)]
 mod desktop;
 #[cfg(unix)]
 mod device_ops;

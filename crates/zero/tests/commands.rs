@@ -718,8 +718,8 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         ),
         (
             &["tasks"],
-            json!({"op": "list"}),
-            "01a2000000000002  idle  under 01a2000000000001  T-1  -  Fix the login page please  /nowhere/code/app\n",
+            json!({"op": "list", "macs": true}),
+            "01a2000000000002  idle  under 01a2000000000001  T-1  -  Fix the login page please  here  /nowhere/code/app\n",
         ),
         (
             &["adopt", "x"],
@@ -987,7 +987,7 @@ fn the_rest_of_the_commands_against_zerod() {
             &[json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "mcp_list"}})],
             "[\n  {\n    \"name\" : \"docs\"\n  }\n]\n",
         ),
-        (&["tasks"], &[json!({"op": "list"})], "01a2000000000002  idle  lead  -  -  Login  <dir>/home/code/app\n"),
+        (&["tasks"], &[json!({"op": "list", "macs": true})], "01a2000000000002  idle  lead  -  -  Login  here  <dir>/home/code/app\n"),
         (
             &["later", "save", "The", "plan", "--file", "plan.md", "--link", "https://x", "--attach", "plan.md", "--asked"],
             &[json!({"op": "later", "tool": "save", "session": "01a2000000000001", "args": {"note": "The plan", "artifact": "All of it.",

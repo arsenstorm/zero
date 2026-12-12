@@ -934,3 +934,130 @@ pub async fn serve(zerod: Zerod, out: mpsc::UnboundedSender<Value>, open: Arc<Mu
         }
     }
 }
+
+/// How long a task's words to another machine may take there: its start, if the words start it, within it.
+const AGENT_WAIT: Duration = Duration::from_secs(40);
+
+/// A task's words (`zero send` inside it, `from`) for a task on another machine: one named `id@machine`, or by an id
+/// or name no task here has. None when they're for a task here (the socket's own `notify`).
+pub fn words_elsewhere(zerod: &Zerod, to: &str) -> bool {
+    let daemon = &zerod.daemon;
+    let here = daemon.session(to).is_ok() || daemon.list().iter().any(|c| crate::bridge::label(c).eq_ignore_ascii_case(to));
+    !here && zerod.integrations.devices.list().iter().any(|d| d.kind == crate::devices::Kind::Mac)
+}
+
+/// `words_elsewhere`'s words sent: to the machine the id names, else the one task by that id or name on a linked
+/// machine (several: which, by their ids), else to a task put away here, as a send here finds it.
+pub async fn send_words(zerod: &Zerod, from: Option<&str>, to: &str, text: &str) -> Result<Value, String> {
+    let from = from.filter(|f| zerod.daemon.get(f).is_some()).ok_or("Only a task's words go to a task on another machine")?;
+    let suffixed = split(to).and_then(|(id, device)| Some((id.to_string(), with(zerod, |macs| macs.get(device).map(|m| m.key.clone()))?)));
+    // A task that moved from here, by its old id: where it went, never its copy put away here.
+    let moved =
+        crate::moving::moved_to(zerod, to).and_then(|m| Some((m["session"].as_str()?.to_string(), m["device"].as_str()?.to_string())));
+    let (id, key) = match suffixed.or(moved) {
+        Some(found) => found,
+        None => match found_elsewhere(zerod, to).await? {
+            Some(found) => found,
+            None => {
+                let id = zerod.daemon.resolve(to)?;
+                let held = zerod.daemon.notify_and_start(&id, from, text).await?;
+                return Ok(held.map_or(Value::Null, |why| json!({"held": why})));
+            }
+        },
+    };
+    let name = zerod.daemon.get(from).map(|c| crate::bridge::label(&c)).unwrap_or_default();
+    let args = json!({"op": "notify", "task": from, "name": name, "session": id, "text": text});
+    ask_peer(zerod, &key, "peerAgent", args, AGENT_WAIT).await
+}
+
+/// The one task on a linked machine by the id or name `to`, with that machine's key: none when no machine has one.
+async fn found_elsewhere(zerod: &Zerod, to: &str) -> Result<Option<(String, String)>, String> {
+    refresh(zerod).await;
+    let mut found: Vec<(String, String)> = list(zerod)
+        .into_iter()
+        .filter_map(|row| {
+            let suffixed = row["id"].as_str()?.to_string();
+            let (id, _) = split(&suffixed)?;
+            let conversation: Conversation = serde_json::from_value(row.clone()).ok()?;
+            let named = id == to || crate::bridge::label(&conversation).eq_ignore_ascii_case(to);
+            named.then(|| (id.to_string(), row["device"].as_str().unwrap_or("").to_string()))
+        })
+        .collect();
+    found.dedup();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        several => {
+            let ids: Vec<String> = several.iter().map(|(id, key)| format!("{id}@{}", short(key))).collect();
+            Err(format!("{} tasks are called {to}: say which by its id ({})", several.len(), ids.join(", ")))
+        }
+    }
+}
+
+/// What a linked machine `key` asks for one of its tasks (peerAgent): one of the agents' ops alone, checked here, made
+/// as that task would make it on its own machine. Words to a task here, marked as its (`id@machine`, so a reply goes
+/// back) and readable: its name with its machine's.
+pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return Err("No such device".into());
+    }
+    let op = args["op"].as_str().unwrap_or("");
+    if !crate::server::AGENT_OPS.contains(&op) {
+        return Err(format!("{op} isn't one of the agents' ops"));
+    }
+    match op {
+        "notify" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("From which task?")?;
+            let text = args["text"].as_str().ok_or("Notify with text")?;
+            let id = zerod.daemon.resolve(args["session"].as_str().ok_or("To which task?")?)?;
+            let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
+            let name = args["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(task);
+            let from = format!("{task}@{}", short(key));
+            let held = zerod.daemon.notify_and_start(&id, &from, &format!("{name} on {machine}: {text}")).await?;
+            Ok(held.map_or(Value::Null, |why| json!({"held": why})))
+        }
+        other => Err(format!("{other} isn't made for a task on another machine yet: make it on that machine")),
+    }
+}
+
+/// Agents' tasks across machines: a turn's end here that wakes waiters told every linked machine (peerEnded), each at
+/// once, so who waits on it there is woken; and a waiter here waiting on a task there has something to wake it.
+pub fn agents_across(zerod: &Zerod) {
+    let (told, known) = (zerod.clone(), zerod.clone());
+    let ended = move |ended: &Conversation, what: &str, quiet: bool| {
+        let args = json!({"task": ended.id, "name": crate::bridge::label(ended), "what": what, "quiet": quiet,
+            "waits": ended.answer().and_then(crate::board::waits_on)});
+        let linked = with(&told, |macs| macs.values().filter(|m| m.online).map(|m| m.key.clone()).collect::<Vec<_>>());
+        for key in linked {
+            let (zerod, args) = (told.clone(), args.clone());
+            tokio::spawn(async move {
+                let _ = ask_peer(&zerod, &key, "peerEnded", args, Duration::from_secs(30)).await;
+            });
+        }
+    };
+    zerod.daemon.know_elsewhere(Box::new(ended), Box::new(move |on| waits_elsewhere(&known, on)))
+}
+
+/// Whether a task on a linked machine, as this one last heard of its tasks, is `on`: by its id, suffixed with its
+/// machine's or bare, or its name.
+fn waits_elsewhere(zerod: &Zerod, on: &str) -> bool {
+    list(zerod).iter().any(|row| {
+        let id = row["id"].as_str().unwrap_or("");
+        let named = || serde_json::from_value::<Conversation>(row.clone()).is_ok_and(|c| crate::bridge::label(&c).eq_ignore_ascii_case(on));
+        id == on || split(id).is_some_and(|(bare, _)| bare == on) || named()
+    })
+}
+
+/// A task on the linked machine `key` came to a turn's end (peerEnded): who waits on it here is woken.
+pub(crate) fn ended_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return Err("No such device".into());
+    }
+    let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+    let label = args["name"].as_str().unwrap_or(task);
+    let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
+    let (id, name) = (format!("{task}@{}", short(key)), format!("{label} on {machine}"));
+    let what = args["what"].as_str().unwrap_or("ended its turn");
+    zerod.daemon.wake_waiting_elsewhere(&id, label, &name, what, args["quiet"] == true, args["waits"].as_str());
+    Ok(Value::Null)
+}

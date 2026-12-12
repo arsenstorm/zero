@@ -22,6 +22,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     }));
     zerod.integrations.tell_damaged(&zerod.inbox);
     crate::moving::on_cards(&zerod);
+    crate::federation::agents_across(&zerod);
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.
@@ -62,7 +63,7 @@ pub(super) fn serve_one(zerod: Zerod, stream: tokio::net::UnixStream) {
 }
 
 /// The ops agents' tools send (the agents' `zero`, its MCP server): all the agents' socket answers.
-const AGENT_OPS: &[&str] = &[
+pub(crate) const AGENT_OPS: &[&str] = &[
     "issue",
     "send",
     "notify",
@@ -848,6 +849,22 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 held.inbox = Some(tokio::spawn(follow_inbox(zerod.clone(), out.clone(), request.macs == Some(true))))
             }
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            continue;
+        }
+        // A task's words for a task on another machine (federation::send_words): over this machine's link to it, once
+        // the device's level let it through.
+        if request.op == "notify"
+            && !mac_link
+            && let Some(to) = request.session.clone().filter(|to| crate::federation::words_elsewhere(&zerod, to))
+        {
+            let (zerod, out, id, from, text) = (zerod.clone(), out.clone(), request.id.clone(), request.from.clone(), request.text.clone());
+            tokio::spawn(async move {
+                let answer = crate::federation::send_words(&zerod, from.as_deref(), &to, text.as_deref().unwrap_or("")).await;
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
+            });
             continue;
         }
         // Another Mac's session or ask, by its suffixed id, or a file or setting of its (`device`): asked on that Mac,
