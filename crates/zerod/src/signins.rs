@@ -703,6 +703,13 @@ impl SignIns {
     /// taken out where it is still the copy. An older zerod gives none (no `mcp`): nothing changes. Whether any did.
     fn take_mcp(&self, from: &str, given: &serde_json::Value) -> bool {
         let Some(given) = given.as_object() else { return false };
+        // Never a refresh token, whoever sends one: a copy holding one would pass for the folder's own (`give_mcp`).
+        let mut given = given.clone();
+        for entry in given.values_mut().filter_map(|e| e.as_object_mut()) {
+            entry.remove("refreshToken");
+            entry.remove("clientSecret");
+        }
+        let given = &given;
         let before = self.mcp_given.lock().unwrap().insert(from.into(), given.clone()).unwrap_or_default();
         let gone: Vec<(&String, &serde_json::Value)> = before.iter().filter(|(name, _)| !given.contains_key(*name)).collect();
         if *given == before {
@@ -823,7 +830,9 @@ impl SignIns {
             .as_deref()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
             .and_then(|v| v["claudeAiOauth"]["expiresAt"].as_i64());
-        if ends.is_none_or(|at| at < crate::now_ms() + 15 * 60_000) {
+        // Its CLI also renews its MCP servers' sign-ins in the same item, each on its own clock: the linked Macs'
+        // copies follow.
+        if ends.is_none_or(|at| at < crate::now_ms() + 15 * 60_000) || mcp_renewing(value.as_deref()) {
             (*current, *tried) = (false, 0);
             drop(items);
             self.wanted.send_modify(|count| *count += 1)
@@ -1403,7 +1412,14 @@ impl SignIns {
             self.share_mcp_sign_ins_but(Some(&folder), zeros);
             // The linked Macs' MCP sign-ins, where this folder missed them while in use.
             if self.mcp_folders().contains(&folder) {
-                let given: Vec<serde_json::Map<String, serde_json::Value>> = self.mcp_given.lock().unwrap().values().cloned().collect();
+                let zeros_own = |name: &String| zeros.contains(&name.split('|').next().unwrap_or_default());
+                let given: Vec<serde_json::Map<String, serde_json::Value>> = self
+                    .mcp_given
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .map(|g| g.clone().into_iter().filter(|(name, _)| !zeros_own(name)).collect())
+                    .collect();
                 for given in &given {
                     give_mcp(&folder, given, &[]);
                 }
@@ -1887,6 +1903,19 @@ fn later(entry: &serde_json::Value, than: Option<&serde_json::Value>) -> bool {
     let usable = |e: &serde_json::Value| e["accessToken"].is_string() || e["refreshToken"].is_string();
     let rank = |e: &serde_json::Value| (e["expiresAt"].as_i64().unwrap_or(0), e["refreshToken"].is_string());
     usable(entry) && than.is_none_or(|than| !usable(than) || rank(entry) > rank(than))
+}
+
+/// Whether a Claude item holds an MCP server's sign-in its CLI renews (a refresh token) that ends within 15 minutes or
+/// has ended: renewed, it's read again. ponytail: one ended and never used again has it read at every usage read (15
+/// minutes apart); bound it by how long ago it ended if that shows.
+fn mcp_renewing(item: Option<&str>) -> bool {
+    let Some(item) = item.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok()) else { return false };
+    let soon = crate::now_ms() + 15 * 60_000;
+    item["mcpOAuth"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(_, e)| e["refreshToken"].as_str().is_some_and(|t| !t.is_empty()) && e["expiresAt"].as_i64().is_some_and(|at| at < soon))
 }
 
 /// `given` (MCP servers' sign-ins, by Claude Code's name for each) written into `folder`'s `.credentials.json`: each

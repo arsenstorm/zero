@@ -585,6 +585,38 @@ async fn read_claude_logins_is_refused_on_the_agents_socket() {
     assert!(refused.contains("only Zero.app"), "{refused}");
 }
 
+/// An MCP server's sign-in Claude Code renews in a held folder's item, ending before its login does: a usage read
+/// reads the item again, so the linked Macs' copies follow.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn an_mcp_sign_in_ending_soon_has_its_held_item_read_again() {
+    let (a, _) = machine("shared-mcp-read").await;
+    let signins = &a.zerod.daemon.signins;
+    let id = keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    let soon = zerod::now() * 1000 + 5 * 60_000;
+    let item = json!({
+        "claudeAiOauth": login("at-held"),
+        "mcpOAuth": {"betterstack|aa11": {"accessToken": "bs-access", "refreshToken": "bs-refresh", "expiresAt": soon}},
+    })
+    .to_string();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(Some(item.clone()))
+    }));
+    read_in_the_background(signins).await;
+    signins.read_again(&id);
+    for _ in 0..250 {
+        if asked.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            break;
+        }
+        signins.shared();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "the login has hours left, its MCP sign-in minutes");
+}
+
 /// A new /login in a held folder: its item is read again at the next link round, not only in its last 15 minutes.
 #[cfg(target_os = "macos")]
 #[tokio::test]
@@ -694,4 +726,25 @@ async fn a_copied_folder_gets_the_holders_mcp_sign_ins_but_never_over_its_own() 
     assert!(mcp["amie|cd34"].is_null(), "{mcp}");
     assert_eq!(mcp["betterstack|aa11"]["accessToken"], "bs-access");
     assert_eq!(mcp["linear|ab12"], ours);
+    // A refresh token a Mac gives (an older or wrong zerod) is never taken: the copy would pass for the folder's own.
+    renewed["mcp"] =
+        json!({"paper|ee55": {"accessToken": "p-access", "refreshToken": "p-refresh", "clientSecret": "p-secret", "expiresAt": later}});
+    signins.take_shared("holder-key", &renewed);
+    let paper = &credentials(&a, "held")["mcpOAuth"]["paper|ee55"];
+    assert_eq!(paper["accessToken"], "p-access");
+    assert!(paper["refreshToken"].is_null() && paper["clientSecret"].is_null(), "{paper}");
+    // Given while Claude Code ran in the folder: written at its next task's start, but for the servers Zero gives
+    // that task itself.
+    signins.set_in_use(Arc::new(|_: &std::path::Path| true));
+    renewed["mcp"] = json!({
+        "paper|ee55": {"accessToken": "p-access-2", "expiresAt": later + 1},
+        "agentmail|ff66": {"accessToken": "mail-access"},
+    });
+    signins.take_shared("holder-key", &renewed);
+    assert!(credentials(&a, "held")["mcpOAuth"]["agentmail|ff66"].is_null(), "not while in use");
+    let held = signins.list().into_iter().find(|s| s.id == "held").unwrap();
+    signins.task_environment(&held, &["paper"]).unwrap();
+    let mcp = &credentials(&a, "held")["mcpOAuth"];
+    assert_eq!(mcp["agentmail|ff66"]["accessToken"], "mail-access");
+    assert_eq!(mcp["paper|ee55"]["accessToken"], "p-access", "Zero gives the task its own paper");
 }
