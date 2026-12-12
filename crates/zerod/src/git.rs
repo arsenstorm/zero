@@ -398,6 +398,8 @@ pub fn set_linked(public: Option<String>) {
 
 /// Git's signer on a machine without the key: zerod's `git-sign` (`sign_command`), through the machine that has it.
 const SIGN_LINK: &str = "#!/bin/sh\nexec \"$ZERO_GIT_SIGNER\" git-sign \"$@\"\n";
+/// Its signer where no machine has the key: agents' commits fail rather than go unsigned (the lead, 2026-12-12).
+const SIGN_NONE: &str = "#!/bin/sh\necho \"no machine has the agents' signing key: not signed, not committed\" >&2\nexit 1\n";
 
 /// The same, signing through `linked` where there's no key here: commits still signed (and fail when it can't be).
 pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: Option<String>, linked: Option<&Linked>) -> Variables {
@@ -407,7 +409,7 @@ pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: 
     }
     let home = key.parent().unwrap_or_else(|| Path::new("/"));
     let signer = linked.filter(|_| !key.exists());
-    let identity = settings.enabled && (key.exists() || signer.is_some()) && !settings.email.trim().is_empty();
+    let identity = settings.enabled && !settings.email.trim().is_empty();
     let mut config = Vec::new();
     if identity {
         let (program, signing) = match signer {
@@ -418,7 +420,12 @@ pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: 
                 let _ = script(&sign, SIGN_LINK);
                 (sign.to_string_lossy().into_owned(), format!("key::{}", linked.public))
             }
-            None => ("ssh-keygen".to_string(), key.to_string_lossy().to_string()),
+            None if key.exists() => ("ssh-keygen".to_string(), key.to_string_lossy().to_string()),
+            None => {
+                let sign = home.join("git-sign");
+                let _ = script(&sign, SIGN_NONE);
+                (sign.to_string_lossy().into_owned(), "key::none".to_string())
+            }
         };
         config.extend([
             ("gpg.format", "ssh".to_string()),

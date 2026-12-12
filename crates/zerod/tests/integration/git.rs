@@ -163,11 +163,28 @@ fn agents_sign_as_their_own_committer_with_their_key_and_push_over_https() {
 }
 
 #[test]
-fn nothing_changes_when_its_off_has_no_key_or_is_outside_its_folders() {
+fn nothing_changes_when_its_off_or_outside_its_folders_and_no_key_fails_a_commit() {
     let home = temp_dir("git-off");
     let key = home.join("git-signing-key");
     let ssh = AgentGit { https: false, ..agents(vec![]) };
-    assert!(zerod::git::variables_for(&ssh, &key, &home).is_empty(), "no key yet");
+    // On, with no key here and no machine signing for this one: a commit fails, never goes unsigned.
+    let repo = home.join("unsigned");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&repo).output().unwrap();
+    assert!(git(&["init", "-q"]).status.success());
+    let vars = zerod::git::variables_for(&ssh, &key, &repo);
+    let commit = std::process::Command::new("git")
+        .args(["commit", "-q", "--allow-empty", "-m", "x"])
+        .current_dir(&repo)
+        .envs(vars)
+        .output()
+        .unwrap();
+    assert!(!commit.status.success(), "committed unsigned");
+    assert!(
+        String::from_utf8_lossy(&commit.stderr).contains("no machine has the agents' signing key"),
+        "{}",
+        String::from_utf8_lossy(&commit.stderr)
+    );
     std::fs::write(&key, "key").unwrap();
     assert!(zerod::git::variables_for(&AgentGit { enabled: false, ..ssh }, &key, &home).is_empty());
     let work = home.join("work");
