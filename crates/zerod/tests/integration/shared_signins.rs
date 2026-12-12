@@ -335,10 +335,12 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
     let given = &shared["logins"][0]["login"];
     assert_eq!(given["accessToken"], "at-held");
     assert!(!shared.to_string().contains("mcp-secret"), "only the login's own part: never its MCP servers' sign-ins");
-    // A copy's folder is never read there: it's a file of Zero's own.
-    assert!(signins.take_shared("holder", &given_login("copied", "you@example.com", "at-copy", 1)));
+    // A copy's item is never read: Zero wrote it (a file of its own in a build without the Keychain).
     read.lock().unwrap().clear();
+    assert!(signins.take_shared("holder", &given_login("copied", "you@example.com", "at-copy", 1)));
     signins.shared();
+    // A read on its own thread lands in a moment, if there's one.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     let copy = zerod::signins::claude_keychain(Some(&a.home.join("claude-homes").join("copied")));
     assert!(!read.lock().unwrap().contains(&copy), "a copy's item is never read: {:?}", read.lock().unwrap());
 }

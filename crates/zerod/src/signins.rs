@@ -674,7 +674,13 @@ impl SignIns {
         let folder = self.home.join("claude-homes").join(id);
         // On a Mac a held login is Claude Code's Keychain item alone: a file in the folder (a task on the account writes
         // there) is never given on as its login. The file is Zero's own only for a copy in a build without the Keychain.
-        let item: serde_json::Value = if cfg!(target_os = "macos") && !(self.values_in_file && self.is_copy(id)) {
+        let item: serde_json::Value = if cfg!(target_os = "macos") && !self.values_in_file && self.is_copy(id) {
+            // A copy's item is one Zero wrote (`set_claude_login`): what it wrote, never read back from the Keychain,
+            // whose read on its own thread could land after a newer write and put the older value back.
+            let service = claude_keychain(Some(&folder));
+            let written = self.items.lock().unwrap().read.get(&service).and_then(|(value, _, _)| value.clone());
+            serde_json::from_str(&written?).ok()?
+        } else if cfg!(target_os = "macos") && !(self.values_in_file && self.is_copy(id)) {
             // Its own folder's item, by the name Claude Code gives it: never another.
             serde_json::from_str(&self.keychain_item(&claude_keychain(Some(&folder)))?).ok()?
         } else {
