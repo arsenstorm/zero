@@ -181,6 +181,9 @@ pub struct SignIns {
     /// The linked Mac each sign-in was last taken from, by id: never new to that Mac (`shares_for`), whatever an older
     /// answer of its said it had (two links each carry its word, and one can be behind the other).
     taken_from: Mutex<std::collections::HashMap<String, String>>,
+    /// The MCP servers' sign-ins each linked Mac last gave (`take_mcp`), by its device key: what its folders' copies
+    /// are, so one it stops giving goes.
+    mcp_given: Mutex<std::collections::HashMap<String, serde_json::Map<String, serde_json::Value>>>,
     /// Counts each time a copy's token ran out here: every link to a linked Mac asks it for its sign-ins then
     /// (tunnel.rs), so a holder's new token comes at once.
     wanted: Arc<tokio::sync::watch::Sender<u64>>,
@@ -302,6 +305,7 @@ impl SignIns {
             replaced: Mutex::default(),
             elsewhere: Mutex::default(),
             taken_from: Mutex::default(),
+            mcp_given: Mutex::default(),
             wanted: Arc::new(tokio::sync::watch::channel(0).0),
         }
     }
@@ -663,13 +667,79 @@ impl SignIns {
                 Some(serde_json::json!({"signin": s, "codex": login, "changed": changed.get(&s.id)}))
             }))
             .collect();
-        serde_json::json!({"signins": values, "logins": logins, "removed": removed, "has": has})
+        serde_json::json!({"signins": values, "logins": logins, "removed": removed, "has": has, "mcp": self.mcp_to_give(&signins)})
+    }
+
+    /// The MCP servers' sign-ins Claude Code keeps in the folders held here (`mcpOAuth`, read as their logins are),
+    /// for the linked Macs: one Claude Code refreshes as its access token and expiry alone (its refresh token never
+    /// leaves: one use spends it), one with no refresh token whole. One with an expiry and nothing to renew it is a
+    /// copy itself, not given on. Each server's latest, by expiry.
+    fn mcp_to_give(&self, signins: &[SignIn]) -> serde_json::Map<String, serde_json::Value> {
+        let held = signins.iter().filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending && !self.is_copy(&s.id));
+        let mut given = serde_json::Map::new();
+        for signin in held {
+            let Some(item) = self.claude_item_of(&signin.id) else { continue };
+            for (name, entry) in item["mcpOAuth"].as_object().into_iter().flatten() {
+                let refreshed = entry["refreshToken"].as_str().is_some_and(|t| !t.is_empty());
+                if !entry["accessToken"].is_string() || (!refreshed && !entry["expiresAt"].is_null()) {
+                    continue;
+                }
+                let mut entry = entry.clone();
+                if let Some(fields) = entry.as_object_mut() {
+                    fields.remove("refreshToken");
+                    fields.remove("clientSecret");
+                }
+                if later(&entry, given.get(name)) {
+                    given.insert(name.clone(), entry);
+                }
+            }
+        }
+        given
+    }
+
+    /// The MCP servers' sign-ins the linked Mac `from` gave (`mcp_to_give`), written into each Claude folder here whose
+    /// sign-ins Claude Code reads from its `.credentials.json` (`mcp_targets`): one the folder lacks or has older, never
+    /// over one the folder's Claude Code signed in to itself (a refresh token in it), and one `from` stopped giving
+    /// taken out where it is still the copy. An older zerod gives none (no `mcp`): nothing changes. Whether any did.
+    fn take_mcp(&self, from: &str, given: &serde_json::Value) -> bool {
+        let Some(given) = given.as_object() else { return false };
+        let before = self.mcp_given.lock().unwrap().insert(from.into(), given.clone()).unwrap_or_default();
+        let gone: Vec<(&String, &serde_json::Value)> = before.iter().filter(|(name, _)| !given.contains_key(*name)).collect();
+        if *given == before {
+            return false;
+        }
+        let mut changed = false;
+        for folder in self.mcp_targets() {
+            changed |= give_mcp(&folder, given, &gone);
+        }
+        changed
+    }
+
+    /// The Claude folders whose sign-ins Claude Code reads from `.credentials.json`, and none it's running in now (it
+    /// writes that file itself; a folder in use gets them at its next start, `task_environment`): every folder off a
+    /// Mac, and a copied login's folder on a Mac whose Zero keeps no Keychain item. Never a Keychain item.
+    fn mcp_targets(&self) -> Vec<PathBuf> {
+        let in_use = self.in_use.lock().unwrap().clone();
+        self.mcp_folders().into_iter().filter(|folder| !in_use(folder)).collect()
+    }
+
+    fn mcp_folders(&self) -> Vec<PathBuf> {
+        let folders = self.list().into_iter().filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending);
+        folders
+            .filter(|s| !cfg!(target_os = "macos") || (self.values_in_file && self.is_copy(&s.id)))
+            .map(|s| self.home.join("claude-homes").join(&s.id))
+            .collect()
     }
 
     /// A Claude login's own part of its folder's item (`claudeAiOauth`: tokens, expiry, scopes, plan), as Claude Code
     /// keeps it: its Keychain item on a Mac (`claude_items`), the folder's `.credentials.json` elsewhere and for a copy
     /// in a Mac build without the Keychain.
     pub fn claude_login(&self, id: &str) -> Option<serde_json::Value> {
+        Some(self.claude_item_of(id)?["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+    }
+
+    /// A Claude folder's whole item, as `claude_login` reads it: its login and its MCP servers' sign-ins (`mcpOAuth`).
+    fn claude_item_of(&self, id: &str) -> Option<serde_json::Value> {
         own_id(id).ok()?;
         let folder = self.home.join("claude-homes").join(id);
         // On a Mac a held login is Claude Code's Keychain item alone: a file in the folder (a task on the account writes
@@ -686,7 +756,7 @@ impl SignIns {
         } else {
             serde_json::from_slice(&std::fs::read(folder.join(".credentials.json")).ok()?).ok()?
         };
-        Some(item["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+        Some(item)
     }
 
     /// A Claude item from the Keychain (`claude_items`), as last read: never waited on. The Keychain's question can wait
@@ -994,6 +1064,7 @@ impl SignIns {
         for entry in given["logins"].as_array().into_iter().flatten() {
             changed |= self.take_login(from, entry);
         }
+        changed |= self.take_mcp(from, &given["mcp"]);
         changed
     }
 
@@ -1328,7 +1399,15 @@ impl SignIns {
     /// Not the servers Zero gives the task itself (`zeros`, by name), whose own of that name the CLI doesn't use.
     pub fn task_environment(&self, signin: &SignIn, zeros: &[&str]) -> Result<Variables, String> {
         if signin.kind == Kind::ClaudeHome && !signin.pending {
-            self.share_mcp_sign_ins_but(Some(&self.folder(Provider::Claude, &signin.id)?), zeros);
+            let folder = self.folder(Provider::Claude, &signin.id)?;
+            self.share_mcp_sign_ins_but(Some(&folder), zeros);
+            // The linked Macs' MCP sign-ins, where this folder missed them while in use.
+            if self.mcp_folders().contains(&folder) {
+                let given: Vec<serde_json::Map<String, serde_json::Value>> = self.mcp_given.lock().unwrap().values().cloned().collect();
+                for given in &given {
+                    give_mcp(&folder, given, &[]);
+                }
+            }
         }
         self.environment(signin)
     }
@@ -1808,6 +1887,41 @@ fn later(entry: &serde_json::Value, than: Option<&serde_json::Value>) -> bool {
     let usable = |e: &serde_json::Value| e["accessToken"].is_string() || e["refreshToken"].is_string();
     let rank = |e: &serde_json::Value| (e["expiresAt"].as_i64().unwrap_or(0), e["refreshToken"].is_string());
     usable(entry) && than.is_none_or(|than| !usable(than) || rank(entry) > rank(than))
+}
+
+/// `given` (MCP servers' sign-ins, by Claude Code's name for each) written into `folder`'s `.credentials.json`: each
+/// it lacks, has older, or has otherwise when it never runs out, but never over one with a refresh token (the folder's
+/// own); and each of `gone` (as given before) taken out where the folder still has that copy. Only a file that's there
+/// (a folder signed in). Whether it changed.
+fn give_mcp(folder: &Path, given: &serde_json::Map<String, serde_json::Value>, gone: &[(&String, &serde_json::Value)]) -> bool {
+    let file = folder.join(".credentials.json");
+    let Some(mut item) = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok()) else { return false };
+    if !item.is_object() {
+        return false;
+    }
+    if !item["mcpOAuth"].is_object() {
+        item["mcpOAuth"] = serde_json::json!({});
+    }
+    let Some(servers) = item["mcpOAuth"].as_object_mut() else { return false };
+    let own = |e: &serde_json::Value| e["refreshToken"].as_str().is_some_and(|t| !t.is_empty());
+    let mut changed = false;
+    for (name, entry) in gone {
+        if servers.get(*name) == Some(*entry) {
+            servers.remove(*name);
+            changed = true;
+        }
+    }
+    for (name, entry) in given {
+        let ours = servers.get(name);
+        if ours.is_some_and(own) || ours == Some(entry) {
+            continue;
+        }
+        if ours.is_none() || entry["expiresAt"].is_null() || later(entry, ours) {
+            servers.insert(name.clone(), entry.clone());
+            changed = true;
+        }
+    }
+    changed && crate::integrations::write_private(&file, item.to_string().as_bytes()).is_ok()
 }
 
 /// Written for the user alone to read.

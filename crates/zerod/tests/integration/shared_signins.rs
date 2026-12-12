@@ -314,7 +314,13 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
     let id = keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
     let read: Arc<Mutex<Vec<String>>> = Arc::default();
     let reading = read.clone();
-    let item = json!({"claudeAiOauth": login("at-held"), "mcpOAuth": {"linear|ab12": {"accessToken": "mcp-secret"}}}).to_string();
+    let soon = zerod::now() * 1000 + 3_600_000;
+    let mcp = json!({
+        "linear|ab12": {"accessToken": "mcp-access", "refreshToken": "mcp-refresh", "expiresAt": soon, "serverName": "linear"},
+        "amie|cd34": {"accessToken": "amie-access", "serverName": "amie"},
+        "copied|ef56": {"accessToken": "copied-access", "expiresAt": soon},
+    });
+    let item = json!({"claudeAiOauth": login("at-held"), "mcpOAuth": mcp}).to_string();
     signins.set_claude_items(Arc::new(move |service, _| {
         reading.lock().unwrap().push(service.to_string());
         Ok(Some(item.clone()))
@@ -334,7 +340,14 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
     assert!(written.lock().unwrap().is_empty(), "never a write: {:?}", written.lock().unwrap());
     let given = &shared["logins"][0]["login"];
     assert_eq!(given["accessToken"], "at-held");
-    assert!(!shared.to_string().contains("mcp-secret"), "only the login's own part: never its MCP servers' sign-ins");
+    assert!(!given.to_string().contains("mcp-access"), "the login's own part: not its MCP servers' sign-ins");
+    // Its MCP servers' sign-ins beside it: a refreshed one's access alone (its refresh token stays here), one with no
+    // refresh token whole, and one that is a copy itself (an access token that runs out, nothing to renew it) not at all.
+    assert_eq!(shared["mcp"]["linear|ab12"]["accessToken"], "mcp-access");
+    assert_eq!(shared["mcp"]["linear|ab12"]["expiresAt"], soon);
+    assert_eq!(shared["mcp"]["amie|cd34"]["accessToken"], "amie-access");
+    assert!(shared["mcp"]["copied|ef56"].is_null());
+    assert!(!shared.to_string().contains("mcp-refresh"), "a refresh token never leaves");
     // A copy's item is never read: Zero wrote it (a file of its own in a build without the Keychain).
     read.lock().unwrap().clear();
     assert!(signins.take_shared("holder", &given_login("copied", "you@example.com", "at-copy", 1)));
@@ -630,4 +643,55 @@ async fn an_older_answer_never_makes_a_sign_in_taken_from_a_mac_new_to_it() {
     (given["has"], given["signins"]) = (json!([]), json!([]));
     a.zerod.daemon.signins.take_shared("mac-b", &given);
     assert!(a.zerod.daemon.signins.shares_for(Some("mac-b")).is_empty(), "B's own key told B as new");
+}
+
+/// A Claude folder's `.credentials.json` on this machine.
+#[cfg(feature = "standalone")]
+fn credentials(mac: &Mac, id: &str) -> Value {
+    serde_json::from_slice(&std::fs::read(mac.home.join("claude-homes").join(id).join(".credentials.json")).unwrap_or_default())
+        .unwrap_or_default()
+}
+
+/// Where Claude Code reads a folder's sign-ins from a file (a copied login's folder on a Mac without Zero's Keychain,
+/// every folder on Linux): the MCP servers' sign-ins another machine gave go there, never over the folder's own.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn a_copied_folder_gets_the_holders_mcp_sign_ins_but_never_over_its_own() {
+    let (a, _) = machine("shared-mcp").await;
+    let signins = &a.zerod.daemon.signins;
+    // No Claude Code runs in the folder (one that does writes the file itself, and gets them at its next start).
+    signins.set_in_use(Arc::new(|_: &std::path::Path| false));
+    assert!(signins.take_shared("holder-key", &given_login("held", "me@example.com", "at-1", 1)));
+    // One the folder's Claude Code signed in to itself.
+    let file = a.home.join("claude-homes/held/.credentials.json");
+    let mut item = credentials(&a, "held");
+    let ours = json!({"accessToken": "own-access", "refreshToken": "own-refresh", "expiresAt": 1});
+    item["mcpOAuth"] = json!({"linear|ab12": ours});
+    std::fs::write(&file, item.to_string()).unwrap();
+    let later = zerod::now() * 1000 + 3_600_000;
+    let mut given = given_login("held", "me@example.com", "at-1", 1);
+    given["mcp"] = json!({
+        "betterstack|aa11": {"accessToken": "bs-access", "expiresAt": later},
+        "amie|cd34": {"accessToken": "amie-access"},
+        "linear|ab12": {"accessToken": "their-access", "expiresAt": later},
+    });
+    assert!(signins.take_shared("holder-key", &given));
+    let mcp = &credentials(&a, "held")["mcpOAuth"];
+    assert_eq!(mcp["betterstack|aa11"]["accessToken"], "bs-access");
+    assert_eq!(mcp["amie|cd34"]["accessToken"], "amie-access");
+    assert_eq!(mcp["linear|ab12"], ours, "the folder's own sign-in is never written over");
+    // A new token for the login itself keeps them.
+    let mut renewed = given.clone();
+    renewed["logins"][0]["login"]["accessToken"] = json!("at-2");
+    signins.take_shared("holder-key", &renewed);
+    let item = credentials(&a, "held");
+    assert_eq!(item["claudeAiOauth"]["accessToken"], "at-2");
+    assert_eq!(item["mcpOAuth"]["amie|cd34"]["accessToken"], "amie-access");
+    // One the holder no longer gives goes; the folder's own stays.
+    renewed["mcp"] = json!({"betterstack|aa11": {"accessToken": "bs-access", "expiresAt": later}});
+    signins.take_shared("holder-key", &renewed);
+    let mcp = &credentials(&a, "held")["mcpOAuth"];
+    assert!(mcp["amie|cd34"].is_null(), "{mcp}");
+    assert_eq!(mcp["betterstack|aa11"]["accessToken"], "bs-access");
+    assert_eq!(mcp["linear|ab12"], ours);
 }
