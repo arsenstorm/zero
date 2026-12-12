@@ -144,9 +144,6 @@ async fn a_task_moves_with_its_folder_its_conversation_and_its_mcp_servers() {
 #[tokio::test]
 async fn a_moved_task_keeps_claude_codes_memory_of_its_project() {
     let (a, b, _link) = trusted_pair("move-memory").await;
-    for mac in [&a, &b] {
-        mac.zerod.daemon.place(&mac.home);
-    }
     let project = a.home.join("work/defense");
     repo(&project);
     let memory = zerod::handoff::claude_folder(&a.home, project.to_str().unwrap()).join("memory");

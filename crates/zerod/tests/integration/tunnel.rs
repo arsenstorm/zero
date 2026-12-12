@@ -50,6 +50,8 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
     zerod::alerts::idle_from(&zerod, || None);
     // Never the user's own Claude Code setup (~/.claude, ~/.claude.json and its MCP servers): one in its home.
     zerod.daemon.signins.set_claude_dir(home.join(".claude"));
+    // Nor the user's home: what Zero writes there for a task (a Claude Code session, ~/Zero) goes in its own.
+    zerod.daemon.place(home);
     zerod
 }
 
