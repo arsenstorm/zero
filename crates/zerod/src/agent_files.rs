@@ -5,8 +5,9 @@
 //! (`peerAgentFile`), never in shared.json, which is written whole on each change. Read through links. Written where
 //! the machine has no file, or over one it has only as it last took it: never its own edit, never through a link of
 //! its own, never the trash. Account folders link the user's (signins.rs `share`), so tasks read them there.
-//! Claude Code's settings.json goes key by key (`claudesetting/<key>`), its portable keys alone, merged into each
-//! machine's own file: its hooks and status line run that machine's programs.
+//! Claude Code's settings.json, Codex's config.toml and OpenCode's opencode.json go key by key (`claudesetting/<key>`,
+//! `codexsetting/`, `opencodesetting/`), their portable keys alone, merged into each machine's own file: their hooks,
+//! commands and paths run that machine's programs.
 //! Claude Code's memory of a project (~/.claude/projects/<folder>/memory) goes by the repository, not the path, which
 //! differs from machine to machine: `agentfile/memory/<repository>/<file>`, the repository its origin (else its first
 //! commit), written into the memory of each folder here that is a clone of it and that Claude Code or a task of Zero's
@@ -40,11 +41,49 @@ const ROOTS: [&str; 12] = [
     ".config/opencode/command",
     ".config/opencode/commands",
 ];
-const SETTING: &str = "claudesetting/";
-/// Claude Code's settings that mean the same on every machine (the lead, 2026-12-12).
-const PORTABLE: [&str; 8] =
-    ["attribution", "model", "modelSettings", "permissions", "enabledPlugins", "extraKnownMarketplaces", "autoMode", "theme"];
-const SETTINGS: &str = ".claude/settings.json";
+/// A CLI's settings file whose portable keys go key by key (`<prefix><key>`), merged into each machine's own file.
+struct SettingsFile {
+    prefix: &'static str,
+    path: &'static str,
+    /// The keys that mean the same on every machine (the lead, 2026-12-12): never a command or a path of one.
+    keys: &'static [&'static str],
+    /// TOML (Codex's): its top-level one-line keys alone, edited in place, its comments and tables kept.
+    toml: bool,
+    /// What this machine last saw of them, in zerod's home.
+    index: &'static str,
+}
+
+const SETTINGS_FILES: [SettingsFile; 3] = [
+    SettingsFile {
+        prefix: "claudesetting/",
+        path: ".claude/settings.json",
+        keys: &["attribution", "model", "modelSettings", "permissions", "enabledPlugins", "extraKnownMarketplaces", "autoMode", "theme"],
+        toml: false,
+        index: "agent-settings.json",
+    },
+    SettingsFile {
+        prefix: "codexsetting/",
+        path: ".codex/config.toml",
+        keys: &[
+            "model",
+            "model_reasoning_effort",
+            "model_reasoning_summary",
+            "model_verbosity",
+            "service_tier",
+            "approval_policy",
+            "sandbox_mode",
+        ],
+        toml: true,
+        index: "agent-settings-codex.json",
+    },
+    SettingsFile {
+        prefix: "opencodesetting/",
+        path: ".config/opencode/opencode.json",
+        keys: &["model", "small_model", "enabled_providers", "disabled_providers", "theme"],
+        toml: false,
+        index: "agent-settings-opencode.json",
+    },
+];
 const SKIPPED: [&str; 3] = [".trash", ".git", ".DS_Store"];
 /// What `put` writes before it moves it over the file: one left by a stop isn't the user's.
 const NEXT: &str = ".zero-next";
@@ -63,7 +102,7 @@ struct Seen {
     synced: bool,
 }
 
-/// The same for each of Claude Code's portable settings: its value as last seen here.
+/// The same for each of a CLI's portable settings: its value as last seen here.
 #[derive(Serialize, Deserialize, Clone)]
 struct SeenSetting {
     value: Value,
@@ -91,16 +130,18 @@ pub async fn sync(zerod: &Zerod) {
     let running = RUNNING.lock().unwrap().entry(zerod.daemon.home().to_path_buf()).or_default().clone();
     let _running = running.lock().await;
     let shared = zerod.daemon.shared.clone();
-    let settings = zerod.daemon.home().join("agent-settings.json");
+    let own = zerod.daemon.home().to_path_buf();
     let tasks: Vec<String> =
         zerod.daemon.list().into_iter().filter(|c| c.provider == crate::model::Provider::Claude).map(|c| c.cwd).collect();
     let scanned = {
-        let (shared, home, index, settings) = (shared.clone(), home.clone(), index.clone(), settings.clone());
+        let (shared, home, index, own) = (shared.clone(), home.clone(), index.clone(), own.clone());
         tokio::task::spawn_blocking(move || {
             let repos = repositories(&home, &tasks);
             REPOS.lock().unwrap().insert(home.clone(), repos.clone());
             scan(&shared, &home, &index, &repos);
-            scan_settings(&shared, &home, &settings);
+            for file in &SETTINGS_FILES {
+                scan_settings(&shared, &home, &own.join(file.index), file);
+            }
             scan_plugins(&shared, &home);
             repos
         })
@@ -110,7 +151,9 @@ pub async fn sync(zerod: &Zerod) {
     fetch(zerod, &home, &index, &repos).await;
     let plugins = zerod.daemon.home().join("agent-plugins.json");
     let failed = tokio::task::spawn_blocking(move || {
-        take_settings(&shared, &home, &settings);
+        for file in &SETTINGS_FILES {
+            take_settings(&shared, &home, &own.join(file.index), file);
+        }
         take_plugins(&shared, &home, &plugins)
     })
     .await;
@@ -517,25 +560,73 @@ fn put(path: &Path, data: &[u8], runs: bool) -> std::io::Result<()> {
     std::fs::rename(&next, path)
 }
 
-/// Claude Code's settings file here, as its keys: none when it's there and isn't JSON (left as it is).
-fn settings_here(home: &Path) -> Option<serde_json::Map<String, Value>> {
-    match std::fs::read(home.join(SETTINGS)) {
-        Ok(data) => serde_json::from_slice(&data).ok(),
-        Err(_) => Some(Default::default()),
+/// A settings file here, as its portable keys' values: none when it's there and can't be read as its kind (left as it
+/// is). TOML's are the text of each top-level one-line value, compared and written as they are.
+fn settings_here(home: &Path, file: &SettingsFile) -> Option<serde_json::Map<String, Value>> {
+    let text = match std::fs::read_to_string(home.join(file.path)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Default::default()),
+        Err(_) => return None,
+    };
+    if !file.toml {
+        return serde_json::from_str(&text).ok();
     }
+    Some(top_level(&text).into_iter().map(|(_, name, value)| (name, Value::String(value))).collect())
+}
+
+/// A TOML file's top-level keys written on one line each (before its first table): (line, key, value's text).
+// ponytail: one-line values alone; a key whose value spans lines (a long array, a """string""") stays each machine's.
+fn top_level(text: &str) -> Vec<(usize, String, String)> {
+    let mut found = vec![];
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            break;
+        }
+        let Some((name, value)) = line.split_once('=') else { continue };
+        let (name, value) = (name.trim(), value.trim());
+        let balanced = value.matches('[').count() == value.matches(']').count() && value.matches('{').count() == value.matches('}').count();
+        let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if plain && balanced && !value.is_empty() && !value.starts_with("\"\"\"") && !value.starts_with("'''") {
+            found.push((n, name.to_string(), value.to_string()));
+        }
+    }
+    found
+}
+
+/// `changes` written into a TOML file's text: a key it has, on its line; one it hasn't, above its first table.
+fn toml_with(text: &str, changes: &[(String, String)]) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let have = top_level(text);
+    for (name, value) in changes {
+        match have.iter().find(|(_, n, _)| n == name) {
+            Some((n, _, _)) => lines[*n] = format!("{name} = {value}"),
+            None => {
+                let table = lines.iter().position(|l| l.trim().starts_with('[')).unwrap_or(lines.len());
+                let mut at = table;
+                while at > 0 && lines[at - 1].trim().is_empty() {
+                    at -= 1;
+                }
+                lines.insert(at, format!("{name} = {value}"));
+            }
+        }
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
 }
 
 /// Each portable setting written into the shared state as files are (`scan`): never had, or changed here since.
-fn scan_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
-    let Some(here) = settings_here(home) else { return };
+fn scan_settings(shared: &crate::shared::Shared, home: &Path, index: &Path, file: &SettingsFile) {
+    let Some(here) = settings_here(home, file) else { return };
     let mut seen: BTreeMap<String, SeenSetting> =
         std::fs::read(index).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
     let mut writes = vec![];
-    for name in PORTABLE {
-        let Some(value) = here.get(name) else { continue };
-        let key = format!("{SETTING}{name}");
+    for name in file.keys {
+        let Some(value) = here.get(*name) else { continue };
+        let key = format!("{}{name}", file.prefix);
         let theirs = shared.get(&key);
-        let before = seen.get(name).cloned();
+        let before = seen.get(*name).cloned();
         let changed = before.as_ref().is_none_or(|s| s.value != *value);
         let same = theirs.as_ref().is_some_and(|t| t["value"] == *value);
         if !same && (theirs.is_none() || (changed && before.is_some())) {
@@ -554,21 +645,21 @@ fn scan_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
 /// The shared portable settings merged into this machine's own file, by the rule files go by (`fetch`): written where
 /// it has none of that key, or over one as it last took it, or the very one the newer replaced. The rest of its file
 /// stays; never through a link of its own.
-fn take_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
-    let path = home.join(SETTINGS);
-    if through_link(home, SETTINGS) || std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+fn take_settings(shared: &crate::shared::Shared, home: &Path, index: &Path, file: &SettingsFile) {
+    let path = home.join(file.path);
+    if through_link(home, file.path) || std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
         return;
     }
-    let Some(mut here) = settings_here(home) else { return };
+    let Some(mut here) = settings_here(home, file) else { return };
     let mut seen: BTreeMap<String, SeenSetting> =
         std::fs::read(index).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
-    let mut changed = false;
-    for (key, entry, _) in shared.under(SETTING) {
-        let name = &key[SETTING.len()..];
-        if !PORTABLE.contains(&name) {
+    let mut changes = vec![];
+    for (key, entry, _) in shared.under(file.prefix) {
+        let name = &key[file.prefix.len()..];
+        let theirs = &entry["value"];
+        if !file.keys.contains(&name) || (file.toml && !theirs.is_string()) {
             continue;
         }
-        let theirs = &entry["value"];
         let writable = match (here.get(name), seen.get(name)) {
             (None, Some(_)) => false,
             (None, None) => true,
@@ -577,17 +668,26 @@ fn take_settings(shared: &crate::shared::Shared, home: &Path, index: &Path) {
         if writable {
             here.insert(name.to_string(), theirs.clone());
             seen.insert(name.to_string(), SeenSetting { value: theirs.clone(), synced: true });
-            changed = true;
+            changes.push((name.to_string(), theirs.as_str().unwrap_or_default().to_string()));
         }
     }
-    if changed && let Ok(data) = serde_json::to_vec_pretty(&here) {
-        let next = path.with_file_name(format!("settings.json{NEXT}"));
-        let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
-        if std::fs::write(&next, data).and_then(|_| std::fs::rename(&next, &path)).is_ok()
-            && let Ok(data) = serde_json::to_vec(&seen)
-        {
-            let _ = std::fs::write(index, data);
-        }
+    if changes.is_empty() {
+        return;
+    }
+    let data = match file.toml {
+        true => toml_with(&std::fs::read_to_string(&path).unwrap_or_default(), &changes).into_bytes(),
+        false => match serde_json::to_vec_pretty(&here) {
+            Ok(data) => data,
+            Err(_) => return,
+        },
+    };
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let next = path.with_file_name(format!("{name}{NEXT}"));
+    let _ = std::fs::create_dir_all(path.parent().unwrap_or(home));
+    if std::fs::write(&next, data).and_then(|_| std::fs::rename(&next, &path)).is_ok()
+        && let Ok(data) = serde_json::to_vec(&seen)
+    {
+        let _ = std::fs::write(index, data);
     }
 }
 

@@ -856,3 +856,55 @@ async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code(
     assert!(!file(&b, "shared.json").contains("installPath"), "no paths of A's");
     drop(links);
 }
+
+/// Codex's config.toml and OpenCode's opencode.json go as Claude Code's settings do (agent_files.rs): their portable
+/// keys merged into each machine's own file, its comments, tables, commands and paths kept.
+#[tokio::test]
+async fn codex_and_opencode_settings_merge_into_each_machines_own_file() {
+    let write = |path: std::path::PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let a = mac_with("shared-cli-settings-a", |home| {
+        write(
+            home.join(".codex/config.toml"),
+            "# A's\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"high\"\nnotify = [\"/Applications/A.app/notify\"]\n\n[mcp_servers.x]\ncommand = \"/Users/a/bin/x\"\n",
+        );
+        write(
+            home.join(".config/opencode/opencode.json"),
+            &json!({"$schema": "https://opencode.ai/config.json", "model": "kimi", "enabled_providers": ["a", "b"], "plugin": ["/Users/a/p"]}).to_string(),
+        );
+    })
+    .await;
+    let b = mac_with("shared-cli-settings-b", |home| {
+        write(home.join(".codex/config.toml"), "# B's own\nnotify = [\"/usr/bin/b\"]\nmodel_reasoning_effort = \"low\"\n\n[projects.\"/home/b/x\"]\ntrust_level = \"trusted\"\n");
+    })
+    .await;
+    pair(&a, &b);
+    let links = [plug(&a, &b), plug(&b, &a)];
+    let read = |mac: &Mac, path: &str| std::fs::read_to_string(mac.home.join(path)).unwrap_or_default();
+    until("B has A's model in both", || {
+        read(&b, ".codex/config.toml").contains("model = \"gpt-5.5\"") && read(&b, ".config/opencode/opencode.json").contains("kimi")
+    })
+    .await;
+    let codex = read(&b, ".codex/config.toml");
+    assert!(codex.starts_with("# B's own\n"), "its comments stay: {codex}");
+    assert!(codex.contains("model_reasoning_effort = \"low\""), "its own value stays: {codex}");
+    assert!(codex.contains("notify = [\"/usr/bin/b\"]") && !codex.contains("A.app"), "its commands stay its own: {codex}");
+    assert!(codex.contains("[projects.\"/home/b/x\"]\ntrust_level = \"trusted\"") && !codex.contains("mcp_servers"), "{codex}");
+    assert!(codex.find("model = ").unwrap() < codex.find("[projects").unwrap(), "a top-level key, above the tables: {codex}");
+    let opencode: Value = serde_json::from_str(&read(&b, ".config/opencode/opencode.json")).unwrap();
+    assert_eq!(opencode["enabled_providers"], json!(["a", "b"]));
+    assert!(opencode.get("plugin").is_none(), "A's plugin paths stay A's");
+    // A changes its model: B's line is replaced, nothing else.
+    let key = "codexsetting/model";
+    let before = b.zerod.daemon.shared.get(key);
+    write(a.home.join(".codex/config.toml"), &read(&a, ".codex/config.toml").replace("gpt-5.5", "gpt-6"));
+    zerod::agent_files::sync(&a.zerod).await;
+    until("the change's entry", || b.zerod.daemon.shared.get(key) != before).await;
+    zerod::agent_files::sync(&b.zerod).await;
+    let codex = read(&b, ".codex/config.toml");
+    assert!(codex.contains("model = \"gpt-6\"") && !codex.contains("gpt-5.5"), "{codex}");
+    assert_eq!(codex.matches("model = ").count(), 1, "{codex}");
+    drop(links);
+}
