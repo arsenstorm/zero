@@ -1480,6 +1480,13 @@ impl SignIns {
                 }
             }
         }
+        // Claude Code made a real `projects` before Zero linked the user's (a task there resumes nothing): its
+        // conversations and memory merged into the user's, nothing there overwritten, and it moved aside to be linked.
+        let projects = folder.join("projects");
+        if cli == Provider::Claude && projects.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            merge_into(&projects, &shared.join("projects")).map_err(|e| format!("Couldn't merge {}: {e}", projects.display()))?;
+            std::fs::rename(&projects, folder.join(format!("projects.before-link-{}", crate::now()))).map_err(|e| e.to_string())?;
+        }
         self.share(cli, &shared, sign_in, &folder)?;
         if cli == Provider::Claude
             && !folder.join(".claude.json").exists()
@@ -1951,6 +1958,20 @@ fn give_mcp(folder: &Path, given: &serde_json::Map<String, serde_json::Value>, g
         }
     }
     changed && crate::integrations::write_private(&file, item.to_string().as_bytes()).is_ok()
+}
+
+/// Every file under `from` copied to the same place under `to`, but where `to` has one: never overwritten. Links skipped.
+pub(crate) fn merge_into(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)?.flatten() {
+        let (kind, target) = (entry.file_type()?, to.join(entry.file_name()));
+        if kind.is_dir() {
+            merge_into(&entry.path(), &target)?;
+        } else if kind.is_file() && target.symlink_metadata().is_err() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// Written for the user alone to read.

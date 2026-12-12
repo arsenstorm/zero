@@ -379,6 +379,38 @@ fn a_claude_account_has_a_folder_of_its_own_sharing_everything_but_its_sign_in()
     assert!(state.get("oauthAccount").is_none(), "but not who they're signed in as");
 }
 
+/// Claude Code made a real `projects` in an account folder before Zero linked the user's: its conversations are merged
+/// into the user's (nothing there overwritten), the folder moved aside, and the link made, so a task resumes anywhere.
+#[test]
+fn a_real_projects_folder_in_a_claude_account_is_merged_and_linked() {
+    let home = temp_dir("signins-claude-projects");
+    let dot = home.join("dot-claude");
+    std::fs::create_dir_all(dot.join("projects/-work")).unwrap();
+    std::fs::write(dot.join("projects/-work/both.jsonl"), "the user's").unwrap();
+    let store = SignIns::open(&home);
+    store.set_claude_dir(dot.clone());
+    let account = store.save(signin(Provider::Claude, Kind::ClaudeHome, "a@example.com")).unwrap();
+    let own = store.folder(Provider::Claude, &account.id).unwrap();
+    std::fs::remove_file(own.join("projects")).unwrap();
+    std::fs::create_dir_all(own.join("projects/-work/memory")).unwrap();
+    std::fs::write(own.join("projects/-work/both.jsonl"), "the account's").unwrap();
+    std::fs::write(own.join("projects/-work/mine.jsonl"), "only here").unwrap();
+    std::fs::write(own.join("projects/-work/memory/MEMORY.md"), "notes").unwrap();
+    let own = store.folder(Provider::Claude, &account.id).unwrap();
+    assert!(std::fs::symlink_metadata(own.join("projects")).unwrap().file_type().is_symlink());
+    let read = |path: &str| std::fs::read_to_string(dot.join("projects").join(path)).unwrap();
+    assert_eq!(read("-work/mine.jsonl"), "only here");
+    assert_eq!(read("-work/memory/MEMORY.md"), "notes");
+    assert_eq!(read("-work/both.jsonl"), "the user's", "nothing overwritten");
+    let aside: Vec<_> = std::fs::read_dir(&own)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("projects.before-link-"))
+        .collect();
+    assert_eq!(aside.len(), 1, "moved aside, not deleted");
+    assert_eq!(std::fs::read_to_string(aside[0].path().join("-work/both.jsonl")).unwrap(), "the account's");
+}
+
 fn usage(five: f64, seven: f64, seven_resets: i64) -> zerod::model::Usage {
     let window = |name: &str, used: f64, resets: i64| zerod::model::UsageWindow {
         name: name.into(),
