@@ -288,14 +288,23 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut challenge = None;
     // The devices as this connection last knew them: one added or removed is told to every device's (the standalone).
     let mut paired = zerod.integrations.devices.list();
-    // The shared state (shared.rs), told to a linked Mac as it changes here: the Mac that dialed hears this side's
-    // changes too, as the answer to a `peerState` it never asked.
+    // The shared state (shared.rs), told to a linked Mac as it changes here, once it gave its own whole (`peerState`
+    // full): the Mac that dialed hears this side's too, as answers to a `peerState` it never asked. The seq it has.
     let mut state = zerod.daemon.shared.subscribe();
+    let mut gave: Option<u64> = None;
+    let give = |gave: &mut Option<u64>| {
+        let (Some(since), Some(key)) = (*gave, bound.get()) else { return };
+        let Some((parts, now)) = crate::tunnel::state_parts(&zerod, key, since) else { return };
+        for entries in parts {
+            let _ = out.send(json!({"id": "state", "ok": true, "result": entries}));
+        }
+        *gave = Some(now);
+    };
     loop {
         let line = tokio::select! {
             line = lines.next_line() => match line { Ok(Some(line)) => line, _ => break },
             _ = state.changed(), if mac_link => {
-                let _ = out.send(json!({"id": "state", "ok": true, "result": zerod.daemon.shared.all()}));
+                give(&mut gave);
                 continue
             }
             // A device's level changed, or it's gone: removed, its connections close.
@@ -365,9 +374,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });
-            // Its answer gave the Mac this side's whole state: what taking its own changed isn't told it again.
-            if matches!(request.op.as_str(), "peerState") {
-                state.borrow_and_update();
+            // The first gives the Mac this side's whole state, then what changed since.
+            if matches!(request.op.as_str(), "peerState") && mac.is_some() {
+                if request.args.as_ref().is_some_and(|a| a["full"] == true) {
+                    gave = Some(0);
+                }
+                give(&mut gave);
             }
             continue;
         }

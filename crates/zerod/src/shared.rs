@@ -1,8 +1,9 @@
 //! One state across the user's machines (build-dev/web/brief-shared-state.md): what every paired machine shares, kept
 //! key by key in shared.json in zerod's home. The last writer wins per key, by a hybrid logical clock and then by the
 //! writer's id; a delete is an entry with no value, kept so it stays deleted. Two paired machines give each other the
-//! whole of it over their link (`peerState`, tunnel.rs), each taking what is newer: machines holding the same entries
-//! read the same, whatever order they came in. The mesh's rules (mesh/config.rs) without its membership log: the
+//! state over their link (`peerState`, tunnel.rs), each taking what is newer: machines holding the same entries
+//! read the same, whatever order they came in. A link gives the whole of it once as it comes up, then only what changed
+//! since (`batches`), and never back what came over it. The mesh's rules (mesh/config.rs) without its membership log: the
 //! link's Noise session proves the peer, and every paired machine is trusted alike (the user, 2026-12-05).
 
 use std::collections::BTreeMap;
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::server::Zerod;
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Entry {
     /// None: deleted.
     pub value: Option<Value>,
@@ -23,6 +24,12 @@ pub struct Entry {
     pub count: u32,
     /// The writing machine's id (`File::me`), for two equal clocks.
     pub by: String,
+    /// When it changed here, in this run's count (`Shared::seq`): what a link gave already, it doesn't give again.
+    #[serde(skip)]
+    seq: u64,
+    /// The linked machine it came from, which has it: none for one written here.
+    #[serde(skip)]
+    from: Option<String>,
 }
 
 impl Entry {
@@ -46,7 +53,7 @@ pub struct Shared {
     file: Mutex<File>,
     /// The clock's last tick: never behind any entry seen.
     clock: Mutex<(u64, u32)>,
-    /// Bumped on each change, from here or taken: the links give the state again.
+    /// The last change's seq, bumped on each change from here or taken: the links give what changed since.
     changed: tokio::sync::watch::Sender<u64>,
 }
 
@@ -58,7 +65,8 @@ impl Shared {
             file.me = crate::noise::random::<8>().iter().map(|b| format!("{b:02x}")).collect();
         }
         let clock = file.entries.values().map(|e| (e.wall, e.count)).max().unwrap_or_default();
-        Shared { path, file: Mutex::new(file), clock: Mutex::new(clock), changed: tokio::sync::watch::channel(0).0 }
+        file.entries.values_mut().for_each(|e| e.seq = 1);
+        Shared { path, file: Mutex::new(file), clock: Mutex::new(clock), changed: tokio::sync::watch::channel(1).0 }
     }
 
     pub fn subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
@@ -89,34 +97,53 @@ impl Shared {
             return Ok(());
         }
         let (wall, count) = self.tick();
-        let entry = Entry { value, wall, count, by: file.me.clone() };
+        let seq = *self.changed.borrow() + 1;
+        let entry = Entry { value, wall, count, by: file.me.clone(), seq, from: None };
         file.entries.insert(key.to_string(), entry);
         self.keep(&file)?;
-        self.changed.send_modify(|n| *n += 1);
+        self.changed.send_replace(seq);
         Ok(())
     }
 
-    /// The whole state, as given to a linked machine.
-    pub fn all(&self) -> Value {
-        json!(self.file.lock().unwrap().entries)
+    /// The entries changed here since `since` (a seq), for the linked machine `to`, none of those it gave: in parts
+    /// of about 4 MB, each well inside one sealed message (noise.rs). The seq they reach.
+    pub fn batches(&self, since: u64, to: &str) -> (Vec<Value>, u64) {
+        const PART: usize = 4 << 20;
+        let file = self.file.lock().unwrap();
+        let mut parts = vec![serde_json::Map::new()];
+        let mut size = 0;
+        for (key, entry) in file.entries.iter().filter(|(_, e)| e.seq > since && e.from.as_deref() != Some(to)) {
+            let value = json!(entry);
+            let length = key.len() + value.to_string().len();
+            if size + length > PART && size > 0 {
+                parts.push(serde_json::Map::new());
+                size = 0;
+            }
+            size += length;
+            parts.last_mut().unwrap().insert(key.clone(), value);
+        }
+        let parts = parts.into_iter().filter(|p| !p.is_empty()).map(Value::Object).collect();
+        (parts, *self.changed.borrow())
     }
 
-    /// What a linked machine gave, taken where it wins. Whether anything changed.
-    pub fn take(&self, given: &Value) -> bool {
-        let Ok(given) = serde_json::from_value::<BTreeMap<String, Entry>>(given.clone()) else { return false };
+    /// What the linked machine `from` gave, taken where it wins. The keys that changed.
+    pub fn take(&self, given: &Value, from: &str) -> Vec<String> {
+        let Ok(given) = serde_json::from_value::<BTreeMap<String, Entry>>(given.clone()) else { return vec![] };
         let mut file = self.file.lock().unwrap();
-        let mut changed = false;
-        for (key, theirs) in given {
+        let seq = *self.changed.borrow() + 1;
+        let mut changed = vec![];
+        for (key, mut theirs) in given {
             if file.entries.get(&key).is_none_or(|ours| theirs.beats(ours)) {
                 let mut clock = self.clock.lock().unwrap();
                 *clock = (*clock).max((theirs.wall, theirs.count));
-                file.entries.insert(key, theirs);
-                changed = true;
+                (theirs.seq, theirs.from) = (seq, Some(from.to_string()));
+                file.entries.insert(key.clone(), theirs);
+                changed.push(key);
             }
         }
-        // ponytail: an unsaved take is taken again at the next exchange; no retry here.
-        if changed && self.keep(&file).is_ok() {
-            self.changed.send_modify(|n| *n += 1);
+        // ponytail: an unsaved take is lost here until the machine that gave it gives it again (its next link).
+        if !changed.is_empty() && self.keep(&file).is_ok() {
+            self.changed.send_replace(seq);
         }
         changed
     }
@@ -163,8 +190,62 @@ pub fn ready(zerod: &Zerod) {
             later_written(zerod, &id);
         }
     }
-    if zerod.daemon.mcp_servers.import(&zerod.daemon.signins.claude_json()) {
-        mcp_changed(zerod);
+    zerod.daemon.mcp_servers.import();
+    import_claude_servers(zerod);
+    let keys: Vec<String> = zerod.daemon.shared.under(CLAUDE_MCP).into_iter().map(|(k, _, _)| k).collect();
+    give_claude_servers(zerod, &keys);
+}
+
+/// Claude Code's own MCP servers, the user's (~/.claude.json `mcpServers`): `claude-mcp/<name>`, its entry as Claude
+/// Code has it. They stay Claude Code's, not Zero's (the sign-in an HTTP one has is Claude Code's, kept on this machine
+/// alone): given to every Claude account folder of Zero's on the others that has none of that name. A project's stay
+/// that project's.
+const CLAUDE_MCP: &str = "claude-mcp/";
+
+/// Each of the user's Claude Code servers the shared state never had, written into it.
+// ponytail: a server's later change or removal in ~/.claude.json stays on its machine; share edits if the user asks.
+fn import_claude_servers(zerod: &Zerod) {
+    let config = std::fs::read(zerod.daemon.signins.claude_json()).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok());
+    for (name, entry) in config.as_ref().and_then(|c| c["mcpServers"].as_object()).into_iter().flatten() {
+        let key = format!("{CLAUDE_MCP}{name}");
+        if !zerod.daemon.shared.knows(&key) {
+            let _ = zerod.daemon.shared.write(&key, Some(entry.clone()));
+        }
+    }
+}
+
+/// The servers under `keys` written into each of Zero's Claude account folders that lacks them by name: never over one
+/// a folder has, never into the user's own ~/.claude.json.
+// ponytail: a Claude Code running in a folder may write its .claude.json back without them; the next link gives them again.
+fn give_claude_servers(zerod: &Zerod, keys: &[String]) {
+    let servers: Vec<(&str, Value)> = keys
+        .iter()
+        .filter_map(|k| Some((k.strip_prefix(CLAUDE_MCP)?, zerod.daemon.shared.get(k)?)))
+        .filter(|(_, v)| v.is_object())
+        .collect();
+    if servers.is_empty() {
+        return;
+    }
+    let homes = zerod.daemon.home().join("claude-homes");
+    for folder in std::fs::read_dir(homes).into_iter().flatten().flatten() {
+        let file = folder.path().join(".claude.json");
+        let Some(mut config) = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok()) else { continue };
+        if !config.is_object() {
+            continue;
+        }
+        if !config["mcpServers"].is_object() {
+            config["mcpServers"] = json!({});
+        }
+        let mut added = false;
+        for (name, entry) in &servers {
+            if config["mcpServers"].get(*name).is_none() {
+                config["mcpServers"][*name] = entry.clone();
+                added = true;
+            }
+        }
+        if added {
+            let _ = crate::integrations::write_private(&file, &serde_json::to_vec_pretty(&config).unwrap_or_default());
+        }
     }
 }
 
@@ -174,27 +255,34 @@ fn mcp_changed(zerod: &Zerod) {
     let _ = zerod.notices.send("mcp");
 }
 
-/// A linked machine's state taken, and what changed of it projected into this machine's files. Whether it changed.
-pub fn take(zerod: &Zerod, given: &Value) -> bool {
-    if !zerod.daemon.shared.take(given) {
-        return false;
+/// The linked machine `from`'s state taken, and what changed of it, and only that, projected into this machine's files:
+/// a file edited here outside Zero stays as it is until that key changes elsewhere. Whether anything changed.
+pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
+    let keys = zerod.daemon.shared.take(given, from);
+    let under = |prefix: &str| -> Vec<&str> { keys.iter().filter_map(|k| k.strip_prefix(prefix)).collect() };
+    if keys.iter().any(|k| k.starts_with("workspace")) {
+        zerod.daemon.workspaces.project(here(zerod).as_deref());
+        let _ = zerod.notices.send("workspaces");
     }
-    zerod.daemon.workspaces.project(here(zerod).as_deref());
-    let _ = zerod.notices.send("workspaces");
-    if zerod.daemon.mcp_servers.project() {
+    if !under("mcp/").is_empty() && zerod.daemon.mcp_servers.project() {
         mcp_changed(zerod);
     }
-    if project_folder(&zerod.daemon.shared, LOOP, zerod.loops.root(), crate::loops::named) {
+    let claude: Vec<String> = keys.iter().filter(|k| k.starts_with(CLAUDE_MCP)).cloned().collect();
+    give_claude_servers(zerod, &claude);
+    if project_folder(&zerod.daemon.shared, LOOP, &under(LOOP), zerod.loops.root(), crate::loops::named) {
         let _ = zerod.notices.send("loops");
     }
-    project_settings(zerod);
-    if adopt_all(zerod, PAD, |id, value| zerod.pads.adopt(id, value)) {
+    project_settings(zerod, &under(SETTING));
+    let adopt = |prefix: &str, adopt: &dyn Fn(&str, Option<&Value>) -> bool| {
+        under(prefix).into_iter().fold(false, |changed, id| adopt(id, zerod.daemon.shared.get(&format!("{prefix}{id}")).as_ref()) | changed)
+    };
+    if adopt(PAD, &|id, value| zerod.pads.adopt(id, value)) {
         let _ = zerod.notices.send("pads");
     }
-    if adopt_all(zerod, LATER, |id, value| zerod.later.adopt(id, value)) {
+    if adopt(LATER, &|id, value| zerod.later.adopt(id, value)) {
         let _ = zerod.notices.send("later");
     }
-    true
+    !keys.is_empty()
 }
 
 /// Pads (pads.rs) and Later (later.rs): `pad/<id>`, `later/<id>`, each one's shared form.
@@ -211,32 +299,12 @@ pub fn later_written(zerod: &Zerod, id: &str) {
     let _ = zerod.daemon.shared.write(&format!("{LATER}{id}"), zerod.later.shared_form(id));
 }
 
-/// Each entry under `prefix` given to `adopt` (its id, its value or none once deleted). Whether any changed.
-fn adopt_all(zerod: &Zerod, prefix: &str, adopt: impl Fn(&str, Option<&Value>) -> bool) -> bool {
-    let entries: Vec<(String, Option<Value>)> = {
-        let file = zerod.daemon.shared.file.lock().unwrap();
-        let under = file.entries.range(prefix.to_string()..).take_while(|(k, _)| k.starts_with(prefix));
-        under.map(|(k, e)| (k[prefix.len()..].to_string(), e.value.clone())).collect()
-    };
-    entries.iter().fold(false, |changed, (id, value)| adopt(id, value.as_ref()) | changed)
-}
-
 /// Settings (server.rs `Settings`), `setting/<name>` each, as settings.json names them. Not shared: `terminal` and
-/// `places` (a path, a command this machine runs), `mesh` (this machine's switches), and git's `folders` (paths).
+/// `places` (a path, a command this machine runs), `mesh` (this machine's switches), and `git` (agents commit with a
+/// signing key this machine holds, git-signing-key, and folders that are its paths).
 const SETTING: &str = "setting/";
 const SETTINGS: &[&str] =
-    &["takeBack", "ttl", "archiveCompleted", "git", "subagents", "models", "compactWindow", "buildCache", "stuck", "plainAnswers"];
-
-/// A setting as every machine has it: git without this machine's folders.
-fn shared_setting(name: &str, value: &Value) -> Value {
-    let mut value = value.clone();
-    if name == "git"
-        && let Some(git) = value.as_object_mut()
-    {
-        git.remove("folders");
-    }
-    value
-}
+    &["takeBack", "ttl", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "plainAnswers"];
 
 /// This machine's settings written into the shared state: all of them after a change here (`configure`), or only
 /// those it never had (`ready`: the first sync's union).
@@ -244,7 +312,7 @@ pub fn share_settings(zerod: &Zerod, changed: bool) {
     let settings = json!(crate::server::Settings::load(zerod.daemon.home()));
     for name in SETTINGS {
         let key = format!("{SETTING}{name}");
-        let value = settings.get(*name).filter(|v| !v.is_null()).map(|v| shared_setting(name, v));
+        let value = settings.get(*name).filter(|v| !v.is_null()).cloned();
         if (changed && (value.is_some() || zerod.daemon.shared.knows(&key)))
             || (!changed && value.is_some() && !zerod.daemon.shared.knows(&key))
         {
@@ -253,25 +321,14 @@ pub fn share_settings(zerod: &Zerod, changed: bool) {
     }
 }
 
-/// settings.json made what the shared state says, this machine's own keys kept, and applied.
-fn project_settings(zerod: &Zerod) {
+/// The settings `names` changed elsewhere made so in settings.json, this machine's own kept, and applied.
+fn project_settings(zerod: &Zerod, names: &[&str]) {
     let home = zerod.daemon.home();
     let mut settings = json!(crate::server::Settings::load(home));
     let before = settings.clone();
-    for name in SETTINGS {
-        let key = format!("{SETTING}{name}");
-        if !zerod.daemon.shared.knows(&key) {
-            continue;
-        }
-        match zerod.daemon.shared.get(&key) {
-            Some(mut value) => {
-                if *name == "git"
-                    && let Some(folders) = settings["git"].get("folders").cloned()
-                {
-                    value["folders"] = folders
-                }
-                settings[*name] = value
-            }
+    for name in names.iter().filter(|n| SETTINGS.contains(n)) {
+        match zerod.daemon.shared.get(&format!("{SETTING}{name}")) {
+            Some(value) => settings[*name] = value,
             None => {
                 if let Some(object) = settings.as_object_mut() {
                     object.remove(*name);
@@ -284,8 +341,12 @@ fn project_settings(zerod: &Zerod) {
     }
     let Ok(parsed) = serde_json::from_value::<crate::server::Settings>(settings) else { return };
     if std::fs::write(home.join("settings.json"), serde_json::to_vec_pretty(&parsed).unwrap_or_default()).is_ok() {
-        parsed.apply_git(home);
         parsed.apply(&zerod.inbox);
+        // Running agents read the window only as they start (configure, server.rs).
+        if names.contains(&"compactWindow") {
+            let daemon = zerod.daemon.clone();
+            tokio::spawn(async move { daemon.compact_window_changed().await });
+        }
         let _ = zerod.notices.send("settings");
     }
 }
@@ -313,16 +374,12 @@ fn import_folder(shared: &Shared, prefix: &str, dir: &Path) {
     }
 }
 
-/// The folder made what the shared state says: each file written elsewhere written here, each deleted elsewhere gone.
-/// A name `named` refuses is never a file here (no path out of the folder). Whether anything changed.
-fn project_folder(shared: &Shared, prefix: &str, dir: &Path, named: fn(&str) -> bool) -> bool {
-    let entries: Vec<(String, Option<Value>)> = {
-        let file = shared.file.lock().unwrap();
-        let under = file.entries.range(prefix.to_string()..).take_while(|(k, _)| k.starts_with(prefix));
-        under.map(|(k, e)| (k[prefix.len()..].to_string(), e.value.clone())).collect()
-    };
+/// The files `names` made what the shared state says: each written elsewhere written here, each deleted elsewhere
+/// gone. A name `named` refuses is never a file here (no path out of the folder). Whether anything changed.
+fn project_folder(shared: &Shared, prefix: &str, names: &[&str], dir: &Path, named: fn(&str) -> bool) -> bool {
     let mut changed = false;
-    for (name, value) in entries.into_iter().filter(|(name, _)| named(name)) {
+    for name in names.iter().filter(|name| named(name)) {
+        let value = shared.get(&format!("{prefix}{name}"));
         let path = dir.join(format!("{name}.md"));
         let now = std::fs::read_to_string(&path).ok();
         match value.as_ref().and_then(Value::as_str) {

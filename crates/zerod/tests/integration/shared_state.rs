@@ -189,6 +189,10 @@ fn server(name: &str, value: &str) -> zerod::mcp_servers::McpServer {
     .unwrap()
 }
 
+fn servers_of(mac: &Mac) -> Vec<zerod::mcp_servers::McpServer> {
+    servers(mac)
+}
+
 fn servers(mac: &Mac) -> Vec<zerod::mcp_servers::McpServer> {
     mac.zerod.daemon.mcp_servers.list()
 }
@@ -239,29 +243,32 @@ fn claude_code_servers(home: &std::path::Path) {
     std::fs::write(home.join(".claude.json"), config.to_string()).unwrap();
 }
 
+/// A home with one Claude account folder of Zero's, whose Claude Code has one server of its own.
+fn claude_folder(home: &std::path::Path) {
+    let folder = home.join("claude-homes").join("acct");
+    std::fs::create_dir_all(&folder).unwrap();
+    let own = json!({"mcpServers": {"local-tool": {"command": "/bin/b-own"}}});
+    std::fs::write(folder.join(".claude.json"), own.to_string()).unwrap();
+}
+
+fn folder_servers(mac: &Mac) -> Value {
+    let file = mac.home.join("claude-homes").join("acct").join(".claude.json");
+    serde_json::from_slice::<Value>(&std::fs::read(file).unwrap()).unwrap()["mcpServers"].clone()
+}
+
 #[tokio::test]
-async fn claude_codes_own_mcp_servers_join_zeros_list_and_reach_the_other_machine() {
+async fn claude_codes_own_mcp_servers_reach_the_other_machines_claude_folders() {
     let a = mac_with("shared-cc-a", claude_code_servers).await;
-    let b = mac("shared-cc-b").await;
+    let b = mac_with("shared-cc-b", claude_folder).await;
     pair(&a, &b);
-    let link = plug(&a, &b);
-    until("B has the user's own two", || {
-        let names: Vec<String> = servers(&b).into_iter().map(|s| s.name).collect();
-        names.contains(&"remote-tracker".to_string()) && names.contains(&"local-tool".to_string())
-    })
-    .await;
-    assert_eq!(value_of(&b, "local-tool").as_deref(), Some("fake-cc"), "its value with it");
-    let remote = servers(&b).into_iter().find(|s| s.name == "remote-tracker").unwrap();
-    assert_eq!(remote.url.as_deref(), Some("https://mcp.example.com/mcp"));
-    assert!(servers(&a).iter().chain(servers(&b).iter()).all(|s| s.name != "project-only"), "a project's stays its machine's");
-    // Removed in Zero, it stays removed: Claude Code's file doesn't bring it back.
-    let id = servers(&a).into_iter().find(|s| s.name == "local-tool").unwrap().id;
-    a.zerod.daemon.mcp_servers.delete(&id).unwrap();
-    link.abort();
     let _link = plug(&a, &b);
-    until("gone on B", || servers(&b).iter().all(|s| s.name != "local-tool")).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(servers(&a).iter().all(|s| s.name != "local-tool"), "Claude Code's file brought it back");
+    until("B's Claude folder has the user's remote one", || folder_servers(&b)["remote-tracker"]["url"] == "https://mcp.example.com/mcp")
+        .await;
+    let servers = folder_servers(&b);
+    assert_eq!(servers["local-tool"]["command"], "/bin/b-own", "B's own of that name kept: {servers}");
+    assert!(servers["project-only"].is_null(), "a project's stays its machine's: {servers}");
+    // Claude Code's own stay Claude Code's: Zero's list is untouched on both, so a sign-in Claude Code holds still holds.
+    assert!(servers_of(&a).is_empty() && servers_of(&b).is_empty());
 }
 
 fn loop_text(mac: &Mac, name: &str) -> Option<String> {
@@ -292,7 +299,7 @@ async fn a_shared_loop_name_never_writes_outside_the_loops_folder() {
     let a = mac("shared-loop-escape").await;
     let entry = |text: &str| json!({"value": text, "wall": 1, "count": 0, "by": "peer"});
     let given = json!({"loop/../escaped": entry("out"), "loop/fine": entry("in")});
-    assert!(zerod::shared::take(&a.zerod, &given));
+    assert!(zerod::shared::take(&a.zerod, &given, "peer"));
     assert_eq!(loop_text(&a, "fine").as_deref(), Some("in"));
     assert!(!a.home.join("escaped.md").exists(), "a peer's name left the loops folder");
 }
@@ -311,14 +318,14 @@ async fn shared_settings_reach_the_other_machine_and_each_keeps_its_own() {
     call(&a.socket, given).await.unwrap();
     for _ in 0..500 {
         let theirs = settings(&b).await;
-        if theirs["ttl"] == 120 && theirs["subagents"] == true && theirs["git"]["login"] == "agent-bot" {
+        if theirs["ttl"] == 120 && theirs["subagents"] == true {
             assert!(theirs["terminal"].is_null(), "a machine's terminal is its own: {theirs}");
             assert!(theirs["places"].is_null(), "a machine's places command is its own: {theirs}");
-            assert!(theirs["git"]["folders"].as_array().is_none_or(|f| f.is_empty()), "folders are paths here: {theirs}");
+            assert!(theirs["git"].is_null(), "agents' git rests on this machine's own key: {theirs}");
             call(&b.socket, json!({"op": "configure", "ttl": 60})).await.unwrap();
             until("A has B's change", || zerod::server::Settings::load(a.zerod.daemon.home()).ttl == Some(60)).await;
             let ours = settings(&a).await;
-            assert_eq!(ours["git"]["folders"], json!(["/only/on/a"]), "A's own folders kept");
+            assert_eq!(ours["git"]["login"], "agent-bot", "A's own git kept");
             assert_eq!(ours["terminal"], "/Applications/Elsewhere.app");
             return;
         }
@@ -361,4 +368,36 @@ async fn a_later_item_keeps_its_id_on_the_other_machine_and_its_changes_follow()
     until("A has it done", || a.zerod.later.view(&id, None).is_ok_and(|i| i.done)).await;
     call(&a.socket, json!({"op": "later", "tool": "delete", "args": {"item": id}})).await.unwrap();
     until("gone on B", || b.zerod.later.view(&id, None).is_err()).await;
+}
+
+#[tokio::test]
+async fn an_edit_made_outside_zero_survives_an_unrelated_sync() {
+    let (a, b) = (mac("shared-edit-a").await, mac("shared-edit-b").await);
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    call(&a.socket, json!({"op": "saveLoop", "name": "kept", "body": "As saved"})).await.unwrap();
+    let made = pad_tool(&a, "create", json!({"title": "Notes", "content": "As saved\n"})).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    until("B has both", || loop_text(&b, "kept").is_some() && b.zerod.pads.read(&id, None).is_ok()).await;
+    // An editor writes both files on A; then B changes something else.
+    let pad_file = a.zerod.pads.root().join("Notes.md");
+    std::fs::write(&pad_file, "Edited by hand\n").unwrap();
+    std::fs::write(a.zerod.loops.root().join("kept.md"), "Edited by hand").unwrap();
+    b.zerod.daemon.workspaces.save(workspace("", "Elsewhere")).unwrap();
+    call(&b.socket, json!({"op": "saveLoop", "name": "other", "body": "B's"})).await.unwrap();
+    until("A has B's changes", || a.zerod.daemon.workspaces.find("Elsewhere").is_ok() && loop_text(&a, "other").is_some()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(std::fs::read_to_string(&pad_file).unwrap(), "Edited by hand\n", "the pad's edit was put back");
+    assert_eq!(loop_text(&a, "kept").as_deref(), Some("Edited by hand"), "the loop's edit was put back");
+}
+
+#[tokio::test]
+async fn a_large_pad_crosses_whole() {
+    let (a, b) = (mac("shared-large-a").await, mac("shared-large-b").await);
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    let text = "word ".repeat(220_000);
+    let made = pad_tool(&a, "create", json!({"title": "Big", "content": text})).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    until("B has all of it", || b.zerod.pads.read(&id, None).is_ok_and(|p| p.content.len() == text.len())).await;
 }

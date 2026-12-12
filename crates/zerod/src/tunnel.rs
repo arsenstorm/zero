@@ -1762,6 +1762,8 @@ async fn run_link(
     let mut notices = zerod.notices.subscribe();
     let mut wanted = zerod.daemon.signins.wanted();
     let mut state = zerod.daemon.shared.subscribe();
+    // The shared state's seq this link gave the other up to: none before it's up.
+    let mut gave = None;
     let mut tick = tokio::time::interval(Duration::from_secs(30));
     let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
     let mut live = None;
@@ -1774,15 +1776,16 @@ async fn run_link(
                 }
                 crate::federation::tick(zerod, key);
                 if live.is_some() {
-                    share_signins(zerod, key, &lines)
+                    share_signins(zerod, key, &lines);
+                    share_state(zerod, key, &lines, &mut gave);
                 }
             }
             // This Mac's sign-ins changed: the other's copies follow at once.
             notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines) },
             // A copy's token ran out here: the other's answer brings its holder's new one.
             _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines) },
-            // The shared state changed, here or taken from another machine: given again, so it reaches every machine.
-            _ = state.changed() => if live.is_some() { share_state(zerod, &lines) },
+            // The shared state changed, here or taken from another machine: what changed given on, so it reaches every machine.
+            _ = state.changed() => if live.is_some() { share_state(zerod, key, &lines, &mut gave) },
             changed = changed.changed() => if changed.is_err() || redial() { break },
             _ = &mut quiet => break,
             _ = &mut sealing => break,
@@ -1807,15 +1810,14 @@ async fn run_link(
                             false => crate::federation::older(zerod, key),
                         }
                         share_signins(zerod, key, &lines);
-                        share_state(zerod, &lines);
+                        crate::shared::ready(zerod);
+                        share_state(zerod, key, &lines, &mut gave);
                     }
                 } else if said["id"] == "state" {
-                    // Its shared state, taken where it wins. An older zerod refuses the op; nothing is taken.
-                    // The other has all this one gave it already: what its answer changed here goes on to the
-                    // other links, not back over this one (unless something else changed meanwhile).
-                    let before = *state.borrow();
-                    if said["ok"] == true && crate::shared::take(zerod, &said["result"]) && *state.borrow() == before + 1 {
-                        state.borrow_and_update();
+                    // Its shared state, all of it once and then what changes, taken where it wins: told the other
+                    // links, never back over this one (Shared::batches). An older zerod refuses the op.
+                    if said["ok"] == true {
+                        crate::shared::take(zerod, &said["result"], key);
                     }
                 } else if said["id"] == "signins" {
                     // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken.
@@ -1865,13 +1867,34 @@ fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
     }
 }
 
-/// This machine's shared state given to the machine at the other end of `lines` (`peerState`), which answers with
-/// its own. Its own files' news written into it first (shared::ready). A line the link has no room for now goes with
-/// the next change or the next link.
-fn share_state(zerod: &Zerod, lines: &mpsc::Sender<Vec<u8>>) {
-    crate::shared::ready(zerod);
-    let said = json!({"id": "state", "op": "peerState", "args": zerod.daemon.shared.all()});
-    let _ = lines.try_send(said.to_string().into_bytes());
+/// This machine's shared state given to the machine `key` at the other end of `lines` (`peerState`): all of it the
+/// first time (`gave` none), when the other gives its own back the same way (connection.rs), then what changed since.
+/// What the link has no room for now goes again with the next change or tick.
+fn share_state(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>, gave: &mut Option<u64>) {
+    let Some((parts, now)) = state_parts(zerod, key, gave.unwrap_or(0)) else { return };
+    let full = gave.is_none();
+    if full && parts.is_empty() {
+        let said = json!({"id": "state", "op": "peerState", "args": {"full": true, "entries": {}}});
+        if lines.try_send(said.to_string().into_bytes()).is_err() {
+            return;
+        }
+    }
+    for (n, entries) in parts.into_iter().enumerate() {
+        let said = json!({"id": "state", "op": "peerState", "args": {"full": full && n == 0, "entries": entries}});
+        if lines.try_send(said.to_string().into_bytes()).is_err() {
+            return;
+        }
+    }
+    *gave = Some(now);
+}
+
+/// The shared state changed since `since` as the linked machine `key` is given it (Shared::batches): none for a
+/// machine whose level is Never.
+pub(crate) fn state_parts(zerod: &Zerod, key: &str, since: u64) -> Option<(Vec<Value>, u64)> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return None;
+    }
+    Some(zerod.daemon.shared.batches(since, key))
 }
 
 /// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): that it does, and
@@ -1949,15 +1972,17 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             keychain_note(zerod);
             Ok(zerod.daemon.signins.shared())
         }
-        // Its shared state (shared.rs), taken where it wins, and this machine's given back: a linked machine's alone, at
-        // a level above Never, as peerSignIns.
+        // Its shared state (shared.rs), taken where it wins: a linked machine's alone, at a level above Never, as
+        // peerSignIns. The first (`full`) has this machine's given back, by the connection it came on (connection.rs).
         "peerState" => {
             if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
                 return Err("No such device".into());
             }
-            crate::shared::ready(zerod);
-            crate::shared::take(zerod, args);
-            Ok(zerod.daemon.shared.all())
+            if args["full"] == true {
+                crate::shared::ready(zerod);
+            }
+            crate::shared::take(zerod, &args["entries"], key);
+            Ok(Value::Null)
         }
         // A page's push token, told the linked Mac it's on (push_token): kept for the same page here. A page's alone.
         "peerPushToken" => {

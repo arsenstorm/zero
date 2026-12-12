@@ -11,10 +11,8 @@ use serde_json::json;
 
 use crate::shared::Shared;
 
-/// The shared keys (shared.rs): `mcp/<id>` a server as every machine runs it (`shareable`), and
-/// `mcp-from-claude/<name>` once one of Claude Code's own was taken into the list.
+/// The shared key (shared.rs): `mcp/<id>`, a server as every machine runs it (`shareable`).
 const SHARED: &str = "mcp/";
-const FROM_CLAUDE: &str = "mcp-from-claude/";
 
 /// The Keychain service a value is kept under; its account is "<server id>.<name>".
 pub const KEYCHAIN: &str = "Zero MCP";
@@ -360,32 +358,6 @@ pub fn shareable(server: &McpServer) -> McpServer {
     server
 }
 
-/// One of Claude Code's own servers (an entry of `mcpServers` in ~/.claude.json) as a server in Zero's list, for every
-/// workspace, its values in the file. None for one Zero can't give as Claude Code has it (a headers helper, its own
-/// sign-in setup, a kind Zero doesn't run).
-fn from_claude(name: &str, config: &serde_json::Value) -> Option<McpServer> {
-    if !config["headersHelper"].is_null() || !config["oauth"].is_null() {
-        return None;
-    }
-    let values = |field: &str| -> Vec<Value> {
-        let object = config[field].as_object().cloned().unwrap_or_default();
-        object.into_iter().map(|(name, v)| Value { name, value: v.as_str().map(str::to_string), from: Source::File }).collect()
-    };
-    let remote = matches!(config["type"].as_str(), Some("http" | "sse"));
-    Some(McpServer {
-        id: String::new(),
-        name: name.into(),
-        command: if remote { None } else { Some(config["command"].as_str()?.into()) },
-        args: config["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_string)).collect(),
-        url: if remote { Some(config["url"].as_str()?.into()) } else { None },
-        env: if remote { vec![] } else { values("env") },
-        headers: if remote { values("headers") } else { vec![] },
-        workspaces: vec![],
-        enabled: true,
-        lazy: false,
-    })
-}
-
 impl McpServers {
     pub fn open(home: &Path) -> McpServers {
         McpServers::open_with(home, Arc::new(Shared::open(home)))
@@ -398,30 +370,14 @@ impl McpServers {
     }
 
     /// Before the state leaves or comes in: each server here the shared state never had (the first sync's union)
-    /// written into it, and each of the user's own servers in Claude Code (`claude_json`, ~/.claude.json's
-    /// `mcpServers`; a project's stay that project's) taken into the list once: one removed from Zero stays removed.
-    /// Whether the list changed.
-    pub fn import(&self, claude_json: &Path) -> bool {
+    /// written into it.
+    pub fn import(&self) {
         for server in self.list() {
             let key = format!("{SHARED}{}", server.id);
             if !self.shared.knows(&key) {
                 let _ = self.shared.write(&key, Some(json!(shareable(&server))));
             }
         }
-        let config = std::fs::read(claude_json).ok().and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
-        let mut added = false;
-        for (name, entry) in config.as_ref().and_then(|c| c["mcpServers"].as_object()).into_iter().flatten() {
-            let taken = format!("{FROM_CLAUDE}{name}");
-            if self.shared.knows(&taken) {
-                continue;
-            }
-            let here = self.list().iter().any(|s| s.name.eq_ignore_ascii_case(name));
-            if !here && let Some(server) = from_claude(name, entry) {
-                added |= self.save(server).is_ok();
-            }
-            let _ = self.shared.write(&taken, Some(json!(true)));
-        }
-        added
     }
 
     /// The list made what the shared state says: a server written elsewhere taken (its values in the file), one deleted
