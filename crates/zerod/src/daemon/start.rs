@@ -569,8 +569,11 @@ impl Daemon {
         // starts signed out ("Not logged in").
         if signin.is_none() && (other_cli || (provider == Provider::Claude && crate::own::STANDALONE)) {
             signin = self.signins.start_as(provider, now(), conversation.model.as_deref()).or_else(|| self.signins.default_for(provider));
-            if let Ok(session) = self.session(&conversation.id) {
-                session.change(Change::SignedIn { signin: signin.as_ref().map(|s| s.id.clone()) });
+            let chosen = signin.as_ref().map(|s| s.id.clone());
+            if chosen != conversation.signin
+                && let Ok(session) = self.session(&conversation.id)
+            {
+                session.change(Change::SignedIn { signin: chosen });
             }
         }
         // The standalone's OpenCode tasks: only on a key Zero keeps, the task's own or OpenCode's default (a migrated
