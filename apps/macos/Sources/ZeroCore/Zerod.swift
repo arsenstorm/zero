@@ -659,6 +659,8 @@ public struct Conversation: Decodable, Equatable, Sendable, Identifiable {
     public var ticket: String?
     /// Where it runs, by name, when its folder doesn't say.
     public var place: String?
+    /// The linked machine it runs on, by name, in a list of every machine's tasks (`list(macs:)`); nil, this one.
+    public var deviceName: String?
     /// The git branch its folder was on when it started.
     public var branch: String?
     /// The session that started it, for a worker.
@@ -1151,7 +1153,10 @@ public final class ZerodLink: @unchecked Sendable {
     }
 
     /// Every session, without its items.
-    public func list() async throws -> [Conversation] { try decode([Conversation].self, from: await call("list")) }
+    /// The tasks here; with `macs`, every linked machine's too, each with its machine (`deviceName`).
+    public func list(macs: Bool = false) async throws -> [Conversation] {
+        try decode([Conversation].self, from: await call("list", macs ? ["macs": true] : [:]))
+    }
 
     public func get(_ session: String) async throws -> Conversation {
         try decode(Conversation.self, from: await call("get", ["session": session]))

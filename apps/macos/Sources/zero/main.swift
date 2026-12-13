@@ -78,7 +78,8 @@ func usage(help: Bool = false) -> Never {
           zero detach  <task | session id>   (a worker let go of its lead: a task of its own; its lead hears no more of it)
           zero migrate <session id> [--label L] [--workspace ID]   (a Claude Code, Codex or OpenCode session from outside Zero
                        becomes a task where it ran, with its history; not opened: a message resumes it on its own thread)
-          zero tasks   (every task Zero has: id, state, lead, ticket, Claude Code session, name and folder)
+          zero tasks   (every task Zero has, on every linked machine: id, state, lead, ticket, Claude Code session, name,
+                       machine and folder)
           zero board   [--watch]   (the board as JSON: each task's row, its state, name, issue rows, open asks and workers, as the
                        sidebar shows them; --watch prints it again, a line of JSON, each time it changes)
           zero result  <session>   (its last answer)
