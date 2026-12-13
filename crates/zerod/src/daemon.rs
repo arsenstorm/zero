@@ -912,7 +912,13 @@ impl Daemon {
         if self.words_wait(worker) {
             return false;
         }
-        let Some(conversation) = self.get(worker).filter(|c| c.ended() == Attention::Done) else { return false };
+        // At work again (its lead's words woke it): not finished until that turn ends.
+        let Some(conversation) = self.get(worker).filter(|c| {
+            c.ended() == Attention::Done
+                && !matches!(c.status, crate::model::Status::Working | crate::model::Status::Waiting | crate::model::Status::Starting)
+        }) else {
+            return false;
+        };
         let answered =
             conversation.items.iter().rev().find(|i| matches!(i.kind, ItemKind::Agent { final_answer: true, .. })).and_then(|i| i.at);
         let (Some(answered), Some(lead)) = (answered, conversation.parent.as_deref().and_then(|lead| self.get(lead))) else { return false };

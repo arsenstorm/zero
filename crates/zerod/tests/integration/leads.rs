@@ -1777,3 +1777,29 @@ async fn a_new_task_starts_as_a_free_account_while_another_is_at_its_limit() {
     assert_eq!(w.daemon.get(&next).unwrap().signin.as_deref(), Some(second.id.as_str()));
     assert_ne!(Some(first.id.as_str()), w.daemon.get(&next).unwrap().signin.as_deref());
 }
+
+/// A finished worker its lead's words have woken isn't finished while it works on them: the sweep that puts finished
+/// workers away took one 4 seconds into the turn its lead's message started, and it never answered (2026-12-13).
+#[tokio::test]
+async fn a_worker_at_work_on_its_leads_words_isnt_finished() {
+    let w = world("leads-woken-at-work");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    let led = lead_runtime(&w).await;
+    led.said("user", 1).await;
+    let worker = finished_worker(&w, &lead).await;
+    led.say(turn_ends());
+    led.said("user", 2).await;
+    for _ in 0..200 {
+        if w.daemon.finished(&worker) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(w.daemon.finished(&worker), "reported");
+    w.daemon.session(&worker).unwrap().change(zerod::model::Change::Status {
+        status: zerod::model::Status::Working,
+        turn: Some("t2".into()),
+        error: None,
+    });
+    assert!(!w.daemon.finished(&worker), "at work on its lead's words");
+}
