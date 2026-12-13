@@ -869,6 +869,29 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             });
             continue;
         }
+        // A worker on another machine (`zero spawn --on`; federation::spawn_on), on what a spawn here would give it. This
+        // machine's own name spawns here, as with no --on.
+        if request.op == "spawn"
+            && !mac_link
+            && let Some(on) = request.on.clone().filter(|on| !matches!(crate::federation::machine_named(&zerod, on), Ok(None)))
+        {
+            let (zerod, out, id) = (zerod.clone(), out.clone(), request.id.clone());
+            let lead = request.session().map_err(String::from);
+            let asked = json!({"prompt": request.prompt, "provider": request.provider, "permissions": request.permissions,
+                "model": request.model, "effort": request.effort, "advisor": request.advisor, "label": request.label,
+                "ticket": request.ticket, "cwd": request.cwd});
+            tokio::spawn(async move {
+                let answer = match lead {
+                    Ok(lead) => crate::federation::spawn_on(&zerod, &lead, &on, asked).await,
+                    Err(error) => Err(error),
+                };
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
+            });
+            continue;
+        }
         // Another Mac's session or ask, by its suffixed id, or a file or setting of its (`device`): asked on that Mac,
         // at no more than whoever asks here. Never for a Mac's own link: nothing goes on from it.
         let raw =

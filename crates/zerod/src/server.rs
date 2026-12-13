@@ -29,6 +29,7 @@ use crate::model::{Permissions, Provider};
 pub(crate) use connection::{AGENT_OPS, next_connection, serve_browser, serve_device};
 pub use connection::{serve, serve_agents};
 pub use machines::own_name;
+pub(crate) use sessions::ANOTHER_MACS_AGENT;
 pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
@@ -151,6 +152,8 @@ struct Request {
     summaries: Option<bool>,
     /// With the paired Macs' tasks, board rows and asks too (federation.rs): list, subscribe and inbox.
     macs: Option<bool>,
+    /// The linked machine a spawn starts its worker on, by name (`zero spawn --on`; federation::spawn_on).
+    on: Option<String>,
     /// start, spawn, placeInWorkspace: a workspace's id; saveWorkspace: the workspace itself.
     workspace: Option<Value>,
     /// follow: a topic or URL, what to hear of it (mine: the pull requests followed; about: words); unfollow: topics, or all.
@@ -540,11 +543,21 @@ pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     let session =
         |agent: &crate::ask::AgentIdentity| agent.reference.clone().or_else(|| agent.name.strip_prefix("zerod-").map(String::from));
     inbox.know_workers(Box::new(move |agent| {
-        workers.upgrade().zip(session(agent)).and_then(|(daemon, id)| daemon.get(&id)).is_some_and(|c| c.parent.is_some())
+        workers.upgrade().zip(session(agent)).and_then(|(daemon, id)| daemon.get(&id)).is_some_and(|c| c.is_worker())
     }));
     inbox.know_leads(Box::new(move |agent, text| {
         let daemon = leads.upgrade()?;
         let worker = daemon.summary(&session(agent)?)?;
+        // Its lead on another linked machine (`zero spawn --on`): given over the link, kept until it's back.
+        if worker.parent.is_none()
+            && let Some(lead) = worker.reports_to.clone()
+        {
+            daemon.tell_lead_elsewhere(&worker, text);
+            return Some(format!(
+                "Zero gave this to your lead ({lead}, on another machine), not the user: a worker's asks go to its lead. Nobody has \
+                 answered it yet. Its answer comes to you as a message: end your turn [zero: waiting]."
+            ));
+        }
         let lead = daemon.summary(worker.parent.as_deref()?).filter(|lead| !daemon.held_by_user(&lead.id))?;
         // Held like its other messages while the lead waits on its own blocking ask: the worker's told why.
         let held = daemon.notify_from(&lead.id, &worker.id, text).ok()?;

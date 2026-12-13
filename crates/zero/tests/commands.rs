@@ -465,6 +465,13 @@ fn spawn_starts_a_worker_of_this_task_or_a_new_task_outside_one() {
     let label = json!({"op": "label", "id": 2, "session": "01a2000000000009", "label": "scout"});
     assert_eq!(ran.sent, [("zerod".into(), start), ("zerod".into(), label)]);
 
+    // On another machine: the brief's words go, as it can't read this one's files.
+    let ran = zero.run(&["spawn", "--brief", "BRIEF.md", "--on", "Lab Mac"], &AGENT, "");
+    let request = json!({"op": "spawn", "id": 1, "session": "01a2000000000001", "prompt": "do it", "on": "Lab Mac"});
+    assert_eq!(ran.sent, [("zerod".into(), request)]);
+    let ran = zero.run(&["spawn", "x", "--on", "Lab Mac"], &[], "");
+    assert_eq!(ran.code, Some(1), "{}", ran.stderr);
+    assert!(ran.stderr.contains("--on starts a worker of this task"), "{}", ran.stderr);
     let ran = zero.run(&["spawn", "x", "--provider", "gpt"], &AGENT, "");
     assert_eq!((ran.stderr.as_str(), ran.code), ("zero: --provider is codex, claude or opencode\n", Some(1)));
     let ran = zero.run(&["spawn", "--brief", "NONE.md"], &AGENT, "");

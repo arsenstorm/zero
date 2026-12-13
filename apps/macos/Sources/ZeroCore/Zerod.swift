@@ -665,6 +665,8 @@ public struct Conversation: Decodable, Equatable, Sendable, Identifiable {
     public var branch: String?
     /// The session that started it, for a worker.
     public var parent: String?
+    /// For a worker a lead on another linked machine started here (`zero spawn --on`): that lead, as `<id>@<machine>`.
+    public var reportsTo: String?
     /// The workspace it was put in; nil, and its folder decides (Workspace.workspace(of:)).
     public var workspace: String?
     /// The sign-in its CLI runs as (zerod's signins.rs); none, its CLI's own.

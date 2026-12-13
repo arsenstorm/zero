@@ -398,6 +398,7 @@ fn spawn(zerod: &Zerod, request: &Request) -> Result<Value, String> {
 fn options(request: &Request, cwd: Option<String>, permissions: Option<Permissions>) -> crate::daemon::Options {
     crate::daemon::Options {
         cwd,
+        reports_to: None,
         workspace: request.workspace_id(),
         model: request.model.clone(),
         effort: request.effort.clone(),
@@ -424,7 +425,7 @@ fn maker(request: &Request) -> Option<String> {
 }
 
 /// The maker of a task an agent on another Mac started: no task here, so its start believes no repository.
-const ANOTHER_MACS_AGENT: &str = "another Mac's agent";
+pub(crate) const ANOTHER_MACS_AGENT: &str = "another Mac's agent";
 
 /// What's sent or queued: the session, its words (a loop named in them given as its words, its use recorded as the
 /// task's, a lead's or a worker's) and its images.

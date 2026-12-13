@@ -38,10 +38,12 @@ async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>)
     (a, b, links)
 }
 
-/// A Mac's agents' socket, answering as whichever task `inside` names now.
+/// A Mac's agents' socket, answering as whichever task `inside` names now. Its peer isn't Zero.app, as an agent's
+/// never is: what an agent may not do is refused as in use.
 async fn agents(mac: &Mac) -> (PathBuf, Arc<Mutex<String>>) {
     let socket = mac.home.join("agents.sock");
-    tokio::spawn(zerod::server::serve_agents(mac.zerod.clone(), socket.clone()));
+    let agent = zerod::server::Zerod { peers: Arc::new(|_| false), ..mac.zerod.clone() };
+    tokio::spawn(zerod::server::serve_agents(agent, socket.clone()));
     while tokio::net::UnixStream::connect(&socket).await.is_err() {
         tokio::time::sleep(Duration::from_millis(10)).await
     }
@@ -342,4 +344,83 @@ async fn the_users_reply_on_a_run_on_another_machine_reaches_its_task() {
     let said = until_said(&a, &lead, "Run ls instead.").await;
     assert!(!said.contains("not this\n"), "it ran: {said}");
     assert!(!zerod::federation::asked_open(a.zerod.daemon.home(), &id, std::slice::from_ref(&lead)));
+}
+
+#[tokio::test]
+async fn a_lead_spawns_a_worker_on_another_machine_that_reports_back_as_a_local_one_would() {
+    use zerod::model::Permissions;
+    let (a, b, _links) = within(linked_pair("cross-spawn")).await;
+    let lead = within(named(&a, "Lead")).await;
+    a.change(&lead, Change::Permitted { permissions: Permissions::Unrestricted, fresh: false });
+    zerod::server::know_endings(&a.zerod.daemon, &a.zerod.inbox);
+    zerod::server::know_what_wakes(&a.zerod.daemon, &a.zerod.inbox);
+    a.zerod.daemon.require_endings();
+    a.zerod.daemon.set_following(a.zerod.following.clone());
+    let (agents_socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = lead.clone();
+    let spawn = json!({"op": "spawn", "prompt": "Build it.", "label": "Builder", "on": format!("mac {}", b.short())});
+    let spawned = within(call(&agents_socket, spawn)).await.expect("a worker on B");
+    let id = spawned["session"].as_str().unwrap().to_string();
+    let (worker, at) = id.split_once('@').expect("its id says its machine");
+    assert_eq!(at, b.short());
+    let made = b.zerod.daemon.get(worker).expect("the worker is B's");
+    assert_eq!(made.reports_to.as_deref(), Some(format!("{lead}@{}", a.short()).as_str()));
+    assert_eq!(made.parent, None, "no lead here");
+    assert_eq!(made.permissions, Permissions::Unrestricted, "what a local spawn of its lead gets");
+    assert!(Path::new(&made.cwd).starts_with(b.zerod.daemon.user_home()), "a folder of B's: {}", made.cwd);
+    // Under way, it wakes its lead as a local worker would: the lead may end waiting.
+    b.change(worker, Change::Status { status: Status::Working, turn: Some("w1".into()), error: None });
+    within(async {
+        loop {
+            let listed = call(&a.socket, json!({"op": "list", "macs": true})).await.unwrap();
+            let seen = listed.as_array().unwrap().iter().any(|s| s["id"] == id.as_str() && s["status"] == "working");
+            if seen {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
+    let woken = ItemKind::User { text: zerod::model::from_line("zero", "Go on."), images: vec![], sent: None, delivery: None };
+    let item = Item { at: None, id: "u-woken".into(), turn: None, kind: woken, status: ItemStatus::Done };
+    a.zerod.daemon.session(&lead).unwrap().change(Change::Item { item });
+    within(turn(&a, &lead, 1, "Started a worker on B.\n\n[zero: waiting]")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let said = texts(&a, &lead);
+    assert!(!said.contains(zerod::daemon::NOTHING_WAKES_MARK), "{said}");
+    // Its report reaches its lead, by its name and machine.
+    let session = b.zerod.daemon.session(worker).unwrap();
+    let report = Item {
+        at: None,
+        id: "w-a1".into(),
+        turn: None,
+        kind: ItemKind::Agent { text: "Built it.\n\n[zero: done]".into(), final_answer: true },
+        status: ItemStatus::Done,
+    };
+    session.change(Change::Item { item: report });
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    let said = until_said(&a, &lead, "Built it.").await;
+    assert!(said.contains(&format!("Builder on Mac {}", b.short())), "{said}");
+    // Its asks go up to its lead, as a local worker's do: no card on B.
+    zerod::server::know_workers(&b.zerod.daemon, &b.zerod.inbox);
+    let (b_agents, b_inside) = within(agents(&b)).await;
+    *b_inside.lock().unwrap() = worker.to_string();
+    let ask = json!({"op": "agentAsk", "args": {"tool": "run", "command": "make deploy", "why": "To ship it."}});
+    let passed = within(call(&b_agents, ask)).await.expect("asked");
+    assert!(passed["passed"].as_str().is_some_and(|told| told.contains(&format!("{lead}@{}", a.short()))), "{passed}");
+    assert!(b.zerod.inbox.open_asks().is_empty(), "a card on B: {:?}", b.zerod.inbox.open_asks());
+    until_said(&a, &lead, "make deploy").await;
+}
+
+#[tokio::test]
+async fn an_auto_leads_worker_on_another_machine_is_auto_whatever_it_asks() {
+    let (a, b, _links) = within(linked_pair("cross-spawn-auto")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let (agents_socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = lead.clone();
+    let spawn = json!({"op": "spawn", "prompt": "Build it.", "permissions": "unrestricted", "on": format!("mac {}", b.short())});
+    let spawned = within(call(&agents_socket, spawn)).await.expect("a worker on B");
+    let worker = spawned["session"].as_str().unwrap().split('@').next().unwrap().to_string();
+    assert_eq!(b.zerod.daemon.get(&worker).unwrap().permissions, zerod::model::Permissions::Auto, "freer than its lead");
 }

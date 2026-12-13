@@ -248,6 +248,7 @@ impl Daemon {
         let mut conversation = Conversation::new(id, provider, cwd);
         conversation.permissions = options.permissions.unwrap_or_default();
         conversation.parent = options.parent.clone();
+        conversation.reports_to = options.reports_to.clone();
         conversation.workspace = options.workspace.clone();
         conversation.advisor = options.advisor.clone();
         // Chosen, else its lead's (a worker of the same CLI runs as its lead does), else the CLI's default.

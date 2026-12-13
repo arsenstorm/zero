@@ -493,7 +493,11 @@ impl Daemon {
             && conversation.answer().is_some_and(|a| {
                 !crate::board::says_blocked(a)
                     && crate::board::without_ending(a).trim().is_empty()
-                    && conversation.parent.as_deref().is_none_or(|lead| crate::board::waits_on(a) != Some(lead))
+                    && conversation
+                        .parent
+                        .as_ref()
+                        .or(conversation.reports_to.as_ref())
+                        .is_none_or(|lead| crate::board::waits_on(a) != Some(lead))
             })
             && self.can_wake(&conversation);
         // Not for a turn the user paused, one being put away (archive wakes them), or one carried on as another account.
@@ -507,7 +511,9 @@ impl Daemon {
         {
             self.wake(id);
         }
-        if let Some(lead) = &conversation.parent
+        // A lead on another linked machine (`zero spawn --on`): its report goes over the link.
+        let elsewhere = conversation.parent.is_none() && conversation.reports_to.is_some();
+        if let Some(lead) = conversation.parent.as_ref().or(conversation.reports_to.as_ref())
             && !quiet_wait
             && (!switched || reported_answer)
             && (came_to_an_end || got_stuck)
@@ -538,7 +544,7 @@ impl Daemon {
                 (None, None) => report(&conversation, now),
             };
             // Its pull requests are the lead's to act on too (a merge): followed by it, said so before the report.
-            for topic in self.following.get().map(|f| f.pass(id, lead)).unwrap_or_default() {
+            for topic in self.following.get().filter(|_| !elsewhere).map(|f| f.pass(id, lead)).unwrap_or_default() {
                 self.say_following(lead, &topic)
             }
             // Nothing changed since its last report (still on the same ask; woken by its background commands, a
@@ -549,7 +555,11 @@ impl Daemon {
                 && this_turn(&conversation)
                     .first()
                     .is_some_and(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains(&crate::model::from_line(lead, ""))));
-            if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
+            if elsewhere {
+                if let Some(report) = self.reports_elsewhere.get() {
+                    report(&conversation, &said)
+                }
+            } else if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));
             }
         }
@@ -619,7 +629,7 @@ impl Daemon {
             return;
         }
         // A worker too: its row says where it left its work, and its lead hears how it ended.
-        let worker = conversation.parent.is_some();
+        let worker = conversation.is_worker();
         // Its ending after being sent back: taken as it is.
         if self.sent_back.lock().unwrap().remove(&conversation.id) {
             return;
@@ -691,7 +701,7 @@ impl Daemon {
         }
         if !self.endings.load(Ordering::Relaxed)
             || self.restarting.load(Ordering::Relaxed)
-            || conversation.parent.is_some()
+            || conversation.is_worker()
             || self.sent_back.lock().unwrap().contains(id)
         {
             return;
@@ -752,6 +762,7 @@ impl Daemon {
             })
             || self.background(id).is_some()
             || self.workers(id).iter().any(under_way)
+            || self.workers_elsewhere.get().is_some_and(|elsewhere| elsewhere(id))
             || !self.watches(Some(id)).is_empty()
             || self.next_wake(id).is_some()
     }
@@ -779,10 +790,17 @@ impl Daemon {
     /// A task on another machine (`id`, suffixed with it; `name`, with the machine's) came to the end of a turn: every
     /// session here waiting on it, by its id, bare or suffixed, or its name, is told `what`, as `wake_waiters` tells of
     /// one here. A `quiet` end doesn't wake the one it itself `waits` on.
-    pub fn wake_waiting_elsewhere(&self, id: &str, label: &str, name: &str, what: &str, quiet: bool, waits: Option<&str>) {
+    /// Not its lead here (`lead`; it hears a report), nor its own workers here (`reports_to`), as in wake_waiters.
+    #[allow(clippy::too_many_arguments)]
+    pub fn wake_waiting_elsewhere(
+        &self, id: &str, label: &str, name: &str, what: &str, quiet: bool, waits: Option<&str>, lead: Option<&str>,
+    ) {
         let bare = id.split('@').next().unwrap_or(id);
         for session in self.sessions() {
             let waiter = session.summary();
+            if lead == Some(waiter.id.as_str()) || waiter.reports_to.as_deref() == Some(id) {
+                continue;
+            }
             let waiter_name = crate::bridge::label(&waiter);
             let waited_on =
                 waits.is_some_and(|on| on.split('@').next() == Some(waiter.id.as_str()) || on.eq_ignore_ascii_case(&waiter_name));
@@ -1037,7 +1055,7 @@ impl Daemon {
     fn check_issue_row(&self, conversation: &Conversation) {
         // A turn that failed had no chance to set it.
         if !self.endings.load(Ordering::Relaxed)
-            || conversation.parent.is_some()
+            || conversation.is_worker()
             || self.restarting.load(Ordering::Relaxed)
             || conversation.failure.is_some()
         {

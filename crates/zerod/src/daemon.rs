@@ -64,6 +64,8 @@ pub type Ended = Box<dyn Fn(&Conversation) + Send + Sync>;
 pub type EndedElsewhere = Box<dyn Fn(&Conversation, &str, bool) + Send + Sync>;
 /// Whether a task on a linked machine has the id or name a waiter waits on (federation::waits_elsewhere).
 pub type WaitsElsewhere = Box<dyn Fn(&str) -> bool + Send + Sync>;
+/// Gives a worker's report to its lead on another linked machine (`Conversation::reports_to`; federation.rs).
+pub type ReportsElsewhere = Box<dyn Fn(&Conversation, &str) + Send + Sync>;
 pub type Noted = Box<dyn Fn(&str, String) -> String + Send + Sync>;
 
 /// The agents' processes one zerod hands the next across a restart (Daemon::hand_off, take_over).
@@ -136,6 +138,9 @@ pub struct Daemon {
     ended: std::sync::OnceLock<Ended>,
     ended_elsewhere: std::sync::OnceLock<EndedElsewhere>,
     waits_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
+    reports_elsewhere: std::sync::OnceLock<ReportsElsewhere>,
+    /// Whether a lead here has a worker on a linked machine under way (`zero spawn --on`).
+    workers_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
     /// Tasks told nothing wakes them: not again until something could (a follow, a background run, a note saying who).
     /// ponytail: in memory; a restart may tell one once more.
     told_nothing_wakes: Mutex<HashSet<String>>,
@@ -279,6 +284,8 @@ pub const UNLOAD_AFTER: Duration = Duration::from_secs(10 * 60);
 #[derive(Default, Clone, Debug)]
 pub struct Options {
     pub cwd: Option<String>,
+    /// A worker's lead on another linked machine (`Conversation::reports_to`).
+    pub reports_to: Option<String>,
     /// The workspace to put it in; none, and its folder decides (a worker goes with its lead).
     pub workspace: Option<String>,
     pub model: Option<String>,
@@ -513,6 +520,8 @@ impl Daemon {
             ended: Default::default(),
             ended_elsewhere: Default::default(),
             waits_elsewhere: Default::default(),
+            reports_elsewhere: Default::default(),
+            workers_elsewhere: Default::default(),
             told_nothing_wakes: Mutex::default(),
             naming: Default::default(),
             fake: Default::default(),
@@ -692,7 +701,7 @@ impl Daemon {
         *self.terminal_opener.lock().unwrap() = opener;
     }
 
-    pub(crate) fn user_home(&self) -> PathBuf {
+    pub fn user_home(&self) -> PathBuf {
         self.user.lock().unwrap().clone()
     }
 
@@ -796,9 +805,18 @@ impl Daemon {
 
     /// Who hears, on other machines, of a turn's end that wakes waiters, and whether a waiter waits on a task there
     /// (federation::agents_across), given once.
-    pub fn know_elsewhere(&self, ended: EndedElsewhere, waits: WaitsElsewhere) {
+    /// Words for `worker`'s lead on another linked machine (`Conversation::reports_to`), over the link.
+    pub fn tell_lead_elsewhere(&self, worker: &Conversation, text: &str) {
+        if let Some(tell) = self.reports_elsewhere.get() {
+            tell(worker, text)
+        }
+    }
+
+    pub fn know_elsewhere(&self, ended: EndedElsewhere, waits: WaitsElsewhere, reports: ReportsElsewhere, workers: WaitsElsewhere) {
         let _ = self.ended_elsewhere.set(ended);
         let _ = self.waits_elsewhere.set(waits);
+        let _ = self.reports_elsewhere.set(reports);
+        let _ = self.workers_elsewhere.set(workers);
     }
 
     /// What's added to a user's queued words as they go to the agent.

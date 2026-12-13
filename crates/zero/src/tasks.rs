@@ -46,7 +46,12 @@ pub fn spawn() -> ! {
         if !std::path::Path::new(&path).exists() {
             fail(&format!("zero: no brief at {path}"));
         }
-        prompt = format!("Read {path} and do what it says.") + &if prompt.is_empty() { String::new() } else { format!(" {prompt}") };
+        // On another machine, which can't read this one's files: the brief's words themselves.
+        let brief = match flag("on") {
+            Some(_) => std::fs::read_to_string(&path).unwrap_or_else(|e| fail(&format!("zero: can't read the brief at {path}: {e}"))),
+            None => format!("Read {path} and do what it says."),
+        };
+        prompt = brief + &if prompt.is_empty() { String::new() } else { format!(" {prompt}") };
     }
     if prompt.is_empty() {
         usage();
@@ -59,6 +64,9 @@ pub fn spawn() -> ! {
     if permissions.as_deref().is_some_and(|p| !["auto", "unrestricted"].contains(&p)) {
         fail("zero: --permissions is auto or unrestricted");
     }
+    if flag("on").is_some() && (env("ZERO_SESSION").is_none() || flag("lead").is_some()) {
+        fail("zero: --on starts a worker of this task on another machine: from inside a task, with no --lead");
+    }
     let mut link = Zerod::open();
     let started = |result: Value| result["session"].as_str().map(String::from).unwrap_or_else(|| fail("zero: zerod started no session"));
     let session = if let Some(lead) = env("ZERO_SESSION") {
@@ -67,7 +75,7 @@ pub fn spawn() -> ! {
             json!({
                 "session": lead, "provider": provider, "prompt": prompt, "cwd": flag("cwd"), "model": flag("model"),
                 "effort": flag("effort"), "permissions": permissions, "label": flag("label"), "ticket": flag("ticket"),
-                "workspace": flag("workspace"), "own": flag("lead").map(|_| true),
+                "workspace": flag("workspace"), "own": flag("lead").map(|_| true), "on": flag("on"),
             }),
         ))
     } else {

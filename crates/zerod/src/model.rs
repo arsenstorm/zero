@@ -179,6 +179,10 @@ pub struct Conversation {
     /// The session that started it, for a worker.
     #[serde(default)]
     pub parent: Option<String>,
+    /// For a worker a lead on another linked machine started here (`zero spawn --on`), that lead, as
+    /// `<its id>@<its machine>`: set by zerod alone, from the link it came over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reports_to: Option<String>,
     /// The workspace it was put in (workspaces.rs); none, and its folder decides.
     #[serde(default)]
     pub workspace: Option<String>,
@@ -869,6 +873,7 @@ impl Conversation {
             place: None,
             branch: None,
             parent: None,
+            reports_to: None,
             workspace: None,
             signin: None,
             git_start: None,
@@ -932,6 +937,7 @@ impl Conversation {
             place: self.place.clone(),
             branch: self.branch.clone(),
             parent: self.parent.clone(),
+            reports_to: self.reports_to.clone(),
             workspace: self.workspace.clone(),
             signin: self.signin.clone(),
             git_start: self.git_start.clone(),
@@ -977,6 +983,11 @@ impl Conversation {
             Some(ItemKind::Agent { text, final_answer: true }) if crate::board::ending(text).is_none() && !text.lines().any(|l| l.trim_end().ends_with('?')))
     }
 
+    /// A worker: of a lead here (`parent`), or of one on another linked machine (`reports_to`).
+    pub fn is_worker(&self) -> bool {
+        self.parent.is_some() || self.reports_to.is_some()
+    }
+
     pub fn attention(&self) -> Attention {
         if !self.approvals.is_empty() || !self.questions.is_empty() {
             return Attention::NeedsYou;
@@ -1006,7 +1017,7 @@ impl Conversation {
     pub fn ended(&self) -> Attention {
         // Zero's own lines after it (paused for an update, carried on) are Zero's, not the agent's: looked past.
         match self.items.iter().rev().find(|i| !matches!(i.kind, ItemKind::Notice { .. })).map(|i| &i.kind) {
-            Some(ItemKind::Agent { text, final_answer: true }) if self.parent.is_some() => match crate::board::ending(text) {
+            Some(ItemKind::Agent { text, final_answer: true }) if self.is_worker() => match crate::board::ending(text) {
                 Some("waiting") => Attention::Blocked,
                 Some("asked") => Attention::NeedsYou,
                 Some("working") => Attention::Idle,
