@@ -43,6 +43,10 @@ fn server(name: &str, tools: &str) -> PathBuf {
     dir
 }
 
+/// How long an answer or an end may take: a guard against a hang alone, never a time the test waits out. A python
+/// server started under a loaded machine (CI's, a build beside it) once took longer than 10 s to answer.
+const HANG: Duration = Duration::from_secs(120);
+
 fn starts(dir: &Path) -> Vec<i32> {
     std::fs::read_to_string(dir.join("starts")).unwrap_or_default().lines().filter_map(|l| l.parse().ok()).collect()
 }
@@ -80,7 +84,7 @@ impl Client {
         let id = self.next;
         self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).await;
         loop {
-            let line = tokio::time::timeout(Duration::from_secs(10), self.output.next_line()).await.expect("an answer").unwrap().unwrap();
+            let line = tokio::time::timeout(HANG, self.output.next_line()).await.expect("an answer").unwrap().unwrap();
             let message: Value = serde_json::from_str(&line).unwrap();
             if message["id"] == json!(id) {
                 return message;
@@ -100,7 +104,7 @@ impl Client {
 
     async fn close(mut self) {
         drop(self.input);
-        tokio::time::timeout(Duration::from_secs(10), self.child.wait()).await.expect("it ends with its input").unwrap();
+        tokio::time::timeout(HANG, self.child.wait()).await.expect("it ends with its input").unwrap();
     }
 }
 
@@ -138,8 +142,12 @@ async fn a_lazy_server_runs_once_to_be_learnt_then_is_stood_in_for_until_its_fir
     assert_eq!(starts(&dir).len(), 2, "started once");
     let pid = *starts(&dir).last().unwrap();
     second.close().await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!alive(pid), "the server goes with its stand-in");
+    let gone = tokio::time::timeout(HANG, async {
+        while alive(pid) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    assert!(gone.await.is_ok(), "the server goes with its stand-in");
 }
 
 #[tokio::test]
@@ -151,10 +159,9 @@ async fn a_server_whose_tools_changed_since_says_so_when_it_starts_and_is_rememb
     assert_eq!(client.handshake().await, ["search"], "what was kept, until it runs");
     client.call("tools/call", json!({"name": "search", "arguments": {}})).await;
     // Started, it's asked its tools again: different, the CLI is told to list them again, and gets the server's.
-    for _ in 0..50 {
-        if client.told.iter().any(|m| m["method"] == "notifications/tools/list_changed") {
-            break;
-        }
+    let told = |client: &Client| client.told.iter().any(|m| m["method"] == "notifications/tools/list_changed");
+    let deadline = tokio::time::Instant::now() + HANG;
+    while !told(&client) && tokio::time::Instant::now() < deadline {
         client.call("ping", json!({})).await;
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
