@@ -792,6 +792,13 @@ async fn project_memory_reaches_the_same_repository_at_another_path() {
     zerod::agent_files::sync(&b.zerod).await;
     until("A has B's", || std::fs::read_to_string(memory(&a, "work/app").join("tests.md")).ok().as_deref() == Some("targeted tests")).await;
     assert_eq!(std::fs::read_to_string(memory(&a, "work/other").join("MEMORY.md")).unwrap(), "other's");
+    // A task started on B in a clone B has never run Claude Code in: its memory is there before the task's CLI starts.
+    clone(&b.home, "code/fresh", "git@github.com:me/app.git");
+    let fresh = b.home.join("code/fresh");
+    let started =
+        call(&b.socket, json!({"op": "start", "provider": "claude", "cwd": fresh.to_str().unwrap(), "prompt": "hi"})).await.unwrap();
+    assert!(started["session"].is_string(), "{started}");
+    assert_eq!(std::fs::read_to_string(memory(&b, "code/fresh").join("build.md")).ok().as_deref(), Some("one cargo at a time"));
     drop(links);
 }
 

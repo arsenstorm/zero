@@ -148,7 +148,7 @@ pub async fn sync(zerod: &Zerod) {
         .await
     };
     let Ok(repos) = scanned else { return };
-    fetch(zerod, &home, &index, &repos).await;
+    fetch(zerod, &home, &index, &repos, KEY).await;
     let plugins = zerod.daemon.home().join("agent-plugins.json");
     let failed = tokio::task::spawn_blocking(move || {
         for file in &SETTINGS_FILES {
@@ -168,6 +168,33 @@ pub async fn every_minute(zerod: Zerod) {
             sync(&zerod).await;
         }
     }
+}
+
+/// Before a task starts here in `cwd`, a repository Claude Code hasn't run in here yet: its memory from the shared
+/// state first, waited on a few seconds at the most (a longer fetch carries on after the task starts). Nothing to wait
+/// for (no link up, no repository, one known here, no memory of it anywhere): no wait.
+pub async fn before_start(zerod: &Zerod, cwd: Option<&str>) {
+    let (Some(cwd), home) = (cwd, zerod.daemon.user_home()) else { return };
+    if !zerod.daemon.home().starts_with(&home) || zerod.integrations.tunnel.links.lock().unwrap().is_empty() {
+        return;
+    }
+    let folder = crate::handoff::claude_folder(&home, cwd);
+    let at = PathBuf::from(cwd);
+    let Ok(Some(repo)) = tokio::task::spawn_blocking(move || repository(&at)).await else { return };
+    if REPOS.lock().unwrap().get(&home).and_then(|repos| repos.get(&repo)).is_some_and(|folders| folders.contains(&folder)) {
+        return;
+    }
+    let only = format!("{KEY}{MEMORY}{repo}/");
+    if zerod.daemon.shared.under(&only).is_empty() {
+        return;
+    }
+    let (zerod, index, repos) = (zerod.clone(), index_file(zerod), Repos::from([(repo, vec![folder])]));
+    let fetching = tokio::spawn(async move {
+        let running = RUNNING.lock().unwrap().entry(zerod.daemon.home().to_path_buf()).or_default().clone();
+        let _running = running.lock().await;
+        fetch(&zerod, &home, &index, &repos, &only).await
+    });
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), fetching).await;
 }
 
 fn index_file(zerod: &Zerod) -> PathBuf {
@@ -460,11 +487,12 @@ fn scan(shared: &crate::shared::Shared, home: &Path, index: &Path, repos: &Repos
 }
 
 /// Each entry this machine should write, fetched from a linked machine that has it, and written.
-async fn fetch(zerod: &Zerod, home: &Path, index: &Path, repos: &Repos) {
+/// The shared entries `under` (KEY: all of them) taken in where they're writable here.
+async fn fetch(zerod: &Zerod, home: &Path, index: &Path, repos: &Repos, under: &str) {
     let mut seen = load(index);
     let mut linked: Vec<String> = zerod.integrations.tunnel.links.lock().unwrap().keys().cloned().collect();
     let mut wrote = false;
-    for (key, entry, _) in zerod.daemon.shared.under(KEY) {
+    for (key, entry, _) in zerod.daemon.shared.under(under) {
         let rel = key[KEY.len()..].to_string();
         for path in places(home, repos, &rel) {
             let at = local(home, &path);

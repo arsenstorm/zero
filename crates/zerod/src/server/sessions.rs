@@ -11,7 +11,11 @@ use crate::session::Message;
 pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     match request.op.as_str() {
-        "start" => start(zerod, &request),
+        // The user's agent files for its folder here first (agent_files.rs): a repository's memory new to this machine.
+        "start" => {
+            crate::agent_files::before_start(zerod, request.cwd.as_deref().filter(|c| !c.is_empty())).await;
+            start(zerod, &request)
+        }
         // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
         "move" => {
             let args = request.args.clone().unwrap_or_default();
@@ -21,7 +25,10 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
                 false => crate::moving::op(zerod, &task, &args).await,
             }
         }
-        "spawn" => spawn(zerod, &request),
+        "spawn" => {
+            crate::agent_files::before_start(zerod, request.cwd.as_deref().filter(|c| !c.is_empty())).await;
+            spawn(zerod, &request)
+        }
         // From a session: the task or Claude Code session becomes its worker.
         // By the task running it (args.by), else the lead itself.
         "adopt" if request.session.is_some() => {
