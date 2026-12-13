@@ -558,15 +558,20 @@ async fn agents_commits_are_signed_over_the_link_by_the_machine_with_the_key() {
     std::fs::write(&signers, format!("agent@example.com {public}\n")).unwrap();
     let verified = git(&["-c", &format!("gpg.ssh.allowedSignersFile={}", signers.display()), "verify-commit", "HEAD"]).await;
     assert!(verified.status.success(), "{}", String::from_utf8_lossy(&verified.stderr));
-    // The link gone: the commit fails.
+    // Another process's environment made while no signer is known (git.rs holds it process-wide; CI ran a test beside
+    // this one that cleared it): this process's commits still go through the link.
+    let _ = zerod::git::variables_for_linked(&settings, &zerod::git::key_path(&b.home), &repo, None, None);
+    let again = git(&["commit", "-q", "--allow-empty", "-m", "still signed"]).await;
+    assert!(again.status.success(), "{}", String::from_utf8_lossy(&again.stderr));
+    // The link gone: the commit fails, naming the machine with the key, which B still knows (the shared state keeps
+    // it). Whether B has seen the link go yet or not: offline, gone offline or not answering, it isn't reachable.
     links.iter().for_each(|link| link.abort());
-    tokio::time::sleep(Duration::from_millis(500)).await;
     let second = git(&["commit", "-q", "--allow-empty", "-m", "unsigned?"]).await;
     assert!(!second.status.success(), "made without a signature");
     let said = String::from_utf8_lossy(&second.stderr);
     assert!(said.contains("signing key is on") && said.contains("isn't reachable"), "{said}");
     let count = String::from_utf8_lossy(&git(&["rev-list", "--count", "HEAD"]).await.stdout).trim().to_string();
-    assert_eq!(count, "1");
+    assert_eq!(count, "2");
 }
 
 /// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.

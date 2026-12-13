@@ -396,10 +396,11 @@ pub fn set_linked(public: Option<String>) {
     *LINKED.lock().unwrap() = public;
 }
 
-/// Git's signer on a machine without the key: zerod's `git-sign` (`sign_command`), through the machine that has it.
-const SIGN_LINK: &str = "#!/bin/sh\nexec \"$ZERO_GIT_SIGNER\" git-sign \"$@\"\n";
-/// Its signer where no machine has the key: agents' commits fail rather than go unsigned (the lead, 2026-12-12).
-const SIGN_NONE: &str = "#!/bin/sh\necho \"no machine has the agents' signing key: not signed, not committed\" >&2\nexit 1\n";
+/// Git's signer on a machine without the key: zerod's `git-sign` (`sign_command`), through the machine that has it,
+/// when the agent's environment names one (`ZERO_GIT_SIGNER`); else no machine has the key, and agents' commits fail
+/// rather than go unsigned (the lead, 2026-12-12). One script either way: what it does is each process's own
+/// environment, never the file, so a write for one process can't change another's.
+const SIGN_LINK: &str = "#!/bin/sh\n[ -n \"$ZERO_GIT_SIGNER\" ] && exec \"$ZERO_GIT_SIGNER\" git-sign \"$@\"\necho \"no machine has the agents' signing key: not signed, not committed\" >&2\nexit 1\n";
 
 /// The same, signing through `linked` where there's no key here: commits still signed (and fail when it can't be).
 pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: Option<String>, linked: Option<&Linked>) -> Variables {
@@ -412,20 +413,14 @@ pub fn variables_for_linked(settings: &AgentGit, key: &Path, cwd: &Path, token: 
     let identity = settings.enabled && !settings.email.trim().is_empty();
     let mut config = Vec::new();
     if identity {
-        let (program, signing) = match signer {
-            Some(linked) => {
-                // The name the sandboxes already show a task whose git names it (bwrap.rs, seatbelt.rs `SIGNER`):
-                // with no key here, `through_agent` leaves it.
-                let sign = home.join("git-sign");
-                let _ = script(&sign, SIGN_LINK);
-                (sign.to_string_lossy().into_owned(), format!("key::{}", linked.public))
-            }
-            None if key.exists() => ("ssh-keygen".to_string(), key.to_string_lossy().to_string()),
-            None => {
-                let sign = home.join("git-sign");
-                let _ = script(&sign, SIGN_NONE);
-                (sign.to_string_lossy().into_owned(), "key::none".to_string())
-            }
+        let (program, signing) = if key.exists() {
+            ("ssh-keygen".to_string(), key.to_string_lossy().to_string())
+        } else {
+            // The name the sandboxes already show a task whose git names it (bwrap.rs, seatbelt.rs `SIGNER`):
+            // with no key here, `through_agent` leaves it.
+            let sign = home.join("git-sign");
+            let _ = script(&sign, SIGN_LINK);
+            (sign.to_string_lossy().into_owned(), signer.map_or("key::none".to_string(), |linked| format!("key::{}", linked.public)))
         };
         config.extend([
             ("gpg.format", "ssh".to_string()),
