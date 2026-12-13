@@ -101,6 +101,9 @@ async fn an_agent_asks_runs_and_notes_through_zeros_tools() {
     let list = respond(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), |_, _| async { Ok(json!({})) }).await.unwrap();
     let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert!(["zero_ask", "zero_run", "zero_note"].iter().all(|n| names.contains(n)), "{names:?}");
+    // A run on another linked machine (`zero run --on`), as the command takes it.
+    let run = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "zero_run").unwrap();
+    assert!(run["inputSchema"]["properties"]["on"].is_object(), "{run}");
     // Each goes to zerod as it is; an ask or a run comes back with the ending that waits on it.
     let heard = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
     let call = |name: &str, arguments: Value| {
