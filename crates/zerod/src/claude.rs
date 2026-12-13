@@ -49,6 +49,9 @@ pub struct Claude {
     interrupting: bool,
     /// Claude's background tasks still running (a subagent, a shell), by task id: what Stop stops besides the turn.
     tasks: std::collections::HashSet<String>,
+    /// Tasks started in the foreground, by task id → their tool: one Claude Code moves to the background later
+    /// (`task_updated`) is then a background tool as one started there.
+    foreground: HashMap<String, String>,
     /// Servers this process said need signing in, so a later turn's init doesn't say it again.
     signing_in: std::collections::HashSet<String>,
     /// The row saying Claude is compacting the conversation, while it does: a turn can go quiet for minutes then.
@@ -354,6 +357,20 @@ impl Adapter for Claude {
                     self.tasks.insert(task.into());
                 }
             }
+            Some("system") if message["subtype"] == "task_started" => {
+                if let (Some(task), Some(id)) = (message["task_id"].as_str(), message["tool_use_id"].as_str()) {
+                    self.foreground.insert(task.into(), id.into());
+                }
+            }
+            // A command run long enough that Claude Code moved it to the background: running on, as one started there.
+            Some("system") if message["subtype"] == "task_updated" && message["patch"]["is_backgrounded"] == true => {
+                if let Some(task) = message["task_id"].as_str() {
+                    self.tasks.insert(task.into());
+                    if let Some(id) = self.foreground.remove(task) {
+                        self.background.insert(id);
+                    }
+                }
+            }
             // A task at work, backgrounded or not: running until its notification.
             Some("system") if message["subtype"] == "task_progress" => {
                 if let Some(task) = message["task_id"].as_str() {
@@ -364,6 +381,7 @@ impl Adapter for Claude {
             Some("system") if message["subtype"] == "task_notification" => {
                 if let Some(task) = message["task_id"].as_str() {
                     self.tasks.remove(task);
+                    self.foreground.remove(task);
                 }
                 if let Some(id) = message["tool_use_id"].as_str()
                     && self.background.remove(id)
@@ -466,6 +484,7 @@ impl Adapter for Claude {
         self.said = None;
         self.background.clear();
         self.tasks.clear();
+        self.foreground.clear();
         self.signing_in.clear();
     }
 }

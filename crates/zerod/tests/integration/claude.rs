@@ -715,3 +715,22 @@ fn a_turn_that_never_started_says_why() {
     core.receive(&json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": [said]}));
     assert_eq!(core.conversation().failure.as_ref().map(|f| f.message.as_str()), Some(said));
 }
+
+/// A command Claude Code moves to the background once it has run a while (Bash's time limit) runs on: Claude Code says
+/// so in `task_updated`, not `task_started`. Taken as idle, the task was parked and its run stopped (2026-12-13).
+#[test]
+fn a_command_moved_to_the_background_runs_on() {
+    let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
+    core.sent(&json!({"type": "user", "message": {"role": "user", "content": "run the suites"}}));
+    core.receive(&json!({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "t1", "name": "Bash",
+        "input": {"command": "cargo test"}}]}}));
+    core.receive(&json!({"type": "system", "subtype": "task_started", "task_id": "b1", "tool_use_id": "t1", "is_backgrounded": false, "task_type": "local_bash"}));
+    core.receive(&json!({"type": "system", "subtype": "task_updated", "task_id": "b1", "patch": {"is_backgrounded": true}}));
+    core.receive(&json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "Command was moved to the background"}]}}));
+    core.receive(&json!({"type": "result", "subtype": "success", "is_error": false, "result": ""}));
+    assert!(!core.stops().is_empty(), "its run is still running");
+    assert_eq!(core.conversation().item("t1").unwrap().status, ItemStatus::Running);
+    core.receive(&json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "tool_use_id": "t1", "status": "completed"}));
+    assert!(core.stops().is_empty());
+    assert_eq!(core.conversation().item("t1").unwrap().status, ItemStatus::Done);
+}
