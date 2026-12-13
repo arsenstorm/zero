@@ -624,6 +624,11 @@ async fn the_users_agent_files_reach_every_machine_and_overwrite_none_of_theirs(
         std::fs::set_permissions(home.join(".agents/skills/both/run.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         std::os::unix::fs::symlink("../../.agents/skills/both", home.join(".claude/skills/both")).unwrap();
         write(home.join(".codex/AGENTS.md"), "codex rules");
+        write(home.join(".codex/skills/review/SKILL.md"), "codex skill");
+        write(home.join(".codex/rules/default.rules"), "codex allow");
+        // Codex's own skills, each install's: never shared.
+        write(home.join(".codex/skills/.system/builtin/SKILL.md"), "codex's own");
+        write(home.join(".config/opencode/skill/plan/SKILL.md"), "opencode skill");
         // A link a task could plant, to a hidden folder of the home: what it points to stays here.
         write(home.join(".ssh/id"), "secret");
         std::os::unix::fs::symlink(home.join(".ssh"), home.join(".claude/skills/leak")).unwrap();
@@ -645,6 +650,9 @@ async fn the_users_agent_files_reach_every_machine_and_overwrite_none_of_theirs(
             && read(&b, ".agents/skills/both/SKILL.md").as_deref() == Some("both v1")
             && read(&b, ".codex/AGENTS.md").as_deref() == Some("codex rules")
             && read(&b, ".claude/skills/both/SKILL.md").is_some()
+            && read(&b, ".codex/skills/review/SKILL.md").as_deref() == Some("codex skill")
+            && read(&b, ".codex/rules/default.rules").as_deref() == Some("codex allow")
+            && read(&b, ".config/opencode/skill/plan/SKILL.md").as_deref() == Some("opencode skill")
     })
     .await;
     until("A has B's", || read(&a, ".claude/agents/reviewer.md").as_deref() == Some("B's reviewer")).await;
@@ -654,6 +662,7 @@ async fn the_users_agent_files_reach_every_machine_and_overwrite_none_of_theirs(
     assert_eq!(read(&b, ".claude/skills/own/SKILL.md").as_deref(), Some("B's own"), "B's own file stays");
     assert_eq!(read(&a, ".claude/skills/own/SKILL.md").as_deref(), Some("A's own"));
     assert!(!b.home.join(".claude/skills/.trash").exists(), "no trash");
+    assert!(!b.home.join(".codex/skills/.system").exists(), "not Codex's own skills");
     assert!(!b.home.join("elsewhere/go.md").exists(), "nothing through B's link");
     assert!(std::fs::symlink_metadata(b.home.join(".claude/skills/leak")).is_err(), "nothing from a hidden folder");
     // Where a Claude task reads them: its account's folder, linked to the user's.

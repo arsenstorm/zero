@@ -1,5 +1,6 @@
 //! The user's own agent files on every machine (the lead, 2026-12-12): Claude Code's CLAUDE.md, skills, agents and
-//! commands, Codex's AGENTS.md and prompts, ~/.agents/skills, OpenCode's AGENTS.md, agents and commands. Each file is
+//! commands, Codex's AGENTS.md, prompts, skills (not its own `.system`) and rules, ~/.agents/skills, OpenCode's
+//! AGENTS.md, agents, commands and skills. Each file is
 //! `agentfile/<its path under the home>` in the shared state (shared.rs), its hash and whether it runs, or `link` for a
 //! link into another of these folders (kept a link, never a second copy); its contents go over the link it came on
 //! (`peerAgentFile`), never in shared.json, which is written whole on each change. Read through links. Written where
@@ -27,20 +28,26 @@ const KEY: &str = "agentfile/";
 /// Under KEY: a project's memory, by repository.
 const MEMORY: &str = "memory/";
 /// Under the user's home: what the CLIs read as the user's own instructions, skills, agents and commands.
-const ROOTS: [&str; 12] = [
+const ROOTS: [&str; 16] = [
     ".claude/CLAUDE.md",
     ".claude/skills",
     ".claude/agents",
     ".claude/commands",
     ".codex/AGENTS.md",
     ".codex/prompts",
+    ".codex/skills",
+    ".codex/rules",
     ".agents/skills",
     ".config/opencode/AGENTS.md",
     ".config/opencode/agent",
     ".config/opencode/agents",
     ".config/opencode/command",
     ".config/opencode/commands",
+    ".config/opencode/skill",
+    ".config/opencode/skills",
 ];
+/// Under the roots but each CLI's own, written by its install: Codex's bundled skills.
+const LEFT_OUT: [&str; 1] = [".codex/skills/.system"];
 /// A CLI's settings file whose portable keys go key by key (`<prefix><key>`), merged into each machine's own file.
 struct SettingsFile {
     prefix: &'static str,
@@ -236,6 +243,7 @@ fn allowed(rel: &str) -> bool {
     let path = Path::new(rel);
     path.components().all(|c| matches!(c, Component::Normal(n) if !skipped(&n.to_string_lossy())))
         && ROOTS.iter().any(|root| path.starts_with(root))
+        && !LEFT_OUT.iter().any(|out| path.starts_with(out))
 }
 
 fn skipped(name: &str) -> bool {
@@ -415,6 +423,9 @@ fn first_commit(top: &Path) -> Option<String> {
 
 /// `rel` and below: a file as (path, its place, None), a link into another root as (path, its place, its target).
 fn visit(home: &Path, roots: &[(&str, PathBuf)], rel: String, depth: usize, found: &mut Vec<(String, PathBuf, Option<String>)>) {
+    if LEFT_OUT.iter().any(|out| Path::new(&rel).starts_with(out)) {
+        return;
+    }
     let path = home.join(&rel);
     let Ok(link) = std::fs::symlink_metadata(&path) else { return };
     if link.file_type().is_symlink() && !path.canonicalize().is_ok_and(|target| safe(home, roots, &target)) {
