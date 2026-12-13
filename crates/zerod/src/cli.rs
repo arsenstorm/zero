@@ -211,6 +211,14 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 send(&mut out, error("withdraw needs an id".into())).await;
                 return;
             };
+            // One on a linked machine (`zero run --on`), by its suffixed id: withdrawn there.
+            if inbox.ask(&id).is_none()
+                && id.contains('@')
+                && let Err(why) = inbox.withdraw_elsewhere(&id, task, request.text.as_deref()).await
+            {
+                send(&mut out, error(why)).await;
+                return;
+            }
             inbox.withdraw(&id, request.text.as_deref());
             send(&mut out, Response { op: "withdrawn", id: Some(id), ..Default::default() }).await;
         }

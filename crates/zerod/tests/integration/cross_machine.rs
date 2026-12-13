@@ -192,8 +192,8 @@ async fn a_name_on_both_machines_is_the_task_here_to_a_waiter_here() {
 #[tokio::test]
 async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_output_back_to_the_task() {
     use zerod::run_rules::{Rule, RunRules};
-    let (a, b, _links) = linked_pair("cross-run").await;
-    let lead = named(&a, "Lead").await;
+    let (a, b, _links) = within(linked_pair("cross-run")).await;
+    let lead = within(named(&a, "Lead")).await;
     // Its turn's ending checked as Zero checks it: an ask on another machine is an open ask of its own.
     zerod::server::know_endings(&a.zerod.daemon, &a.zerod.inbox);
     zerod::server::know_what_wakes(&a.zerod.daemon, &a.zerod.inbox);
@@ -202,20 +202,21 @@ async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_o
     // B's rules run `echo` unasked for B's own tasks: a run from another machine's task always waits for the user.
     zerod::server::review_runs(&b.zerod.daemon, &b.zerod.inbox, &b.zerod.integrations);
     b.zerod.integrations.set_run_rules(RunRules { ask: vec![], run: vec![Rule { words: "echo".into(), workspace: None }] }).unwrap();
-    let own = named(&b, "Own").await;
-    let (b_agents, b_inside) = agents(&b).await;
+    let own = within(named(&b, "Own")).await;
+    let (b_agents, b_inside) = within(agents(&b)).await;
     *b_inside.lock().unwrap() = own;
-    let ran =
-        call(&b_agents, json!({"op": "agentAsk", "args": {"tool": "run", "command": "echo mine", "why": "To see it."}})).await.unwrap();
+    let ran = within(call(&b_agents, json!({"op": "agentAsk", "args": {"tool": "run", "command": "echo mine", "why": "To see it."}})))
+        .await
+        .unwrap();
     let mine = b.zerod.inbox.ask(ran["id"].as_str().unwrap()).unwrap();
     assert_ne!(mine.state, zerod::ask::AskState::Waiting, "B's rule runs B's own task's echo with no card");
-    let (a_agents, a_inside) = agents(&a).await;
+    let (a_agents, a_inside) = within(agents(&a)).await;
     *a_inside.lock().unwrap() = lead.clone();
     let run =
         |on: &str| json!({"op": "agentAsk", "args": {"tool": "run", "command": "echo hi from b", "why": "To see it run there.", "on": on}});
-    let nowhere = call(&a_agents, run("Nowhere")).await;
+    let nowhere = within(call(&a_agents, run("Nowhere"))).await;
     assert!(nowhere.as_ref().is_err_and(|e| e.contains("Nowhere")), "{nowhere:?}");
-    let asked = call(&a_agents, run(&format!("mac {}", b.short()))).await.expect("a run on B");
+    let asked = within(call(&a_agents, run(&format!("mac {}", b.short())))).await.expect("a run on B");
     let id = asked["id"].as_str().unwrap().to_string();
     let (bare, at) = id.split_once('@').expect("its id says its machine");
     assert_eq!(at, b.short());
@@ -228,15 +229,117 @@ async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_o
     assert!(card.terms.as_deref().is_some_and(|t| t.starts_with(&format!("Runs on {machine}"))), "{:?}", card.terms);
     // On hold, so what Zero would send back stays in its queue to be read here. A turn Zero started (the user's own
     // turns are theirs to end as they like).
-    a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1)).await;
+    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
     let woken = ItemKind::User { text: zerod::model::from_line("zero", "Go on."), images: vec![], sent: None, delivery: None };
     let item = Item { at: None, id: "u-woken".into(), turn: None, kind: woken, status: ItemStatus::Done };
     a.zerod.daemon.session(&lead).unwrap().change(Change::Item { item });
-    turn(&a, &lead, 1, &format!("Asked for the run.\n\n[zero: asked {id}]")).await;
+    within(turn(&a, &lead, 1, &format!("Asked for the run.\n\n[zero: asked {id}]"))).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let said = texts(&a, &lead);
     assert!(!said.contains("isn't an open ask") && !said.contains(zerod::daemon::NOTHING_WAKES_MARK), "{said}");
     // Answered on A, as from any device: B runs it, and the task on A hears how it went.
-    call(&a.socket, json!({"op": "choose", "ask": id, "option": 0})).await.expect("answered from A");
-    until_said(&a, &lead, "hi from b").await;
+    within(call(&a.socket, json!({"op": "choose", "ask": id, "option": 0}))).await.expect("answered from A");
+    let said = until_said(&a, &lead, "hi from b").await;
+    // Named as the task knows it: by the id its machine gave it, suffixed.
+    assert!(said.contains(&format!("your command {id} (")), "{said}");
+}
+
+/// `what` within 30 seconds, or the test fails: a wait that never ends never holds the build lock.
+async fn within<T>(what: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), what).await.expect("waited 30 seconds")
+}
+
+/// Until `done` holds, for up to 30 seconds.
+async fn until(done: impl Fn() -> bool) {
+    within(async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await
+}
+
+/// `zero run --on <machine>` from `task` on `mac`: the card's id, suffixed with the machine that holds it.
+async fn run_on(mac: &Mac, task: &str, on: &Mac, command: &str) -> String {
+    let (agents_socket, inside) = within(agents(mac)).await;
+    *inside.lock().unwrap() = task.into();
+    let args = json!({"tool": "run", "command": command, "why": "To see it run there.", "on": format!("mac {}", on.short())});
+    let asked = within(call(&agents_socket, json!({"op": "agentAsk", "args": args}))).await.expect("a run on the other machine");
+    asked["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_runs_output_that_couldnt_reach_its_task_is_told_again_once_the_link_is_back() {
+    let (a, b, mut links) = within(linked_pair("cross-retry")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let id = run_on(&a, &lead, &b, "echo back again").await;
+    let bare = id.split('@').next().unwrap().to_string();
+    // B's link out to A pulled: answered on B, its output has nowhere to go.
+    links.remove(1).abort();
+    within(async {
+        while call(&b.socket, json!({"op": "home", "device": a.device()})).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    within(call(&b.socket, json!({"op": "choose", "ask": bare, "option": 0}))).await.expect("answered on B");
+    until(|| b.zerod.inbox.ask(&bare).and_then(|card| card.delivery) == Some(zerod::ask::Delivery::Failed)).await;
+    // Back: told with no one's retry, and no longer an ask of the task's open on B.
+    links.push(plug(&b, &a));
+    until_said(&a, &lead, "back again").await;
+    assert_eq!(b.zerod.inbox.ask(&bare).and_then(|card| card.delivery), Some(zerod::ask::Delivery::Delivered));
+    assert!(!zerod::federation::asked_open(a.zerod.daemon.home(), &id, &[lead]));
+}
+
+/// One request on a Mac's asks socket (`zero withdraw`, `zero status`) from inside `task`, and its one answer. Its
+/// socket's path is short: macOS takes no more than 104 bytes, and a longer one is never served.
+async fn on_asks_socket(mac: &Mac, task: &str, request: Value) -> Value {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let socket = mac.home.join(format!("q{}.sock", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let inside = task.to_string();
+    tokio::spawn(zerod::cli::serve_for(mac.zerod.inbox.clone(), socket.clone(), Arc::new(move |_| Some(inside.clone())), false));
+    let mut stream = within(async {
+        loop {
+            match tokio::net::UnixStream::connect(&socket).await {
+                Ok(stream) => break stream,
+                Err(_) => tokio::time::sleep(Duration::from_millis(10)).await,
+            }
+        }
+    })
+    .await;
+    within(stream.write_all(format!("{request}\n").as_bytes())).await.unwrap();
+    let mut line = String::new();
+    within(BufReader::new(stream).read_line(&mut line)).await.unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+#[tokio::test]
+async fn a_task_withdraws_its_run_on_another_machine_and_no_other_task_can() {
+    let (a, b, _links) = within(linked_pair("cross-withdraw")).await;
+    let (lead, other) = (within(named(&a, "Lead")).await, within(named(&a, "Other")).await);
+    let id = run_on(&a, &lead, &b, "echo never").await;
+    let bare = id.split('@').next().unwrap().to_string();
+    // Another task's: no such ask, as on one machine.
+    let refused = on_asks_socket(&a, &other, json!({"op": "withdraw", "id": id})).await;
+    assert_eq!(refused["op"], "error", "{refused}");
+    assert_eq!(b.zerod.inbox.ask(&bare).unwrap().state, zerod::ask::AskState::Waiting, "another task withdrew it");
+    // Its own: withdrawn there, and no longer an ask of its open on B.
+    let withdrawn = on_asks_socket(&a, &lead, json!({"op": "withdraw", "id": id, "text": "Not needed."})).await;
+    assert_eq!(withdrawn["op"], "withdrawn", "{withdrawn}");
+    let card = b.zerod.inbox.ask(&bare).unwrap();
+    assert!(card.state.is_final() && card.status.as_deref() == Some("withdrawn"), "{card:?}");
+    assert!(!zerod::federation::asked_open(a.zerod.daemon.home(), &id, std::slice::from_ref(&lead)));
+}
+
+#[tokio::test]
+async fn the_users_reply_on_a_run_on_another_machine_reaches_its_task() {
+    let (a, b, _links) = within(linked_pair("cross-reply")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let id = run_on(&a, &lead, &b, "echo not this").await;
+    // From any device: here on A, the card being B's.
+    within(call(&a.socket, json!({"op": "reply", "ask": id, "text": "Run ls instead."}))).await.expect("replied from A");
+    let said = until_said(&a, &lead, "Run ls instead.").await;
+    assert!(!said.contains("not this\n"), "it ran: {said}");
+    assert!(!zerod::federation::asked_open(a.zerod.daemon.home(), &id, std::slice::from_ref(&lead)));
 }

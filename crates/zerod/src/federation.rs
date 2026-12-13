@@ -383,6 +383,12 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
         (mirror.online, mirror.following, mirror.link, mirror.older) = (true, false, Some(link), false);
     });
     follow(zerod);
+    // What its tasks' runs here came to, that couldn't reach them while it was away (Ask::origin): told now.
+    for ask in zerod.inbox.asks() {
+        if ask.delivery == Some(crate::ask::Delivery::Failed) && ask.origin.as_ref().is_some_and(|o| o["device"] == key) {
+            zerod.inbox.deliver_answer(&ask.id)
+        }
+    }
 }
 
 /// `line` to each Mac linked now whose zerod answers it; its answer isn't waited for. A link with no room drops it.
@@ -1099,11 +1105,25 @@ pub fn agents_across(zerod: &Zerod) {
     zerod.daemon.know_elsewhere(Box::new(ended), Box::new(move |on| waits_elsewhere(&known, on)));
     // What comes of a run asked for here by a task on another machine: back to it, over the link.
     let delivering = zerod.clone();
-    zerod.inbox.deliver_elsewhere(Arc::new(move |ask, text| {
+    zerod.inbox.deliver_elsewhere(Arc::new(move |ask| {
         let zerod = delivering.clone();
         Box::pin(async move {
             let key = ask.origin.as_ref().and_then(|o| o["device"].as_str()).ok_or("No machine to tell")?.to_string();
+            // Named as the task knows it there: suffixed with this machine's id.
+            let here = zerod.integrations.tunnel.keys().and_then(|keys| keys.key()).map(|k| short_of(&k.public()));
+            let named = crate::ask::Ask { id: format!("{}@{}", ask.id, here.unwrap_or_default()), ..ask.clone() };
+            let text = crate::inbox::Inbox::delivery_text(&named);
             ask_peer(&zerod, &key, "peerAnswer", json!({"ask": ask.id, "text": text}), Duration::from_secs(30)).await.map(|_| ())
+        })
+    }));
+    let withdrawing = zerod.clone();
+    zerod.inbox.withdraws_elsewhere(Arc::new(move |id, task, reason| {
+        let zerod = withdrawing.clone();
+        Box::pin(async move {
+            let (ask, device) = split(&id).ok_or_else(|| format!("no such ask {id}"))?;
+            let request = json!({"op": "peerWithdraw", "args": {"ask": ask, "task": task, "text": reason}});
+            ask_within(&zerod, device, request, Duration::from_secs(30)).await?;
+            asked_elsewhere(&zerod, |all| drop(all.remove(&format!("{device}:{ask}")))).map(|_| ())
         })
     }));
 }
@@ -1207,6 +1227,26 @@ pub(crate) async fn answer_peer(zerod: &Zerod, key: &str, args: &Value) -> Resul
     zerod.daemon.notify_and_start(&task, "zero", text).await?;
     // Told: no longer an ask of the task's open on another machine (asked_open).
     asked_elsewhere(zerod, |all| drop(all.remove(&asked)))?;
+    Ok(Value::Null)
+}
+
+/// A task on the machine `key` withdrew its run here (`zero withdraw <id>@<machine>`): a task's own only, as on one
+/// machine; none, the user's own process there, any of that machine's.
+pub(crate) fn withdraw_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return Err("No such device".into());
+    }
+    let id = args["ask"].as_str().unwrap_or("");
+    let task = args["task"].as_str();
+    let theirs = zerod
+        .inbox
+        .ask(id)
+        .and_then(|ask| ask.origin)
+        .is_some_and(|origin| origin["device"] == key && task.is_none_or(|task| origin["task"] == task));
+    if !theirs {
+        return Err(format!("no such ask {id}"));
+    }
+    zerod.inbox.withdraw(id, args["text"].as_str());
     Ok(Value::Null)
 }
 

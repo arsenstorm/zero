@@ -2067,6 +2067,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
         "peerAgent" => crate::federation::agent_peer(zerod, key, args).await,
         "peerEnded" => crate::federation::ended_peer(zerod, key, args),
         "peerAnswer" => crate::federation::answer_peer(zerod, key, args).await,
+        "peerWithdraw" => crate::federation::withdraw_peer(zerod, key, args),
         other => Err(format!("Unknown peer op {other}")),
     }
 }
