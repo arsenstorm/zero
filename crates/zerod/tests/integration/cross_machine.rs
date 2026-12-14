@@ -447,7 +447,10 @@ async fn spawn_there(a: &Mac, b: &Mac, lead: &str, extra: Value) -> String {
     let mut spawn = json!({"op": "spawn", "prompt": "Build it.", "label": "Builder", "on": format!("mac {}", b.short())});
     spawn.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
     let spawned = call(&agents_socket, spawn).await.expect("a worker on B");
-    spawned["session"].as_str().unwrap().split('@').next().unwrap().to_string()
+    let id = spawned["session"].as_str().unwrap().split('@').next().unwrap().to_string();
+    // Its first message in, as Mac::task waits: nothing of its start comes after what the test makes of it.
+    crate::common::until(&b.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
+    id
 }
 
 /// `worker`'s turn on `mac` ends saying `answer`.
