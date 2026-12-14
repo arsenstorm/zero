@@ -36,9 +36,6 @@ impl Daemon {
         {
             return Err(format!("Its worker {} is working: move it once its workers are between turns", crate::bridge::label(&busy)));
         }
-        if self.team(id).iter().any(|member| self.workers_elsewhere.get().is_some_and(|elsewhere| elsewhere(&member.id))) {
-            return Err("Its worker on another machine is working: move it once its workers are between turns".into());
-        }
         Ok(conversation)
     }
 

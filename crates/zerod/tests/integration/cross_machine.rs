@@ -661,6 +661,11 @@ async fn a_lead_waits_on_reads_and_lists_its_worker_on_another_machine() {
         async move { call(&socket, json!({"op": "wait", "sessions": [id], "timeout": 25})).await }
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
+    // The wait holds no link: another task's words to a task on B still go.
+    let peer = within(named(&b, "Peer")).await;
+    within(send(&socket, &inside, &other, &peer, "while it waits")).await.expect("sent while waiting");
+    until_said(&b, &peer, "while it waits").await;
+    *inside.lock().unwrap() = lead.clone();
     answers_with(&b, &worker, 1, "Built it.\n\n[zero: waiting]");
     let settled = within(waiting).await.unwrap().expect("waited");
     let row = &settled.as_array().expect("a row each")[0];
@@ -680,4 +685,56 @@ async fn a_lead_waits_on_reads_and_lists_its_worker_on_another_machine() {
     .await;
     *inside.lock().unwrap() = other.clone();
     within(call(&socket, json!({"op": "result", "session": id}))).await.expect_err("not its worker");
+}
+
+/// A lead's pause, unpause or archive with no worker on another machine changes nothing there (no ids would be every
+/// task), nor echoes back.
+#[tokio::test]
+async fn a_leads_pause_with_no_worker_on_another_machine_leaves_that_machine_alone() {
+    let (a, b, _links) = within(linked_pair("cross-alone")).await;
+    let (lead, beside) = (within(named(&a, "Lead")).await, within(named(&a, "Beside")).await);
+    let (idle, held) = (within(named(&b, "Idle")).await, within(named(&b, "Held")).await);
+    within(b.zerod.daemon.pause(std::slice::from_ref(&held), Duration::from_secs(1))).await;
+    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!b.zerod.daemon.is_paused(&idle), "B's other tasks aren't paused");
+    assert!(!a.zerod.daemon.is_paused(&beside), "nor A's, from B's pause");
+    within(a.zerod.daemon.unpause(std::slice::from_ref(&lead))).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(b.zerod.daemon.is_paused(&held), "B's paused task stays paused");
+    within(a.zerod.daemon.archive(&lead)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(b.zerod.daemon.get(&idle).is_some() && b.zerod.daemon.get(&held).is_some());
+}
+
+/// A lead that moved while its worker's machine was away: the worker's report, given once it's back, follows it to
+/// where it went, never its copy put away.
+#[tokio::test]
+async fn a_report_to_a_lead_that_moved_while_its_workers_machine_was_away_follows_it() {
+    let (a, b, c, mut links) = within(linked_three("cross-moved-away")).await;
+    let project = a.home.join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    let lead = within(task_in(&a, &project, None)).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    // A and B unlinked both ways: B hears nothing of the move.
+    for handle in links.drain(0..2) {
+        handle.abort()
+    }
+    within(async {
+        while call(&a.socket, json!({"op": "home", "device": b.device()})).await.is_ok()
+            || call(&b.socket, json!({"op": "home", "device": a.device()})).await.is_ok()
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    let moved = move_to(&a, &lead, &c).await.expect("moved");
+    answers_with(&b, &worker, 1, "Built it while you moved.\n\n[zero: waiting]");
+    let kept = b.zerod.daemon.home().join("to-leads.json");
+    until(|| std::fs::read_to_string(&kept).is_ok_and(|kept| kept.contains("while you moved"))).await;
+    links.extend(link(&a, &b).await);
+    until_said(&c, &moved, "while you moved").await;
+    let there = format!("{moved}@{}", c.short());
+    until(|| b.zerod.daemon.get(&worker).unwrap().reports_to.as_deref() == Some(there.as_str())).await;
+    assert!(a.zerod.daemon.get(&lead).is_none(), "its copy on A stays put away");
 }

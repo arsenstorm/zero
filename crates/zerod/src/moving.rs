@@ -47,6 +47,9 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
     let id = zerod.daemon.resolve(session)?;
     let conversation = zerod.daemon.may_move(&id)?;
     let team: Vec<String> = zerod.daemon.team(&id).into_iter().map(|c| c.id).collect();
+    if team.iter().any(|member| crate::federation::working_elsewhere(zerod, member)) {
+        return Err("Its worker on another machine is working: move it once its workers are between turns".into());
+    }
     let open = zerod.inbox.open_asks().into_iter().find(|a| {
         a.kind != crate::ask::AskKind::Note && a.moving.is_none() && a.agent.reference.as_ref().is_some_and(|r| team.contains(r))
     });

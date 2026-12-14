@@ -300,6 +300,9 @@ struct Mirror {
     /// Linked, but its zerod doesn't say it honours `cap`: nothing goes to it.
     #[serde(skip)]
     older: bool,
+    /// When its link last came up (`linked`).
+    #[serde(skip)]
+    linked_at: Option<std::time::Instant>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -384,24 +387,11 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
         let mirror = macs.entry(short(key)).or_default();
         mirror.key = key.to_string();
         (mirror.online, mirror.following, mirror.link, mirror.older) = (true, false, Some(link), false);
+        mirror.linked_at = Some(std::time::Instant::now());
     });
     follow(zerod);
     // Its leads' workers' reports it missed while away: given now.
-    let device = short(key);
-    let mut missed = vec![];
-    to_leads(zerod, |kept| {
-        if let Some(Value::Array(words)) = kept.remove(&device) {
-            missed = words
-        }
-    });
-    if !missed.is_empty() {
-        let (zerod, device) = (zerod.clone(), device.clone());
-        tokio::spawn(async move {
-            for request in missed {
-                to_lead(&zerod, &device, request).await;
-            }
-        });
-    }
+    give_kept(zerod, &short(key));
     // What its tasks' runs here came to, that couldn't reach them while it was away (Ask::origin): told now.
     for ask in zerod.inbox.asks() {
         if ask.delivery == Some(crate::ask::Delivery::Failed) && ask.origin.as_ref().is_some_and(|o| o["device"] == key) {
@@ -682,7 +672,12 @@ pub(crate) async fn ask_peer(zerod: &Zerod, key: &str, op: &str, args: Value, wa
     ask_within(zerod, &short(key), json!({"op": op, "args": args}), wait).await
 }
 
-async fn ask_within(zerod: &Zerod, device: &str, mut request: Value, wait: Duration) -> Result<Value, String> {
+async fn ask_within(zerod: &Zerod, device: &str, request: Value, wait: Duration) -> Result<Value, String> {
+    ask_answered(zerod, device, request, wait).await?
+}
+
+/// The same, its answer (a refusal among them) told apart from none (Err): not linked, gone, or silent within `wait`.
+async fn ask_answered(zerod: &Zerod, device: &str, mut request: Value, wait: Duration) -> Result<Result<Value, String>, String> {
     let (answer, answered) = oneshot::channel();
     let asked = with(zerod, |macs| {
         let mirror = macs.get_mut(device).filter(|m| m.online)?;
@@ -697,7 +692,7 @@ async fn ask_within(zerod: &Zerod, device: &str, mut request: Value, wait: Durat
     link.send(request.to_string().into_bytes()).await.map_err(|_| offline_now(zerod, device))?;
     let name = || name(zerod, device);
     match tokio::time::timeout(wait, answered).await {
-        Ok(Ok(answer)) => answer,
+        Ok(Ok(answer)) => Ok(answer),
         Ok(Err(_)) => Err(format!("{} went offline", name())),
         Err(_) => {
             with(zerod, |macs| macs.get_mut(device).map(|m| m.waiting.remove(&id)));
@@ -1094,7 +1089,14 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
         "notify" => {
             let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("From which task?")?;
             let text = args["text"].as_str().ok_or("Notify with text")?;
-            let id = zerod.daemon.resolve(args["session"].as_str().ok_or("To which task?")?)?;
+            let session = args["session"].as_str().ok_or("To which task?")?;
+            // Moved from here: where it went, for the writer to write there (to_lead), never its copy put away here.
+            if let Some(moved) = crate::moving::moved_to(zerod, session)
+                && let (Some(id), Some(device)) = (moved["session"].as_str(), moved["device"].as_str())
+            {
+                return Ok(json!({"movedTo": format!("{id}@{}", short(device))}));
+            }
+            let id = zerod.daemon.resolve(session)?;
             let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
             let name = args["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(task);
             let from = format!("{task}@{}", short(key));
@@ -1221,6 +1223,10 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             let lead = format!("{task}@{}", short(key));
             let workers: Vec<String> =
                 zerod.daemon.list().into_iter().filter(|c| c.reports_to.as_deref() == Some(lead.as_str())).map(|c| c.id).collect();
+            // None here: nothing to do (to pause and unpause, no ids is every task).
+            if workers.is_empty() {
+                return Ok(json!({"workers": 0}));
+            }
             let (daemon, op, count) = (zerod.daemon.clone(), op.to_string(), workers.len());
             tokio::spawn(async move {
                 match op.as_str() {
@@ -1346,21 +1352,65 @@ fn report_elsewhere(zerod: &Zerod, worker: &Conversation, said: &str, passed: bo
 /// A worker's words to its lead on the linked machine `device`. Given: a worker that ended done leaves, as one here does
 /// once its lead has its report (Daemon::reported). Refused, linked (its lead put away or moved): the worker is told, as
 /// a worker with no live lead asks the user itself. Not linked: kept, in order, and given when it's back (`linked`).
-async fn to_lead(zerod: &Zerod, device: &str, request: Value) {
-    let (worker, lead) = (request["args"]["task"].as_str().unwrap_or(""), request["args"]["session"].as_str().unwrap_or(""));
-    let Err(why) = ask_within(zerod, device, request.clone(), AGENT_WAIT).await else {
-        return zerod.daemon.reported(worker).await;
-    };
-    if with(zerod, |macs| macs.get(device).is_some_and(|m| m.online)) {
-        let told = format!(
-            "Your lead ({lead}, on another machine) wasn't given what you said last: {why}. If it needs the user, ask them \
-             yourself (zero ask, zero run); otherwise go on."
-        );
-        let _ = zerod.daemon.notify_and_start(worker, "zero", &told).await;
-    } else {
-        to_leads(zerod, |kept| {
-            if let Value::Array(words) = kept.entry(device).or_insert_with(|| json!([])) {
-                words.push(request)
+async fn to_lead(zerod: &Zerod, device: &str, mut request: Value) {
+    let (mut device, worker) = (device.to_string(), request["args"]["task"].as_str().unwrap_or("").to_string());
+    let asked_at = std::time::Instant::now();
+    // Its lead moved while this machine was away (lead_moved told it nothing): it follows, a hop or two.
+    let mut answer = ask_answered(zerod, &device, request.clone(), AGENT_WAIT).await;
+    for _ in 0..3 {
+        let Some(moved) = answer.as_ref().ok().and_then(|a| a.as_ref().ok()).and_then(|a| a["movedTo"].as_str()).map(String::from) else {
+            break;
+        };
+        let Some((lead, at)) = split(&moved).map(|(l, a)| (l.to_string(), a.to_string())) else { break };
+        report_to(zerod, &worker, &lead, &at);
+        request["args"]["session"] = json!(lead);
+        if at == own_short(zerod) {
+            let text = request["args"]["text"].as_str().unwrap_or("");
+            answer = Ok(zerod.daemon.notify_from(&lead, &worker, text).map(|_| Value::Null));
+            break;
+        }
+        device = at;
+        answer = ask_answered(zerod, &device, request.clone(), AGENT_WAIT).await;
+    }
+    let (device, worker, lead) = (device.as_str(), worker.as_str(), request["args"]["session"].as_str().unwrap_or(""));
+    match answer {
+        Ok(Ok(_)) => zerod.daemon.reported(worker).await,
+        // Answered no (its lead put away): the worker is told, as a worker with no live lead asks the user itself.
+        Ok(Err(why)) => {
+            let told = format!(
+                "Your lead ({lead}, on another machine) wasn't given what you said last: {why}. If it needs the user, ask \
+                 them yourself (zero ask, zero run); otherwise go on."
+            );
+            let _ = zerod.daemon.notify_and_start(worker, "zero", &told).await;
+        }
+        // No answer (not linked, or the link went as it was asked): kept, in order, for when it's back.
+        Err(_) => {
+            to_leads(zerod, |kept| {
+                if let Value::Array(words) = kept.entry(device.to_string()).or_insert_with(|| json!([])) {
+                    words.push(request)
+                }
+            });
+            // Linked again while it was asked (`linked` gave what was kept before this): given now.
+            if with(zerod, |macs| macs.get(device).is_some_and(|m| m.online && m.linked_at.is_some_and(|at| at > asked_at))) {
+                give_kept(zerod, device)
+            }
+        }
+    }
+}
+
+/// Words of workers here kept for their leads on the machine `device` (to_lead): given now, in order.
+fn give_kept(zerod: &Zerod, device: &str) {
+    let mut missed = vec![];
+    to_leads(zerod, |kept| {
+        if let Some(Value::Array(words)) = kept.remove(device) {
+            missed = words
+        }
+    });
+    if !missed.is_empty() {
+        let (zerod, device) = (zerod.clone(), device.to_string());
+        tokio::spawn(async move {
+            for request in missed {
+                Box::pin(to_lead(&zerod, &device, request)).await;
             }
         });
     }
@@ -1401,22 +1451,29 @@ pub(crate) fn lead_moved_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<
         return Err("No such device".into());
     }
     let to = short(args["to"].as_str().ok_or("Moved where?")?);
-    let here = to == own_short(zerod);
     let ids: std::collections::HashMap<String, String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
     for (old, new) in ids.iter().filter(|(old, new)| !old.contains('@') && !new.contains('@')) {
         let lead = format!("{old}@{}", short(key));
         for worker in zerod.daemon.list().into_iter().filter(|c| c.reports_to.as_deref() == Some(lead.as_str())) {
-            let Ok(session) = zerod.daemon.session(&worker.id) else { continue };
-            if here {
-                session.change(Change::ReportsTo { reports_to: None });
-                zerod.daemon.set_parent(&worker.id, Some(new), None)?;
-            } else {
-                session.change(Change::ReportsTo { reports_to: Some(format!("{new}@{to}")) });
-            }
+            report_to(zerod, &worker.id, new, &to);
         }
     }
     tokio::spawn(refreshed(zerod.clone()));
     Ok(Value::Null)
+}
+
+/// `worker` here reports to `lead` on the machine `at` from now on: a lead's worker here, as a local worker is, when
+/// `at` is this machine.
+fn report_to(zerod: &Zerod, worker: &str, lead: &str, at: &str) {
+    let Ok(session) = zerod.daemon.session(worker) else { return };
+    if at == own_short(zerod) {
+        session.change(Change::ReportsTo { reports_to: None });
+        if let Err(why) = zerod.daemon.set_parent(worker, Some(lead), None) {
+            eprintln!("zerod: {worker} couldn't become {lead}'s worker here: {why}");
+        }
+    } else {
+        session.change(Change::ReportsTo { reports_to: Some(format!("{lead}@{at}")) });
+    }
 }
 
 /// `lead`'s workers on linked machines (`zero spawn --on`), as their machines last said: list rows, ids suffixed.
@@ -1486,6 +1543,16 @@ fn workers_elsewhere(zerod: &Zerod, lead: &str) -> bool {
     list(zerod)
         .iter()
         .any(|row| row["reportsTo"] == me.as_str() && matches!(row["attention"].as_str(), Some("starting" | "working" | "needsYou")))
+}
+
+/// Whether `lead` has a worker on a machine linked now that's in a turn: one not linked can't say, and its words for its
+/// lead follow it where it moves (to_lead).
+pub fn working_elsewhere(zerod: &Zerod, lead: &str) -> bool {
+    let online: HashSet<String> = with(zerod, |macs| macs.iter().filter(|(_, m)| m.online).map(|(short, _)| short.clone()).collect());
+    workers_of(zerod, lead).iter().any(|row| {
+        let linked = row["id"].as_str().and_then(split).is_some_and(|(_, at)| online.contains(at));
+        linked && matches!(row["attention"].as_str(), Some("starting" | "working" | "needsYou"))
+    })
 }
 
 fn waits_elsewhere(zerod: &Zerod, on: &str) -> bool {

@@ -393,6 +393,20 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let mac = bound.get().filter(|key| {
                 linked && zerod.integrations.devices.list().iter().any(|d| &&d.key == key && d.kind == crate::devices::Kind::Mac)
             });
+            // A wait (`zero wait` of a lead's worker here) holds no link: answered when it settles, off this loop.
+            if let Some(key) = mac.cloned()
+                && matches!(request.op.as_str(), "peerAgent")
+                && request.args.as_ref().is_some_and(|args| args["op"] == "wait")
+            {
+                let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
+                tokio::spawn(async move {
+                    let _ = out.send(match crate::tunnel::peer_op(&zerod, &key, "peerAgent", &args).await {
+                        Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                        Err(error) => json!({"id": id, "ok": false, "error": error}),
+                    });
+                });
+                continue;
+            }
             let mut answer = match mac {
                 Some(key) => crate::tunnel::peer_op(&zerod, key, &request.op, request.args.as_ref().unwrap_or(&Value::Null)).await,
                 None => Err(format!("{} is between paired Macs, over their link", request.op)),
