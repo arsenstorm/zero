@@ -1197,6 +1197,24 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             tokio::spawn(refreshed(zerod.clone()));
             Ok(json!({"session": id}))
         }
+        // That machine's task's `zero result` and `zero wait` of its workers here (result_elsewhere, wait_elsewhere).
+        "result" | "wait" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+            let lead = format!("{task}@{}", short(key));
+            let ids: Vec<String> = match op {
+                "result" => vec![args["session"].as_str().unwrap_or("").to_string()],
+                _ => serde_json::from_value(args["sessions"].clone()).unwrap_or_default(),
+            };
+            if ids.is_empty() || ids.iter().any(|id| zerod.daemon.get(id).is_none_or(|c| c.reports_to.as_deref() != Some(lead.as_str()))) {
+                return Err("An agent acts on its own task and the workers under it only".into());
+            }
+            if op == "result" {
+                return Ok(json!({"answer": zerod.daemon.last_answer(&ids[0])}));
+            }
+            let timeout = Duration::from_secs(args["timeout"].as_u64().unwrap_or(30 * 60));
+            let settled = zerod.daemon.wait(&ids, args["any"] == true, timeout).await?;
+            Ok(json!(crate::server::settled_rows(&settled, &format!("@{}", own_short(zerod)))))
+        }
         // That machine's task paused, unpaused or put away: its workers here with it (team_elsewhere).
         "pause" | "unpause" | "archive" => {
             let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
@@ -1399,6 +1417,67 @@ pub(crate) fn lead_moved_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<
     }
     tokio::spawn(refreshed(zerod.clone()));
     Ok(Value::Null)
+}
+
+/// `lead`'s workers on linked machines (`zero spawn --on`), as their machines last said: list rows, ids suffixed.
+pub fn workers_of(zerod: &Zerod, lead: &str) -> Vec<Value> {
+    let me = format!("{lead}@{}", own_short(zerod));
+    list(zerod).into_iter().filter(|row| row["reportsTo"] == me.as_str()).collect()
+}
+
+/// Whether one of `ids` names a task on a linked machine: suffixed with its id, not this one's.
+pub fn names_elsewhere<'a>(zerod: &Zerod, mut ids: impl Iterator<Item = &'a String>) -> bool {
+    let own = own_short(zerod);
+    ids.any(|id| split(id).is_some_and(|(_, at)| at != own))
+}
+
+/// `task`'s `zero result` of `id`, its worker on another machine (`id@machine`): read there, which refuses another's.
+pub async fn result_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
+    let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
+    let request = json!({"op": "peerAgent", "args": {"op": "result", "task": task, "session": bare}});
+    ask_within(zerod, device, request, AGENT_WAIT).await
+}
+
+/// `task`'s `zero wait` on `ids`, its workers here and on linked machines: each machine waits on its own, and what
+/// settles comes back as one list (`any`: the first machine's to settle).
+pub async fn wait_elsewhere(zerod: &Zerod, task: &str, ids: Vec<String>, any: bool, timeout: u64) -> Result<Value, String> {
+    let own = own_short(zerod);
+    let (mut here, mut there) = (vec![], BTreeMap::<String, Vec<String>>::new());
+    for id in &ids {
+        match split(id).filter(|(_, at)| *at != own) {
+            Some((bare, at)) => there.entry(at.to_string()).or_default().push(bare.to_string()),
+            None => here.push(split(id).map_or(id.as_str(), |(bare, _)| bare).to_string()),
+        }
+    }
+    if here.iter().any(|id| !zerod.daemon.under(task, id)) {
+        return Err("An agent acts on its own task and the workers under it only".into());
+    }
+    let mut waits = tokio::task::JoinSet::new();
+    if !here.is_empty() {
+        let zerod = zerod.clone();
+        waits.spawn(async move {
+            let settled = zerod.daemon.wait(&here, any, Duration::from_secs(timeout)).await?;
+            Ok::<_, String>(crate::server::settled_rows(&settled, ""))
+        });
+    }
+    for (device, bare) in there {
+        let (zerod, task) = (zerod.clone(), task.to_string());
+        waits.spawn(async move {
+            let request =
+                json!({"op": "peerAgent", "args": {"op": "wait", "task": task, "sessions": bare, "any": any, "timeout": timeout}});
+            let rows = ask_within(&zerod, &device, request, Duration::from_secs(timeout + 30)).await?;
+            Ok(rows.as_array().cloned().unwrap_or_default())
+        });
+    }
+    let mut rows = vec![];
+    while let Some(done) = waits.join_next().await {
+        rows.extend(done.map_err(|e| e.to_string())??);
+        if any && !rows.is_empty() {
+            waits.abort_all();
+            break;
+        }
+    }
+    Ok(json!(rows))
 }
 
 /// Whether `lead` has a worker on a linked machine (`zero spawn --on`) under way: it will report, as one here would.

@@ -308,17 +308,11 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
         "get" => {
             daemon.get(&request.session()?).map(|c| json!(c)).ok_or_else(|| format!("No session {}", request.session.unwrap_or_default()))
         }
+        // Its workers here, then those on linked machines (`zero spawn --on`), as last heard of.
         "workers" => {
             let lead = request.session()?;
-            Ok(json!(
-                daemon
-                    .sessions()
-                    .iter()
-                    .map(|s| s.summary())
-                    .filter(|c| c.parent.as_deref() == Some(lead.as_str()))
-                    .map(|c| summary(&c))
-                    .collect::<Vec<_>>()
-            ))
+            let here = daemon.sessions().into_iter().map(|s| s.summary()).filter(|c| c.parent.as_deref() == Some(lead.as_str()));
+            Ok(json!(here.map(|c| summary(&c)).chain(crate::federation::workers_of(zerod, &lead)).collect::<Vec<_>>()))
         }
         "result" => Ok(json!({"answer": daemon.last_answer(&request.session()?)})),
         "wait" => wait(zerod, &request).await,
@@ -470,15 +464,20 @@ async fn wait(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let ids = request.sessions.clone().ok_or("Wait on which sessions?")?;
     let timeout = std::time::Duration::from_secs(request.timeout.unwrap_or(30 * 60));
     let settled = zerod.daemon.wait(&ids, request.any.unwrap_or(false), timeout).await?;
-    Ok(json!(
-        settled
-            .iter()
-            .map(|c| json!({
-                "id": c.id, "label": c.label, "ticket": c.ticket, "attention": c.attention(), "answer": c.answer(),
+    Ok(json!(settled_rows(&settled, "")))
+}
+
+/// What `zero wait` gives of each task it waited on, its id suffixed with `at` (a machine's, for a lead elsewhere).
+pub(crate) fn settled_rows(settled: &[Conversation], at: &str) -> Vec<Value> {
+    settled
+        .iter()
+        .map(|c| {
+            json!({
+                "id": format!("{}{at}", c.id), "label": c.label, "ticket": c.ticket, "attention": c.attention(), "answer": c.answer(),
                 "error": c.failure.as_ref().map(|f| &f.message), "stalled": c.stalled,
-            }))
-            .collect::<Vec<_>>()
-    ))
+            })
+        })
+        .collect()
 }
 
 /// A session for a list: everything but its items, and how it's doing, which can't be told without them.

@@ -357,6 +357,28 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             request.agent_asked = None
         }
         let was_first = std::mem::replace(&mut first, false);
+        // A lead's worker on another machine (`zero spawn --on`), by its suffixed id: read and waited on there, which
+        // says whether it's that lead's.
+        if let Some(task) = task.clone()
+            && matches!(request.op.as_str(), "result" | "wait")
+            && crate::federation::names_elsewhere(&zerod, request.session.iter().chain(request.sessions.iter().flatten()))
+        {
+            let (zerod, out, id) = (zerod.clone(), out.clone(), request.id.clone());
+            tokio::spawn(async move {
+                let answer = match request.op.as_str() {
+                    "result" => crate::federation::result_elsewhere(&zerod, &task, request.session.as_deref().unwrap_or("")).await,
+                    _ => {
+                        let (ids, any, timeout) = (request.sessions.unwrap_or_default(), request.any.unwrap_or(false), request.timeout);
+                        crate::federation::wait_elsewhere(&zerod, &task, ids, any, timeout.unwrap_or(30 * 60)).await
+                    }
+                };
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
+            });
+            continue;
+        }
         // The agents' socket (serve_agents): its task's own tools, as that task; a session named is only a claim.
         if let Some(task) = &task
             && let Err(error) = as_agent(&zerod.daemon, task, &mut request)

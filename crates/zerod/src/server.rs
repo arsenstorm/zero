@@ -29,7 +29,7 @@ use crate::model::{Permissions, Provider};
 pub(crate) use connection::{AGENT_OPS, next_connection, serve_browser, serve_device};
 pub use connection::{serve, serve_agents};
 pub use machines::own_name;
-pub(crate) use sessions::ANOTHER_MACS_AGENT;
+pub(crate) use sessions::{ANOTHER_MACS_AGENT, settled_rows};
 pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;

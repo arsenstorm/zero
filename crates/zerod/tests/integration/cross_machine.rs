@@ -645,3 +645,39 @@ async fn a_report_kept_while_its_leads_machine_is_away_is_kept_in_a_file_and_giv
     until_said(&a, &lead, "while you were away").await;
     until(|| std::fs::read_to_string(&kept).is_ok_and(|kept| !kept.contains("while you were away"))).await;
 }
+
+/// A lead's `zero result`, `zero wait` and `zero workers` take its worker on another machine as they take one here;
+/// another task can't read it.
+#[tokio::test]
+async fn a_lead_waits_on_reads_and_lists_its_worker_on_another_machine() {
+    let (a, b, _links) = within(linked_pair("cross-wrw")).await;
+    let (lead, other) = (within(named(&a, "Lead")).await, within(named(&a, "Other")).await);
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    let id = format!("{worker}@{}", b.short());
+    let (socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = lead.clone();
+    let waiting = tokio::spawn({
+        let (socket, id) = (socket.clone(), id.clone());
+        async move { call(&socket, json!({"op": "wait", "sessions": [id], "timeout": 25})).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    answers_with(&b, &worker, 1, "Built it.\n\n[zero: waiting]");
+    let settled = within(waiting).await.unwrap().expect("waited");
+    let row = &settled.as_array().expect("a row each")[0];
+    assert_eq!(row["id"], id.as_str(), "{settled}");
+    assert!(row["answer"].as_str().is_some_and(|a| a.contains("Built it.")), "{settled}");
+    let read = within(call(&socket, json!({"op": "result", "session": id}))).await.expect("its result");
+    assert!(read["answer"].as_str().is_some_and(|a| a.contains("Built it.")), "{read}");
+    within(async {
+        loop {
+            let rows = call(&socket, json!({"op": "workers"})).await.expect("its workers");
+            if rows.as_array().is_some_and(|rows| rows.iter().any(|r| r["id"] == id.as_str())) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    *inside.lock().unwrap() = other.clone();
+    within(call(&socket, json!({"op": "result", "session": id}))).await.expect_err("not its worker");
+}
