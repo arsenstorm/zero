@@ -622,3 +622,26 @@ async fn a_lead_waiting_on_its_worker_on_another_machine_hears_its_report_once()
     assert_eq!(said.matches("Built it.").count(), 1, "{said}");
     assert!(!said.contains("which you wait on"), "woken twice: {said}");
 }
+
+/// A worker's report its lead's machine couldn't take now is kept in a file of its machine's, so a restart there
+/// keeps it, and given once the link is back.
+#[tokio::test]
+async fn a_report_kept_while_its_leads_machine_is_away_is_kept_in_a_file_and_given_when_its_back() {
+    let (a, b, mut links) = within(linked_pair("cross-kept")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    // B's link out to A pulled: its worker's report has nowhere to go.
+    links.remove(1).abort();
+    within(async {
+        while call(&b.socket, json!({"op": "home", "device": a.device()})).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    answers_with(&b, &worker, 1, "Built it while you were away.\n\n[zero: waiting]");
+    let kept = b.zerod.daemon.home().join("to-leads.json");
+    until(|| std::fs::read_to_string(&kept).is_ok_and(|kept| kept.contains("while you were away"))).await;
+    links.push(plug(&b, &a));
+    until_said(&a, &lead, "while you were away").await;
+    until(|| std::fs::read_to_string(&kept).is_ok_and(|kept| !kept.contains("while you were away"))).await;
+}

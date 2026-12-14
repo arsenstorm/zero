@@ -300,9 +300,6 @@ struct Mirror {
     /// Linked, but its zerod doesn't say it honours `cap`: nothing goes to it.
     #[serde(skip)]
     older: bool,
-    /// Words of workers here for their leads there (`report_elsewhere`) its link couldn't carry, in order.
-    #[serde(skip)]
-    reports: Vec<Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -391,7 +388,12 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
     follow(zerod);
     // Its leads' workers' reports it missed while away: given now.
     let device = short(key);
-    let missed = with(zerod, |macs| macs.get_mut(&device).map(|m| std::mem::take(&mut m.reports)).unwrap_or_default());
+    let mut missed = vec![];
+    to_leads(zerod, |kept| {
+        if let Some(Value::Array(words)) = kept.remove(&device) {
+            missed = words
+        }
+    });
     if !missed.is_empty() {
         let (zerod, device) = (zerod.clone(), device.clone());
         tokio::spawn(async move {
@@ -1338,7 +1340,11 @@ async fn to_lead(zerod: &Zerod, device: &str, request: Value) {
         );
         let _ = zerod.daemon.notify_and_start(worker, "zero", &told).await;
     } else {
-        with(zerod, |macs| macs.entry(device.to_string()).or_default().reports.push(request));
+        to_leads(zerod, |kept| {
+            if let Value::Array(words) = kept.entry(device).or_insert_with(|| json!([])) {
+                words.push(request)
+            }
+        });
     }
 }
 
@@ -1469,14 +1475,30 @@ fn asked_elsewhere(
     asked_in(zerod.daemon.home(), change)
 }
 
-/// One change at a time, so two tasks asking at once both keep theirs.
-static ASKED: Mutex<()> = Mutex::new(());
-
 fn asked_in(
     home: &std::path::Path, change: impl FnOnce(&mut serde_json::Map<String, Value>),
 ) -> Result<serde_json::Map<String, Value>, String> {
-    let _one = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-    let path = home.join("asked-elsewhere.json");
+    kept_in(home, "asked-elsewhere.json", change)
+}
+
+/// Words of workers here for their leads on linked machines (`to_lead`) a link couldn't carry, in order, by machine:
+/// kept across a restart, given when it's back (`linked`).
+fn to_leads(zerod: &Zerod, change: impl FnOnce(&mut serde_json::Map<String, Value>)) -> serde_json::Map<String, Value> {
+    kept_in(zerod.daemon.home(), "to-leads.json", change).unwrap_or_else(|why| {
+        eprintln!("zerod: couldn't keep words for leads elsewhere: {why}");
+        Default::default()
+    })
+}
+
+/// One change at a time, so two tasks asking at once both keep theirs.
+static KEPT: Mutex<()> = Mutex::new(());
+
+/// A file of this zerod's home, changed under one lock; written only when it changed.
+fn kept_in(
+    home: &std::path::Path, file: &str, change: impl FnOnce(&mut serde_json::Map<String, Value>),
+) -> Result<serde_json::Map<String, Value>, String> {
+    let _one = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let path = home.join(file);
     let mut all: serde_json::Map<String, Value> =
         std::fs::read(&path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
     let before = all.clone();
