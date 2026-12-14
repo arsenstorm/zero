@@ -2487,6 +2487,12 @@ class Zero {
         i.kind.type === "user" ? i.kind.sent : undefined
       )
     );
+    for (const [id, told] of this.recording) {
+      if (sent.has(id)) {
+        this.recording.delete(id);
+        told();
+      }
+    }
     this.set({
       conversations: {
         ...this.truth.conversations,
@@ -2935,8 +2941,13 @@ class Zero {
     previews: string[] = [],
     id = `web-${crypto.randomUUID()}`,
     // A model or effort picked between turns, for this message on (zerod's ModelChoice).
-    choice: { model?: string | null; effort?: string | null } = {}
+    choice: { model?: string | null; effort?: string | null } = {},
+    // Told once zerod's item for it is in the conversation (zerod records it before starting the agent).
+    recorded?: () => void
   ) {
+    if (recorded) {
+      this.recording.set(id, recorded);
+    }
     this.set({
       sending: [
         ...this.truth.sending,
@@ -2956,8 +2967,11 @@ class Zero {
     } catch (error) {
       this.set({ sending: this.truth.sending.filter((s) => s.id !== id) });
       throw error;
+    } finally {
+      this.recording.delete(id);
     }
   }
+  private readonly recording = new Map<string, () => void>();
 
   // For after the current turn (between turns zerod sends it now), under an id its strip row and its item keep. Shown
   // at once, until the board has had a moment to show zerod's copy.

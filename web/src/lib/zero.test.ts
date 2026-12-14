@@ -1887,3 +1887,47 @@ test("a later page asked again while it comes in is asked once", async () => {
     zero.request = was;
   }
 });
+
+test("a message's box is free once zerod's item for it shows, before the send answers", async () => {
+  truth({
+    conversations: {
+      s9: {
+        id: "s9",
+        provider: "claude",
+        cwd: "/",
+        items: [],
+        approvals: [],
+        status: "offline",
+        seq: 1,
+      },
+    },
+    newer: {},
+    sending: [],
+  });
+  const { request } = zero;
+  const pending = answers();
+  let freed = false;
+  const sent = zero.send("s9", "hi", [], [], "web-1", {}, () => {
+    freed = true;
+  });
+  expect(freed).toBe(false);
+  // zerod records the item at once, then starts the agent before it answers.
+  (zero as unknown as { event: (m: unknown) => void }).event({
+    event: "change",
+    session: "s9",
+    seq: 2,
+    change: {
+      type: "item",
+      item: {
+        id: "u1",
+        status: "done",
+        kind: { type: "user", text: "hi", sent: "web-1" },
+      },
+    },
+  });
+  expect(freed).toBe(true);
+  pending[0].resolve(null);
+  await sent;
+  zero.request = request;
+  truth({ conversations: {}, sending: [] });
+});

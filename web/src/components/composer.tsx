@@ -25,7 +25,7 @@ import { haptic } from "../lib/app-shell";
 import { onHanded, takeHanded } from "../lib/handed";
 import { keys, pressed } from "../lib/keys";
 import { coarsePointer } from "../lib/media";
-import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
+import { givenBack, keptWith, sendButton } from "../lib/message";
 import {
   COMMANDS,
   sourcesReader,
@@ -97,8 +97,14 @@ export function Composer({
   takes,
 }: {
   placeholder: string;
-  // With the paths of its images and their previews in this browser, where `upload` is given.
-  onSend: (text: string, images: string[], previews: string[]) => unknown;
+  // With the paths of its images and their previews in this browser, where `upload` is given. `recorded`: called once
+  // zerod has the message (its item is in the conversation), which may be well before the call answers.
+  onSend: (
+    text: string,
+    images: string[],
+    previews: string[],
+    recorded?: () => void
+  ) => unknown;
   onQueue?: (
     text: string,
     images: string[],
@@ -162,6 +168,7 @@ export function Composer({
   // Why the last attach left a file out: too large, or not a kind taken.
   const [refused, setRefused] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const begin = useSendTurns(setSending);
   const [adding, setAdding] = useState(false);
   // Words from the + menu, at the caret; the box focused after them.
   const insert = useCallback(
@@ -544,40 +551,48 @@ export function Composer({
       setError(null);
       setRefused(null);
       const sent = kept.map((i) => files[i]);
-      let emptied = false;
+      const turn = begin();
       try {
         // The words and images stay in the box until every image is kept on the Mac, so they go together.
         const keptPaths = await Promise.all(sent.map((a) => a.kept));
-        emptied = true;
+        turn.emptied();
         setText("");
         setFiles([]);
         // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
         await go(
           words,
           keptPaths,
-          sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : ""))
+          sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : "")),
+          turn.free
         );
       } catch (e) {
         // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
         // image not kept), the box is as it was.
-        if (emptied) {
+        if (turn.givesBack()) {
           setText(
-            afterRefusal(
-              words,
-              shifted(box.current?.value ?? "", sent.length),
-              emptied
-            )
+            givenBack(words, shifted(box.current?.value ?? "", sent.length))
           );
           setFiles((current) => keptWith(sent, current));
         }
         setError(e instanceof Error ? e.message : String(e));
         haptic("error");
       } finally {
-        setSending(false);
+        turn.done();
         box.current?.focus();
       }
     },
-    [onQueue, onSend, text, files, sending, disabled, offline, confirm, setText]
+    [
+      onQueue,
+      onSend,
+      text,
+      files,
+      sending,
+      disabled,
+      offline,
+      confirm,
+      setText,
+      begin,
+    ]
   );
 
   // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
@@ -977,3 +992,29 @@ const fades: Record<Cut, string> = {
   end: "max-md:[mask-image:linear-gradient(to_left,transparent,black_24px)]",
   both: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]",
 };
+
+// A send's hold on the box: zerod has the message (its item shows) before the call answers, while it starts the agent,
+// so the box is free for the next one then (`free`), and a refusal after that leaves the words out of the box (its lost
+// line says it). An earlier send answering late leaves a newer one's state alone.
+function useSendTurns(setSending: (on: boolean) => void) {
+  const sends = useRef(0);
+  return useCallback(() => {
+    sends.current += 1;
+    const mine = sends.current;
+    let recorded = false;
+    let emptied = false;
+    const release = () => sends.current === mine && setSending(false);
+    return {
+      free: () => {
+        recorded = true;
+        release();
+      },
+      done: release,
+      emptied: () => {
+        emptied = true;
+      },
+      // Refused: the words back in the box only if they had left it and zerod never recorded them.
+      givesBack: () => emptied && !recorded,
+    };
+  }, [setSending]);
+}

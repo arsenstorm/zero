@@ -1245,15 +1245,25 @@ function TaskComposer({
 }) {
   const [picked, setPicked] = useState<Picked>({});
   const sendNow = useCallback(
-    async (text: string, images: string[], previews: string[]) => {
+    async (
+      text: string,
+      images: string[],
+      previews: string[],
+      recorded?: () => void
+    ) => {
       const { provider, model, effort } = picked;
       if (provider && provider !== conversation?.provider) {
         await zero.switchModel(id, provider, model ?? null, effort ?? null);
       }
-      await zero.send(id, text, images, previews, undefined, {
-        model,
-        effort,
-      });
+      await zero.send(
+        id,
+        text,
+        images,
+        previews,
+        undefined,
+        { model, effort },
+        recorded
+      );
       haptic("light");
       setPicked({});
     },
