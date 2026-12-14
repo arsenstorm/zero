@@ -389,6 +389,7 @@ async fn the_users_message_shows_before_a_resumed_claude_has_its_mcp_servers() {
     tokio::time::sleep(std::time::Duration::from_secs(20)).await;
     assert_eq!(mine("web-1").len(), 1, "the user's message is there while Claude connects its servers");
     assert!(!sending.is_finished());
+    assert_eq!(session.summary().status, zerod::model::Status::Starting, "and its agent said to be getting ready");
 
     let answered = serde_json::json!({"type": "control_response", "response": {"subtype": "success", "request_id": set["request_id"], "response": {}}});
     write.write_all(format!("{answered}\n").as_bytes()).await.unwrap();
@@ -426,6 +427,7 @@ async fn the_users_message_shows_before_a_resumed_claude_has_its_mcp_servers() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     assert!(failing.await.unwrap().is_err(), "the send fails");
+    assert_eq!(session.summary().status, zerod::model::Status::Offline, "not getting ready any more");
     let lost = mine("web-2");
     assert_eq!(lost.len(), 1);
     assert!(matches!(&lost[0].kind, ItemKind::User { delivery: Some(d), .. } if d.lost.is_some()), "{lost:?}");

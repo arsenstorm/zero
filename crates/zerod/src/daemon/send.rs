@@ -159,12 +159,17 @@ impl Daemon {
         let sent = message.sent.map_or_else(new_id, String::from);
         let message = Message { sent: Some(&sent), ..message };
         let shown = !session.is_attached() && session.summary().thread.is_some();
+        // Its agent said to be getting ready meanwhile: a parked task is offline until then.
         if shown {
             session.shown(&message, &sent);
+            session.change(Change::Status { status: Status::Starting, turn: None, error: None });
         }
         let delivered = self.write_to(id, &session, message, choice).await;
         if shown && delivered.is_err() {
-            session.lost(&sent)
+            session.lost(&sent);
+            if !session.is_attached() {
+                session.change(Change::Status { status: Status::Offline, turn: None, error: session.summary().error });
+            }
         }
         delivered
     }
