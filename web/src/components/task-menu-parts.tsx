@@ -46,7 +46,7 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
-import { FolderBrowser } from "./folders";
+import { FolderBrowser } from "./folder-browser";
 import { ContinueRow } from "./in-terminal";
 import { leftIcons } from "./left-running";
 import { NameDialog } from "./name-dialog";
