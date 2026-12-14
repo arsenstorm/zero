@@ -91,3 +91,10 @@ export function noticed(items: Item[]): Set<string> {
   }
   return ids;
 }
+
+// The answers still on their way once these items are in: one goes when Zero's message names its ask. Another Mac's
+// ask is listed here as "<id>@<that Mac>", and named in its message by its own id.
+export function onTheirWay(answers: string[], items: Item[]): string[] {
+  const said = noticed(items);
+  return answers.filter((id) => !said.has(id.split("@")[0]));
+}

@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { ActivityAnswer } from "./activity";
-import { noticed, staged } from "./answers";
+import { onTheirWay, staged } from "./answers";
 import { browserName } from "./browser-name";
 import { keepClose } from "./closes";
 import type { Followed, Left, Uses } from "./details";
@@ -2503,8 +2503,7 @@ class Zero {
     if (!this.truth.answers.length) {
       return {};
     }
-    const said = noticed(items);
-    const answers = this.truth.answers.filter((id) => !said.has(id));
+    const answers = onTheirWay(this.truth.answers, items);
     return answers.length === this.truth.answers.length ? {} : { answers };
   }
 

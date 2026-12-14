@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { noticed, staged, stagedNotice } from "./answers";
+import { noticed, onTheirWay, staged, stagedNotice } from "./answers";
 import { askNotice, askState } from "./timeline";
 import type { Ask, Item } from "./zero";
 
@@ -78,4 +78,19 @@ test("Zero's messages say which asks they are about", () => {
       item('The user answered your ask q3 ("typed by the user")'),
     ]),
   ]).toEqual(["q1", "q2"]);
+});
+
+test("an answer leaves the tray once Zero's message names its ask, another Mac's too", () => {
+  const item = (text: string): Item =>
+    ({ id: text, status: "done", kind: { type: "user", text } }) as Item;
+  const said = [
+    item(
+      '<!-- from: zero -->\nThe user answered your ask 5ugk8k ("What next?"): defense-agent-matrix'
+    ),
+  ];
+  // Another Mac's ask is listed here as "<id>@<that Mac>"; its agent's message names it as its own Mac does.
+  expect(onTheirWay(["5ugk8k@72897a6a", "q9@72897a6a", "q1"], said)).toEqual([
+    "q9@72897a6a",
+    "q1",
+  ]);
 });
