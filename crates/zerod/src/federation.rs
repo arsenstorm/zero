@@ -1096,9 +1096,18 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             let machine = named(zerod, key).unwrap_or_else(|| "another machine".into());
             let name = args["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(task);
             let from = format!("{task}@{}", short(key));
+            // A worker's ask passed up (Inbox::pass_up): its commands and folders are its machine's, run there.
+            let there = if args["passed"] == true {
+                format!(
+                    "\nYour worker runs on {machine}: its commands and folders are that machine's. Run one there with zero run --on \
+                     \"{machine}\", never on yours."
+                )
+            } else {
+                String::new()
+            };
             // The writer's machine's tasks known here, so a reply may wait on it (waits_elsewhere).
             tokio::spawn(refreshed(zerod.clone()));
-            let held = zerod.daemon.notify_and_start(&id, &from, &format!("{name} on {machine}: {text}")).await?;
+            let held = zerod.daemon.notify_and_start(&id, &from, &format!("{name} on {machine}: {text}{there}")).await?;
             Ok(held.map_or(Value::Null, |why| json!({"held": why})))
         }
         // `zero run --on` here: a card for the user, never run by this machine's rules or reviewer, in a folder of this
@@ -1228,7 +1237,7 @@ pub fn agents_across(zerod: &Zerod) {
         }
     };
     let (reporting, working) = (zerod.clone(), zerod.clone());
-    let report = move |worker: &Conversation, said: &str| report_elsewhere(&reporting, worker, said);
+    let report = move |worker: &Conversation, said: &str, passed: bool| report_elsewhere(&reporting, worker, said, passed);
     let workers = move |lead: &str| workers_elsewhere(&working, lead);
     let teams = zerod.clone();
     let team = move |op: &str, leads: &[String]| team_elsewhere(&teams, op, leads);
@@ -1306,9 +1315,10 @@ fn own_short(zerod: &Zerod) -> String {
 
 /// A worker here's words (a report, an ask) for its lead on another linked machine (`zero spawn --on`), as agent_peer's
 /// notify.
-fn report_elsewhere(zerod: &Zerod, worker: &Conversation, said: &str) {
+fn report_elsewhere(zerod: &Zerod, worker: &Conversation, said: &str, passed: bool) {
     let Some((lead, device)) = worker.reports_to.as_deref().and_then(split) else { return };
-    let args = json!({"op": "notify", "task": worker.id, "name": crate::bridge::label(worker), "session": lead, "text": said});
+    let args =
+        json!({"op": "notify", "task": worker.id, "name": crate::bridge::label(worker), "session": lead, "text": said, "passed": passed});
     let (zerod, device) = (zerod.clone(), device.to_string());
     tokio::spawn(async move { to_lead(&zerod, &device, json!({"op": "peerAgent", "args": args})).await });
 }

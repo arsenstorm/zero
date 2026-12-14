@@ -556,8 +556,11 @@ impl Daemon {
                     .first()
                     .is_some_and(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains(&crate::model::from_line(lead, ""))));
             if elsewhere {
-                if let Some(report) = self.reports_elsewhere.get() {
-                    report(&conversation, &said)
+                // ponytail: the last report in memory; a restart may give the same one once more.
+                let same = self.reported_elsewhere.lock().unwrap().get(id).is_some_and(|last| same_report(last, &said));
+                if let Some(report) = self.reports_elsewhere.get().filter(|_| tried || !same) {
+                    self.reported_elsewhere.lock().unwrap().insert(id.to_string(), said.trim().to_string());
+                    report(&conversation, &said, false)
                 }
             } else if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));

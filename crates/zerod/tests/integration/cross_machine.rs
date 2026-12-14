@@ -424,7 +424,8 @@ async fn a_lead_spawns_a_worker_on_another_machine_that_reports_back_as_a_local_
     let passed = within(call(&b_agents, ask)).await.expect("asked");
     assert!(passed["passed"].as_str().is_some_and(|told| told.contains(&format!("{lead}@{}", a.short()))), "{passed}");
     assert!(b.zerod.inbox.open_asks().is_empty(), "a card on B: {:?}", b.zerod.inbox.open_asks());
-    until_said(&a, &lead, "make deploy").await;
+    let said = until_said(&a, &lead, "make deploy").await;
+    assert!(said.contains("zero run --on"), "run where the worker is: {said}");
 }
 
 #[tokio::test]
@@ -592,4 +593,32 @@ async fn a_lead_that_moves_leads_its_workers_on_other_machines_from_where_it_wen
     until(|| c.zerod.daemon.get(&on_c).is_some_and(|w| w.parent.as_deref() == Some(moved.as_str()) && w.reports_to.is_none())).await;
     // Not put away with the lead's old self.
     assert!(b.zerod.daemon.get(&on_b).is_some() && c.zerod.daemon.get(&on_c).is_some());
+}
+
+/// What `id`'s conversation has and what's kept for it, each once (not waiting_words beside the file it reads).
+fn heard(mac: &Mac, id: &str) -> String {
+    let conversation = mac.zerod.daemon.session(id).map(|s| s.snapshot()).unwrap();
+    let said = conversation.items.iter().filter_map(|item| match &item.kind {
+        ItemKind::User { text, .. } => Some(text.clone()),
+        _ => None,
+    });
+    let queued = std::fs::read_to_string(mac.zerod.daemon.home().join("sessions").join(id).join("pending.json")).unwrap_or_default();
+    said.chain([queued]).collect::<Vec<_>>().join("\n")
+}
+
+/// A lead waiting on its worker on another machine hears its report once: not again as the turn's end it waits on,
+/// nor when its next turn has no news.
+#[tokio::test]
+async fn a_lead_waiting_on_its_worker_on_another_machine_hears_its_report_once() {
+    let (a, b, _links) = within(linked_pair("cross-once")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    within(turn(&a, &lead, 1, "Started Builder.\n\n[zero: waiting on Builder]")).await;
+    answers_with(&b, &worker, 1, "Built it.\n\n[zero: waiting]");
+    until_said(&a, &lead, "Built it.").await;
+    answers_with(&b, &worker, 2, "Built it.\n\n[zero: waiting]");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let said = heard(&a, &lead);
+    assert_eq!(said.matches("Built it.").count(), 1, "{said}");
+    assert!(!said.contains("which you wait on"), "woken twice: {said}");
 }

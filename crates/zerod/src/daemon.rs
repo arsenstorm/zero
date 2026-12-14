@@ -65,7 +65,8 @@ pub type EndedElsewhere = Box<dyn Fn(&Conversation, &str, bool) + Send + Sync>;
 /// Whether a task on a linked machine has the id or name a waiter waits on (federation::waits_elsewhere).
 pub type WaitsElsewhere = Box<dyn Fn(&str) -> bool + Send + Sync>;
 /// Gives a worker's report to its lead on another linked machine (`Conversation::reports_to`; federation.rs).
-pub type ReportsElsewhere = Box<dyn Fn(&Conversation, &str) + Send + Sync>;
+/// With whether it's an ask passed up (Inbox::pass_up) rather than a report.
+pub type ReportsElsewhere = Box<dyn Fn(&Conversation, &str, bool) + Send + Sync>;
 /// A lead's pause, unpause or archive (`op`) told its workers on linked machines (federation::team_elsewhere).
 pub type TeamElsewhere = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 pub type Noted = Box<dyn Fn(&str, String) -> String + Send + Sync>;
@@ -144,6 +145,8 @@ pub struct Daemon {
     /// Whether a lead here has a worker on a linked machine under way (`zero spawn --on`).
     workers_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
     team_elsewhere: std::sync::OnceLock<TeamElsewhere>,
+    /// Each worker's last report to its lead on another machine: the same news isn't given twice.
+    reported_elsewhere: Mutex<HashMap<String, String>>,
     /// Tasks told nothing wakes them: not again until something could (a follow, a background run, a note saying who).
     /// ponytail: in memory; a restart may tell one once more.
     told_nothing_wakes: Mutex<HashSet<String>>,
@@ -526,6 +529,7 @@ impl Daemon {
             reports_elsewhere: Default::default(),
             workers_elsewhere: Default::default(),
             team_elsewhere: Default::default(),
+            reported_elsewhere: Mutex::default(),
             told_nothing_wakes: Mutex::default(),
             naming: Default::default(),
             fake: Default::default(),
@@ -810,7 +814,7 @@ impl Daemon {
     /// Words for `worker`'s lead on another linked machine (`Conversation::reports_to`), over the link.
     pub fn tell_lead_elsewhere(&self, worker: &Conversation, text: &str) {
         if let Some(tell) = self.reports_elsewhere.get() {
-            tell(worker, text)
+            tell(worker, text, true)
         }
     }
 
