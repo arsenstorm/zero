@@ -812,18 +812,22 @@ impl Daemon {
             // Its lead has the report of a worker that ended done: the worker leaves the tree, kept in the archive.
             if sent.is_ok() {
                 for worker in reporters {
-                    // Not while its lead's (or anyone's) words wait for it: they've begun its next turn.
-                    let done =
-                        daemon.get(&worker).is_some_and(|w| w.attention() == crate::model::Attention::Done) && !daemon.words_wait(&worker);
-                    if daemon.leaving.lock().unwrap().remove(&worker)
-                        && done
-                        && let Err(error) = daemon.archive(&worker).await
-                    {
-                        eprintln!("zerod: couldn't put away done worker {worker}: {error}");
-                    }
+                    daemon.reported(&worker).await
                 }
             }
         });
+    }
+
+    /// Its lead has the report of `worker`: if the worker ended done, it leaves the tree, kept in the archive. Not while
+    /// its lead's (or anyone's) words wait for it: they've begun its next turn.
+    pub async fn reported(&self, worker: &str) {
+        let done = self.get(worker).is_some_and(|w| w.attention() == crate::model::Attention::Done) && !self.words_wait(worker);
+        if self.leaving.lock().unwrap().remove(worker)
+            && done
+            && let Err(error) = self.archive(worker).await
+        {
+            eprintln!("zerod: couldn't put away done worker {worker}: {error}");
+        }
     }
 
     /// Signed out: its account as last heard of, from any task on it (its own failure, where nothing was heard). A turn

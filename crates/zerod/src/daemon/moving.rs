@@ -22,7 +22,7 @@ impl Daemon {
     pub fn may_move(&self, id: &str) -> Result<Conversation, String> {
         let session = self.session(id)?;
         let conversation = session.snapshot();
-        if conversation.parent.is_some() {
+        if conversation.is_worker() {
             return Err("A worker moves with its lead: move the lead".into());
         }
         if busy_turn(&conversation) {
@@ -35,6 +35,9 @@ impl Daemon {
             self.team(id).into_iter().skip(1).find(|w| busy_turn(w) || self.session(&w.id).is_ok_and(|s| has_background(&s)))
         {
             return Err(format!("Its worker {} is working: move it once its workers are between turns", crate::bridge::label(&busy)));
+        }
+        if self.team(id).iter().any(|member| self.workers_elsewhere.get().is_some_and(|elsewhere| elsewhere(&member.id))) {
+            return Err("Its worker on another machine is working: move it once its workers are between turns".into());
         }
         Ok(conversation)
     }

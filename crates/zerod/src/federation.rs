@@ -396,7 +396,7 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
         let (zerod, device) = (zerod.clone(), device.clone());
         tokio::spawn(async move {
             for request in missed {
-                let _ = ask_within(&zerod, &device, request, AGENT_WAIT).await;
+                to_lead(&zerod, &device, request).await;
             }
         });
     }
@@ -1158,8 +1158,20 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
                 crate::model::Permissions::Full if !zerod.daemon.no_sandbox() => crate::model::Permissions::Unrestricted,
                 permissions => permissions,
             };
+            // A repository here believed as a local worker's would be: its lead believes one, and so does a task here
+            // the user's trust reaches (one the user started, or an agent that believed it made), its maker as if.
+            let maker = text("cwd")
+                .filter(|_| asked["believes"] == true)
+                .and_then(|cwd| {
+                    let found = crate::run_rules::start_repo(&cwd);
+                    let repo = matches!(found, crate::model::GitStart::Repo { .. });
+                    zerod.daemon.list().into_iter().find(|c| repo && c.git_start.as_ref() == Some(&found)).map(|c| c.id)
+                })
+                .unwrap_or_else(|| crate::server::ANOTHER_MACS_AGENT.into());
+            let workspace = text("workspace").filter(|w| zerod.daemon.workspaces.exists(w));
             let options = crate::daemon::Options {
                 cwd: text("cwd"),
+                workspace,
                 reports_to: Some(format!("{task}@{}", short(key))),
                 model: text("model"),
                 effort: text("effort"),
@@ -1167,12 +1179,34 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
                 permissions: Some(permissions),
                 label: text("label"),
                 ticket: text("ticket"),
-                maker: Some(crate::server::ANOTHER_MACS_AGENT.into()),
+                maker: Some(maker),
                 ..Default::default()
             };
             let id = zerod.daemon.start(provider, &prompt, options)?;
             tokio::spawn(refreshed(zerod.clone()));
             Ok(json!({"session": id}))
+        }
+        // That machine's task paused, unpaused or put away: its workers here with it (team_elsewhere).
+        "pause" | "unpause" | "archive" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+            let lead = format!("{task}@{}", short(key));
+            let workers: Vec<String> =
+                zerod.daemon.list().into_iter().filter(|c| c.reports_to.as_deref() == Some(lead.as_str())).map(|c| c.id).collect();
+            let (daemon, op, count) = (zerod.daemon.clone(), op.to_string(), workers.len());
+            tokio::spawn(async move {
+                match op.as_str() {
+                    "pause" => drop(daemon.pause(&workers, Duration::from_secs(5 * 60)).await),
+                    "unpause" => drop(daemon.unpause(&workers).await),
+                    _ => {
+                        for worker in workers {
+                            if let Err(why) = daemon.archive(&worker).await {
+                                eprintln!("zerod: couldn't put away {worker} with its lead: {why}");
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(json!({"workers": count}))
         }
         other => Err(format!("{other} isn't made for a task on another machine yet: make it on that machine")),
     }
@@ -1196,7 +1230,15 @@ pub fn agents_across(zerod: &Zerod) {
     let (reporting, working) = (zerod.clone(), zerod.clone());
     let report = move |worker: &Conversation, said: &str| report_elsewhere(&reporting, worker, said);
     let workers = move |lead: &str| workers_elsewhere(&working, lead);
-    zerod.daemon.know_elsewhere(Box::new(ended), Box::new(move |on| waits_elsewhere(&known, on)), Box::new(report), Box::new(workers));
+    let teams = zerod.clone();
+    let team = move |op: &str, leads: &[String]| team_elsewhere(&teams, op, leads);
+    zerod.daemon.know_elsewhere(
+        Box::new(ended),
+        Box::new(move |on| waits_elsewhere(&known, on)),
+        Box::new(report),
+        Box::new(workers),
+        Box::new(team),
+    );
     // What comes of a run asked for here by a task on another machine: back to it, over the link.
     let delivering = zerod.clone();
     zerod.inbox.deliver_elsewhere(Arc::new(move |ask| {
@@ -1237,6 +1279,12 @@ pub async fn spawn_on(zerod: &Zerod, lead: &str, on: &str, mut asked: Value) -> 
     if asked["permissions"].is_null() {
         asked["permissions"] = json!(conversation.permissions);
     }
+    // As Daemon::spawn_as: in its lead's workspace unless it asked for another.
+    if asked["workspace"].is_null() {
+        asked["workspace"] = json!(zerod.daemon.workspace_of(&conversation));
+    }
+    // Whether its lead believes a repository (Daemon::believed_start), said by this zerod alone, never the agent.
+    asked["believes"] = json!(matches!(conversation.git_start, Some(crate::model::GitStart::Repo { .. })));
     if asked["provider"] == json!(conversation.provider) {
         for (field, lead_has) in [("model", &conversation.model), ("effort", &conversation.effort), ("advisor", &conversation.advisor)] {
             if asked[field].is_null() {
@@ -1257,26 +1305,84 @@ fn own_short(zerod: &Zerod) -> String {
 }
 
 /// A worker here's words (a report, an ask) for its lead on another linked machine (`zero spawn --on`), as agent_peer's
-/// notify. What the link can't carry now is kept, in order, and given when it's back (`linked`).
+/// notify.
 fn report_elsewhere(zerod: &Zerod, worker: &Conversation, said: &str) {
     let Some((lead, device)) = worker.reports_to.as_deref().and_then(split) else { return };
     let args = json!({"op": "notify", "task": worker.id, "name": crate::bridge::label(worker), "session": lead, "text": said});
-    let (zerod, device, worker, lead) = (zerod.clone(), device.to_string(), worker.id.clone(), lead.to_string());
-    tokio::spawn(async move {
-        let request = json!({"op": "peerAgent", "args": args});
-        let Err(why) = ask_within(&zerod, &device, request.clone(), AGENT_WAIT).await else { return };
-        // Linked, and refused (its lead put away or moved): the worker is told, as a worker with no live lead asks
-        // the user itself. Not linked: kept for when it's back.
-        if with(&zerod, |macs| macs.get(&device).is_some_and(|m| m.online)) {
-            let told = format!(
-                "Your lead ({lead}, on another machine) wasn't given what you said last: {why}. If it needs the user, ask them \
-                 yourself (zero ask, zero run); otherwise go on."
-            );
-            let _ = zerod.daemon.notify_and_start(&worker, "zero", &told).await;
-        } else {
-            with(&zerod, |macs| macs.entry(device).or_default().reports.push(request));
+    let (zerod, device) = (zerod.clone(), device.to_string());
+    tokio::spawn(async move { to_lead(&zerod, &device, json!({"op": "peerAgent", "args": args})).await });
+}
+
+/// A worker's words to its lead on the linked machine `device`. Given: a worker that ended done leaves, as one here does
+/// once its lead has its report (Daemon::reported). Refused, linked (its lead put away or moved): the worker is told, as
+/// a worker with no live lead asks the user itself. Not linked: kept, in order, and given when it's back (`linked`).
+async fn to_lead(zerod: &Zerod, device: &str, request: Value) {
+    let (worker, lead) = (request["args"]["task"].as_str().unwrap_or(""), request["args"]["session"].as_str().unwrap_or(""));
+    let Err(why) = ask_within(zerod, device, request.clone(), AGENT_WAIT).await else {
+        return zerod.daemon.reported(worker).await;
+    };
+    if with(zerod, |macs| macs.get(device).is_some_and(|m| m.online)) {
+        let told = format!(
+            "Your lead ({lead}, on another machine) wasn't given what you said last: {why}. If it needs the user, ask them \
+             yourself (zero ask, zero run); otherwise go on."
+        );
+        let _ = zerod.daemon.notify_and_start(worker, "zero", &told).await;
+    } else {
+        with(zerod, |macs| macs.entry(device.to_string()).or_default().reports.push(request));
+    }
+}
+
+/// The leads here `leads` paused, unpaused or put away (`op`): told every linked machine, whose workers of theirs
+/// (`zero spawn --on`) go with them. A lead put away as it moves isn't: its workers follow it to its new place.
+/// ponytail: a machine not linked now isn't told; a queue as reports have, if that's missed.
+fn team_elsewhere(zerod: &Zerod, op: &str, leads: &[String]) {
+    let linked = with(zerod, |macs| macs.values().filter(|m| m.online).map(|m| m.key.clone()).collect::<Vec<_>>());
+    for lead in leads.iter().filter(|lead| op != "archive" || crate::moving::moved_to(zerod, lead).is_none()) {
+        for key in &linked {
+            let request = json!({"op": "peerAgent", "args": {"op": op, "task": lead}});
+            let (zerod, device) = (zerod.clone(), short(key));
+            tokio::spawn(async move {
+                let _ = ask_within(&zerod, &device, request, AGENT_WAIT).await;
+            });
         }
-    });
+    }
+}
+
+/// The tasks here `ids` (each old id to its new one) moved to the linked machine `to`: every linked machine told
+/// (peerLeadMoved), whose workers of theirs report there now.
+pub fn lead_moved(zerod: &Zerod, to: &str, ids: &std::collections::HashMap<String, String>) {
+    let args = json!({"to": to, "ids": ids});
+    for key in with(zerod, |macs| macs.values().filter(|m| m.online).map(|m| m.key.clone()).collect::<Vec<_>>()) {
+        let (zerod, args) = (zerod.clone(), args.clone());
+        tokio::spawn(async move {
+            let _ = ask_peer(&zerod, &key, "peerLeadMoved", args, Duration::from_secs(30)).await;
+        });
+    }
+}
+
+/// Tasks on the linked machine `key` moved to `to` (peerLeadMoved): their workers here report there now, and where
+/// `to` is this machine, are their new selves' workers here, as a local worker is.
+pub(crate) fn lead_moved_peer(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+        return Err("No such device".into());
+    }
+    let to = short(args["to"].as_str().ok_or("Moved where?")?);
+    let here = to == own_short(zerod);
+    let ids: std::collections::HashMap<String, String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
+    for (old, new) in ids.iter().filter(|(old, new)| !old.contains('@') && !new.contains('@')) {
+        let lead = format!("{old}@{}", short(key));
+        for worker in zerod.daemon.list().into_iter().filter(|c| c.reports_to.as_deref() == Some(lead.as_str())) {
+            let Ok(session) = zerod.daemon.session(&worker.id) else { continue };
+            if here {
+                session.change(Change::ReportsTo { reports_to: None });
+                zerod.daemon.set_parent(&worker.id, Some(new), None)?;
+            } else {
+                session.change(Change::ReportsTo { reports_to: Some(format!("{new}@{to}")) });
+            }
+        }
+    }
+    tokio::spawn(refreshed(zerod.clone()));
+    Ok(Value::Null)
 }
 
 /// Whether `lead` has a worker on a linked machine (`zero spawn --on`) under way: it will report, as one here would.

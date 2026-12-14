@@ -286,6 +286,7 @@ impl Daemon {
         let targets =
             if ids.is_empty() { self.list().into_iter().filter(|c| c.parent.is_none()).map(|c| c.id).collect() } else { ids.to_vec() };
         let targets = self.with_workers(targets);
+        self.team_elsewhere("pause", &targets);
         // Marked first: the turns ending now are the pause, not word for a lead or a reason to deliver.
         self.paused.lock().unwrap().extend(targets.iter().cloned());
         self.keep_paused();
@@ -371,6 +372,7 @@ impl Daemon {
             ids.into_iter().filter(|id| paused.remove(id)).collect()
         };
         self.keep_paused();
+        self.team_elsewhere("unpause", &resumed);
         // What was held for them goes first, in one wake, then the user's own words (deliver joins the reports at the
         // queue's head).
         for id in &resumed {

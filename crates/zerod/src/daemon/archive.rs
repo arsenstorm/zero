@@ -26,6 +26,7 @@ impl Daemon {
         }
         let workspace = self.workspace_of(&root);
         self.archive_one(id, None).await?;
+        self.team_elsewhere("archive", &gone.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         // Who waited on them hears they went: nothing else will wake it. Once they're all gone, so none of them is.
         for conversation in &gone {
             self.wake_waiters(conversation, "was put away.", false)

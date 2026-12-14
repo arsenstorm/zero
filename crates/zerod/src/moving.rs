@@ -97,6 +97,7 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
     }
     // Its old ids answer where they went (`moved_to`): the page opens the task there, never "gone".
     let _ = record_moved(zerod, &device.key, &ids);
+    crate::federation::lead_moved(zerod, &device.key, &ids);
     zerod.daemon.archive(&id).await?;
     if !held {
         zerod.daemon.hold_for_move(&id, false);

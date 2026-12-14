@@ -66,6 +66,8 @@ pub type EndedElsewhere = Box<dyn Fn(&Conversation, &str, bool) + Send + Sync>;
 pub type WaitsElsewhere = Box<dyn Fn(&str) -> bool + Send + Sync>;
 /// Gives a worker's report to its lead on another linked machine (`Conversation::reports_to`; federation.rs).
 pub type ReportsElsewhere = Box<dyn Fn(&Conversation, &str) + Send + Sync>;
+/// A lead's pause, unpause or archive (`op`) told its workers on linked machines (federation::team_elsewhere).
+pub type TeamElsewhere = Box<dyn Fn(&str, &[String]) + Send + Sync>;
 pub type Noted = Box<dyn Fn(&str, String) -> String + Send + Sync>;
 
 /// The agents' processes one zerod hands the next across a restart (Daemon::hand_off, take_over).
@@ -141,6 +143,7 @@ pub struct Daemon {
     reports_elsewhere: std::sync::OnceLock<ReportsElsewhere>,
     /// Whether a lead here has a worker on a linked machine under way (`zero spawn --on`).
     workers_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
+    team_elsewhere: std::sync::OnceLock<TeamElsewhere>,
     /// Tasks told nothing wakes them: not again until something could (a follow, a background run, a note saying who).
     /// ponytail: in memory; a restart may tell one once more.
     told_nothing_wakes: Mutex<HashSet<String>>,
@@ -522,6 +525,7 @@ impl Daemon {
             waits_elsewhere: Default::default(),
             reports_elsewhere: Default::default(),
             workers_elsewhere: Default::default(),
+            team_elsewhere: Default::default(),
             told_nothing_wakes: Mutex::default(),
             naming: Default::default(),
             fake: Default::default(),
@@ -803,8 +807,6 @@ impl Daemon {
         let _ = self.ended.set(ended);
     }
 
-    /// Who hears, on other machines, of a turn's end that wakes waiters, and whether a waiter waits on a task there
-    /// (federation::agents_across), given once.
     /// Words for `worker`'s lead on another linked machine (`Conversation::reports_to`), over the link.
     pub fn tell_lead_elsewhere(&self, worker: &Conversation, text: &str) {
         if let Some(tell) = self.reports_elsewhere.get() {
@@ -812,11 +814,24 @@ impl Daemon {
         }
     }
 
-    pub fn know_elsewhere(&self, ended: EndedElsewhere, waits: WaitsElsewhere, reports: ReportsElsewhere, workers: WaitsElsewhere) {
+    /// The leads `ids` paused, unpaused or put away (`op`): their workers on linked machines with them.
+    pub(super) fn team_elsewhere(&self, op: &str, ids: &[String]) {
+        if let Some(tell) = self.team_elsewhere.get().filter(|_| !ids.is_empty()) {
+            tell(op, ids)
+        }
+    }
+
+    /// Who hears, on other machines, of a turn's end that wakes waiters, and whether a waiter waits on a task there; a
+    /// worker's report to its lead there, whether a lead here has a worker there, and its lead's pause or archive
+    /// (federation::agents_across), given once.
+    pub fn know_elsewhere(
+        &self, ended: EndedElsewhere, waits: WaitsElsewhere, reports: ReportsElsewhere, workers: WaitsElsewhere, team: TeamElsewhere,
+    ) {
         let _ = self.ended_elsewhere.set(ended);
         let _ = self.waits_elsewhere.set(waits);
         let _ = self.reports_elsewhere.set(reports);
         let _ = self.workers_elsewhere.set(workers);
+        let _ = self.team_elsewhere.set(team);
     }
 
     /// What's added to a user's queued words as they go to the agent.

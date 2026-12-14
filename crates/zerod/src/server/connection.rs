@@ -884,7 +884,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let lead = request.session().map_err(String::from);
             let asked = json!({"prompt": request.prompt, "provider": request.provider, "permissions": request.permissions,
                 "model": request.model, "effort": request.effort, "advisor": request.advisor, "label": request.label,
-                "ticket": request.ticket, "cwd": request.cwd});
+                "ticket": request.ticket, "cwd": request.cwd, "workspace": request.workspace_id()});
             tokio::spawn(async move {
                 let answer = match lead {
                     Ok(lead) => crate::federation::spawn_on(&zerod, &lead, &on, asked).await,

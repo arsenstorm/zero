@@ -822,6 +822,10 @@ pub enum Change {
     Parent {
         parent: Option<String>,
     },
+    /// Its lead on another machine moved (`zero spawn --on`): where it reports now, none once it's a lead's here.
+    ReportsTo {
+        reports_to: Option<String>,
+    },
     /// Its agent said something about the task (`zero attr`); no value takes it back.
     Attribute {
         name: String,
@@ -1081,6 +1085,7 @@ impl Conversation {
             Change::Archived | Change::McpSignIn { .. } => {}
             Change::Place { place } => self.place = place,
             Change::Parent { parent } => self.parent = parent,
+            Change::ReportsTo { reports_to } => self.reports_to = reports_to,
             Change::Snapshot { item, commit } => {
                 self.snapshots.insert(item, commit);
             }

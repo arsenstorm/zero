@@ -513,6 +513,8 @@ pub const PEER_OPS: &[&str] = &[
     // A task's words for a task on the other machine, and its turn's end told back (federation.rs).
     "peerAgent",
     "peerEnded",
+    // A lead there moved: its workers here report where it went.
+    "peerLeadMoved",
     // What came of a run a task asked for on the other machine (`zero run --on`), back to it.
     "peerAnswer",
     "peerWithdraw",

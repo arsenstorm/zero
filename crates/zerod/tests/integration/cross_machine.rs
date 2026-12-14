@@ -16,8 +16,23 @@ use crate::tunnel::call;
 /// Two Macs paired zerod to zerod, each linked out to the other (an agent's words go over the sender's own link).
 async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>) {
     let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
-    pair(&a, &b);
-    for (here, there) in [(&a, &b), (&b, &a)] {
+    let links = link(&a, &b).await;
+    (a, b, links)
+}
+
+/// Three Macs, each linked with the others.
+async fn linked_three(name: &str) -> (Mac, Mac, Mac, Vec<tokio::task::JoinHandle<()>>) {
+    let (a, b, c) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await, mac(&format!("{name}-c")).await);
+    let mut links = link(&a, &b).await;
+    links.extend(link(&a, &c).await);
+    links.extend(link(&b, &c).await);
+    (a, b, c, links)
+}
+
+/// `a` and `b` paired and linked both ways.
+async fn link(a: &Mac, b: &Mac) -> Vec<tokio::task::JoinHandle<()>> {
+    pair(a, b);
+    for (here, there) in [(a, b), (b, a)] {
         here.zerod
             .integrations
             .change_device(&there.device(), |d| {
@@ -26,8 +41,8 @@ async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>)
             })
             .unwrap();
     }
-    let links = vec![plug(&a, &b), plug(&b, &a)];
-    for (here, there) in [(&a, &b), (&b, &a)] {
+    let links = vec![plug(a, b), plug(b, a)];
+    for (here, there) in [(a, b), (b, a)] {
         let up = async {
             while call(&here.socket, json!({"op": "home", "device": there.device()})).await.is_err() {
                 tokio::time::sleep(Duration::from_millis(20)).await
@@ -35,7 +50,7 @@ async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>)
         };
         tokio::time::timeout(Duration::from_secs(10), up).await.expect("the Macs never linked");
     }
-    (a, b, links)
+    links
 }
 
 /// A Mac's agents' socket, answering as whichever task `inside` names now. Its peer isn't Zero.app, as an agent's
@@ -231,7 +246,6 @@ async fn a_run_on_another_machine_is_a_card_there_answered_from_any_device_its_o
     assert!(card.terms.as_deref().is_some_and(|t| t.starts_with(&format!("Runs on {machine}"))), "{:?}", card.terms);
     // On hold, so what Zero would send back stays in its queue to be read here. A turn Zero started (the user's own
     // turns are theirs to end as they like).
-    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
     let woken = ItemKind::User { text: zerod::model::from_line("zero", "Go on."), images: vec![], sent: None, delivery: None };
     let item = Item { at: None, id: "u-woken".into(), turn: None, kind: woken, status: ItemStatus::Done };
     a.zerod.daemon.session(&lead).unwrap().change(Change::Item { item });
@@ -381,7 +395,6 @@ async fn a_lead_spawns_a_worker_on_another_machine_that_reports_back_as_a_local_
         }
     })
     .await;
-    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
     let woken = ItemKind::User { text: zerod::model::from_line("zero", "Go on."), images: vec![], sent: None, delivery: None };
     let item = Item { at: None, id: "u-woken".into(), turn: None, kind: woken, status: ItemStatus::Done };
     a.zerod.daemon.session(&lead).unwrap().change(Change::Item { item });
@@ -395,7 +408,8 @@ async fn a_lead_spawns_a_worker_on_another_machine_that_reports_back_as_a_local_
         at: None,
         id: "w-a1".into(),
         turn: None,
-        kind: ItemKind::Agent { text: "Built it.\n\n[zero: done]".into(), final_answer: true },
+        // Not done: a done worker is put away once its lead has its report, and this one asks next.
+        kind: ItemKind::Agent { text: "Built it.\n\n[zero: waiting]".into(), final_answer: true },
         status: ItemStatus::Done,
     };
     session.change(Change::Item { item: report });
@@ -423,4 +437,159 @@ async fn an_auto_leads_worker_on_another_machine_is_auto_whatever_it_asks() {
     let spawned = within(call(&agents_socket, spawn)).await.expect("a worker on B");
     let worker = spawned["session"].as_str().unwrap().split('@').next().unwrap().to_string();
     assert_eq!(b.zerod.daemon.get(&worker).unwrap().permissions, zerod::model::Permissions::Auto, "freer than its lead");
+}
+
+/// `lead` on `a` spawns a worker on `b` (`zero spawn --on`), with `extra` asked: the worker's id on `b`.
+async fn spawn_there(a: &Mac, b: &Mac, lead: &str, extra: Value) -> String {
+    let (agents_socket, inside) = agents(a).await;
+    *inside.lock().unwrap() = lead.into();
+    let mut spawn = json!({"op": "spawn", "prompt": "Build it.", "label": "Builder", "on": format!("mac {}", b.short())});
+    spawn.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
+    let spawned = call(&agents_socket, spawn).await.expect("a worker on B");
+    spawned["session"].as_str().unwrap().split('@').next().unwrap().to_string()
+}
+
+/// `worker`'s turn on `mac` ends saying `answer`.
+fn answers_with(mac: &Mac, worker: &str, n: usize, answer: &str) {
+    let session = mac.zerod.daemon.session(worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some(format!("w{n}")), error: None });
+    let kind = ItemKind::Agent { text: answer.into(), final_answer: true };
+    session.change(Change::Item { item: Item { at: None, id: format!("w-a{n}"), turn: None, kind, status: ItemStatus::Done } });
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+}
+
+fn workspace(id: &str) -> zerod::workspaces::Workspace {
+    zerod::workspaces::Workspace { id: id.into(), name: id.into(), glyph: "".into(), color: "".into(), plain_answers: None, tasks: vec![] }
+}
+
+#[tokio::test]
+async fn a_worker_on_another_machine_is_in_its_leads_workspace_and_put_away_once_its_lead_has_its_done_report() {
+    let (a, b, _links) = within(linked_pair("cross-away")).await;
+    for mac in [&a, &b] {
+        mac.zerod.daemon.workspaces.save(workspace("design")).unwrap();
+    }
+    let lead = within(named(&a, "Lead")).await;
+    a.zerod.daemon.place_in_workspace(&lead, Some("design")).unwrap();
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    assert_eq!(b.zerod.daemon.get(&worker).unwrap().workspace.as_deref(), Some("design"), "its lead's workspace");
+    answers_with(&b, &worker, 1, "Built it.\n\n[zero: done]");
+    until_said(&a, &lead, "Built it.").await;
+    until(|| b.zerod.daemon.get(&worker).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_worker_on_another_machine_pauses_resumes_and_is_put_away_with_its_lead() {
+    let (a, b, _links) = within(linked_pair("cross-team")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    let other = within(named(&b, "Other")).await;
+    within(a.zerod.daemon.pause(std::slice::from_ref(&lead), Duration::from_secs(1))).await;
+    until(|| b.zerod.daemon.is_paused(&worker)).await;
+    assert!(!b.zerod.daemon.is_paused(&other), "only its lead's");
+    within(a.zerod.daemon.unpause(std::slice::from_ref(&lead))).await;
+    until(|| !b.zerod.daemon.is_paused(&worker)).await;
+    within(a.zerod.daemon.archive(&lead)).await.unwrap();
+    until(|| b.zerod.daemon.get(&worker).is_none()).await;
+    assert!(b.zerod.daemon.get(&other).is_some(), "only its lead's");
+}
+
+/// A git repository with one commit.
+fn repo(dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("notes.md"), "kept").unwrap();
+    for args in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"]] {
+        let done = std::process::Command::new("git").args(["-c", "commit.gpgsign=false"]).args(args).current_dir(dir).output().unwrap();
+        assert!(done.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    }
+}
+
+/// A task on `mac` in `cwd`, made by `maker` (none: the user's).
+async fn task_in(mac: &Mac, cwd: &Path, maker: Option<&str>) -> String {
+    let options = zerod::daemon::Options { cwd: Some(cwd.to_str().unwrap().into()), maker: maker.map(String::from), ..Default::default() };
+    let id = mac.zerod.daemon.start(zerod::model::Provider::Claude, "hi", options).unwrap();
+    crate::common::until(&mac.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
+    mac.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
+    id
+}
+
+/// A worker spawned on another machine believes the repository there as a local worker would: when its lead believes
+/// one, and a task there the user's trust reaches (started by the user, or by an agent that believed it) believes it.
+#[tokio::test]
+async fn a_worker_on_another_machine_believes_a_repository_there_only_as_far_as_the_user_does() {
+    use zerod::model::GitStart;
+    let (a, b, _links) = within(linked_pair("cross-trust")).await;
+    let (here, there, plain) = (a.home.join("proj"), b.home.join("proj"), a.home.join("plain"));
+    repo(&here);
+    repo(&there);
+    std::fs::create_dir_all(&plain).unwrap();
+    let believing = within(task_in(&a, &here, None)).await;
+    let doubting = within(task_in(&a, &plain, None)).await;
+    let cwd = json!({"cwd": there.to_str().unwrap()});
+    let start = |worker: &str| b.zerod.daemon.get(worker).unwrap().git_start.unwrap();
+
+    // No task on B believes it: none.
+    let worker = within(spawn_there(&a, &b, &believing, cwd.clone())).await;
+    assert_eq!(start(&worker), GitStart::None, "nothing of the user's on B believes it");
+    // A task on B that believes nothing (an agent's that didn't): still none.
+    within(task_in(&b, &there, Some("nobody"))).await;
+    let worker = within(spawn_there(&a, &b, &believing, cwd.clone())).await;
+    assert_eq!(start(&worker), GitStart::None, "an agent's task there isn't the user's trust");
+    // The user's task on B: believed.
+    let users = within(task_in(&b, &there, None)).await;
+    let believed = b.zerod.daemon.get(&users).unwrap().git_start.unwrap();
+    assert!(matches!(believed, GitStart::Repo { .. }));
+    let worker = within(spawn_there(&a, &b, &believing, cwd.clone())).await;
+    assert_eq!(start(&worker), believed, "as a local worker of the user's task would");
+    // A lead that believes none, whatever its agent says: none.
+    let mut said = cwd.clone();
+    said["believes"] = json!(true);
+    let worker = within(spawn_there(&a, &b, &doubting, said)).await;
+    assert_eq!(start(&worker), GitStart::None, "its lead believes no repository");
+}
+
+/// `a`'s task `id` moved to `to` (Move, as the user's Yes makes it): its id there.
+async fn move_to(a: &Mac, id: &str, to: &Mac) -> Result<String, String> {
+    let args = json!({"to": to.device(), "path": to.home.join(format!("landing-{id}"))});
+    let moved = within(call(&a.socket, json!({"op": "move", "session": id, "args": args}))).await?;
+    Ok(moved["session"].as_str().unwrap().to_string())
+}
+
+/// Until `mac` lists `id` (suffixed) with `status`.
+async fn until_listed(mac: &Mac, id: &str, status: &str) {
+    within(async {
+        loop {
+            let listed = call(&mac.socket, json!({"op": "list", "macs": true})).await.unwrap();
+            if listed.as_array().unwrap().iter().any(|s| s["id"] == id && s["status"] == status) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await
+}
+
+/// A lead moves with its workers, those on other machines too: not while one works, as here; after, it leads them
+/// from where it went, and on the machine one runs on it's a local worker.
+#[tokio::test]
+async fn a_lead_that_moves_leads_its_workers_on_other_machines_from_where_it_went() {
+    let (a, b, c, _links) = within(linked_three("cross-move")).await;
+    let project = a.home.join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    let lead = within(task_in(&a, &project, None)).await;
+    let (on_b, on_c) = (within(spawn_there(&a, &b, &lead, json!({}))).await, within(spawn_there(&a, &c, &lead, json!({}))).await);
+    b.change(&on_b, Change::Status { status: Status::Working, turn: Some("w1".into()), error: None });
+    until_listed(&a, &format!("{on_b}@{}", b.short()), "working").await;
+    let refused = move_to(&a, &lead, &c).await.expect_err("not while a worker works");
+    assert!(refused.contains("working"), "{refused}");
+    b.change(&on_b, Change::Status { status: Status::Idle, turn: None, error: None });
+    c.change(&on_c, Change::Status { status: Status::Idle, turn: None, error: None });
+    until_listed(&a, &format!("{on_b}@{}", b.short()), "idle").await;
+    until_listed(&a, &format!("{on_c}@{}", c.short()), "idle").await;
+    let moved = move_to(&a, &lead, &c).await.expect("moved");
+    // On B: reporting to it on C. On C: its own worker there.
+    let there = format!("{moved}@{}", c.short());
+    until(|| b.zerod.daemon.get(&on_b).unwrap().reports_to.as_deref() == Some(there.as_str())).await;
+    until(|| c.zerod.daemon.get(&on_c).is_some_and(|w| w.parent.as_deref() == Some(moved.as_str()) && w.reports_to.is_none())).await;
+    // Not put away with the lead's old self.
+    assert!(b.zerod.daemon.get(&on_b).is_some() && c.zerod.daemon.get(&on_c).is_some());
 }
