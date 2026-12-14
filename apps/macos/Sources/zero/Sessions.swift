@@ -11,9 +11,18 @@ import ZeroCore
             relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         ).standardized.path
         guard FileManager.default.fileExists(atPath: path) else { fail("zero: no brief at \(path)") }
-        prompt = "Read \(path) and do what it says." + (prompt.isEmpty ? "" : " " + prompt)
+        // On another machine, which can't read this one's files: the brief's words themselves.
+        var brief = "Read \(path) and do what it says."
+        if flag("on") != nil {
+            guard let words = try? String(contentsOfFile: path, encoding: .utf8) else { fail("zero: can't read the brief at \(path)") }
+            brief = words
+        }
+        prompt = brief + (prompt.isEmpty ? "" : " " + prompt)
     }
     guard !prompt.isEmpty else { usage() }
+    if flag("on") != nil && (ProcessInfo.processInfo.environment["ZERO_SESSION"] == nil || flag("lead") != nil) {
+        fail("zero: --on starts a worker of this task on another machine: from inside a task, with no --lead")
+    }
     let provider: Provider? = flag("provider").map { name in
         guard let provider = Provider(rawValue: name) else { fail("zero: --provider is codex, claude or opencode") }
         return provider
@@ -27,7 +36,7 @@ import ZeroCore
             return try await link.spawn(
                 lead: lead, provider: provider, prompt: prompt, cwd: flag("cwd"), model: flag("model"), effort: flag("effort"),
                 permissions: permissions, label: flag("label"), ticket: flag("ticket"), workspace: flag("workspace"),
-                own: flag("lead") != nil)
+                own: flag("lead") != nil, on: flag("on"))
         }
         let id = try await link.start(
             provider: provider ?? .claude, cwd: flag("cwd") ?? FileManager.default.currentDirectoryPath, prompt: prompt,

@@ -60,13 +60,15 @@ func usage(help: Bool = false) -> Never {
                        job (zero spawn), with what to look for.
         sessions Zero runs (from inside one, the session you are in is the lead):
           zero spawn   "task" [--lead] [--brief FILE] [--loop NAME] [--provider codex|claude|opencode] [--model M] [--effort E]
-                       [--cwd DIR] [--label NAME] [--ticket REF] [--permissions auto|unrestricted] [--workspace ID]
+                       [--cwd DIR] [--label NAME] [--ticket REF] [--permissions auto|unrestricted] [--workspace ID] [--on MACHINE]
                        starts a worker of this session (its folder and permissions unless given others) and prints its id;
                        when it finishes, fails or gets stuck, this session is told. Outside a session: a new session here.
                        --lead: a task of its own instead, beside this one (its folder, mode and model, in its workspace), not
                        a worker: this session isn't told when it ends; zero send and wait still reach it. One per issue:
                        zero spawn --lead --loop issue "T-123"
                        --workspace puts it in another workspace (zero workspaces lists them); otherwise it is in yours.
+                       --on: the worker runs on that linked machine (zero tasks names them), as one here would: it reports to
+                       this session, its id says its machine; --cwd is a folder there, else a new one; --brief sends its words.
           zero workspaces   (the user's workspaces: id and name)
           zero send    <session or name> "text"   (a message to a session, resumed first if it is offline; from inside a task, marked
                        as that task's and given between the other's turns, as a worker's report is; to your own

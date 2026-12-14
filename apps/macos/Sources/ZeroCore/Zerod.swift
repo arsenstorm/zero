@@ -1294,14 +1294,15 @@ public final class ZerodLink: @unchecked Sendable {
     /// Starts a worker of `lead`, in its folder and with its permissions unless given others.
     public func spawn(
         lead: String, provider: Provider?, prompt: String, cwd: String? = nil, model: String? = nil, effort: String? = nil,
-        permissions: Permissions? = nil, label: String? = nil, ticket: String? = nil, workspace: String? = nil, own: Bool = false
+        permissions: Permissions? = nil, label: String? = nil, ticket: String? = nil, workspace: String? = nil, own: Bool = false,
+        on: String? = nil
     ) async throws -> String {
         let result = try await call(
             "spawn",
             [
                 "session": lead, "provider": provider?.rawValue, "prompt": prompt, "cwd": cwd, "model": model,
                 "effort": effort, "permissions": permissions?.rawValue, "label": label, "ticket": ticket, "workspace": workspace,
-                "own": own ? true : nil,
+                "own": own ? true : nil, "on": on,
             ])
         guard let session = (result as? [String: Any])?["session"] as? String else { throw ZerodError(message: "zerod started no session") }
         return session
