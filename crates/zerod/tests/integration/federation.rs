@@ -520,7 +520,7 @@ async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
 
 #[tokio::test]
 async fn a_file_sent_up_to_a_reaches_bs_task_with_the_message() {
-    let (a, b, _plug, id, theirs) = steered("federation-24").await;
+    let (a, b, _plug, id, theirs) = steered("federation-44").await;
     let key = Key::random();
     let phone = json!({"key": base64(&key.public()), "name": "iPhone", "kind": crate::tunnel::kind(), "level": "work"});
     a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
