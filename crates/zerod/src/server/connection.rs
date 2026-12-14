@@ -873,7 +873,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // machine's own name spawns here, as with no --on.
         if request.op == "spawn"
             && !mac_link
-            && let Some(on) = request.on.clone().filter(|on| !matches!(crate::federation::machine_named(&zerod, on), Ok(None)))
+            && let Some(on) = request
+                .on
+                .as_ref()
+                .and_then(Value::as_str)
+                .map(String::from)
+                .filter(|on| !matches!(crate::federation::machine_named(&zerod, on), Ok(None)))
         {
             let (zerod, out, id) = (zerod.clone(), out.clone(), request.id.clone());
             let lead = request.session().map_err(String::from);

@@ -152,8 +152,9 @@ struct Request {
     summaries: Option<bool>,
     /// With the paired Macs' tasks, board rows and asks too (federation.rs): list, subscribe and inbox.
     macs: Option<bool>,
-    /// The linked machine a spawn starts its worker on, by name (`zero spawn --on`; federation::spawn_on).
-    on: Option<String>,
+    /// The linked machine a spawn starts its worker on, by name (`zero spawn --on`; federation::spawn_on). A Value:
+    /// the browser's browserLookOnlyOn sends `on` as true or false, which a String field refused as no request.
+    on: Option<Value>,
     /// start, spawn, placeInWorkspace: a workspace's id; saveWorkspace: the workspace itself.
     workspace: Option<Value>,
     /// follow: a topic or URL, what to hear of it (mine: the pull requests followed; about: words); unfollow: topics, or all.
