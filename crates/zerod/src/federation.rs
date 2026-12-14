@@ -758,6 +758,36 @@ pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
         .or_else(|| zerod.integrations.devices.list().into_iter().find(|d| d.key == named).map(|d| short(&d.key)))
 }
 
+/// The files a message names that were sent up here, sent up to `device` first, as that Mac takes only its own
+/// (device_ops::uploaded): each named by where it's kept there. Others go as they are, for that Mac to judge.
+async fn carry_files(zerod: &Zerod, device: &str, request: &mut Value) -> Result<(), String> {
+    use std::io::Read;
+    let Some(images) = request["images"].as_array_mut() else { return Ok(()) };
+    for image in images {
+        let Some(path) = image.as_str().filter(|p| crate::device_ops::uploaded(zerod, p)).map(std::path::PathBuf::from) else { continue };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        let mut file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let (upload, part) = (crate::claude::new_session_id(), crate::device_ops::PART);
+        let mut at = 0;
+        let kept = loop {
+            let mut data = Vec::with_capacity(part);
+            (&mut file).take(part as u64).read_to_end(&mut data).map_err(|e| e.to_string())?;
+            // One line for a file that fits in one, parts for the rest.
+            if at == 0 && data.len() < part {
+                break ask(zerod, device, json!({"op": "upload", "data": crate::images::base64(&data), "name": name})).await?;
+            }
+            if data.is_empty() {
+                break ask(zerod, device, json!({"op": "uploadDone", "upload": upload, "size": at, "name": name})).await?;
+            }
+            let line = json!({"op": "uploadPart", "upload": upload, "at": at, "data": crate::images::base64(&data)});
+            ask(zerod, device, line).await?;
+            at += data.len();
+        };
+        *image = kept;
+    }
+    Ok(())
+}
+
 /// A client's request made on the Mac `device`, at no more than `cap`: its ids without their suffix on the way, the
 /// session in its answer with it on the way back. A session's latest items (`recent`) are kept here too, and wanted
 /// from now on.
@@ -778,6 +808,7 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         request.remove("macs");
     }
     request["cap"] = json!(cap);
+    carry_files(zerod, device, &mut request).await?;
     let (op, id) = (request["op"].as_str().unwrap_or("").to_string(), request["session"].as_str().unwrap_or("").to_string());
     if op == "recent" {
         // Wanted from now on (its items kept, its changes applied); the answer is stored as it's heard (`heard`).

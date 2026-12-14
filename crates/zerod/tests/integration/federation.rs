@@ -518,6 +518,42 @@ async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     let _ = b;
 }
 
+#[tokio::test]
+async fn a_file_sent_up_to_a_reaches_bs_task_with_the_message() {
+    let (a, b, _plug, id, theirs) = steered("federation-24").await;
+    let key = Key::random();
+    let phone = json!({"key": base64(&key.public()), "name": "iPhone", "kind": crate::tunnel::kind(), "level": "work"});
+    a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
+    let (ours, them) = tokio::io::duplex(1 << 20);
+    tokio::spawn(zerod::tunnel::accept(a.zerod.clone(), them, "192.168.1.62".parse().unwrap()));
+    let hello = json!({"name": "iPhone", "kind": crate::tunnel::kind()});
+    let mut iphone = crate::tunnel::direct_over(ours, a.key.public(), &key, hello).await.unwrap();
+    // One small enough for one line, one in parts.
+    let small = b"jpeg".to_vec();
+    let large: Vec<u8> = (0..zerod::device_ops::PART * 2 + 5).map(|n| n as u8).collect();
+    let mut sent = vec![];
+    for (bytes, name) in [(&small, "shot.jpg"), (&large, "clip.mov")] {
+        sent.push(iphone.call(json!({"op": "upload", "data": base64(bytes), "name": name})).await.unwrap());
+    }
+    iphone.call(json!({"op": "send", "session": theirs, "text": "Look", "images": sent})).await.expect("B takes what A was sent");
+    let items = json!(b.zerod.daemon.get(&id).unwrap().items);
+    let images: Vec<String> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["kind"]["images"].as_array())
+        .flatten()
+        .filter_map(|p| p.as_str().map(String::from))
+        .collect();
+    assert_eq!(images.len(), 2, "{items}");
+    // Both Macs' folders share one temporary folder here: B's own copy is a file of its own.
+    for (path, bytes) in images.iter().zip([&small, &large]) {
+        assert!(!sent.contains(&json!(path)), "sent on to B: {path}");
+        assert!(zerod::device_ops::uploaded(&b.zerod, path), "kept on B: {path}");
+        assert_eq!(&std::fs::read(path).unwrap(), bytes);
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_picture_of_a_file_on_b_opens_on_a() {
