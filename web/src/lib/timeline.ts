@@ -7,6 +7,8 @@ import { from, type Part, parts, spoken, stamp, toolName } from "./words";
 import type { Ask, Item } from "./zero";
 
 const ZERO_ASKED = /\[zero: asked[^\]]*\]\s*$/u;
+const ZERO_COMMAND = /^\s*zero\s/u;
+const ZERO_TOOL = /(?:^|__)zero_/u;
 const RIGHT_TO_LEFT_START =
   /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
 const ZERO_UNIT = / 0[sm]$/u;
@@ -158,10 +160,24 @@ function joinedHeld(out: Block[], words: string): boolean {
 }
 
 // The words before an ask, taken off the work when they are its last.
-const reasoningBefore = (text: string, work: Item[]) =>
-  ZERO_ASKED.test(text) && work.at(-1)?.kind.type === "agent"
-    ? work.pop()
+function reasoningBefore(text: string, work: Item[]) {
+  if (!ZERO_ASKED.test(text)) {
+    return;
+  }
+  // Past its own `zero` steps after the words (the ask itself, a note): those stay in the work.
+  let last = work.length - 1;
+  while (last >= 0 && ownZeroStep(work[last].kind)) {
+    last -= 1;
+  }
+  return work[last]?.kind.type === "agent"
+    ? work.splice(last, 1)[0]
     : undefined;
+}
+
+// An agent's own step through Zero: `zero …` in a shell, or one of Zero's tools.
+const ownZeroStep = (kind: Item["kind"]) =>
+  (kind.type === "command" && ZERO_COMMAND.test(kind.command)) ||
+  (kind.type === "tool" && ZERO_TOOL.test(kind.name));
 
 // A line of its own between the work: a notice that is no error, or a table.
 const isStep = (kind: Item["kind"]) =>

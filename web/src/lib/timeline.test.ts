@@ -352,6 +352,31 @@ test("a day before today is joined to its time with at; words before an ask stay
       b.type === "work" ? `work:${b.items.length}` : `${b.type}:${b.item.id}`
     )
   ).toEqual(["user:1", "work:1", "answer:3", "answer:4"]);
+  // Its words, then the `zero ask` itself: still the words above the question, the ask's step kept in the work.
+  const thenAsk = blocks(
+    [
+      item("1", { type: "user", text: "File it" }),
+      item("2", { type: "command", command: "ls", cwd: "/", output: "" }),
+      item("3", { type: "agent", text: "The draft:", finalAnswer: false }),
+      item("4", {
+        type: "command",
+        command: 'zero ask "Create it?" --option Yes',
+        cwd: "/",
+        output: "",
+      }),
+      item("5", {
+        type: "agent",
+        text: "[zero: asked ab12cd]",
+        finalAnswer: true,
+      }),
+    ],
+    false
+  );
+  expect(
+    thenAsk.map((b) =>
+      b.type === "work" ? `work:${b.items.length}` : `${b.type}:${b.item.id}`
+    )
+  ).toEqual(["user:1", "work:2", "answer:3", "answer:5"]);
   const held = blocks(
     [
       item("held-1", {
