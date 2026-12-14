@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::adapter::{Adapter, Answers, Effects};
-use crate::model::{Change, Conversation, Delivery, Failure, ItemKind, ItemStatus, Status};
+use crate::model::{Change, Conversation, Delivery, Failure, Item, ItemKind, ItemStatus, Status};
 
 pub struct Core {
     conversation: Conversation,
@@ -280,6 +280,14 @@ impl Core {
         let mut effects = Effects::default();
         effects.fail(&self.conversation, text);
         self.apply(effects.changes)
+    }
+
+    /// The user's message, theirs before its process takes it: the item its CLI's line makes later is this one, by its
+    /// `sent` id (stamp).
+    pub fn shown(&mut self, text: &str, images: &[String], sent: &str) -> Vec<Change> {
+        let kind = ItemKind::User { text: text.into(), images: images.to_vec(), sent: Some(sent.into()), delivery: None };
+        let item = Item { at: None, id: format!("shown-{}", crate::ask::new_id()), turn: None, kind, status: ItemStatus::Done };
+        self.apply(vec![Change::Item { item }])
     }
 
     /// Applies the changes, then classifies the session's error if it changed: the same for every provider.

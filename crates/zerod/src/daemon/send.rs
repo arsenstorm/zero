@@ -152,38 +152,55 @@ impl Daemon {
             }
             tokio::time::sleep(Duration::from_millis(50)).await
         }
+        // A parked task's: the user's from here, shown as sent, as its CLI starts again and takes its MCP servers before
+        // the message can be written to it (seconds, far longer where a server's host doesn't resolve). Not sent after
+        // all, it says it never reached the model. Not a running one's, whose reply may still be coming in above it, nor
+        // a new thread's (restart), whose conversation is what came before.
+        let sent = message.sent.map_or_else(new_id, String::from);
+        let message = Message { sent: Some(&sent), ..message };
+        let shown = !session.is_attached() && session.summary().thread.is_some();
+        if shown {
+            session.shown(&message, &sent);
+        }
+        let delivered = self.write_to(id, &session, message, choice).await;
+        if shown && delivered.is_err() {
+            session.lost(&sent)
+        }
+        delivered
+    }
+
+    async fn write_to(&self, id: &str, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
         // A local server changed since the task was given it starts again before the message (Codex's process stops
         // between turns, and the message starts it again).
         let busy_codex = session.summary().provider == Provider::Codex && session.summary().turn.is_some();
         if session.is_attached()
             && !busy_codex
-            && self.mcp_stale(&session)
+            && self.mcp_stale(session)
             && let Err(error) = self.push_mcp(id).await
         {
             eprintln!("zerod: couldn't give {id} its MCP servers again: {error}")
         }
         // The folder as it is before the agent reads the message: what rewinding to it brings back.
-        let kept = self.keep_folder(&session).await;
+        let kept = self.keep_folder(session).await;
         let conversation = session.snapshot();
         if !session.is_attached()
             && conversation.thread.is_none()
             && (conversation.items.is_empty() || conversation.provider == Provider::Opencode)
         {
-            self.restart(&session, message, choice).await?;
+            self.restart(session, message, choice).await?;
         } else if session.is_attached() {
             session.send(message, choice).await?;
         } else {
             self.resume(id).await?;
             // Claude Code takes its message unanswered: one that dies as it starts (it couldn't read its folder) took it
             // to its grave. Under one id, so the message sent again is the same one in the conversation.
-            let sent = message.sent.map_or_else(new_id, String::from);
-            session.send(Message { sent: Some(&sent), ..message }, choice).await?;
+            session.send(message, choice).await?;
             if session.summary().provider == Provider::Claude {
-                self.again_if_unread(id, message.text, message.images, &sent);
+                self.again_if_unread(id, message.text, message.images, message.sent.unwrap_or_default());
             }
         }
         if let Some(commit) = kept {
-            attach_snapshot(&session, commit)
+            attach_snapshot(session, commit)
         }
         self.wrote_past_stop(id);
         Ok(())

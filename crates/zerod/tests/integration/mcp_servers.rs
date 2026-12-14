@@ -330,3 +330,103 @@ async fn zeros_list_says_which_remote_servers_it_holds_a_sign_in_for_never_the_t
     let text = serde_json::Value::Array(listed).to_string();
     assert!(!text.contains("tok-41"), "Zero's sign-in stays Zero's: {text}");
 }
+
+/// A task parked between turns starts its CLI again for the user's next message, and Claude answers its MCP servers
+/// only once it has connected them all: seconds, or far longer where a server's host doesn't resolve. The message is
+/// the user's at once, shown as sent, one item however it goes on; one that never reaches the model says so.
+#[tokio::test(start_paused = true)]
+async fn the_users_message_shows_before_a_resumed_claude_has_its_mcp_servers() {
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    use zerod::model::{ItemKind, Provider};
+    let home = temp_dir("mcp-servers-resume-echo");
+    let user = home.join("user");
+    let clis: Arc<Mutex<Vec<tokio::io::DuplexStream>>> = Arc::default();
+    let runtime: zerod::daemon::Runtime = {
+        let clis = clis.clone();
+        Arc::new(move |_, _, _| {
+            let (zero_side, cli_side) = tokio::io::duplex(1 << 16);
+            clis.lock().unwrap().push(cli_side);
+            let (read, write) = tokio::io::split(zero_side);
+            Ok(zerod::session::Transport::new(read, write))
+        })
+    };
+    let daemon = zerod::daemon::Daemon::open(&home.join("zerod"), runtime).unwrap();
+    daemon.place(&user);
+    daemon.mcp_servers.save(server("Docs", &[])).unwrap();
+    let cwd = home.to_str().unwrap();
+    let file = zerod::handoff::claude_folder(&user, cwd).join("t1.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let line = serde_json::json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "hi"}});
+    std::fs::write(&file, format!("{line}\n")).unwrap();
+    let id = daemon.adopt(Provider::Claude, "t1", cwd, zerod::daemon::Options::default()).unwrap();
+    let session = daemon.session(&id).unwrap();
+    let mine = |sent: &str| -> Vec<zerod::model::Item> {
+        let items = session.snapshot().items;
+        items.into_iter().filter(|i| matches!(&i.kind, ItemKind::User { sent: Some(s), .. } if s == sent)).collect()
+    };
+    let send = |sent: &'static str| {
+        let (daemon, id) = (daemon.clone(), id.clone());
+        tokio::spawn(async move {
+            let message = zerod::session::Message { text: "and now?", sent: Some(sent), ..Default::default() };
+            daemon.send(&id, message, Default::default()).await
+        })
+    };
+
+    let sending = send("web-1");
+    let mut cli = None;
+    for _ in 0..100 {
+        cli = clis.lock().unwrap().pop();
+        if cli.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let (read, mut write) = tokio::io::split(cli.expect("the CLI started again"));
+    let mut lines = tokio::io::BufReader::new(read).lines();
+    let set: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(set["request"]["subtype"], "mcp_set_servers");
+    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+    assert_eq!(mine("web-1").len(), 1, "the user's message is there while Claude connects its servers");
+    assert!(!sending.is_finished());
+
+    let answered = serde_json::json!({"type": "control_response", "response": {"subtype": "success", "request_id": set["request_id"], "response": {}}});
+    write.write_all(format!("{answered}\n").as_bytes()).await.unwrap();
+    sending.await.unwrap().unwrap();
+    let user: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(user["type"], "user", "then it goes to Claude");
+    let sent = mine("web-1");
+    assert_eq!(sent.len(), 1, "one item for it: {:?}", session.snapshot().items);
+    assert!(matches!(&sent[0].kind, ItemKind::User { delivery: Some(d), .. } if d.written > 0 && d.lost.is_none()), "{sent:?}");
+    let users = |items: Vec<zerod::model::Item>| -> Vec<(String, String, Option<String>)> {
+        let user = |i: zerod::model::Item| match i.kind {
+            ItemKind::User { text, sent, .. } => Some((i.id, text, sent)),
+            _ => None,
+        };
+        items.into_iter().filter_map(user).collect()
+    };
+    let again = zerod::daemon::Daemon::open(&home.join("zerod"), Arc::new(|_, _, _| Err(std::io::ErrorKind::Other.into()))).unwrap();
+    assert_eq!(users(again.get(&id).unwrap().items), users(session.snapshot().items), "read back as it was live");
+
+    // Its CLI gone before taking it: the message the user saw is marked as never reaching the model.
+    drop((lines, write));
+    session.stop();
+    for _ in 0..100 {
+        if !session.is_attached() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let failing = send("web-2");
+    for _ in 0..100 {
+        if let Some(cli) = clis.lock().unwrap().pop() {
+            drop(cli);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(failing.await.unwrap().is_err(), "the send fails");
+    let lost = mine("web-2");
+    assert_eq!(lost.len(), 1);
+    assert!(matches!(&lost[0].kind, ItemKind::User { delivery: Some(d), .. } if d.lost.is_some()), "{lost:?}");
+}

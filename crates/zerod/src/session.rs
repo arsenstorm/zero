@@ -507,6 +507,34 @@ impl Session {
         inner.broadcast(changes);
     }
 
+    /// The user's message shown as theirs at once, before its process can take it (Core::shown).
+    pub fn shown(&self, message: &Message, sent: &str) {
+        let mut inner = self.lock();
+        inner.core().at(now_ms());
+        let changes = inner.core().shown(message.text, message.images, sent);
+        for change in &changes {
+            inner.record(json!({"change": change}));
+        }
+        inner.broadcast(changes);
+    }
+
+    /// The user's message `sent` never reached the model: its send failed after it was shown.
+    pub fn lost(&self, sent: &str) {
+        let Some(mut item) =
+            self.snapshot().items.into_iter().rev().find(|i| matches!(&i.kind, ItemKind::User { sent: Some(s), .. } if s == sent))
+        else {
+            return;
+        };
+        let ItemKind::User { delivery, .. } = &mut item.kind else { return };
+        let now = now_ms();
+        match delivery {
+            Some(d) if d.received.is_some() || d.lost.is_some() => return,
+            Some(d) => d.lost = Some(now),
+            None => *delivery = Some(crate::model::Delivery { written: now, received: None, lost: Some(now) }),
+        }
+        self.change(Change::Item { item });
+    }
+
     /// A change Zero makes itself (a model switched, a label given), kept in the transcript so a restart replays it.
     /// Its turn is being paused for Zero's update: the agent's note of the stop says so.
     pub fn pause_for_update(&self) {
