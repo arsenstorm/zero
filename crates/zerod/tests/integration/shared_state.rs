@@ -484,7 +484,7 @@ async fn zeros_own_mcp_sign_in_reaches_the_other_machine_as_its_access_alone() {
     let c = mac_with("shared-zmcp-c", |home| std::fs::write(home.join("secrets.json"), &own).unwrap()).await;
     let newer =
         json!({"mcp/srv1": {"value": {"resource": url, "access": "their-access", "expires": 9_999_999_999i64}, "at": zerod::now_ms()}});
-    assert!(!c.zerod.integrations.take_tokens(&newer));
+    assert!(c.zerod.integrations.take_tokens(&newer).is_empty());
     assert_eq!(c.zerod.integrations.mcp_access("srv1", url), Some(Some("own-access".into())));
 }
 
@@ -592,7 +592,7 @@ async fn the_latest_token_wins_on_both_machines_however_they_link() {
     let b = mac_with("shared-tok-b", connected_integrations).await;
     // B's connected again since: a newer token (as if given by a third machine, stamped then).
     let newer = json!({"slack/T1": {"value": "xoxp-newer", "at": zerod::now_ms()}});
-    assert!(b.zerod.integrations.take_tokens(&newer));
+    assert!(!b.zerod.integrations.take_tokens(&newer).is_empty());
     pair(&a, &b);
     let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
     until("A has B's newer token", || file(&a, "secrets.json").contains("xoxp-newer")).await;
@@ -928,4 +928,26 @@ async fn codex_and_opencode_settings_merge_into_each_machines_own_file() {
     assert!(codex.contains("model = \"gpt-6\"") && !codex.contains("gpt-5.5"), "{codex}");
     assert_eq!(codex.matches("model = ").count(), 1, "{codex}");
     drop(links);
+}
+
+/// Zero's own sign-in to an MCP server, held where it was made: the other machine's copy reaches the tasks running
+/// there, and a server their Claude Code marked as needing a sign-in (given it before the copy came, or after it ran
+/// out) is tried again, as on the holder after its refresh. No sign-in per machine.
+#[tokio::test]
+async fn a_copy_of_zeros_mcp_sign_in_reaches_the_tasks_running_on_the_other_machine() {
+    let url = "https://mcp.example/mcp";
+    let a = mac_with("shared-mcp-copy-a", |home| {
+        let token = json!({"resource": url, "access": "mcp-a1", "refresh": "mcp-r1", "expires": 9_999_999_999i64});
+        std::fs::write(home.join("secrets.json"), json!({"mcp": {"docs": token}}).to_string()).unwrap();
+    })
+    .await;
+    let b = mac("shared-mcp-copy-b").await;
+    let cache = b.zerod.daemon.home().join("claude-homes/acct/mcp-needs-auth-cache.json");
+    std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    std::fs::write(&cache, json!({"docs": {"timestamp": 1}, "other": {"timestamp": 1}}).to_string()).unwrap();
+    pair(&a, &b);
+    let _links = [plug(&a, &b), plug(&b, &a)];
+    until("B has A's copy", || matches!(b.zerod.integrations.mcp_access("docs", url), Some(Some(_)))).await;
+    until("B's Claude Code tries it again", || !std::fs::read_to_string(&cache).unwrap_or_default().contains("docs")).await;
+    assert!(std::fs::read_to_string(&cache).unwrap().contains("other"), "another server's mark stays");
 }

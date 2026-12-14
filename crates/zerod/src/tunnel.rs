@@ -1836,7 +1836,7 @@ async fn run_link(
                         let _ = zerod.notices.send("signins");
                     }
                     if said["ok"] == true {
-                        zerod.integrations.take_tokens(&said["result"]["integrations"]);
+                        take_tokens(zerod, &said["result"]["integrations"]);
                     }
                 } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
@@ -1870,6 +1870,20 @@ pub(crate) fn link_via(zerod: &Zerod, key: &str) -> Option<&'static str> {
 /// This Mac's sign-ins given to the Mac at the other end of `lines` (`peerSignIns`), which answers with its own: each
 /// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
 /// link has no room for now goes at the next tick.
+/// A linked Mac's tokens taken here (integrations.rs `take_tokens`). A copy of Zero's sign-in to an MCP server reaches
+/// the tasks running here, and their Claude Code's mark that the server needs a sign-in goes (given it before the copy
+/// came, or after the last one ran out), as on the holder after its refresh (server.rs `mcp_sign_ins`).
+fn take_tokens(zerod: &Zerod, given: &Value) {
+    let taken = zerod.integrations.take_tokens(given);
+    let servers: Vec<&str> = taken.iter().filter_map(|key| key.strip_prefix(crate::integrations::MCP)).collect();
+    for server in &servers {
+        zerod.daemon.mcp_changed(server)
+    }
+    if !servers.is_empty() {
+        zerod.daemon.push_mcp_everywhere()
+    }
+}
+
 fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>, mcp_gave: &mut Option<Value>) {
     // Copies from a Mac no longer linked go, so the same Mac linked again under a new key gives them again.
     let linked: Vec<String> = zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Mac).map(|d| d.key).collect();
@@ -2013,7 +2027,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             if zerod.daemon.signins.take_shared(key, args) {
                 let _ = zerod.notices.send("signins");
             }
-            zerod.integrations.take_tokens(&args["integrations"]);
+            take_tokens(zerod, &args["integrations"]);
             gave_signins(zerod, key);
             keychain_note(zerod);
             Ok(signins_and_tokens(zerod))

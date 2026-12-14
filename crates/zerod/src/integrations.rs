@@ -216,7 +216,7 @@ const SLACK: &str = "slack/";
 const LINEAR: &str = "linear";
 const WRITES: &str = "writes";
 /// Zero's own MCP sign-ins' copies, by server id (mcp_oauth.rs `mcp_carried`).
-const MCP: &str = "mcp/";
+pub(crate) const MCP: &str = "mcp/";
 
 impl Integrations {
     /// With its tokens in a file of `home`'s own (secrets.json): a zerod on a home other than the user's.
@@ -1014,9 +1014,9 @@ impl Integrations {
     }
 
     /// The values a linked Mac gave, each kept where it changed later than this one's (or this one has none): Slack's
-    /// for the workspaces connected here, Linear's only where this machine holds no refresh token of its own. Whether
-    /// any changed.
-    pub fn take_tokens(&self, given: &Value) -> bool {
+    /// for the workspaces connected here, Linear's only where this machine holds no refresh token of its own. The keys
+    /// of those taken (`carried`'s), none when nothing changed.
+    pub fn take_tokens(&self, given: &Value) -> Vec<String> {
         let _saving = self.saving.lock().unwrap();
         let mut taken = vec![];
         {
@@ -1064,15 +1064,18 @@ impl Integrations {
             }
         }
         if changed.is_empty() {
-            return false;
+            return vec![];
         }
+        let taken = changed.iter().map(|(key, _)| key.clone()).collect();
         // Kept with the stamps they came with, not stamped anew (save_with): the next link gets them as they were.
         let now = self.carried();
         *self.carried.lock().unwrap() = now;
         self.stamps.lock().unwrap().extend(changed);
-        let saved = self.save().is_ok();
+        if let Err(error) = self.save() {
+            eprintln!("zerod: couldn't keep the tokens a linked Mac gave: {error}")
+        }
         self.tokens_changed.send_modify(|n| *n += 1);
-        saved
+        taken
     }
 
     /// Linear's token refreshed ahead, an hour before it runs out, where its refresh token is: the machines given it
