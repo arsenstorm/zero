@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback } from "react";
-import type { Queued } from "../lib/zero";
+import { stagedNotice } from "../lib/answers";
+import type { Ask, Queued } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 import { stripAction } from "./ui/look";
 
@@ -7,9 +8,11 @@ import { stripAction } from "./ui/look";
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
 // Held since the user stopped the agent, the tab says so, with Send to let the queue go on. Paused by the user, it
 // says so with Resume, rows or none: nothing steers then, the queue waits for Resume. One zerod has sent on (`next`)
-// stays as "Next", with no buttons, until its message is on the page.
+// stays as "Next", with no buttons, until its message is on the page. The user's answers to its asks wait here too
+// (`answers`), each as Zero's message will say it, until that message is on the page.
 export function QueueStrip({
   queued,
+  answers = [],
   next = [],
   held,
   paused,
@@ -21,6 +24,7 @@ export function QueueStrip({
   resume,
 }: {
   queued: Queued[];
+  answers?: Ask[];
   next?: string[];
   held: boolean;
   paused?: boolean;
@@ -74,8 +78,11 @@ export function QueueStrip({
           </button>
         ) : null}
       </div>
-      {queued.length > 0 && (
+      {queued.length + answers.length > 0 && (
         <ul className="border-stroke bg-composer mx-1 overflow-hidden rounded-2xl border">
+          {answers.map((ask) => (
+            <AnswerRow ask={ask} key={ask.id} />
+          ))}
           {queued.map((item) => (
             <QueueRow
               edit={edit}
@@ -91,6 +98,29 @@ export function QueueStrip({
         </ul>
       )}
     </section>
+  );
+}
+
+// An answer on its way: the ask and what was picked, as Zero's message will say it; nothing to do with it here.
+function AnswerRow({ ask }: { ask: Ask }) {
+  const notice = stagedNotice(ask);
+  if (!notice) {
+    return null;
+  }
+  return (
+    <li className="text-muted flex h-11 items-center gap-2 px-3.5 text-[15px] md:h-8 md:text-[13px]">
+      <Icon
+        className="size-3.5 shrink-0"
+        name={notice.command ? "terminal" : "circle-question"}
+      />
+      <span className="text-ink min-w-0 truncate" title={notice.name}>
+        {notice.name}
+      </span>
+      <span className="min-w-0 flex-1 truncate">· {notice.outcome}</span>
+      <span className="text-faint shrink-0 pr-1 text-[12px] font-medium">
+        Answer
+      </span>
+    </li>
   );
 }
 
