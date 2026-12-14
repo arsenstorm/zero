@@ -286,6 +286,9 @@ struct Mirror {
     wanted: HashSet<String>,
     #[serde(skip)]
     fetching: HashSet<String>,
+    /// Sessions archived there, at the seq that archived them: a copy from then or before comes too late to keep.
+    #[serde(skip)]
+    archived: HashMap<String, u64>,
     #[serde(skip)]
     changed: bool,
     /// It's streaming here: asked to while a client watches (`follow`).
@@ -534,6 +537,9 @@ fn snapshot(zerod: &Zerod, device: &str, conversation: Conversation, earlier: u6
     let kept = with(zerod, |macs| {
         let mirror = macs.get_mut(device)?;
         mirror.fetching.remove(&id);
+        if mirror.archived.get(&id).is_some_and(|&seq| conversation.seq <= seq) {
+            return None;
+        }
         let newer = mirror.sessions.get(&id).filter(|e| e.conversation.seq > conversation.seq);
         if newer.is_some_and(|e| !e.conversation.items.is_empty()) {
             return None;
@@ -561,6 +567,7 @@ fn changed(zerod: &Zerod, device: &str, said: Value) {
             Some(known) if seq <= known => Some(false),
             // Archived there: gone from the list here too, whatever came between (a client is told as of one gone).
             Some(_) if change == Change::Archived => {
+                mirror.archived.insert(id.clone(), seq);
                 mirror.sessions.remove(&id);
                 mirror.wanted.remove(&id);
                 mirror.changed = true;
@@ -595,6 +602,9 @@ fn summarized(zerod: &Zerod, device: &str, summary: Value) {
     let id = conversation.id.clone();
     let told = with(zerod, |macs| {
         let mirror = macs.get_mut(device)?;
+        if mirror.archived.get(&id).is_some_and(|&seq| conversation.seq <= seq) {
+            return None;
+        }
         if mirror.wanted.contains(&id) {
             if mirror.fetching.insert(id.clone()) {
                 fetch(zerod, device, &id)
@@ -632,6 +642,9 @@ fn listed(zerod: &Zerod, device: &str, list: Value) {
         for summary in list.as_array().into_iter().flatten() {
             let Ok(conversation) = serde_json::from_value::<Conversation>(summary.clone()) else { continue };
             let id = conversation.id.clone();
+            if mirror.archived.get(&id).is_some_and(|&seq| conversation.seq <= seq) {
+                continue;
+            }
             let kept = mirror.sessions.remove(&id);
             let behind = kept.as_ref().is_none_or(|e| e.conversation.seq < conversation.seq);
             let entry = match kept {
