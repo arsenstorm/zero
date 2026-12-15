@@ -104,7 +104,17 @@ fn a_restart_finds_the_build_that_replaced_the_running_one() {
     let dir = temp_dir("linux-replaced");
     let program = dir.join("zerod");
     std::fs::copy("/bin/sh", &program).unwrap();
-    let mut running = std::process::Command::new(&program).args(["-c", "sleep 30; true"]).spawn().unwrap();
+    // Another test's fork may still hold the copy open for writing: Linux then refuses to run it for a moment.
+    let spawn = || std::process::Command::new(&program).args(["-c", "sleep 30; true"]).spawn();
+    let mut running = (0..50)
+        .find_map(|_| match spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                None
+            }
+            other => Some(other.unwrap()),
+        })
+        .expect("the copy runs");
     std::fs::copy("/bin/sh", dir.join("new")).unwrap();
     std::fs::rename(dir.join("new"), &program).unwrap();
     let named = std::fs::read_link(format!("/proc/{}/exe", running.id())).unwrap();
