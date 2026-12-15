@@ -4248,6 +4248,11 @@ pub(crate) mod isolated {
         listed(&mut page_a, |l| l.iter().any(|s| s["id"] == theirs.as_str())).await;
         let changes = page_a.call("taskChanges", json!({"session": theirs})).await;
         assert_eq!(changes["result"]["repo"], false, "read on B: {changes}");
+        // What "/" and "@" offer for B's task: read on B, as its skills are there.
+        let commands = page_a.call("commands", json!({"session": theirs})).await;
+        assert!(commands["result"].as_array().is_some_and(|c| c.iter().any(|c| c["name"] == "compact")), "read on B: {commands}");
+        let files = page_a.call("files", json!({"session": theirs})).await;
+        assert!(files["result"].is_array(), "read on B: {files}");
         let sent = page_a.call("send", json!({"session": theirs, "text": "From A"})).await;
         assert_eq!(sent["ok"], true, "{sent}");
         // A's page saved at Watch on A, and A saved at Watch on B: one level, B's task is steered as before.

@@ -100,6 +100,9 @@ pub const FORWARD: &[&str] = &[
     "fileDiff",
     "folder",
     "file",
+    // What "/" and "@" offer: the skills and files of the machine the task runs on.
+    "commands",
+    "files",
 ];
 
 pub struct Federation {
