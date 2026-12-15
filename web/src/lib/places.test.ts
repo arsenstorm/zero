@@ -149,3 +149,15 @@ test("a workspace picked before the last pick's page comes: measured from the pa
   // Nothing on its way: the workspace shown.
   expect(spaceAt("/inbox", undefined, lists, "alpha")).toBe("alpha");
 });
+
+test("another machine's task open as the router gives its path (@ as %40): read as its id", async () => {
+  const { taskIn } = await import("./task-path");
+  expect(taskIn("/t/far%40mac")).toBe("far@mac");
+  expect(taskIn("/t/far@mac")).toBe("far@mac");
+  expect(taskIn("/t/a1/files")).toBe("a1");
+  // Its own workspace from that path: nowhere to go, it's shown.
+  expect(
+    whereTo("alpha", at("alpha", "/t/far%40mac"), { alpha: "a1" }, lists)
+  ).toBeNull();
+  expect(placeAt("/t/far%40mac", false)).toEqual({ task: "far@mac" });
+});

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { copy } from "../lib/copy";
 import { keys, pressed } from "../lib/keys";
+import { taskIn } from "../lib/task-path";
 import { errorText, type LaterItem, zero } from "../lib/zero";
 import { startFrom } from "./new-task";
 import { Failed } from "./task-menu";
@@ -171,7 +172,7 @@ export function resume(
   const id = item.resume as string;
   zero.resumeLater(item.id, id).catch((e) => {
     zero.fail(`Zero couldn't resume it: ${errorText(e)}`);
-    if (location.pathname === `/t/${id}`) {
+    if (taskIn(location.pathname) === id) {
       navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
     }
   });

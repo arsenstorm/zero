@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { inMac, PAIR_STEP } from "../lib/app-shell";
+import { taskIn } from "../lib/task-path";
 import { useZero, zero } from "../lib/zero";
 import { markParts } from "./logo";
 import { skeletonsIn } from "./ui/skeleton";
@@ -23,10 +24,7 @@ const longest = 3000;
 // The task a /t/ page opens: the splash stays until its conversation is here, so the page goes from the splash to
 // its words, with no skeleton between.
 const opened = () =>
-  typeof location === "undefined"
-    ? undefined
-    : location.pathname.match(TASK_PAGE)?.[1];
-const TASK_PAGE = /^\/t\/(?<task>[^/]+)/u;
+  typeof location === "undefined" ? undefined : taskIn(location.pathname);
 
 export function Splash() {
   const status = useZero((s) => s.status);

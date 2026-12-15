@@ -40,6 +40,8 @@ export function getRouter() {
     // A link's page code (and the root's loader) from the moment the pointer rests on it or it takes the focus, in
     // case the click comes before the idle load (__root.tsx) has it.
     defaultPreload: "intent",
+    // Another machine's task, `<id>@<machine>`, keeps its @ in its address (lib/task-path.ts).
+    pathParamsAllowedCharacters: ["@"],
     defaultErrorComponent: Broken,
     // In the iPhone app, a page slides in over its list and back out (lib/stack.ts); elsewhere none.
     defaultViewTransition: stackSlide(),
