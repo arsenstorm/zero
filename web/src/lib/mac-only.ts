@@ -208,8 +208,9 @@ function windowState(root: HTMLElement, detail: Shell | undefined) {
 function digit(
   detail: Shell | undefined,
   navigate: ReturnType<typeof useNavigate>,
-  path: string
+  location: Parameters<typeof pick>[1]
 ) {
+  const path = location.pathname;
   if (detail?.type !== "menu") {
     return false;
   }
@@ -224,7 +225,7 @@ function digit(
     // As the rail's ⌃1 to ⌃9 (rail.tsx): the workspace at that place, at its kept page.
     const to = atDigit(zero.state.workspaces, detail.index);
     if (to) {
-      pick(navigate, path, to.id);
+      pick(navigate, location, to.id);
     }
     return true;
   }
@@ -241,7 +242,10 @@ export function shell(
   const path = () => router.state.location.pathname;
   const heard = (e: Event) => {
     const { detail } = e as CustomEvent<Shell>;
-    if (windowState(root, detail) || digit(detail, navigate, path())) {
+    if (
+      windowState(root, detail) ||
+      digit(detail, navigate, router.state.location)
+    ) {
       return;
     }
     if (detail?.type === "open") {

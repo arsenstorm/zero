@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { placeAt, spaceOf, whereTo } from "./places";
+import { placeAt, spaceAt, spaceOf, whereTo } from "./places";
 import type { BoardRow, Summary } from "./zero";
 
 const task = (id: string, parent?: string): Summary => ({
@@ -135,4 +135,17 @@ test("on a phone: a task in alpha, the list, beta, the list, alpha again opens t
   expect(whereTo("alpha", at("beta", "/"), kept, lists)).toEqual({
     task: "a1",
   });
+});
+
+test("a workspace picked before the last pick's page comes: measured from the page on its way", () => {
+  // In alpha at a1, ⌃2 to beta's New task, then ⌃1 at once: beta's New task is on its way (its entry marked beta)
+  // while alpha is still shown. alpha is picked again: back to a1, not nowhere.
+  const here = at(spaceAt("/", "beta", lists, "alpha"), "/");
+  expect(whereTo("alpha", here, { alpha: "a1" }, lists)).toEqual({
+    task: "a1",
+  });
+  // On its way to beta's task: the task's own workspace, whatever its entry or the one shown says.
+  expect(spaceAt("/t/b1", "alpha", lists, "alpha")).toBe("beta");
+  // Nothing on its way: the workspace shown.
+  expect(spaceAt("/inbox", undefined, lists, "alpha")).toBe("alpha");
 });

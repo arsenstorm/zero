@@ -107,7 +107,10 @@ export function Rail() {
         return;
       }
       e.preventDefault();
-      showRef.current(to.id);
+      // Held, the key repeats: one pick, not a history entry a repeat.
+      if (!e.repeat) {
+        showRef.current(to.id);
+      }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);

@@ -100,16 +100,39 @@ function keep(workspace: string, id: string | null) {
   }
 }
 
-// A workspace picked (the rail, a phone's selector): one history entry, to its kept place. The workspace shown changes
-// as that page comes (usePlaces), never before it: no task of another workspace beside the new one's list.
+// The workspace a page shows, or will once it comes: its task's own, else the one its entry carries, else the one
+// shown. With nothing on its way, the one shown (Places keeps them the same).
+export const spaceAt = (
+  path: string,
+  marked: string | undefined,
+  lists: Lists,
+  current: string
+) => {
+  const open = task(path);
+  return (open && spaceOf(open, lists)) || marked || current;
+};
+
+// A workspace picked (the rail, ⌃1 to ⌃9, a phone's selector): one history entry, to its kept place. The workspace
+// shown changes as that page comes (Places), never before it: no task of another workspace beside the new one's list.
+// Measured from the page on its way, as the router has it now: a pick made before the last one's page came would
+// read the last page with the workspace still shown, and go nowhere or to the wrong place.
 export function pick(
   navigate: ReturnType<typeof useNavigate>,
-  path: string,
+  location: { pathname: string; state: { workspace?: string } },
   workspace: string
 ) {
+  const { pathname: path } = location;
   const to = whereTo(
     workspace,
-    { workspace: zero.state.workspace, path },
+    {
+      workspace: spaceAt(
+        path,
+        location.state.workspace,
+        zero.state,
+        zero.state.workspace
+      ),
+      path,
+    },
     kept(),
     zero.state
   );
@@ -124,8 +147,9 @@ export function pick(
 }
 export function usePick() {
   const navigate = useNavigate();
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  return (workspace: string) => pick(navigate, path, workspace);
+  const router = useRouter();
+  return (workspace: string) =>
+    pick(navigate, router.state.location, workspace);
 }
 
 // Once, in the app as drawn (mounted, paired: before that the router holds "/" whatever the address). As a page
