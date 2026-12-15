@@ -128,8 +128,6 @@ const ZERO_RUN_ASK_APPROVE =
   /\bzero (?<command>run|ask|approve|linear|slack)\b/u;
 const TRAILING_NEWLINE = /\n$/u;
 
-// Another Mac's task: that Mac's key, which its pictures are fetched from.
-const Machine = createContext<string | null | undefined>(undefined);
 // The task, as its rows need it: the same object while these stay, so a reply streaming in redraws only its own row.
 type Task = Pick<Held, "id" | "provider" | "advisor">;
 const Turn = createContext<Task | null>(null);
@@ -999,73 +997,71 @@ export function Conversation({
             />
           ) : null}
           <RefsFor task={conversation.id}>
-            <Machine.Provider value={conversation.device}>
-              <PictureFrom.Provider value={pictures}>
-                <Turn.Provider value={task}>
-                  <Waits.Provider value={waits}>
-                    <Deliveries.Provider value={deliveries}>
-                      <Last.Provider value={lastId}>
-                        <Rewinding.Provider value={rewinds ? setPicked : null}>
-                          <Played.Provider value={playback}>
-                            <Folder value={conversation.cwd}>
-                              {shown.map((row, at) => {
-                                if (row.type === "quiet") {
-                                  return (
-                                    <Quiet
-                                      key={row.id}
-                                      row={row}
-                                      target={target}
-                                    />
-                                  );
-                                }
-                                const { block } = row;
-                                const next = shown[at + 1];
+            <PictureFrom.Provider value={pictures}>
+              <Turn.Provider value={task}>
+                <Waits.Provider value={waits}>
+                  <Deliveries.Provider value={deliveries}>
+                    <Last.Provider value={lastId}>
+                      <Rewinding.Provider value={rewinds ? setPicked : null}>
+                        <Played.Provider value={playback}>
+                          <Folder value={conversation.cwd}>
+                            {shown.map((row, at) => {
+                              if (row.type === "quiet") {
                                 return (
-                                  <Fragment
-                                    key={
-                                      block.type === "work"
-                                        ? block.id
-                                        : block.item.id
-                                    }
-                                  >
-                                    <BlockRow
-                                      answered={
-                                        next?.type === "block" &&
-                                        next.block.type === "answer"
-                                      }
-                                      block={block}
-                                      followed={at < lastUser}
-                                      target={target}
-                                    />
-                                    {rewinds &&
-                                      block.type === "user" &&
-                                      rewinding === block.item.id && (
-                                        <RewindAt
-                                          choice={choice}
-                                          message={rewinding}
-                                          mine={mine}
-                                          pick={setPicked}
-                                          rewinds={rewinds}
-                                          session={conversation.id}
-                                          setChoice={setChoice}
-                                          working={
-                                            working ||
-                                            conversation.status === "waiting"
-                                          }
-                                        />
-                                      )}
-                                  </Fragment>
+                                  <Quiet
+                                    key={row.id}
+                                    row={row}
+                                    target={target}
+                                  />
                                 );
-                              })}
-                            </Folder>
-                          </Played.Provider>
-                        </Rewinding.Provider>
-                      </Last.Provider>
-                    </Deliveries.Provider>
-                  </Waits.Provider>
-                </Turn.Provider>
-              </PictureFrom.Provider>
-            </Machine.Provider>
+                              }
+                              const { block } = row;
+                              const next = shown[at + 1];
+                              return (
+                                <Fragment
+                                  key={
+                                    block.type === "work"
+                                      ? block.id
+                                      : block.item.id
+                                  }
+                                >
+                                  <BlockRow
+                                    answered={
+                                      next?.type === "block" &&
+                                      next.block.type === "answer"
+                                    }
+                                    block={block}
+                                    followed={at < lastUser}
+                                    target={target}
+                                  />
+                                  {rewinds &&
+                                    block.type === "user" &&
+                                    rewinding === block.item.id && (
+                                      <RewindAt
+                                        choice={choice}
+                                        message={rewinding}
+                                        mine={mine}
+                                        pick={setPicked}
+                                        rewinds={rewinds}
+                                        session={conversation.id}
+                                        setChoice={setChoice}
+                                        working={
+                                          working ||
+                                          conversation.status === "waiting"
+                                        }
+                                      />
+                                    )}
+                                </Fragment>
+                              );
+                            })}
+                          </Folder>
+                        </Played.Provider>
+                      </Rewinding.Provider>
+                    </Last.Provider>
+                  </Deliveries.Provider>
+                </Waits.Provider>
+              </Turn.Provider>
+            </PictureFrom.Provider>
           </RefsFor>
           {later > 0 && <div className="h-6" ref={foot} />}
           {sending.map((s) => (
@@ -1993,7 +1989,7 @@ function AnswerFiles({ paths }: { paths: string[] }) {
 
 // A message's tiles, and the viewer its images open in: from a tile, or from an image's pill in its words.
 function useViewer(text: string, images?: string[]) {
-  const device = useContext(Machine);
+  const source = useContext(PictureFrom);
   const tiles = useMemo(() => tilesOf(text, images ?? []), [text, images]);
   // The images a click opens and steps between (the Mac's `among`): not a video, not a file.
   const among = useMemo(
@@ -2023,7 +2019,7 @@ function useViewer(text: string, images?: string[]) {
     <Suspense fallback={null}>
       <ImageViewer
         close={shut}
-        device={device}
+        from={source}
         index={Math.max(0, among.indexOf(viewing))}
         paths={among}
       />
@@ -2297,7 +2293,7 @@ function Picture({
   open?: (e: MouseEvent<HTMLButtonElement>) => void;
   video?: boolean;
 }) {
-  const device = useContext(Machine);
+  const source = useContext(PictureFrom);
   const [shown, setShown] = useState(
     () => zero.seen.get(`${MESSAGE_SIDE} ${path}`) || null
   );
@@ -2306,10 +2302,10 @@ function Picture({
   useEffect(() => {
     if (!zero.seen.get(`${MESSAGE_SIDE} ${path}`)?.startsWith("data:")) {
       zero
-        .image(path, MESSAGE_SIDE, device)
+        .image(path, MESSAGE_SIDE, source)
         .then(setShown, () => setFailed(true));
     }
-  }, [path, device]);
+  }, [path, source]);
   const name = nameOf(path);
   const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
   const tile = shown ? (

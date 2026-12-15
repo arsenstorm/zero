@@ -28,7 +28,7 @@ import { pictureSize } from "../lib/picture-size";
 import { githubIn, type Known, type Piece, refs, withRepos } from "../lib/refs";
 import { slashCommands, TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
-import { useZero, zero } from "../lib/zero";
+import { type PictureSource, useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { propertyLink, wordLink } from "./ui/look";
@@ -184,10 +184,7 @@ export function TickBox({
 }
 // Where a conversation's pictures come from: its task (zerod serves a picture its words name, wherever it is) and the
 // machine it runs on. A pad's pictures have neither: this machine's zerod, from the pad's folder.
-export const PictureFrom = createContext<{
-  session?: string;
-  device?: string | null;
-}>({});
+export const PictureFrom = createContext<PictureSource>({});
 // A picture by its path on Zero's machine (an image pasted into a pad, kept in its .assets folder): drawn through zerod,
 // as the browser can't read the path; one with an address as it is. Its room kept until it comes.
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
@@ -313,14 +310,34 @@ export function Picture({
     path ? (zero.seen.get(`${PICTURE_SIDE} ${path}`) ?? null) : (src ?? null)
   );
   const [failed, setFailed] = useState(false);
-  const { session, device } = useContext(PictureFrom);
+  const from = useContext(PictureFrom);
   useEffect(() => {
-    if (path && !zero.seen.get(`${PICTURE_SIDE} ${path}`)) {
-      zero
-        .image(path, PICTURE_SIDE, device, session)
-        .then(setShown, () => setFailed(true));
+    if (!path || zero.seen.get(`${PICTURE_SIDE} ${path}`)) {
+      return;
     }
-  }, [path, device, session]);
+    // Asked once more a moment later: words just come in may name it before zerod reads them as naming it.
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = (last: boolean) =>
+      zero.image(path, PICTURE_SIDE, from).then(
+        (url) => live && setShown(url),
+        () => {
+          if (!live) {
+            return;
+          }
+          if (last) {
+            setFailed(true);
+          } else {
+            again = setTimeout(() => ask(true), 1500);
+          }
+        }
+      );
+    ask(false);
+    return () => {
+      live = false;
+      clearTimeout(again);
+    };
+  }, [path, from]);
   // Each on a line of its own, one after another set apart as paragraphs are.
   const place = "[[data-picture]+&]:mt-[0.75em]";
   const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);

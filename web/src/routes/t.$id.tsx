@@ -235,13 +235,13 @@ function TaskPage() {
           preview:
             zero.seen.get(`${MESSAGE_SIDE} ${path}`) ??
             (await zero
-              .image(path, MESSAGE_SIDE, device)
+              .image(path, MESSAGE_SIDE, { device, session: id })
               .catch(() => undefined)),
         }))
       );
       composer.current?.put(item.text, images);
     },
-    [device]
+    [device, id]
   );
   // Its unsent words, kept by task: back in the box after another task was open, or a reload.
   // Typing in it is doing something in it: its reply is seen; and a task whose agent has stopped is started (once a

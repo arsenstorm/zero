@@ -1931,3 +1931,22 @@ test("a message's box is free once zerod's item for it shows, before the send an
   zero.request = request;
   truth({ conversations: {}, sending: [] });
 });
+
+test("a conversation's picture is asked for with its task and machine", async () => {
+  const { request } = zero;
+  const sent = made();
+  const got = zero.image("/tmp/shot-there.png", 900, {
+    session: "t1@72897a6a",
+    device: "72897a6a",
+  });
+  expect(sent[0].op).toBe("image");
+  expect(sent[0].fields).toEqual({
+    path: "/tmp/shot-there.png",
+    side: 900,
+    session: "t1@72897a6a",
+    device: "72897a6a",
+  });
+  sent[0].resolve("AAAA");
+  expect(await got).toBe("data:image/jpeg;base64,AAAA");
+  zero.request = request;
+});

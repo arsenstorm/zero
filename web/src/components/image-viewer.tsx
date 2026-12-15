@@ -8,7 +8,7 @@ import {
 } from "react";
 import { pictureSize } from "../lib/picture-size";
 import { nameOf } from "../lib/tokens";
-import { MESSAGE_SIDE, zero } from "../lib/zero";
+import { MESSAGE_SIDE, type PictureSource, zero } from "../lib/zero";
 
 // The largest zerod makes, as the Mac's lightbox asks.
 const SIDE = 2400;
@@ -19,12 +19,13 @@ const SIDE = 2400;
 export default function ImageViewer({
   paths,
   index: first,
-  device,
+  from,
   close,
 }: {
   paths: string[];
   index: number;
-  device?: string | null;
+  // The conversation's task and machine (prose.tsx PictureFrom).
+  from: PictureSource;
   close: () => void;
 }) {
   const [index, setIndex] = useState(first);
@@ -32,14 +33,14 @@ export default function ImageViewer({
   const [large, setLarge] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
-    zero.image(path, SIDE, device).then(
+    zero.image(path, SIDE, from).then(
       (url) => live && setLarge((had) => ({ ...had, [path]: url })),
       () => undefined
     );
     return () => {
       live = false;
     };
-  }, [path, device]);
+  }, [path, from]);
   const shown =
     large[path] ??
     zero.seen.get(`${SIDE} ${path}`) ??

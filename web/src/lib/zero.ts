@@ -203,6 +203,12 @@ export type BoardState =
   | "idle"
   | "offline";
 
+// Where a picture is read: the task whose words name it, and the machine it runs on (none: this one).
+export interface PictureSource {
+  device?: string | null;
+  session?: string;
+}
+
 export interface BoardRow {
   asks: Waiting[];
   at?: number | null;
@@ -3114,8 +3120,9 @@ class Zero {
 
   // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
   // Another Mac's (`device`, its key): fetched from that Mac.
-  // `session`: the task whose words name the picture, which zerod serves from anywhere (a file the agent saved in /tmp).
-  image(path: string, side: number, device?: string | null, session?: string) {
+  // `session`: the task whose words name the picture, as listed (another machine's with its suffix), which zerod
+  // serves from anywhere (a file the agent saved in /tmp).
+  image(path: string, side: number, { device, session }: PictureSource = {}) {
     const key = `${side} ${path}`;
     let got = this.pictures.get(key);
     if (got) {

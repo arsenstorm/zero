@@ -205,7 +205,7 @@ export function Composer({
       if (a.preview || !a.path || kindOf(a.file.type) !== "Image") {
         continue;
       }
-      zero.image(a.path, MESSAGE_SIDE).then(
+      zero.image(a.path, MESSAGE_SIDE, { session }).then(
         (preview) =>
           setFiles((all) =>
             all.map((b) =>
