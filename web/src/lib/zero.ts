@@ -2550,15 +2550,21 @@ class Zero {
       return this.set({ conversations: rest, ...without(this.truth, session) });
     }
     const held = this.truth.conversations[session];
-    // Uncounted since a new link (relinked): the read under way puts zerod's whole word in its place.
-    if (!held || held.seq === UNCOUNTED) {
+    if (!held) {
+      return;
+    }
+    // Uncounted since a new link (relinked): the read under way puts zerod's whole word in its place. One that read
+    // was refused (another machine's link not up yet after a restart) reads again now, or it would miss every change
+    // from here on: a message sent, never seen as recorded, would hold the box for good.
+    if (held.seq === UNCOUNTED) {
+      this.readAgain(session);
       return;
     }
     if (seq <= held.seq) {
       return;
     }
     if (seq !== held.seq + 1) {
-      this.recent(session);
+      this.readAgain(session);
       return;
     }
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
@@ -2707,6 +2713,19 @@ class Zero {
   }
 
   // A task opened: its latest items, and how many came before. Not kept for one left meanwhile, nor older than held.
+  // A conversation read again for a change it can't take: once at a time, however many changes come meanwhile; a
+  // refusal leaves it to the next change.
+  private readAgain(session: string) {
+    if (this.readingAgain.has(session)) {
+      return;
+    }
+    this.readingAgain.add(session);
+    this.recent(session)
+      .catch(() => undefined)
+      .finally(() => this.readingAgain.delete(session));
+  }
+  private readonly readingAgain = new Set<string>();
+
   async recent(session: string) {
     if (this.left(session) || !(await this.ready(session))) {
       return;

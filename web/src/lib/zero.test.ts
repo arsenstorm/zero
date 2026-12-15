@@ -1950,3 +1950,74 @@ test("a conversation's picture is asked for with its task and machine", async ()
   expect(await got).toBe("data:image/jpeg;base64,AAAA");
   zero.request = request;
 });
+
+test("a conversation not read again after a new link reads itself again on its next change, once", async () => {
+  // Relinked (zerod restarted), its read refused (another machine's link not up yet): it stays uncounted.
+  truth({
+    conversations: {
+      "t1@far": {
+        id: "t1@far",
+        provider: "claude",
+        cwd: "/",
+        items: [],
+        approvals: [],
+        status: "idle",
+        seq: -1,
+      },
+    },
+    newer: {},
+    sending: [],
+  });
+  const { request } = zero;
+  const sent = made();
+  let freed = false;
+  const sending = zero.send("t1@far", "hi", [], [], "web-9", {}, () => {
+    freed = true;
+  });
+  const event = (zero as unknown as { event: (m: unknown) => void }).event.bind(
+    zero
+  );
+  const change = (seq: number) =>
+    event({
+      event: "change",
+      session: "t1@far",
+      seq,
+      change: {
+        type: "item",
+        item: {
+          id: "u1",
+          status: "done",
+          kind: { type: "user", text: "hi", sent: "web-9" },
+        },
+      },
+    });
+  change(8);
+  change(9);
+  await tick();
+  const reads = sent.filter((s) => s.op === "recent");
+  expect(reads.map((r) => r.fields.session)).toEqual(["t1@far"]);
+  reads[0].resolve({
+    conversation: {
+      id: "t1@far",
+      provider: "claude",
+      cwd: "/",
+      items: [
+        {
+          id: "u1",
+          status: "done",
+          kind: { type: "user", text: "hi", sent: "web-9" },
+        },
+      ],
+      approvals: [],
+      status: "working",
+      seq: 9,
+    },
+  });
+  await tick();
+  expect(freed).toBe(true);
+  expect(zero.state.conversations["t1@far"].seq).toBe(9);
+  sent.find((s) => s.op === "send")?.resolve(null);
+  await sending;
+  zero.request = request;
+  truth({ conversations: {}, sending: [] });
+});
