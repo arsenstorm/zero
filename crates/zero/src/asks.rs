@@ -396,6 +396,10 @@ fn create(ask: Map<String, Value>, finish: impl Fn(&Value)) -> ! {
         std::process::exit(5)
     }
     let Some(id) = reply["id"].as_str().filter(|_| reply["op"] == "created") else { fail("zero: no reply from Zero.app") };
+    // zerod's hint (no words to the user this turn): on stderr, so `id=$(zero ask … --async)` keeps the id alone.
+    if let Some(hint) = reply["message"].as_str() {
+        eprintln!("{hint}")
+    }
     if is_async() {
         println!("{id}");
         std::process::exit(0)

@@ -415,3 +415,46 @@ async fn an_ask_links_to_a_heading_written_earlier_in_its_own_turn() {
     inbox.admit(&mut ask).expect("the heading is this turn's");
     assert_eq!(ask.about.map(|a| a.title), Some("Bench plan".into()));
 }
+
+/// An agent that asks the user without having written them a word this turn is told so with its ask: a hint, the ask
+/// made all the same (2026-12-15: the user asked through a card's "Something else", and saw only thinking and a card).
+#[tokio::test]
+async fn an_ask_with_no_words_to_the_user_this_turn_carries_a_hint() {
+    let w = world("links-unsaid");
+    let (id, seen, inbox) = asking(&w).await;
+    let card = inbox.create(question(&id, "Which bench?"), false);
+    inbox.answer(&card.id, 2, "what's on bench 5?");
+    seen.said("user", 2).await;
+    // Claude thinks its answer out and asks again: a thinking block and a tool call, no text.
+    let call = json!({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "zero ask \"Bench 3 or 5?\" --async"}});
+    let thinking = json!({"type": "thinking", "thinking": "Bench 5 runs the staging Redis."});
+    seen.say(json!({"type": "assistant", "message": {"id": "m2", "content": [thinking, call]}}));
+    until(&w.daemon, &id, |c| c.items.iter().any(|i| matches!(i.kind, ItemKind::Reasoning { .. }))).await;
+    let asked = inbox.create(question(&id, "Bench 3 or 5?"), false);
+    let hint = inbox.unsaid(&asked).expect("a hint");
+    assert!(hint.contains("nothing this turn") && hint.contains(&format!("[zero: asked {}]", asked.id)), "{hint}");
+    assert!(inbox.ask(&asked.id).is_some_and(|a| !a.state.is_final()), "asked all the same");
+
+    // A bare ending isn't words to the user.
+    let session = w.daemon.session(&id).unwrap();
+    session.change(said("a1", agent("[zero: asked k2m4p6]", true)));
+    assert!(inbox.unsaid(&inbox.create(question(&id, "Go?"), false)).is_some());
+    // Codex's commentary is: words the user reads above the card.
+    session.change(said("a2", agent("Bench 5 runs the staging Redis, so the migration would share it.", false)));
+    assert_eq!(inbox.unsaid(&inbox.create(question(&id, "Go?"), false)), None);
+    // A new message starts a new turn: the words before it were the last turn's.
+    session.change(said("u3", user("Go on")));
+    session.change(said("r1", ItemKind::Reasoning { text: "Picking bench 3.".into() }));
+    assert!(inbox.unsaid(&inbox.create(question(&id, "Go?"), false)).is_some());
+
+    // Only a question or choice that ends the turn on its card: an ask waited on, a run, an outside agent's, none.
+    let mut waited = question(&id, "Waited?");
+    waited.waits = None;
+    assert_eq!(inbox.unsaid(&inbox.create(waited, false)), None);
+    let mut run = question(&id, "Run a command");
+    (run.kind, run.command) = (AskKind::Run, Some("make".into()));
+    assert_eq!(inbox.unsaid(&inbox.create(run, false)), None);
+    let mut outside = question(&id, "Elsewhere?");
+    outside.agent = AgentIdentity { name: "terminal-agent".into(), host: "mac".into(), ..Default::default() };
+    assert_eq!(inbox.unsaid(&inbox.create(outside, false)), None);
+}

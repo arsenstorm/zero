@@ -226,7 +226,11 @@ where
                 }
                 Ok(made) => {
                     let id = made["id"].as_str().unwrap_or_default();
-                    json!({"content": [{"type": "text", "text": format!("Asked as {id}. End your turn with [zero: asked {id}]; the answer comes to you as a message.")}], "isError": false})
+                    let mut text = format!("Asked as {id}. End your turn with [zero: asked {id}]; the answer comes to you as a message.");
+                    if let Some(hint) = made["hint"].as_str() {
+                        text = format!("{text} {hint}")
+                    }
+                    json!({"content": [{"type": "text", "text": text}], "isError": false})
                 }
                 Err(why) => json!({"content": [{"type": "text", "text": why}], "isError": true}),
             }

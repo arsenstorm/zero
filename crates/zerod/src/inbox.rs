@@ -577,6 +577,20 @@ impl Inbox {
         Ok(())
     }
 
+    /// A hint for an agent whose question or choice ends its turn on the card with no words of its own to the user since
+    /// the turn's message: they'd see its thinking and the card alone. A hint, never a refusal: the ask is made. None
+    /// when Zero can't read the task's conversation.
+    pub fn unsaid(&self, ask: &Ask) -> Option<String> {
+        if !matches!(ask.kind, AskKind::Question | AskKind::Choice) || ask.waits != Some(false) {
+            return None;
+        }
+        let session = (ask.agent.runtime.as_deref() == Some("zerod")).then_some(ask.agent.reference.as_deref()).flatten()?;
+        let items = self.conversations.get()?(session, false)?;
+        crate::about::automatic(&items).is_none().then(|| {
+            format!("You wrote the user nothing this turn: put your answer in your final message, above [zero: asked {}].", ask.id)
+        })
+    }
+
     /// What an ask from a zerod task is about (about.rs): the heading or item it names, else its agent's words just
     /// before it. Err when what it names isn't there, for the agent to fix; `create` then takes the words before it.
     pub fn about(&self, ask: &mut Ask) -> Result<(), String> {

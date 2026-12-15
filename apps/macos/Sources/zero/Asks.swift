@@ -99,6 +99,8 @@ func reason(_ ask: Ask) -> String? {
     // Its own exit code: nothing was answered, approved or run.
     if reply.op == "passed" { print(reply.message ?? "Zero gave this to your lead."); exit(5) }
     guard reply.op == "created", let id = reply.id else { fail("zero: no reply from Zero.app") }
+    // zerod's hint (no words to the user this turn): on stderr, so `id=$(zero ask … --async)` keeps the id alone.
+    if let hint = reply.message { stderr(hint) }
     if async { print(id); exit(0) }
     stderr("zero: waiting on ask \(id)")
     follow(socket, id: id, finish: finish)

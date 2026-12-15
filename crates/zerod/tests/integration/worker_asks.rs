@@ -276,3 +276,31 @@ async fn a_workers_zero_ask_tool_goes_to_its_lead() {
     eventually("the lead given both", || heard(&w, &w.lead, "Which?") && heard(&w, &w.lead, "make bench")).await;
     assert_eq!(cards(&w, &w.worker), 0);
 }
+
+/// A lead's own ask, with no words to the user this turn: its card, and a hint for the agent, from `zero ask --async`
+/// and the zero_ask tool alike (ask_links.rs has the cases).
+#[tokio::test]
+async fn an_ask_with_no_words_this_turn_is_made_with_a_hint() {
+    let w = world("unsaid-hint").await;
+    zerod::server::link_asks(&w.zerod.daemon, &w.zerod.inbox);
+    let answer = said(&w, &w.lead, json!({"op": "create", "ask": ask("choice", "Bench 3 or 5?", &["3", "5"]), "wait": false})).await;
+    assert_eq!(answer["op"], "created", "{answer}");
+    let id = answer["id"].as_str().unwrap();
+    assert!(answer["message"].as_str().is_some_and(|m| m.contains(&format!("[zero: asked {id}]"))), "{answer}");
+    assert_eq!(cards(&w, &w.lead), 1, "a hint, never a refusal");
+
+    let agents = w.home.join("agents.sock");
+    let mut zerod = w.zerod.clone();
+    zerod.peers = Arc::new(|_| false);
+    tokio::spawn(zerod::server::serve_agents(zerod, agents.clone()));
+    while UnixStream::connect(&agents).await.is_err() {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let lead = w.lead.clone();
+    w.zerod.daemon.set_inside(Arc::new(move |_, session| session == lead));
+    let args = json!({"op": "agentAsk", "args": {"tool": "ask", "question": "Bench 3 or 5?", "options": ["3", "5"]}});
+    let asked = crate::tunnel::call(&agents, args).await.unwrap();
+    let id = asked["id"].as_str().unwrap();
+    assert!(asked["hint"].as_str().is_some_and(|m| m.contains(&format!("[zero: asked {id}]"))), "{asked}");
+    assert_eq!(cards(&w, &w.lead), 2);
+}

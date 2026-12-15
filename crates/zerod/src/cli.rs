@@ -156,7 +156,9 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             // Listening starts before the ask exists, so not even an instant answer slips past.
             let events = inbox.subscribe();
             let ask = inbox.create_reviewed(incoming, review);
-            if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), ..Default::default() }).await || !waits {
+            // A hook's ask is the CLI's own picker, not the agent's words to make.
+            let message = if hook { None } else { inbox.unsaid(&ask) };
+            if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), message, ..Default::default() }).await || !waits {
                 return;
             }
             park(&inbox, events, &ask.id, out, lines).await;

@@ -143,7 +143,7 @@ async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         return Ok(json!({"passed": told}));
     }
     let made = if ask.mcp.is_some() { zerod.inbox.create_mcp(ask) } else { zerod.inbox.create_reviewed(ask, review) };
-    Ok(json!({"id": made.id}))
+    Ok(json!({"id": made.id, "hint": zerod.inbox.unsaid(&made)}))
 }
 
 /// The ask a zero_ tool makes: `ask` a question or choice, `run` a command, `note` an update.

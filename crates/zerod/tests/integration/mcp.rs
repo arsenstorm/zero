@@ -177,3 +177,14 @@ async fn agents_without_a_shell_read_slack_and_linear_through_zeros_tools() {
     let answer = respond(&refused, |_, _| async { Err("Asked the user (ask abc123)".to_string()) }).await.unwrap();
     assert_eq!(answer["result"]["isError"], true);
 }
+
+/// zerod's hint on an ask (Inbox::unsaid) reaches the agent under the ending it's told to use.
+#[tokio::test]
+async fn an_asks_hint_comes_back_with_it() {
+    let hint = "You wrote the user nothing this turn: put your answer in your final message, above [zero: asked a1].";
+    let message =
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "zero_ask", "arguments": {"question": "Which?"}}});
+    let asked = respond(&message, |_, _| async move { Ok(json!({"id": "a1", "hint": hint})) }).await.unwrap();
+    let text = asked["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("Asked as a1.") && text.ends_with(hint), "{text}");
+}
