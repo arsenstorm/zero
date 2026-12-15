@@ -2021,3 +2021,63 @@ test("a conversation not read again after a new link reads itself again on its n
   zero.request = request;
   truth({ conversations: {}, sending: [] });
 });
+
+test("a message sent while the page holds a window of the chat: its end is read, the box is free", async () => {
+  // Scrolled far up (or a jump): held as a window, 5 items below it.
+  truth({
+    conversations: {
+      s7: {
+        id: "s7",
+        provider: "claude",
+        cwd: "/",
+        items: [
+          { id: "old", status: "done", kind: { type: "user", text: "x" } },
+        ],
+        approvals: [],
+        status: "idle",
+        seq: 4,
+      },
+    },
+    newer: { s7: 5 },
+    sending: [],
+  });
+  const { request } = zero;
+  const sent = made();
+  let freed = false;
+  const sending = zero.send("s7", "hi", [], [], "web-7", {}, () => {
+    freed = true;
+  });
+  const echo = {
+    id: "u7",
+    status: "done",
+    kind: { type: "user", text: "hi", sent: "web-7" },
+  };
+  (zero as unknown as { event: (m: unknown) => void }).event({
+    event: "change",
+    session: "s7",
+    seq: 5,
+    change: { type: "item", item: echo },
+  });
+  await tick();
+  const read = sent.find((s) => s.op === "recent");
+  expect(read?.fields.session).toBe("s7");
+  read?.resolve({
+    conversation: {
+      id: "s7",
+      provider: "claude",
+      cwd: "/",
+      items: [echo],
+      approvals: [],
+      status: "working",
+      seq: 5,
+    },
+  });
+  await tick();
+  expect(freed).toBe(true);
+  expect(zero.state.newer.s7).toBe(0);
+  expect(zero.state.sending).toEqual([]);
+  sent.find((s) => s.op === "send")?.resolve(null);
+  await sending;
+  zero.request = request;
+  truth({ conversations: {}, newer: {}, sending: [] });
+});

@@ -2314,9 +2314,10 @@ class Zero {
           ? undefined
           : this.fresh(message.conversation, message.earlier ?? 0);
       case "change":
-        return message.change.type !== "archived" && this.left(message.session)
-          ? undefined
-          : this.change(message.session, message.seq, message.change);
+        if (message.change.type !== "archived" && this.left(message.session)) {
+          return untaken(message.session, message.seq, null, "not open here");
+        }
+        return this.change(message.session, message.seq, message.change);
       case "summary":
         return this.summarized(message.conversation);
       case "asks": {
@@ -2551,19 +2552,21 @@ class Zero {
     }
     const held = this.truth.conversations[session];
     if (!held) {
-      return;
+      return untaken(session, seq, null, "not held");
     }
     // Uncounted since a new link (relinked): the read under way puts zerod's whole word in its place. One that read
     // was refused (another machine's link not up yet after a restart) reads again now, or it would miss every change
     // from here on: a message sent, never seen as recorded, would hold the box for good.
     if (held.seq === UNCOUNTED) {
+      untaken(session, seq, held.seq, "uncounted since a new link: read again");
       this.readAgain(session);
       return;
     }
     if (seq <= held.seq) {
-      return;
+      return untaken(session, seq, held.seq, "older than what's held");
     }
     if (seq !== held.seq + 1) {
+      untaken(session, seq, held.seq, "a gap: read again");
       this.readAgain(session);
       return;
     }
@@ -2576,12 +2579,23 @@ class Zero {
       this.toLatest(session);
       return;
     }
-    // Held as a window: an item past it isn't drawn; it counts as one more below.
+    // Held as a window: an item past it isn't drawn; it counts as one more below. But a message sent from this page:
+    // its end is read, so the message shows where it was sent and its box is free.
     if (
       this.truth.newer[session] &&
       change.type === "item" &&
       !held.items.some((i) => i.id === change.item.id)
     ) {
+      const { kind } = change.item;
+      if (
+        kind.type === "user" &&
+        this.truth.sending.some((s) => s.id === kind.sent)
+      ) {
+        untaken(session, seq, held.seq, "past the window: its end read");
+        this.toLatest(session).catch(() => this.readAgain(session));
+        return;
+      }
+      untaken(session, seq, held.seq, "past the window: counted below");
       return this.set({
         conversations: {
           ...this.truth.conversations,
@@ -4032,6 +4046,13 @@ const RECENT = 40;
 // A conversation held across a new link (relinked): no count zerod's answers or changes are compared with. A new
 // task's drawing has its own, -2.
 const UNCOUNTED = -1;
+// A change not drawn as it came, and why: in the console, to read after the fact (which task, its seq, the page's).
+const untaken = (
+  session: string,
+  seq: number,
+  held: number | null,
+  why: string
+) => console.info("zero: change not taken", { session, seq, held, why });
 // The last change streamed in, across every conversation (Conversation `step`).
 let stepped = 0;
 // The tasks left lately whose newest page stays, for a page drawn at once when opened again (40 items each).
