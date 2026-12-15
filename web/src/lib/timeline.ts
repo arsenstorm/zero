@@ -1222,31 +1222,21 @@ function followedGroup(words: string): Followed {
 export const carryOns = (provider: string, can: string[]) =>
   ["claude", "codex"].filter((p) => p !== provider && can.includes(p));
 
-// The height the page holds (its min-height, 0 for none) after what's docked over its end changed height (`was` to
-// `now`, px). `held`: what it holds already; `natural`: its own height now, the new room in it. A card leaving or
-// shrinking while the page is at its end: the page stays as tall as it was, so the words keep their place. One coming
-// or growing fills what's held first, so they don't move up either; once the page outgrows it, nothing is held.
-export function heldHeight(
-  held: number,
-  natural: number,
-  was: number,
-  now: number,
-  pinned: boolean
-) {
-  const before = Math.max(held, natural + (was - now));
-  const next = now < was && pinned ? before : held;
-  return next > natural ? next : 0;
-}
-
 // While a turn is live and the page is at its end, the page never gets shorter: its lines while live (a step's line,
 // "Thinking…") are taller than what they become, and the words above would come back down for a few frames. The
-// height to hold: the tallest it reached. Kept after the turn (room the next rows fill), until it is given back.
+// height to hold: the tallest it reached; scrolled up, what it held. Let go once the turn is over (0), so what folded
+// at its end (its steps under "Worked for") leaves no blank page under the answer.
 export const liveFloor = (
   floor: number,
   height: number,
   live: boolean,
   pinned: boolean
-) => (live && pinned ? Math.max(floor, height) : floor);
+) => {
+  if (!live) {
+    return 0;
+  }
+  return pinned ? Math.max(floor, height) : floor;
+};
 
 // A conversation's page holds a window of it (the rest read again as it scrolls there): past `most` turns held, only
 // `keep` are kept, the newest (`end`) or the oldest, whole turns from a message of anyone's. Few messages but past

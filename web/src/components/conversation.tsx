@@ -61,7 +61,6 @@ import {
   followed as followedEvents,
   givenRows,
   health,
-  heldHeight,
   isAdvisor,
   labelled,
   lasted,
@@ -448,7 +447,7 @@ export function Conversation({
         kept.current.row.getBoundingClientRect().top - kept.current.top
       );
     } else if (pinned.current && !later) {
-      el.scrollTop = el.scrollHeight;
+      toBottom(el);
     }
   });
 
@@ -474,6 +473,7 @@ export function Conversation({
     // view off the end: it's given back, and the end stays in view (the layout effect below).
     if (pinned.current && !later) {
       floor.current = 0;
+      lifted.current = 0;
       page.current?.style.removeProperty("min-height");
     } else if (end) {
       hold();
@@ -621,8 +621,11 @@ export function Conversation({
   told.current = onBelow;
   const room = useRef<number>(0);
   const floor = useRef<number>(0);
+  // The room a message just sent took to reach the top (its min-height), kept as the turn's floor is let go.
+  const lifted = useRef<number>(0);
   const giveBack = useCallback(() => {
     floor.current = 0;
+    lifted.current = 0;
     room.current = 0;
     if (page.current) {
       page.current.style.minHeight = "";
@@ -659,11 +662,9 @@ export function Conversation({
       was = el.clientHeight;
       win = innerHeight;
       if (pinned.current) {
-        el.scrollTop = el.scrollHeight;
+        toBottom(el);
       }
-      told.current?.(
-        Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight)
-      );
+      told.current?.(belowOf(el));
     });
     keep.observe(el);
     return () => keep.disconnect();
@@ -720,7 +721,7 @@ export function Conversation({
       return;
     }
     if (!place) {
-      el.scrollTop = el.scrollHeight;
+      toBottom(el);
       return;
     }
     wanted.current = place;
@@ -734,7 +735,7 @@ export function Conversation({
     let open = true;
     const { earlier: before, newer: after } = zero.state;
     if (!putBack()) {
-      el.scrollTop = el.scrollHeight;
+      toBottom(el);
       // Gone to an item by the address (an ask's About): that wins.
       if (
         (before[conversation.id] || after[conversation.id]) &&
@@ -750,7 +751,7 @@ export function Conversation({
           .then(() => {
             if (open && !putBack()) {
               handMoved();
-              el.scrollTop = el.scrollHeight;
+              toBottom(el);
             }
             el.style.visibility = "";
           });
@@ -782,15 +783,12 @@ export function Conversation({
         nudge(el, was.row.getBoundingClientRect().top - was.top);
       } else if (pinned.current && !lifting.current && !windowed.current) {
         // At its end as an answer is read out (its own view grows, not the page's): the end kept in view.
-        el.scrollTop = el.scrollHeight;
+        toBottom(el);
       }
       mark();
       // The page shorter with no scroll (a group closed at the top, and it fits): no way down left to show.
       if (!lifting.current) {
-        setAway(
-          el.scrollHeight - el.scrollTop - el.clientHeight > 200 ||
-            windowed.current > 0
-        );
+        setAway(belowOf(el) > 200 || windowed.current > 0);
       }
     });
     watch.observe(at);
@@ -814,10 +812,16 @@ export function Conversation({
       return;
     }
     floor.current = next;
-    at.style.minHeight = `${next}px`;
-    // Given back once scrolled away from the end, as held room is.
-    room.current = Math.max(room.current, 40);
-    el.scrollTop = el.scrollHeight;
+    // The turn over: back to its own height, or the room a message sent took.
+    const least = Math.max(next, lifted.current);
+    at.style.minHeight = least ? `${least}px` : "";
+    if (next) {
+      // Given back once scrolled away from the end, as held room is.
+      room.current = Math.max(room.current, 40);
+    }
+    if (pinned.current) {
+      toBottom(el);
+    }
   });
   // A message just sent goes to the top of the page as it shows, 52 px under it, in one slide (the Mac's placeLift):
   // the page takes the room for that under it, which the answer then fills; scrolled away, the room is given back.
@@ -850,11 +854,13 @@ export function Conversation({
       message.getBoundingClientRect().top -
       el.getBoundingClientRect().top -
       under;
-    // As tall as the scroll needs to bring it there: a page shorter than the view has no end to scroll to.
-    const short = topEdge + el.clientHeight - page.current.offsetHeight;
+    // As tall as the scroll needs to bring it there, the composer's room under the page counted: the page's end is
+    // then the message at the top, never a blank view past it.
+    const short = topEdge - bottomOf(el);
     if (short > 0) {
       room.current += short;
-      page.current.style.minHeight = `${topEdge + el.clientHeight}px`;
+      lifted.current = page.current.offsetHeight + short;
+      page.current.style.minHeight = `${lifted.current}px`;
     }
     const still = reducedMotion();
     // Until the slide is over (or 1.5 s, where the browser doesn't say).
@@ -872,30 +878,23 @@ export function Conversation({
     pinned.current = false;
     el.scrollTo({ top: topEdge, behavior: still ? "auto" : "smooth" });
   }, [sent]);
-  // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
-  // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
+  // A docked card coming or going (its `endRoom`, the page's padding under its end): at the end, the end stays in
+  // view, so a card gone leaves no blank room where it was.
   const hadRoom = useRef(endRoom);
   useLayoutEffect(() => {
     const was = hadRoom.current;
     hadRoom.current = endRoom;
     const el = scroller.current;
-    if (!(page.current && el) || was === endRoom) {
+    if (!el || was === endRoom) {
       return;
     }
-    const at = page.current;
-    const min = Number.parseFloat(at.style.minHeight) || 0;
-    at.style.minHeight = "";
-    const natural = at.offsetHeight;
-    const holding = heldHeight(min, natural, was, endRoom, pinned.current);
-    at.style.minHeight = holding ? `${holding}px` : "";
-    room.current = holding ? holding - natural : 0;
     if (pinned.current) {
-      el.scrollTop = el.scrollHeight;
+      toBottom(el);
     } else if (wanted.current) {
       putBack();
     }
     // The room changed how far the end is with no scroll: told, so a docked card folds as a scroll there would have.
-    onBelow?.(Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight));
+    onBelow?.(belowOf(el));
   }, [endRoom, putBack, onBelow]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
@@ -935,7 +934,7 @@ export function Conversation({
   const scrolled = useCallback(
     (e: UIEvent<HTMLDivElement>) => {
       const el = e.currentTarget;
-      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      const below = belowOf(el);
       // A place still wanted isn't the end, however near it the page's foot cuts it for now.
       pinned.current = below < 40 && !later && !wanted.current;
       mark();
@@ -945,7 +944,7 @@ export function Conversation({
           pinned.current ? null : placeIn(el, page.current?.children ?? [])
         );
       }
-      onBelow?.(Math.max(0, below));
+      onBelow?.(below);
       // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
       if (lifting.current) {
         return;
@@ -970,7 +969,7 @@ export function Conversation({
     }
     pinned.current = true;
     el.scrollTo({
-      top: el.scrollHeight,
+      top: bottomOf(el),
       behavior: later || reducedMotion() ? "auto" : "smooth",
     });
   }, [fromAsk, later, session]);
@@ -2362,6 +2361,16 @@ function Picture({
     </button>
   );
 }
+
+// The composer grown past its resting height (more lines typed) floats over the page's end rather than moving it: the
+// end the page keeps in view, and reads as the end, is above that growth (t.$id.tsx's useFootRoom sets it).
+export const composerGrowth = { px: 0 };
+const bottomOf = (el: HTMLElement) =>
+  el.scrollHeight - el.clientHeight - composerGrowth.px;
+function toBottom(el: HTMLElement) {
+  el.scrollTop = bottomOf(el);
+}
+const belowOf = (el: HTMLElement) => Math.max(0, bottomOf(el) - el.scrollTop);
 
 // The page's scroll moved by `by` px to keep what's read in place; never written for no move, as any write cancels a
 // smooth scroll under way (a message's slide to the top, the way down, the rail's jump).

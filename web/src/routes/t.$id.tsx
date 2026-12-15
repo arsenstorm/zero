@@ -17,7 +17,11 @@ import {
 import { AskCard } from "../components/ask-card";
 import { BrowserStrip } from "../components/browser-strip";
 import { Composer } from "../components/composer";
-import { Conversation, type Rewinds } from "../components/conversation";
+import {
+  Conversation,
+  composerGrowth,
+  type Rewinds,
+} from "../components/conversation";
 import { EmptyState, emptyAction } from "../components/empty-state";
 import { InTerminal } from "../components/in-terminal";
 import { IssueStrip, useCrowded } from "../components/issue-strip";
@@ -1577,12 +1581,26 @@ function useFootRoom(
       return;
     }
     const tell = () => {
+      // Read each time: a task's composer is its own, made anew as another task opens.
+      const box = el.querySelector("textarea");
       lastFoot = el.offsetHeight;
       at.style.setProperty("--foot", `${lastFoot}px`);
+      // Its words past two lines: room it covers the page's end with, the end kept in view above it unmoved.
+      composerGrowth.px = box
+        ? Math.max(
+            0,
+            box.offsetHeight -
+              (Number.parseFloat(getComputedStyle(box).minHeight) ||
+                box.offsetHeight)
+          )
+        : 0;
     };
     tell();
     const seen = new ResizeObserver(tell);
     seen.observe(el);
-    return () => seen.disconnect();
+    return () => {
+      seen.disconnect();
+      composerGrowth.px = 0;
+    };
   }, [page, foot, shown]);
 }

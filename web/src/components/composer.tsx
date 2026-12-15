@@ -280,8 +280,8 @@ export function Composer({
   const card = useRef<HTMLFormElement | null>(null);
   const picks = useRef<HTMLDivElement | null>(null);
   const [cut, setCut] = useState<Cut>("none");
-  // More words above or below what the box shows.
-  const [edges, setEdges] = useState<Cut>("none");
+  // More words above what the box shows.
+  const [above, setAbove] = useState(false);
   // As the row or what's in it changes size (a longer model name, a turned phone), and as picks come or go.
   useEffect(() => {
     const row = picks.current;
@@ -410,11 +410,14 @@ export function Composer({
       return;
     }
     fitTo.current = el.value;
+    const was = el.scrollTop;
     holder.style.minHeight = `${holder.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
     holder.style.minHeight = "";
-    setEdges(edgesOf(el));
+    // Measuring scrolls the box back up: typing at the end, the line typed stays in view at its foot.
+    el.scrollTop = el.selectionEnd === el.value.length ? el.scrollHeight : was;
+    setAbove(el.scrollTop > 1);
   });
 
   async function stop() {
@@ -639,7 +642,8 @@ export function Composer({
     [attach]
   );
   const scrolled = useCallback(
-    (e: UIEvent<HTMLTextAreaElement>) => setEdges(edgesOf(e.currentTarget)),
+    (e: UIEvent<HTMLTextAreaElement>) =>
+      setAbove(e.currentTarget.scrollTop > 1),
     []
   );
   const selected = useCallback(
@@ -685,8 +689,8 @@ export function Composer({
           aria-expanded={suggesting}
           aria-label={label}
           autoFocus={autoFocus && !touch}
-          // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
-          className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
+          // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at the top (14 px, as the Mac's) with more above; never at its foot, where the line typed is.
+          className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${fadeAbove(above)}`}
           disabled={disabled}
           id={fieldId}
           onBlur={blur}
@@ -974,18 +978,9 @@ function cutOf(row: HTMLElement): Cut {
   const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
   return cutAt(start, end);
 }
-// The same for the words' box, top and bottom: 14 px, as the Mac's.
-const edgesOf = (el: HTMLElement): Cut => {
-  const start = el.scrollTop > 1;
-  const end = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-  return cutAt(start, end);
-};
-const edgeFades: Record<Cut, string> = {
-  none: "",
-  start: "[mask-image:linear-gradient(to_bottom,transparent,black_14px)]",
-  end: "[mask-image:linear-gradient(to_top,transparent,black_14px)]",
-  both: "[mask-image:linear-gradient(to_bottom,transparent,black_14px,black_calc(100%-14px),transparent)]",
-};
+// The words' box with more above what it shows: faded at its top, 14 px, as the Mac's.
+const fadeAbove = (on: boolean) =>
+  on ? "[mask-image:linear-gradient(to_bottom,transparent,black_14px)]" : "";
 const fades: Record<Cut, string> = {
   none: "",
   start: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px)]",

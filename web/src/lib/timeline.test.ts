@@ -557,18 +557,8 @@ test("Continue with … is offered only for another agent this machine can start
   expect(carryOns("claude", [])).toEqual([]);
 });
 
-test("the room a docked card leaves is held, and taken back first by the next one", async () => {
-  const { heldHeight } = await import("./timeline");
-  // Answered: the page (1000 with the card's 120) stays 1000. Scrolled up, nothing to hold.
-  expect(heldHeight(0, 880, 120, 0, true)).toBe(1000);
-  expect(heldHeight(0, 880, 120, 0, false)).toBe(0);
-  // Paging to a shorter card, then a taller one: held, still held, then outgrown.
-  expect(heldHeight(0, 918, 200, 118, true)).toBe(1000);
-  expect(heldHeight(1000, 960, 118, 160, true)).toBe(1000);
-  expect(heldHeight(1000, 1060, 160, 260, true)).toBe(0);
-  // A run ended, then the next ask answered: held once, not added twice.
-  expect(heldHeight(1000, 800, 118, 0, true)).toBe(1000);
-  // Live and at its end, the page only grows: a step's line gone (1190 after 1240) holds 1240; scrolled up or over, as it was.
+test("a live turn's page only grows at its end, and lets go once the turn is over", async () => {
+  // A step's line gone (1190 after 1240) holds 1240; scrolled up, as it was; the turn over, nothing held.
   const { liveFloor } = await import("./timeline");
   expect(
     [1200, 1240, 1190, 1260].reduce(
@@ -578,9 +568,8 @@ test("the room a docked card leaves is held, and taken back first by the next on
   ).toBe(1260);
   expect(liveFloor(1240, 1190, true, true)).toBe(1240);
   expect(liveFloor(0, 1190, true, false)).toBe(0);
-  expect(liveFloor(1240, 1100, false, true)).toBe(1240);
-  // An answer grew under it meanwhile, past what was held: the taller of the two.
-  expect(heldHeight(1000, 1010, 118, 0, true)).toBe(1128);
+  expect(liveFloor(1240, 1100, true, false)).toBe(1240);
+  expect(liveFloor(1240, 1100, false, true)).toBe(0);
 });
 
 test("a window keeps whole turns: the newest at the end, the oldest reading up, and nothing while few", async () => {
