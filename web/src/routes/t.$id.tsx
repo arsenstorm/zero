@@ -159,7 +159,6 @@ function TaskPage() {
       admit(a.id)
   );
   const approvals = given.filter((p) => admit(p.id));
-  const answering = useAnswering(id);
   const mine = sending.filter((s) => s.session === id);
   const rows = useZero((s) => s.rows);
   const queuing = useZero((s) => s.queuing);
@@ -500,7 +499,7 @@ function TaskPage() {
   );
   const shows = showsConversation(conversation, away, !!missing);
   // A strip of queued messages, held ones or Resume over the box: the ask card narrows above it.
-  const stripped = queued.length > 0 || answering.length > 0 || held || paused;
+  const stripped = queued.length > 0 || held || paused;
   const following = (row ?? member)?.next;
   const page = useRef<HTMLDivElement>(null);
   useFootRoom(page, foot, !missing || away);
@@ -606,7 +605,6 @@ function TaskPage() {
               />
               <Leaving shown={stripped}>
                 <QueueStrip
-                  answers={answering}
                   edit={edit}
                   held={held}
                   next={next}
@@ -884,24 +882,6 @@ function crumbsFor(
 
 // A task's latest items read once connected. A refusal counts for the task it was asked for, never for the one opened
 // since. `unanswered`: its read never answered while the link still does: the skeleton stays, with Try again over it.
-// Answers picked here, on their way to the agent until Zero's message about them is on the page (lib/answers.ts).
-function useAnswering(id: string) {
-  const answers = useZero((s) => s.answers);
-  const asks = useZero((s) => s.asks);
-  return useMemo(
-    () =>
-      answers.length
-        ? asks.filter(
-            (a) =>
-              answers.includes(a.id) &&
-              askTask(a) === id &&
-              a.state !== "waiting"
-          )
-        : [],
-    [answers, asks, id]
-  );
-}
-
 function useConversationRead(id: string, status: string, held: boolean) {
   const [gone, setGone] = useState<Kept<string>>(null);
   const [late, setLate] = useState<Kept<boolean>>(null);
