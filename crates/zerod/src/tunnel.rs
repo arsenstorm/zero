@@ -1506,10 +1506,11 @@ async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: 
             tokio::spawn(async move { zerod.integrations.tunnel.ask_app(event).await });
             Ok(Value::Null)
         }
-        // A phone's for a file on another Mac (`device`): asked there, at the phone's level.
+        // A phone's or a browser's for a file on another machine (`device`): asked there, at its level. Never a Mac's
+        // link: nothing goes on from it.
         Some(level)
             if level >= needs
-                && kind == Kind::Phone
+                && kind != Kind::Mac
                 && let Some(device) = crate::federation::target(zerod, &request) =>
         {
             // That an agent asked is zerod's word alone: a phone's line never says it.

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use zerod::images::base64;
-use zerod::model::{Change, Provider, Status};
+use zerod::model::{Change, Item, ItemKind, ItemStatus, Provider, Status};
 use zerod::noise::Key;
 
 pub(crate) struct Mac {
@@ -552,6 +552,34 @@ async fn a_file_sent_up_to_a_reaches_bs_task_with_the_message() {
         assert!(zerod::device_ops::uploaded(&b.zerod, path), "kept on B: {path}");
         assert_eq!(&std::fs::read(path).unwrap(), bytes);
     }
+}
+
+/// A page of A's (the local page, or the console through it) reads a picture B's task named, as Zero.app does.
+#[tokio::test]
+async fn a_page_on_a_shows_a_picture_bs_task_named() {
+    let (a, b, _plug, id, theirs) = steered("federation-45").await;
+    // Outside both Zero folders (here one temporary folder holds both), as a screenshot in /tmp is: only B's task's
+    // words make it readable, on B.
+    let shots = std::path::PathBuf::from(format!("/tmp/zero-test-shots-{}", std::process::id()));
+    std::fs::create_dir_all(&shots).unwrap();
+    let file = shots.join("shot.png");
+    std::fs::write(&file, crate::device_ops::bmp(300, 200)).unwrap();
+    let said = format!("Here it is: ![shot]({})", file.display());
+    let item = Item {
+        at: None,
+        id: "a-shot".into(),
+        turn: None,
+        kind: ItemKind::Agent { text: said, final_answer: true },
+        status: ItemStatus::Done,
+    };
+    b.zerod.daemon.session(&id).unwrap().change(Change::Item { item });
+    let port = crate::standalone::web_on(&a.zerod, &a.home).await;
+    let mut page = crate::standalone::paired(port).await;
+    let asked = json!({"device": b.short(), "path": file, "session": theirs, "side": 40});
+    let picture = page.call("image", asked).await;
+    let jpeg = zerod::images::unbase64(picture["result"].as_str().unwrap_or_else(|| panic!("{picture}"))).unwrap();
+    assert_eq!(&jpeg[..2], [0xff, 0xd8], "a JPEG, made on B");
+    let _ = std::fs::remove_dir_all(&shots);
 }
 
 #[cfg(target_os = "macos")]

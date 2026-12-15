@@ -237,6 +237,12 @@ async fn served_as(
         mesh: Default::default(),
         terminals: Default::default(),
     };
+    let port = web_on(&zerod, &home).await;
+    (port, zerod)
+}
+
+/// zerod's page served for `zerod`, its files in `home`: the port, its code 123456 for a minute.
+pub(crate) async fn web_on(zerod: &zerod::server::Zerod, home: &std::path::Path) -> u16 {
     let ui = home.join("ui");
     std::fs::create_dir_all(ui.join("assets")).unwrap();
     std::fs::write(ui.join("index.html"), "<p>Zero</p>").unwrap();
@@ -248,7 +254,7 @@ async fn served_as(
     let again = zerod::web::again(&home.join("zerod.sock"), Some(&home.join("code")));
     let web = zerod::web::Web { zerod: zerod.clone(), files: zerod::web::Files::Folder(ui), admit, again };
     tokio::spawn(zerod::web::serve(listener, Arc::new(web)));
-    (port, zerod)
+    port
 }
 
 /// One HTTP request, its status and body.

@@ -652,6 +652,16 @@ async fn answer_device_op(zerod: &crate::server::Zerod, key: &str, request: Valu
         Some(level) if level >= needs && level != crate::devices::Level::Never && op == "pushToken" => {
             crate::tunnel::push_token(zerod, key, &request)
         }
+        // A file on another machine (`device`): asked there, at this browser's level, as a phone's is.
+        Some(level)
+            if level >= needs
+                && level != crate::devices::Level::Never
+                && let Some(device) = crate::federation::target(zerod, &request) =>
+        {
+            let mut request = request.clone();
+            crate::federation::mark_agent(&mut request, false);
+            crate::federation::forward(zerod, &device, request, level).await
+        }
         // Its uploads kept by its own key: the point's bytes, as a phone's by its key's.
         Some(level) if level >= needs && level != crate::devices::Level::Never => {
             let device = key.strip_prefix("web-").unwrap_or(key);
