@@ -188,3 +188,81 @@ async fn an_asks_hint_comes_back_with_it() {
     let text = asked["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.starts_with("Asked as a1.") && text.ends_with(hint), "{text}");
 }
+
+fn pad_tool(id: u64, name: &str, arguments: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+}
+
+#[tokio::test]
+async fn an_agents_pad_made_at_the_top_is_made_and_told_the_folders_to_move_it_to() {
+    let pads = Pads::open(&temp_dir("mcp-top"));
+    for folder in ["Acme/Plans", "Acme/Reviews/2026", "Garden"] {
+        pads.make_folder(folder).unwrap();
+    }
+    let made = ask(&pads, pad_tool(1, "scratchpad_create", json!({"title": "Loose", "content": "# Loose"}))).await.unwrap();
+    assert_eq!(made["result"]["isError"], false, "{made}");
+    let pad: Value = serde_json::from_str(made["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(pad["folder"], "", "made where it was asked for");
+    assert!(pad.get("hint").is_none(), "the pad alone in the first block: {pad}");
+    let hint = made["result"]["content"][1]["text"].as_str().unwrap();
+    assert!(hint.contains("Acme, Acme/Plans, Acme/Reviews, Garden"), "the top two levels: {hint}");
+    assert!(!hint.contains("2026"), "not the third: {hint}");
+    assert!(hint.contains("scratchpad_move") && hint.contains("Tasks/<issue>"), "{hint}");
+    let filed = ask(&pads, pad_tool(2, "scratchpad_create", json!({"title": "Filed", "folder": "Acme/Plans"}))).await.unwrap();
+    assert_eq!(filed["result"]["content"].as_array().unwrap().len(), 1, "a filed pad gets no hint: {filed}");
+}
+
+#[tokio::test]
+async fn an_agents_new_top_folder_close_to_one_there_is_refused_with_its_name() {
+    let pads = Pads::open(&temp_dir("mcp-close"));
+    for folder in ["Northwind Traders", "Delegate", "Plans", "Security", "Verify", "Work", "Zero"] {
+        pads.make_folder(folder).unwrap();
+    }
+    let loose = pads.create("Loose", "", "").unwrap();
+    let refused = [
+        ("scratchpad_folder", json!({"folder": "NT"}), "Northwind Traders"),
+        ("scratchpad_folder", json!({"folder": "N.T."}), "Northwind Traders"),
+        ("scratchpad_create", json!({"title": "A", "folder": "northwind traders/Plans"}), "Northwind Traders"),
+        ("scratchpad_create", json!({"title": "A", "folder": "Traders, Northwind"}), "Northwind Traders"),
+        ("scratchpad_create", json!({"title": "A", "folder": "Northwind Traders Notes"}), "Northwind Traders"),
+        ("scratchpad_folder", json!({"folder": "Delegation 2026-10-27"}), "Delegate"),
+        ("scratchpad_move", json!({"pad": loose.id, "folder": "zero"}), "Zero"),
+        ("scratchpad_move", json!({"pad": loose.id, "folder": "Work 2026-12-16/Batch"}), "Work"),
+    ];
+    for (n, (tool, args, existing)) in refused.into_iter().enumerate() {
+        let answer = ask(&pads, pad_tool(n as u64, tool, args.clone())).await.unwrap();
+        assert_eq!(answer["result"]["isError"], true, "{tool} {args}: {answer}");
+        assert_eq!(answer["result"]["content"][0]["text"], format!("{existing} exists: use it, or a folder inside it"), "{args}");
+    }
+    let folders = pads.folders();
+    assert!(!folders.iter().any(|f| f.starts_with("NT") || f.contains("2026")), "nothing made: {folders:?}");
+    let allowed = [
+        ("scratchpad_folder", json!({"folder": "Northwind Traders/Reviews"})),
+        ("scratchpad_folder", json!({"folder": "Garden"})),
+        ("scratchpad_folder", json!({"folder": "Workshop"})),
+        ("scratchpad_folder", json!({"folder": "Planning"})),
+        ("scratchpad_create", json!({"title": "Notes", "folder": "Tasks/ENG-1"})),
+        ("scratchpad_move", json!({"pad": loose.id, "folder": "Zero"})),
+    ];
+    for (n, (tool, args)) in allowed.into_iter().enumerate() {
+        let answer = ask(&pads, pad_tool(100 + n as u64, tool, args.clone())).await.unwrap();
+        assert_eq!(answer["result"]["isError"], false, "{tool} {args}: {answer}");
+    }
+    // The user's own, from Zero's pages, aren't agents': their folder is theirs to name.
+    call(&pads, "folder", &json!({"folder": "NT"}), &|w: &str| w.to_string()).unwrap();
+    assert!(pads.folders().contains(&"NT".to_string()));
+}
+
+#[tokio::test]
+async fn the_scratchpad_tools_say_how_to_file_a_pad() {
+    let pads = Pads::open(&temp_dir("mcp-filing"));
+    let hello = ask(&pads, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})).await.unwrap();
+    let instructions = hello["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("never at the top") && instructions.contains("Tasks/<issue>"), "{instructions}");
+    let tools = ask(&pads, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await.unwrap();
+    let create = &tools["result"]["tools"][2];
+    assert!(create["description"].as_str().unwrap().contains("subject"), "{create}");
+    assert!(tools["result"]["tools"][10]["inputSchema"]["properties"]["remove"].is_object(), "the folder tool removes an empty one");
+    let all = tools.to_string();
+    assert!(!all.contains("Work/2026"), "no folder per date in the examples");
+}

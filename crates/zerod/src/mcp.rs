@@ -15,7 +15,11 @@ browser_computer, browser_form and browser_navigate, and close the tabs you open
 The Mac's other apps, through Zero.app: desktop_apps lists them (call it first), desktop_read gives a window's elements' refs \
 and desktop_screenshot a picture, desktop_click, desktop_type, desktop_key, desktop_scroll and desktop_drag act in the background, \
 desktop_record films a window. The user allows each app for the task on a card the first time. \
-Zero's scratchpads: Markdown notes the user keeps in Zero, in folders, shared with every agent. \
+Zero's scratchpads: Markdown notes the user keeps in Zero, in folders, shared with every agent. File each pad where the \
+user will look for it: in the folder of its subject (a workspace or project, as Acme), then by its kind inside it \
+(Acme/Plans, Acme/Decisions, Acme/Reviews); never at the top, never a folder per date or batch (a date goes in the title), \
+and never a new top folder beside one for the same subject: scratchpad_list shows the folders there are. A task's own \
+working notes go in Tasks/<issue>. \
 A pad's link is zero://pad/<id>; zero://pad/<id>#<section> is one heading's part (its anchor as GitHub makes them). When the \
 user gives you such a link, read it with scratchpad_read. Read before you change a pad, and pass the revision you read to \
 scratchpad_write or scratchpad_edit, so changes made since aren't lost; scratchpad_append needs none. Give the user links \
@@ -117,10 +121,17 @@ const TOOLS: &[(&str, &str, &[Arg])] = &[
     ),
     (
         "create",
-        "A new pad. Its title is a file name, so no slashes.",
+        "A new pad, filed in the folder of its subject (a workspace or project), by its kind inside it: Acme/Plans, \
+         Acme/Decisions, Acme/Reviews. Never at the top, never in a folder per date or batch. Its title is a file name, so no \
+         slashes.",
         &[
             ("title", "Its title; left out, the content's first heading's.", false),
-            ("folder", "Its folder, like Work/2026; left out, the top.", false),
+            (
+                "folder",
+                "Its folder, like Acme/Plans: one there if it fits (scratchpad_list shows them); a task's own notes, \
+                 Tasks/<issue>. Left out, the top, which is no place to keep it.",
+                false,
+            ),
             ("content", "Its Markdown.", false),
             ("workspace", "Its workspace, by its name or id; left out, your task's.", false),
         ],
@@ -166,7 +177,16 @@ const TOOLS: &[(&str, &str, &[Arg])] = &[
         ],
     ),
     ("delete", "Moves a pad to the scratchpads' trash.", &[("pad", "Its id or link.", true)]),
-    ("folder", "Makes a folder.", &[("folder", "Its path, like Work/2026.", true)]),
+    (
+        "folder",
+        "Makes a folder, or removes an empty one: one for a subject (a workspace or project), or for a kind of pad \
+         inside one. A new top folder close to one there (the same words, their initials, a date added) is refused: use \
+         that one.",
+        &[
+            ("folder", "Its path, like Acme/Decisions.", true),
+            ("remove", "\"true\" removes the folder instead: only an empty one, no pad or file in it.", false),
+        ],
+    ),
 ];
 
 /// The answer to one message, if it wants one. `call` runs a tool (a scratchpad's without scratchpad_) with its arguments.
@@ -239,12 +259,20 @@ where
             let name = params["name"].as_str().unwrap_or_default();
             let tool = name.strip_prefix("scratchpad_").unwrap_or(name).to_string();
             let read = tool == "read";
-            let (text, failed) = match call(tool, params["arguments"].clone()).await {
-                Ok(pad) if read => (shown(&pad), false),
-                Ok(result) => (serde_json::to_string_pretty(&result).unwrap_or_default(), false),
-                Err(why) => (why, true),
+            // Marked as an agent's, so pads::call says where a pad belongs and refuses near-twin folders.
+            let mut args = if params["arguments"].is_object() { params["arguments"].clone() } else { json!({}) };
+            args["agent"] = json!(true);
+            let (text, hint, failed) = match call(tool, args).await {
+                Ok(pad) if read => (shown(&pad), None, false),
+                Ok(mut result) => {
+                    let hint = result.as_object_mut().and_then(|r| r.remove("hint"));
+                    (serde_json::to_string_pretty(&result).unwrap_or_default(), hint, false)
+                }
+                Err(why) => (why, None, true),
             };
-            json!({"content": [{"type": "text", "text": text}], "isError": failed})
+            // The hint after the pad, a block of its own, so the pad stays JSON and the hint isn't lost under its text.
+            let content = std::iter::once(text).chain(hint.and_then(|h| h.as_str().map(String::from)));
+            json!({"content": content.map(|text| json!({"type": "text", "text": text})).collect::<Vec<_>>(), "isError": failed})
         }
         other => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("No method {other}")}})),
     };

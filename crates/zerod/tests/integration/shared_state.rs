@@ -355,6 +355,31 @@ async fn a_pad_keeps_its_id_and_folder_on_the_other_machine_and_its_changes_foll
 }
 
 #[tokio::test]
+async fn an_empty_folders_removal_reaches_the_other_machine_once_its_pads_moved_out() {
+    let (a, b) = (mac("shared-unfold-a").await, mac("shared-unfold-b").await);
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    let old = pad_tool(&a, "create", json!({"title": "Plan", "folder": "Old/Plans"})).await["id"].as_str().unwrap().to_string();
+    let busy = pad_tool(&a, "create", json!({"title": "Notes", "folder": "Busy"})).await["id"].as_str().unwrap().to_string();
+    until("B has both", || b.zerod.pads.folders() == ["Busy", "Old", "Old/Plans"]).await;
+    // A file of B's own, never shared, keeps its folder there.
+    std::fs::write(b.zerod.pads.root().join("Busy/sketch.png"), "").unwrap();
+    for id in [&old, &busy] {
+        pad_tool(&a, "move", json!({"pad": id, "folder": "New"})).await;
+    }
+    pad_tool(&a, "folder", json!({"folder": "Old", "remove": true})).await;
+    pad_tool(&a, "folder", json!({"folder": "Busy", "remove": true})).await;
+    assert_eq!(a.zerod.pads.folders(), ["New"]);
+    until("B's emptied folder gone, its busy one kept", || b.zerod.pads.folders() == ["Busy", "New"]).await;
+    assert!(b.zerod.pads.root().join("Busy/sketch.png").exists());
+    // Made again and removed again, the second removal reaches B too.
+    pad_tool(&a, "folder", json!({"folder": "Old"})).await;
+    until("B has it again", || b.zerod.pads.folders().contains(&"Old".to_string())).await;
+    pad_tool(&a, "folder", json!({"folder": "Old", "remove": true})).await;
+    until("gone again on B", || !b.zerod.pads.folders().contains(&"Old".to_string())).await;
+}
+
+#[tokio::test]
 async fn a_later_item_keeps_its_id_on_the_other_machine_and_its_changes_follow() {
     let (a, b) = (mac("shared-later-a").await, mac("shared-later-b").await);
     pair(&a, &b);

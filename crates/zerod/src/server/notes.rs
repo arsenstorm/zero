@@ -83,6 +83,15 @@ fn pad(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         if let Some(id) = touched.or_else(|| args["pad"].as_str().map(|p| crate::pads::parse_link(p).0)) {
             crate::shared::pad_written(zerod, &id);
         }
+        if tool == "folder"
+            && let Ok(done) = &result
+        {
+            match (done["made"].as_str(), done["removed"].as_str()) {
+                (Some(made), _) => crate::shared::pad_folder_written(zerod, made, false),
+                (_, Some(removed)) => crate::shared::pad_folder_written(zerod, removed, true),
+                _ => {}
+            }
+        }
         let _ = zerod.notices.send("pads");
     }
     result

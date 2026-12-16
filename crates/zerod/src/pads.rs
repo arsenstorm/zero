@@ -418,12 +418,48 @@ impl Pads {
         }
     }
 
-    pub fn make_folder(&self, folder: &str) -> Result<(), String> {
+    /// The folder made (and those it's in), by its clean name.
+    pub fn make_folder(&self, folder: &str) -> Result<String, String> {
         let folder = clean_folder(folder)?;
         if folder.is_empty() {
             return Err("Name the folder".into());
         }
-        std::fs::create_dir_all(self.root.join(folder)).map_err(|e| e.to_string())
+        std::fs::create_dir_all(self.root.join(&folder)).map_err(|e| e.to_string())?;
+        Ok(folder)
+    }
+
+    /// A folder removed with the empty folders in it, by its clean name: refused while it holds a pad or any other
+    /// file, the Finder's .DS_Store aside (it leaves one anywhere it looked).
+    pub fn remove_folder(&self, folder: &str) -> Result<String, String> {
+        fn holds(dir: &Path) -> bool {
+            std::fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| {
+                let path = entry.path();
+                if path.is_dir() { holds(&path) } else { entry.file_name() != ".DS_Store" }
+            })
+        }
+        let folder = clean_folder(folder)?;
+        if folder.is_empty() {
+            return Err("Name the folder".into());
+        }
+        let path = self.root.join(&folder);
+        if !path.is_dir() {
+            return Err(format!("There's no folder {folder}"));
+        }
+        let _files = self.files.lock().unwrap();
+        if holds(&path) {
+            return Err(format!("{folder} holds pads or files: move them out first"));
+        }
+        std::fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
+        Ok(folder)
+    }
+
+    /// A folder made or removed on another machine (`padFolder`'s shared form), done so here: a removal only where the
+    /// folder is empty here too. Whether anything changed.
+    pub fn adopt_folder(&self, folder: &str, shared: &serde_json::Value) -> bool {
+        if shared["removed"].is_u64() {
+            return self.remove_folder(folder).is_ok();
+        }
+        shared["made"].is_u64() && !self.root.join(folder).is_dir() && self.make_folder(folder).is_ok()
     }
 
     /// Lines with the text in them, case aside, across every pad.
@@ -723,6 +759,12 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
     use serde_json::json;
     let text = |key: &str| args[key].as_str();
     let need = |key: &str| text(key).ok_or_else(|| format!("{tool} needs {key}"));
+    // An agent's (the MCP server marks its calls): told where a pad belongs, and kept off near-twin top folders.
+    let agent = args["agent"] == true;
+    let filed = |folder: Option<&str>| match folder {
+        Some(folder) if agent => near_twin(pads, folder),
+        _ => Ok(()),
+    };
     let pad = |result: Result<Pad, String>| {
         result.map(|mut pad| {
             pad.workspace = of(&pad.workspace);
@@ -738,9 +780,14 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
         }
         "read" => pad(pads.read(need("pad")?, text("section"))),
         "create" => {
+            filed(text("folder"))?;
             let made =
                 pads.create_as(text("title").unwrap_or(""), text("folder").unwrap_or(""), text("content").unwrap_or(""), text("id"))?;
-            pad(pads.place(&made.id, text("workspace").unwrap_or(DEFAULT)))
+            let mut answer = pad(pads.place(&made.id, text("workspace").unwrap_or(DEFAULT)))?;
+            if agent && made.folder.is_empty() {
+                answer["hint"] = json!(top_hint(pads));
+            }
+            Ok(answer)
         }
         "place" => pad(pads.place(need("pad")?, need("workspace")?)),
         "write" => pad(pads.write(need("pad")?, need("content")?, text("revision"))),
@@ -754,6 +801,7 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
             if folder.is_none() && workspace.is_none() {
                 return Err("move needs a folder or a workspace".into());
             }
+            filed(folder)?;
             let moved = match folder {
                 Some(folder) => pads.move_to(need("pad")?, folder)?,
                 None => pads.read(need("pad")?, None)?,
@@ -768,7 +816,74 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
             Ok(json!({"pads": listed}))
         }
         "restore" => pad(pads.restore(need("pad")?)),
-        "folder" => pads.make_folder(need("folder")?).map(|_| json!({"folders": pads.folders()})),
+        // Removed only when empty, by anyone: an agent's tidy too.
+        "folder" if args["remove"] == true || args["remove"] == "true" => {
+            pads.remove_folder(need("folder")?).map(|removed| json!({"removed": removed, "folders": pads.folders()}))
+        }
+        "folder" => {
+            filed(Some(need("folder")?))?;
+            pads.make_folder(need("folder")?).map(|made| json!({"made": made, "folders": pads.folders()}))
+        }
         other => Err(format!("No scratchpad tool {other}")),
     }
+}
+
+/// What an agent is told of a pad it made at the top: the folders there are, two levels down, to move it to.
+fn top_hint(pads: &Pads) -> String {
+    let folders: Vec<String> = pads.folders().into_iter().filter(|f| f.matches('/').count() < 2).collect();
+    let tasks = "A task's own working notes go in Tasks/<issue>.";
+    if folders.is_empty() {
+        return format!(
+            "Made at the top, where no pad should stay. Make a folder for its subject (scratchpad_folder) and move it there \
+             with scratchpad_move. {tasks}"
+        );
+    }
+    format!(
+        "Made at the top, where no pad should stay. The folders: {}. If one fits, move it there with scratchpad_move; else \
+         make one for its subject (scratchpad_folder). {tasks}",
+        folders.join(", ")
+    )
+}
+
+/// An agent's new top folder close to one there is refused with that one's name: the user's pads gather under one
+/// name, not a few near-twins. Tasks' own folder aside.
+fn near_twin(pads: &Pads, folder: &str) -> Result<(), String> {
+    let folder = clean_folder(folder)?;
+    let top = folder.split('/').next().unwrap_or_default();
+    // Compared as written, never by the disk: on a Mac's, "work" is there beside "Work".
+    let tops: Vec<String> = pads.folders().into_iter().filter(|f| !f.contains('/')).collect();
+    if top.is_empty() || top == TASKS || tops.iter().any(|t| t == top) {
+        return Ok(());
+    }
+    match tops.iter().find(|there| close(top, there)) {
+        Some(there) => Err(format!("{there} exists: use it, or a folder inside it")),
+        None => Ok(()),
+    }
+}
+
+/// Two folder names for one thing: the same words (case, order and dates aside), one's words all in the other's, one
+/// the other's initials, or one word with another ending (Delegate, Delegation).
+// ponytail: a few rules, not a thesaurus; synonyms (Ops, Operations) get through.
+fn close(a: &str, b: &str) -> bool {
+    let words = |name: &str| -> Vec<String> {
+        name.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty() && !w.chars().all(|c| c.is_ascii_digit()))
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let (a, b) = (words(a), words(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let initials = |w: &[String]| (w.len() > 1).then(|| w.iter().filter_map(|w| w.chars().next()).collect::<String>());
+    let (a_joined, b_joined) = (a.concat(), b.concat());
+    let stem = |joined: &str| joined.strip_suffix('s').unwrap_or(joined).chars().collect::<Vec<_>>();
+    let (a_stem, b_stem) = (stem(&a_joined), stem(&b_joined));
+    let shared = a_stem.iter().zip(&b_stem).take_while(|(x, y)| x == y).count();
+    let endings = shared >= 4 && a_stem.len() - shared <= 3 && b_stem.len() - shared <= 3;
+    initials(&a).is_some_and(|i| i == b_joined)
+        || initials(&b).is_some_and(|i| i == a_joined)
+        || a.iter().all(|w| b.contains(w))
+        || b.iter().all(|w| a.contains(w))
+        || endings
 }

@@ -222,3 +222,27 @@ fn a_pad_made_while_another_request_lists_keeps_its_id() {
     assert!(lost.is_empty(), "{} of 300 lost their id", lost.len());
     assert_eq!(pads.list(None).len(), 300, "no file listed twice under a second id");
 }
+
+#[test]
+fn an_empty_folder_is_removed_and_one_holding_a_pad_or_file_is_refused() {
+    let root = temp_dir("pads-unfold");
+    let pads = Pads::open(&root);
+    let of = |w: &str| w.to_string();
+    let pad = pads.create("Plan", "Acme/Plans", "").unwrap();
+    pads.make_folder("Acme/Old/Older").unwrap();
+    std::fs::write(root.join("Acme/Old/.DS_Store"), "").unwrap();
+    let refused = call(&pads, "folder", &serde_json::json!({"folder": "Acme", "remove": true}), &of).unwrap_err();
+    assert_eq!(refused, "Acme holds pads or files: move them out first");
+    // A folder of empty folders is empty; the Finder's own file aside.
+    let removed = call(&pads, "folder", &serde_json::json!({"folder": "Acme/Old", "remove": true}), &of).unwrap();
+    assert_eq!(removed["removed"], "Acme/Old");
+    assert_eq!(pads.folders(), ["Acme", "Acme/Plans"]);
+    pads.move_to(&pad.id, "").unwrap();
+    std::fs::write(root.join("Acme/Plans/sketch.png"), "").unwrap();
+    assert!(call(&pads, "folder", &serde_json::json!({"folder": "Acme", "remove": "true"}), &of).is_err(), "a file not a pad's too");
+    std::fs::remove_file(root.join("Acme/Plans/sketch.png")).unwrap();
+    call(&pads, "folder", &serde_json::json!({"folder": "Acme", "remove": "true"}), &of).unwrap();
+    assert!(pads.folders().is_empty() && pads.read(&pad.id, None).is_ok());
+    assert_eq!(pads.remove_folder("Gone").unwrap_err(), "There's no folder Gone");
+    assert_eq!(pads.remove_folder("").unwrap_err(), "Name the folder");
+}

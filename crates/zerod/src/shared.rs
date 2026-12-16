@@ -314,7 +314,12 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
     let adopt = |prefix: &str, adopt: &dyn Fn(&str, Option<&Value>) -> bool| {
         under(prefix).into_iter().fold(false, |changed, id| adopt(id, zerod.daemon.shared.get(&format!("{prefix}{id}")).as_ref()) | changed)
     };
-    if adopt(PAD, &|id, value| zerod.pads.adopt(id, value)) {
+    // Folders after pads: a folder their moves emptied is removed in the same take.
+    let pads = adopt(PAD, &|id, value| zerod.pads.adopt(id, value));
+    let folders = under(PAD_FOLDER).into_iter().fold(false, |changed, folder| {
+        zerod.daemon.shared.get(&format!("{PAD_FOLDER}{folder}")).is_some_and(|v| zerod.pads.adopt_folder(folder, &v)) | changed
+    });
+    if pads || folders {
         let _ = zerod.notices.send("pads");
     }
     if adopt(LATER, &|id, value| zerod.later.adopt(id, value)) {
@@ -336,11 +341,22 @@ pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
 
 /// Pads (pads.rs) and Later (later.rs): `pad/<id>`, `later/<id>`, each one's shared form.
 const PAD: &str = "pad/";
+/// A pads' folder made or removed by name: `padFolder/<path>`, {"made": ms} or {"removed": ms}, the latest winning.
+const PAD_FOLDER: &str = "padFolder/";
 const LATER: &str = "later/";
 
 /// A pad changed here (written, moved, placed, deleted, restored): shared as it now is.
 pub fn pad_written(zerod: &Zerod, id: &str) {
     let _ = zerod.daemon.shared.write(&format!("{PAD}{id}"), zerod.pads.shared_form(id));
+}
+
+/// A pads' folder made or removed here, by its clean name. One a pad's move made or emptied goes with the pad alone.
+// ponytail: folders left empty before this build aren't shared until made or removed again.
+pub fn pad_folder_written(zerod: &Zerod, folder: &str, removed: bool) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let mut value = json!({});
+    value[if removed { "removed" } else { "made" }] = json!(now);
+    let _ = zerod.daemon.shared.write(&format!("{PAD_FOLDER}{folder}"), Some(value));
 }
 
 /// A Later item changed here: shared as it now is.

@@ -142,6 +142,15 @@ When you have a table for the user (a round's findings, a comparison), hand it t
 
 A loop is a named instruction the user keeps in Zero and names as `@name`. When your prompt or brief named one, Zero gave you its words in its place, under "Loop: name". An `@name` inside those words is a child loop, a reference and not its text: it is what the workers for that step follow. Start each such worker with `zero spawn "…" --loop name`, and Zero heads the worker's brief with the child's words. `zero loops` lists the loops; `zero loop name` prints one, if you need to read a child before starting on it. Follow a loop as written; where it leaves a choice, decide as the brief and the ticket say.
 
+## Scratchpads
+
+The `scratchpad_` tools keep the user's notes, in folders. File each pad where the user will look for it:
+- In the folder of its subject (a workspace or project), then by its kind inside it: `Acme/Plans`, `Acme/Decisions`, `Acme/Reviews`.
+- Never at the top, and never a folder per date or batch: a date goes in the title.
+- In a folder that exists if one fits (`scratchpad_list` shows them). Zero refuses a new top folder close to one there (the same words, their initials, a date added) and names the one to use.
+- A task's own working notes go in `Tasks/<issue>`.
+- Tidying, remove a folder left empty with `scratchpad_folder` and `remove`: Zero refuses one that still holds anything.
+
 ## Saving for later
 
 Zero's Later is the user's list of work they'll come back to. Save one when the user asks ("save this for later"), with `--asked`. Otherwise save only when you're stopping work the user will want to resume, a plan for another day; that's a suggestion, which the user keeps or dismisses, and goes in a week if they don't. A task has at most three open.
