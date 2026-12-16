@@ -206,9 +206,14 @@ fn cli(command: &str) -> Vec<String> {
     vec!["/bin/sh".into(), "-c".into(), body]
 }
 
-/// A process with just these arguments, anywhere: the commands here are this test's own.
-fn alive(args: &str) -> bool {
-    std::process::Command::new("pgrep").args(["-f", &format!("^{args}$")]).output().is_ok_and(|o| o.status.success())
+/// A process of the session's with just these arguments: in its CLI's process group (spawn gives the CLI a group of
+/// its own), never another test program's on this machine running the same command.
+fn alive(session: &Session, args: &str) -> bool {
+    let Some(group) = session.pid() else { return false };
+    std::process::Command::new("pgrep")
+        .args(["-g", &group.to_string(), "-f", &format!("^{args}$")])
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 #[tokio::test]
@@ -216,28 +221,36 @@ async fn stop_it_ends_the_commands_processes_and_nothing_else() {
     let dir = temp_dir("stuck-stop").canonicalize().unwrap();
     let (events, _) = broadcast::channel(4096);
     let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+    // The same command, another run's (a test program in another checkout on this machine): never this one's.
+    let _theirs = tokio::process::Command::new("sleep")
+        .arg("601")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
     // A look at the processes made just before the command starts, as Zero's watch of commands makes all the time:
     // Linux keeps one scan of /proc a while, which has no command in it.
     zerod::uses::children(1);
     session.attach(zerod::process::spawn(&cli("sleep 601"), &dir, "s1", None).unwrap());
     for _ in 0..500 {
-        if session.running_command() && alive("sleep 601") {
+        if session.running_command() && alive(&session, "sleep 601") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert!(alive("sleep 601") && alive("sleep 599"));
+    assert!(alive(&session, "sleep 601") && alive(&session, "sleep 599"));
     assert!(session.stop_command("nope").is_err(), "only a command of its own that's running");
     let (command, note) = session.stop_command("c1").expect("its command is running");
     assert_eq!((command.as_str(), note), ("sleep 601", None), "stopped by the user: not stuck, so no note of why");
     for _ in 0..50 {
-        if !alive("sleep 601") {
+        if !alive(&session, "sleep 601") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(!alive("sleep 601"), "the command is gone");
-    assert!(alive("sleep 599"), "what isn't the command stays");
+    assert!(!alive(&session, "sleep 601"), "the command is gone");
+    assert!(alive(&session, "sleep 599"), "what isn't the command stays");
     assert!(session.stop_command("c1").is_err(), "stopped once");
     session.stop();
 }
@@ -253,7 +266,7 @@ fn waiting(text: &str) -> zerod::model::Change {
 
 async fn running(session: &Session, args: &str) {
     for _ in 0..50 {
-        if session.running_command() && alive(args) {
+        if session.running_command() && alive(session, args) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -261,9 +274,9 @@ async fn running(session: &Session, args: &str) {
     panic!("{args} never ran");
 }
 
-async fn gone(args: &str) -> bool {
+async fn gone(session: &Session, args: &str) -> bool {
     for _ in 0..50 {
-        if !alive(args) {
+        if !alive(session, args) {
             return true;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -284,7 +297,7 @@ async fn stop_it_with_the_users_message_waiting_tells_the_agent_it_was_stopped_f
     let note = note.expect("a note of why");
     assert!(note.contains("`sleep 603`") && note.contains("so their message is read") && note.contains("your call"), "{note}");
     assert!(!note.contains("Try another way"), "that's for a stuck command: {note}");
-    assert!(gone("sleep 603").await);
+    assert!(gone(&session, "sleep 603").await);
     session.stop();
 }
 
@@ -297,7 +310,7 @@ async fn stop_it_with_only_zeros_words_waiting_has_no_such_note() {
     running(&session, "sleep 604").await;
     session.change(waiting(&zerod::model::from_line("zero", "a watched command ended")));
     assert_eq!(session.stop_command("c1").expect("its command is running").1, None);
-    assert!(gone("sleep 604").await);
+    assert!(gone(&session, "sleep 604").await);
     session.stop();
 }
 
@@ -323,8 +336,8 @@ async fn stop_on_codex_ends_its_running_command_after_the_interrupt() {
     session.attach(zerod::process::spawn(&["/bin/sh".into(), dir.join("codex.sh").to_str().unwrap().into()], &dir, "s1", None).unwrap());
     running(&session, "sleep 605").await;
     session.interrupt().await.expect("interrupted");
-    assert!(gone("sleep 605").await, "the command doesn't run on after Stop");
-    assert!(alive("sleep 598"), "what isn't the command stays");
+    assert!(gone(&session, "sleep 605").await, "the command doesn't run on after Stop");
+    assert!(alive(&session, "sleep 598"), "what isn't the command stays");
     session.stop();
 }
 
@@ -408,6 +421,6 @@ async fn stop_it_for_a_slash_command_waiting_on_claude_says_it_comes_after_the_t
     let (_, note) = session.stop_command("c1").expect("its command is running");
     let note = note.expect("a note of why");
     assert!(note.contains("`sleep 606`") && note.contains("/jk-afk") && note.contains("end this turn"), "{note}");
-    assert!(gone("sleep 606").await);
+    assert!(gone(&session, "sleep 606").await);
     session.stop();
 }
