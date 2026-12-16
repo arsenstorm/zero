@@ -700,7 +700,8 @@ function AccountLine({
                 {signin.label}
               </span>
               <span
-                className={`${rowDetail} flex items-center gap-1.5 truncate leading-4`}
+                // The lease's reason wraps: cut, a phone (no hover title) couldn't read it.
+                className={`${rowDetail} flex items-center gap-1.5 leading-4 ${lease && !signin.pending ? "text-pretty" : "truncate"}`}
                 title={
                   lease ?? (machines?.length ? machines.join(", ") : undefined)
                 }
