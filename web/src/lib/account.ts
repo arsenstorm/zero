@@ -339,6 +339,29 @@ export async function attachLinked(email: string) {
   }
 }
 
+/** The account to attach the linked Macs to on a page load: the one signed in, when this Mac is in it already (a Mac
+ *  attached before attachLinked existed, or a machine linked since); else none, never another account's Macs. */
+export const meshAccount = (signedIn?: string | null, kept?: string | null) =>
+  signedIn && kept && address(signedIn) === address(kept)
+    ? address(signedIn)
+    : null;
+
+/** Once a page load (zero-root's useAttachLinked): the linked Macs the account hasn't got attached. Never fails. */
+export async function attachOnLoad() {
+  try {
+    if (!(await accountServed())) {
+      return;
+    }
+    const [who, kept] = await Promise.all([session(), keptHere()]);
+    const email = meshAccount(who?.user.email, kept?.email);
+    if (email) {
+      await attachLinked(email);
+    }
+  } catch {
+    // No session or no answer: the next load tries again.
+  }
+}
+
 /** The Secret Key, its public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). */
 export async function keepSecretKey(
   symbols: string,

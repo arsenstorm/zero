@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   type Machine,
+  meshAccount,
   pairScreen,
   thisMachine,
   unattached,
@@ -205,4 +206,11 @@ test("every linked Mac zerod lists and the account hasn't got is attached, by it
   ];
   expect(unattached(rows, [machine("a1")])).toEqual(["kb"]);
   expect(unattached(rows, [machine("a1"), machine("b2")])).toEqual([]);
+});
+
+test("a page load attaches the linked Macs only to the account this Mac is in, signed in", () => {
+  expect(meshAccount("A@b.c", "a@b.c")).toBe("a@b.c");
+  expect(meshAccount("a@b.c", "x@y.z")).toBeNull();
+  expect(meshAccount("a@b.c", null)).toBeNull();
+  expect(meshAccount(undefined, "a@b.c")).toBeNull();
 });

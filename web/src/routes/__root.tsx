@@ -192,6 +192,24 @@ function toPage() {
   page?.blur();
 }
 
+// Once a page load, the link up and the first screen drawn: the linked Macs the signed-in account hasn't got are
+// attached (lib/account.ts attachOnLoad), so each can take a shared sign-in's lease. Its code read only then.
+let attached = false;
+function useAttachLinked() {
+  const ready = useZero((s) => s.status === "ready");
+  useEffect(() => {
+    if (!ready || attached) {
+      return;
+    }
+    // A link that drops within the 3 s tries again on the next one.
+    const later = setTimeout(() => {
+      attached = true;
+      import("../lib/account").then((a) => a.attachOnLoad());
+    }, 3000);
+    return () => clearTimeout(later);
+  }, [ready]);
+}
+
 // The page moved to another linked machine (failover): what it keeps by task id rewritten to that machine's ids
 // (lib/relabel.ts), the opened rows read again, and the page open taken to its task's new address.
 function useMoved() {
@@ -219,6 +237,7 @@ function App() {
   useAppShell();
   useTips();
   useMoved();
+  useAttachLinked();
   // Zero for Mac's band and the slot in it where the page's title bar draws (components/mac-band.tsx).
   const band = useBand();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
