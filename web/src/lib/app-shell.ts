@@ -17,7 +17,14 @@ type Message =
   // The page drawn again after a back swipe given up, so the app can take its picture away.
   | { type: "shown" }
   // The Macs this browser is paired with (their static keys, base64): whose sealed notifications the app opens.
-  | { type: "macs"; keys: string[] }
+  // `machines`: each one's relay, id and key, which the app dials itself (Siri and the Watch).
+  | {
+      type: "macs";
+      keys: string[];
+      machines: { relay: string; mac: string; key: string }[];
+    }
+  // The app's own key's pair link (pairNative), which the app takes as a browser's.
+  | { type: "nativeCode"; link: string }
   // A share's files are in hand, or the user dropped it: the app deletes its copy.
   | { type: "shared"; id: string }
   // Zero for Mac: this page isn't paired yet; the app answers with zerod's code (`pair`, components/pairing.tsx).

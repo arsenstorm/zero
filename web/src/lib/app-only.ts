@@ -1,6 +1,6 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { haptic, openTarget, post } from "./app-shell";
-import { pairing } from "./remote-link";
+import { type Pairing, pairing } from "./remote-link";
 import { offered } from "./share";
 import { answered, replied } from "./shell-answers";
 import { hush, parentOf, phone, settle, slide } from "./stack";
@@ -33,6 +33,9 @@ export function shell(
     }
     if (detail?.type === "share") {
       return offered(detail);
+    }
+    if (detail?.type === "pairNative") {
+      return pairNative();
     }
     const to = detail?.type === "open" && openTarget(detail.session);
     if (to) {
@@ -92,21 +95,39 @@ export function changedKeys(last: string[] | null, keys: string[]) {
   const sorted = [...new Set(keys)].sort();
   return last?.join() === sorted.join() ? null : sorted;
 }
+/** Each machine kept, as the app dials it (Siri and the Watch, by its own key): its relay, id and static key. */
+export const machinesOf = (kept: Pick<Pairing, "relay" | "mac" | "macKey">[]) =>
+  kept.map((p) => ({ relay: p.relay, mac: p.mac, key: p.macKey }));
+export const machineLines = (machines: ReturnType<typeof machinesOf>) =>
+  machines.map((m) => `${m.relay}|${m.mac}|${m.key}`);
 let toldMacs: string[] | null = null;
 const tellMacs = () =>
   pairing.all().then(
     (kept) => {
-      const keys = changedKeys(
-        toldMacs,
-        kept.map((p) => p.macKey)
-      );
-      if (keys) {
-        toldMacs = keys;
-        post({ type: "macs", keys });
+      const machines = machinesOf(kept);
+      const lines = changedKeys(toldMacs, machineLines(machines));
+      if (lines) {
+        toldMacs = lines;
+        const keys = [...new Set(machines.map((m) => m.key))].sort();
+        post({ type: "macs", keys, machines });
       }
     },
     () => undefined
   );
+
+// The app's own key paired as a browser's (pairBrowser), once a launch when no machine knows it: asked before the link
+// is up, it waits for it. Refused, nothing is told.
+let pairWanted = false;
+function pairNative() {
+  pairWanted = zero.state.status !== "ready";
+  if (!pairWanted) {
+    zero.request("pairBrowser").then(
+      (made) =>
+        post({ type: "nativeCode", link: (made as { link: string }).link }),
+      () => undefined
+    );
+  }
+}
 
 // The Macs told again on each change of the link (a pairing made, forgotten or switched comes with one), and the token
 // on each link up.
@@ -125,6 +146,9 @@ function onLinks() {
     tellMacs();
     if (now === "ready") {
       tellPush();
+      if (pairWanted) {
+        pairNative();
+      }
     }
   });
 }
