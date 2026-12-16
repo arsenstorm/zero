@@ -7,6 +7,9 @@ const encoder = new TextEncoder();
 /** A Mac's statement for its own row, signed by that Mac's key. */
 export const DEVICE = "zero account device";
 
+/** A machine's ask to the lease witness (G5), signed by that machine's key. */
+export const LEASE = "zero lease v1";
+
 /** The one e-mail form both sides sign and compare: Unicode's default lowercase (zerod's to_lowercase is the same),
  *  nothing else: no trim, no NFC. vector.test.ts pins it with zerod's vector. */
 export const normalEmail = (email: string) => email.toLowerCase();

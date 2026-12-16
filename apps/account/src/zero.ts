@@ -17,6 +17,7 @@ import { type MailEnv, send, words } from "./mail";
 import {
   DEVICE,
   fields,
+  LEASE,
   message,
   normalEmail,
   scope,
@@ -29,6 +30,7 @@ const ATTACH = "/zero/devices/attach";
 const BACKUP_SIGN_IN = "/zero/backup/sign-in";
 const WRAP = "/zero/wrap";
 const PASSKEY_IN = "/passkey/verify-authentication";
+const LEASE_PATH = "/zero/lease";
 
 /** Every endpoint the server answers. One a later better-auth adds stays closed until it is named here. */
 export const ALLOWED = new Set([
@@ -62,6 +64,7 @@ export const ALLOWED = new Set([
   "/zero/devices/remove",
   WRAP,
   "/zero/wrap/drop",
+  LEASE_PATH,
   "/ok",
 ]);
 
@@ -149,6 +152,42 @@ const statementSchema = machineSchema.extend({
     .optional(),
   signature: z.string(),
 });
+
+// G5's lease on a rotating login: one machine of an account refreshes it at a
+// time. No session: the machine's signature is its proof, and its key's device row gives the account.
+const LEASE_LIFE = 5 * 60 * 1000;
+/** How far a machine's clock may be from the Worker's: a signed ask counts for this long either way. */
+const LEASE_SKEW = 5 * 60 * 1000;
+const count = z.number().int().nonnegative();
+const leaseSchema = z.object({
+  at: z.number().int(),
+  epoch: count,
+  generation: count,
+  login: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/u),
+  signature: z.string().max(128),
+  signing: key32,
+  want: z.enum(["read", "take", "renew"]),
+});
+interface Lease {
+  epoch: number;
+  generation: number;
+  holder: string | null;
+  until: number;
+}
+const NO_LEASE: Lease = { epoch: 0, generation: 0, holder: null, until: 0 };
+const LEASE_COLUMNS = `"epoch", "generation", "holder", "until"`;
+// Each change is one statement (D1 has no transactions): of two takes at once, the second finds the first's row held.
+// The holder's own take keeps its epoch, so a repeated or replayed one never fails its next renew.
+const TAKE = `insert into "lease" ("userId", "login", "epoch", "holder", "generation", "until") values (?1, ?2, 1, ?3, ?4, ?5)
+  on conflict ("userId", "login") do update set
+    "epoch" = case when "lease"."holder" = excluded."holder" then "lease"."epoch" else "lease"."epoch" + 1 end,
+    "holder" = excluded."holder",
+    "generation" = max("lease"."generation", excluded."generation"), "until" = excluded."until"
+  where excluded."generation" >= "lease"."generation" and ("lease"."until" < ?6 or "lease"."holder" = excluded."holder")
+  returning ${LEASE_COLUMNS}`;
+const RENEW = `update "lease" set "until" = ?5, "generation" = max("generation", ?4)
+  where "userId" = ?1 and "login" = ?2 and "holder" = ?3 and "epoch" = ?7 and "until" >= ?6
+  returning ${LEASE_COLUMNS}`;
 
 type Body = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -452,7 +491,7 @@ async function addDevice(
 }
 
 /** zero(): the device and wrap tables, the backup code's column, and the account's own endpoints. */
-export function zero(env: MailEnv) {
+export function zero(env: MailEnv & { DB: D1Database }) {
   const mailTo = (ctx: Ctx, to: string, m: { subject: string; text: string }) =>
     ctx.context.runInBackgroundOrAwait(send(env, { to, ...m }));
   return {
@@ -598,6 +637,68 @@ export function zero(env: MailEnv) {
               ...(name ? { name } : {}),
             }))
           );
+        }
+      ),
+      zeroLease: createAuthEndpoint(
+        LEASE_PATH,
+        { body: leaseSchema, method: "POST" },
+        async (ctx) => {
+          const { signature, ...ask } = ctx.body;
+          const now = Date.now();
+          if (Math.abs(now - ask.at) > LEASE_SKEW) {
+            throw new APIError("BAD_REQUEST", {
+              message: "that machine's clock is over 5 minutes off",
+            });
+          }
+          const signed = message(
+            LEASE,
+            await scope(env.ORIGIN),
+            fields([
+              ask.signing,
+              ask.login,
+              ask.want,
+              String(ask.epoch),
+              String(ask.generation),
+              String(ask.at),
+            ])
+          );
+          if (!(await verify(ask.signing, signed, signature))) {
+            throw new APIError("BAD_REQUEST", {
+              message: "the machine's signature doesn't check",
+            });
+          }
+          const device = await env.DB.prepare(
+            `select "userId" from "device" where "signing" = ?`
+          )
+            .bind(ask.signing)
+            .first<{ userId: string }>();
+          if (!device) {
+            throw refuse("that machine is on no account");
+          }
+          const change = { renew: RENEW, take: TAKE }[
+            ask.want as "renew" | "take"
+          ];
+          const changed = change
+            ? await env.DB.prepare(change)
+                .bind(
+                  device.userId,
+                  ask.login,
+                  ask.signing,
+                  ask.generation,
+                  now + LEASE_LIFE,
+                  now,
+                  ...(ask.want === "renew" ? [ask.epoch] : [])
+                )
+                .first<Lease>()
+            : null;
+          const row =
+            changed ??
+            (await env.DB.prepare(
+              `select ${LEASE_COLUMNS} from "lease" where "userId" = ? and "login" = ?`
+            )
+              .bind(device.userId, ask.login)
+              .first<Lease>());
+          return ctx.json({ held: Boolean(changed), ...(row ?? NO_LEASE) });
         }
       ),
       zeroPassword: createAuthEndpoint(

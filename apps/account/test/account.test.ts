@@ -95,6 +95,7 @@ describe("the allow-list", () => {
         "/zero/devices/remove",
         "/zero/wrap",
         "/zero/wrap/drop",
+        "/zero/lease",
         "/ok",
       ].sort()
     );

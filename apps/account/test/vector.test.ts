@@ -6,6 +6,7 @@ import { CHALLENGE_LIFE } from "../src/zero";
 import {
   DEVICE,
   fields,
+  LEASE,
   message,
   normalEmail,
   scope,
@@ -60,6 +61,22 @@ test("the e-mail's one form, and a statement for it", async () => {
   );
   const signature =
     "DQsgH2gOVzNo0Np6Q8o8cRo+fjLSBAFBOdAKkU/S0zXG1cg/7L7klLlHagA7y2yrTOQ1mG0GKiN7K+z7LY0ADQ==";
+  expect(await verify(signing, signed, signature)).toBe(true);
+});
+
+// G5's lease ask: the same key, a take for login ab..ab at epoch 3, generation 7. zerod pins the
+// same message bytes and signature.
+test("the lease ask's bytes and signature", async () => {
+  const signed = message(
+    LEASE,
+    await scope(origin),
+    fields([signing, "ab".repeat(32), "take", "3", "7", "1765900000000"])
+  );
+  expect(toHex(signed)).toBe(
+    "0d7a65726f206c656173652076312622cd9495cf0161841955c4d8f04f5ab11351196c27dab0c0869a51804f8a580000002c656256574c6f2f6d56506c41654c4553364b6d4c703541666854726d6c623758344f4f52433630456c6d513d00000040616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261626162616261620000000474616b65000000013300000001370000000d31373635393030303030303030"
+  );
+  const signature =
+    "/9kX9x69NeUc8HsoTtj03LtPbBjSU2ITGW6mbhP7yY1ldiZ+/w+eqQd/xcMtSofiIeQw2Vs7LQt/P9QJaetpBw==";
   expect(await verify(signing, signed, signature)).toBe(true);
 });
 
