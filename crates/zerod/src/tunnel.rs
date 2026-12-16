@@ -1803,7 +1803,15 @@ async fn run_link(
             },
             // The shared state changed, here or taken from another machine: what changed given on, so it reaches every machine.
             _ = state.changed() => if live.is_some() { share_state(zerod, key, &lines, &mut gave) },
-            changed = changed.changed() => if changed.is_err() || redial() { break },
+            changed = changed.changed() => {
+                if changed.is_err() || redial() {
+                    break;
+                }
+                // A browser or phone paired or removed here: the other knows at once.
+                if live.is_some() {
+                    share_signins(zerod, key, &lines, &mut mcp_gave)
+                }
+            },
             _ = &mut quiet => break,
             _ = &mut sealing => break,
             // The one reader: answers and events alike, never waiting on a client here (federation.rs broadcasts).
@@ -1844,6 +1852,7 @@ async fn run_link(
                     }
                     if said["ok"] == true {
                         take_tokens(zerod, &said["result"]["integrations"]);
+                        take_devices(zerod, &said["result"]["devices"]);
                     }
                 } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
@@ -1960,7 +1969,25 @@ fn signins_and_tokens(zerod: &Zerod) -> Value {
     tokio::spawn(async move { integrations.refresh_linear_ahead().await });
     let mut given = zerod.daemon.signins.shared();
     given["integrations"] = zerod.integrations.shared_tokens();
+    let mut devices = zerod.integrations.shared_devices();
+    // A browser that joined here and hasn't linked again yet stays here: one that never does is removed (join.rs sweep).
+    let waiting = crate::join::waiting_keys(zerod);
+    if let Some(have) = devices["have"].as_array_mut() {
+        have.retain(|d| !waiting.iter().any(|key| d["key"] == key.as_str()));
+    }
+    given["devices"] = devices;
     given
+}
+
+/// The browsers and phones a linked Mac gave (integrations.rs `take_devices`), taken; a removal closes their links here.
+fn take_devices(zerod: &Zerod, given: &Value) {
+    match zerod.integrations.take_devices(given) {
+        Ok(true) => {
+            let _ = zerod.notices.send("devices");
+        }
+        Ok(false) => {}
+        Err(why) => eprintln!("zerod: a linked Mac's browsers and phones not taken: {why}"),
+    }
 }
 
 /// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): that it does, and
@@ -2035,6 +2062,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
                 let _ = zerod.notices.send("signins");
             }
             take_tokens(zerod, &args["integrations"]);
+            take_devices(zerod, &args["devices"]);
             gave_signins(zerod, key);
             keychain_note(zerod);
             Ok(signins_and_tokens(zerod))

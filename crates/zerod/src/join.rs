@@ -110,6 +110,12 @@ pub fn seen(zerod: &Zerod, key: &str) {
     }
 }
 
+/// The joined browsers not linked again yet, by key.
+pub fn waiting_keys(zerod: &Zerod) -> Vec<String> {
+    let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
+    joins.waiting(zerod.daemon.home()).keys().cloned().collect()
+}
+
 /// Removes the joined browsers that never linked again within BACK_WITHIN of `now`, each with a note in the inbox.
 /// Under the joins lock, as `seen` is: a browser linked again before its drop is kept, whatever the timing.
 pub fn sweep(zerod: &Zerod, now: i64) {

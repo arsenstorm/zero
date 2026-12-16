@@ -154,6 +154,10 @@ struct Secrets {
     /// The app's paired phones were taken in as devices (adopt_devices): done once, decided here.
     #[serde(default, rename = "devicesAdopted")]
     devices_adopted: bool,
+    /// The browsers and phones removed here or on a linked machine, by key, and when (ms): none comes back from a
+    /// machine that hasn't heard yet (`take_devices`).
+    #[serde(default, rename = "devicesRemoved")]
+    devices_removed: BTreeMap<String, i64>,
     /// The devices' tunnel's keys (tunnel.rs), handed over by the app once.
     #[serde(default)]
     tunnel: Option<crate::tunnel::Keys>,
@@ -191,6 +195,8 @@ pub struct Integrations {
     /// Kept in the vault with the tokens: changed through save_device and remove_device.
     pub devices: crate::devices::Devices,
     devices_adopted: std::sync::atomic::AtomicBool,
+    /// Secrets' `devices_removed`.
+    devices_removed: Mutex<BTreeMap<String, i64>>,
     /// Its keys kept in the vault with the rest: changed through adopt_tunnel and set_relay.
     pub tunnel: crate::tunnel::Tunnel,
     /// Zero's page over Tailscale (tailscale.rs), on the user's click.
@@ -281,6 +287,7 @@ impl Integrations {
             // A vault with devices already is past the app's phones being taken in.
             devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
             devices: crate::devices::Devices::new(secrets.devices),
+            devices_removed: Mutex::new(secrets.devices_removed),
             tunnel: crate::tunnel::Tunnel::new(secrets.tunnel),
             tailscale: Default::default(),
             damaged,
@@ -427,7 +434,16 @@ impl Integrations {
 
     pub fn remove_device(&self, key: &str) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
+        // A browser or phone: its removal goes to the linked machines too (`shared_devices`).
+        let carried = self.devices.kind(key).is_some_and(carried_kind);
+        let before = self.devices_removed.lock().unwrap().clone();
+        if carried {
+            self.devices_removed.lock().unwrap().insert(key.into(), crate::now_ms());
+        }
         let removed = self.devices.remove(key, |devices| self.save_with(devices));
+        if removed.is_err() {
+            *self.devices_removed.lock().unwrap() = before;
+        }
         // Its key's first 6 characters only: enough to match devices-seen.json, nothing to pair with.
         eprintln!("zerod: device {}… removed: {removed:?}", key.chars().take(6).collect::<String>());
         removed
@@ -435,6 +451,88 @@ impl Integrations {
 
     fn save(&self) -> Result<(), String> {
         self.save_with(&self.devices.list())
+    }
+
+    /// The browsers and phones paired here, and those removed, for a linked machine (tunnel.rs `peerSignIns`, sealed
+    /// end to end): one pairing then reaches every machine. Never logged.
+    pub fn shared_devices(&self) -> Value {
+        let have: Vec<Value> = self
+            .devices
+            .list()
+            .into_iter()
+            .filter(|d| carried_kind(d.kind))
+            .map(|d| json!({"key": d.key, "name": d.name, "kind": d.kind, "addedAt": d.added_at, "push": d.push, "note": d.note}))
+            .collect();
+        json!({"have": have, "removed": *self.devices_removed.lock().unwrap()})
+    }
+
+    /// What a linked machine gave (`shared_devices`), taken: its removals (each one kept, and a device paired here before
+    /// it removed), then its browsers and phones this one lacks, at Work, unless removed since they were paired; a
+    /// phone's push token where this one has none. Whether anything changed.
+    // ponytail: removals are kept for good, a key each; prune them if a network ever pairs thousands.
+    pub fn take_devices(&self, given: &Value) -> Result<bool, String> {
+        let _saving = self.saving.lock().unwrap();
+        let mut removed = self.devices_removed.lock().unwrap().clone();
+        let mut changed = false;
+        for (key, at) in given["removed"].as_object().into_iter().flatten() {
+            let Some(at) = at.as_i64() else { continue };
+            if removed.get(key).is_none_or(|kept| *kept < at) {
+                removed.insert(key.clone(), at);
+                changed = true;
+            }
+        }
+        *self.devices_removed.lock().unwrap() = removed.clone();
+        let gone = |key: &str, added: i64| removed.get(key).is_some_and(|at| *at >= added * 1000);
+        let own = self.tunnel.key().map(|key| crate::images::base64(&key.public()));
+        let list = self.devices.list();
+        for device in list.iter().filter(|d| carried_kind(d.kind) && gone(&d.key, d.added_at)) {
+            self.devices.remove(&device.key, |devices| self.save_with(devices))?;
+            changed = true;
+        }
+        let mut new = vec![];
+        for row in given["have"].as_array().into_iter().flatten() {
+            let Ok(mut device) = serde_json::from_value::<GivenDevice>(row.clone()) else { continue };
+            if !carried_kind(device.kind) || gone(&device.key, device.added_at) || Some(&device.key) == own.as_ref() {
+                continue;
+            }
+            match list.iter().find(|d| d.key == device.key) {
+                Some(kept) if kept.kind != device.kind => {}
+                Some(kept) if kept.push.is_none() && device.push.is_some() => {
+                    let push = device.push.take();
+                    let give = |d: &mut crate::devices::Device| {
+                        d.push = push;
+                        Ok(())
+                    };
+                    self.devices.change(&device.key, give, |devices| self.save_with(devices))?;
+                    changed = true;
+                }
+                Some(_) => {}
+                None => new.push(crate::devices::Device {
+                    key: device.key,
+                    name: crate::devices::plain_name(&device.name).unwrap_or_else(|| "A device".into()),
+                    kind: device.kind,
+                    level: crate::devices::Level::Work,
+                    added_at: device.added_at,
+                    relay: None,
+                    mac: None,
+                    push: device.push,
+                    note: device.note,
+                    addresses: vec![],
+                    trusted: false,
+                    theirs: None,
+                    by_key: false,
+                    read_key: false,
+                    terminal: None,
+                }),
+            }
+        }
+        if !new.is_empty() {
+            self.devices.save_all(new, |devices| self.save_with(devices))?;
+            changed = true;
+        } else if changed {
+            self.save()?;
+        }
+        Ok(changed)
     }
 
     /// Everything kept as it is now (the devices as given): the tokens, switches and devices in the vault first, then
@@ -466,6 +564,7 @@ impl Integrations {
             writes: self.writes(),
             devices: devices.to_vec(),
             devices_adopted: self.devices_adopted.load(std::sync::atomic::Ordering::SeqCst),
+            devices_removed: self.devices_removed.lock().unwrap().clone(),
             tunnel: self.tunnel.keys(),
             run_rules: self.run_rules.lock().unwrap().clone(),
         };
@@ -1511,4 +1610,25 @@ mod tests {
         assert_eq!(base64url(&sha256(b"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         assert_eq!(decode_form("a=1%202&b=x+y")["a"], "1 2");
     }
+}
+
+/// The kinds a linked machine is given (`shared_devices`): browsers and phones. A Mac pairs zerod to zerod, and Zero for
+/// Chrome links to its own machine alone.
+fn carried_kind(kind: crate::devices::Kind) -> bool {
+    matches!(kind, crate::devices::Kind::Browser | crate::devices::Kind::Phone)
+}
+
+/// A row of `shared_devices` as a linked machine gave it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GivenDevice {
+    key: String,
+    name: String,
+    kind: crate::devices::Kind,
+    #[serde(default)]
+    added_at: i64,
+    #[serde(default)]
+    push: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
 }

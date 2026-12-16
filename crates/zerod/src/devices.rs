@@ -200,7 +200,10 @@ impl Devices {
                 }
                 None => {
                     (device.trusted, device.theirs) = (false, None);
-                    device.added_at = crate::now();
+                    // One a linked machine gave keeps when it was paired there (integrations.rs `take_devices`).
+                    if device.added_at <= 0 {
+                        device.added_at = crate::now();
+                    }
                     changed.push(device.clone())
                 }
             }
