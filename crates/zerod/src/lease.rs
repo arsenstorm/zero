@@ -30,6 +30,8 @@ pub const RENEW: Duration = Duration::from_secs(2 * 60);
 pub const LET_GO: Duration = Duration::from_secs(3 * 60);
 /// Without the witness, the silence over the mesh after which another machine may take the lease.
 pub const SILENT: Duration = Duration::from_secs(5 * 60);
+/// How long macOS's sleep is held for the logins held here to let go (`power`).
+pub const BEFORE_SLEEP: Duration = Duration::from_secs(5);
 /// What a sign-in's row says while the witness answers 403 (`Answer::NotInAccount`).
 pub const NOT_IN_ACCOUNT: &str = "This machine isn't in your Zero account, so it can't take this sign-in over.";
 /// A machine asks for the lease when its access token ends within this (ms).
@@ -140,7 +142,7 @@ impl Witness for Console {
 /// whose token is ending (or whose task got a 401) takes, a holder that lost lets go. A machine linked to no other
 /// leaves its logins as they are: nothing to share, no witness asked. Whether anything changed, to share at once.
 pub async fn step(signins: &SignIns, me: &str, witness: &dyn Witness, linked: bool) -> bool {
-    if !linked {
+    if !linked || signins.asleep() {
         return false;
     }
     let mut changed = false;
@@ -243,10 +245,96 @@ async fn renew_or_take(witness: &dyn Witness, me: &str, ask: Ask) -> Answer {
     }
 }
 
+/// `work` on a thread of its own, waited for up to `limit`: whether it was done by then. Past it, it's left to finish.
+pub fn bounded(limit: Duration, work: impl FnOnce() + Send + 'static) -> bool {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        work();
+        let _ = done.send(());
+    });
+    finished.recv_timeout(limit).is_ok()
+}
+
+/// macOS's sleep and wake, heard through IOKit (`IORegisterForSystemPower`) on a thread of its own: before the Mac
+/// sleeps, every login held here lets go (`SignIns::before_sleep`), its sleep held until done or for `BEFORE_SLEEP` at
+/// most; as it wakes, back from away at once (the round reads the lease again), not at the next round a minute on.
+#[cfg(target_os = "macos")]
+mod power {
+    use std::ffi::c_void;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use crate::daemon::Daemon;
+
+    // IOKit's messages (IOMessage.h): sys_iokit | sub_iokit_common | the code.
+    const CAN_SLEEP: u32 = 0xe000_0270;
+    const WILL_SLEEP: u32 = 0xe000_0280;
+    const POWERED_ON: u32 = 0xe000_0300;
+
+    type Callback = extern "C" fn(*mut c_void, u32, u32, *mut c_void);
+
+    #[link(name = "IOKit", kind = "framework")]
+    unsafe extern "C" {
+        fn IORegisterForSystemPower(refcon: *mut c_void, port: *mut *mut c_void, callback: Callback, notifier: *mut u32) -> u32;
+        fn IOAllowPowerChange(root: u32, notification: isize) -> i32;
+        fn IONotificationPortGetRunLoopSource(port: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFRunLoopDefaultMode: *const c_void;
+        fn CFRunLoopGetCurrent() -> *mut c_void;
+        fn CFRunLoopAddSource(run_loop: *mut c_void, source: *mut c_void, mode: *const c_void);
+        fn CFRunLoopRun();
+    }
+
+    /// The root power domain's port, for each answer to macOS.
+    static ROOT: AtomicU32 = AtomicU32::new(0);
+
+    extern "C" fn heard(refcon: *mut c_void, _: u32, message: u32, argument: *mut c_void) {
+        let daemon = unsafe { &*(refcon as *const Arc<Daemon>) };
+        let allow = || unsafe { IOAllowPowerChange(ROOT.load(Ordering::Relaxed), argument as isize) };
+        match message {
+            CAN_SLEEP => {
+                allow();
+            }
+            WILL_SLEEP => {
+                let letting_go = daemon.clone();
+                if !super::bounded(super::BEFORE_SLEEP, move || letting_go.signins.before_sleep()) {
+                    eprintln!("zerod: the logins held here were still letting go as the Mac went to sleep");
+                }
+                allow();
+            }
+            POWERED_ON => daemon.signins.back_from_away(),
+            _ => {}
+        }
+    }
+
+    /// Hears sleep and wake for as long as zerod runs.
+    pub fn watch(daemon: Arc<Daemon>) {
+        std::thread::spawn(move || {
+            let refcon = Box::into_raw(Box::new(daemon)) as *mut c_void;
+            let (mut port, mut notifier) = (std::ptr::null_mut(), 0u32);
+            let root = unsafe { IORegisterForSystemPower(refcon, &mut port, heard, &mut notifier) };
+            if root == 0 {
+                eprintln!("zerod: macOS's sleep can't be heard: the logins held here let go only on wake");
+                return;
+            }
+            ROOT.store(root, Ordering::Relaxed);
+            unsafe {
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(port), kCFRunLoopDefaultMode);
+                CFRunLoopRun();
+            }
+        });
+    }
+}
+
 /// The lease's rounds, every minute and when a task's 401 asks for one, while zerod runs. A clock that jumped ahead of
 /// the monotonic one (a sleep), or links coming up after none were, is back from away: the lease is read again before
 /// a CLI here may refresh.
 pub async fn run(zerod: Zerod) {
+    #[cfg(target_os = "macos")]
+    power::watch(zerod.daemon.clone());
     // A folder that lost its refresh token (a lease lost, or stripped back from away): its CLIs start again.
     let restarting = zerod.daemon.clone();
     tokio::spawn(async move {

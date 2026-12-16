@@ -873,6 +873,44 @@ async fn losing_the_lease_starts_that_logins_clis_again_between_turns() {
     assert!(daemon.next(&elsewhere).is_none());
 }
 
+/// macOS is about to sleep (lease.rs's power hook calls `before_sleep`): every login held here is stripped first, so no
+/// CLI can refresh on wake before the lease is read again; no round asks anything until it wakes; and on wake the lease
+/// is read at once, the whole login back where it's still this machine's.
+#[tokio::test(start_paused = true)]
+async fn before_sleep_a_holder_lets_go_and_asks_nothing_until_it_wakes() {
+    let (a, witness) = (machine("lease-sleep"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    a.signins.take_lost();
+
+    a.signins.before_sleep();
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id), "stripped: {}", folder(&a, &id));
+    assert_eq!(folder(&a, &id)["accessToken"], "at-1", "its access token stays");
+    assert_eq!(a.signins.take_lost(), vec![id.clone()], "its CLIs start again");
+    // A round between the strip and the sleep (a tick, a 401) asks nothing and gives nothing back.
+    let asked = *witness.asked.lock().unwrap();
+    a.signins.want_take(&id);
+    assert!(!round(&a, &witness).await);
+    assert_eq!(*witness.asked.lock().unwrap(), asked, "asleep: nothing asked");
+    assert!(!refreshes(&a, &id));
+
+    // Awake (the hook's powered-on): read at once, and still its own.
+    minutes(1).await;
+    a.signins.back_from_away();
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id), "taken back on wake");
+}
+
+/// The hook holds macOS's sleep only so long: a strip that takes longer is left to finish on its own.
+#[test]
+fn the_wait_before_sleep_is_bounded() {
+    let start = std::time::Instant::now();
+    assert!(!zerod::lease::bounded(Duration::from_millis(100), || std::thread::sleep(Duration::from_secs(2))), "not done in time");
+    assert!(start.elapsed() < Duration::from_secs(1), "let go at the bound: {:?}", start.elapsed());
+    assert!(zerod::lease::bounded(zerod::lease::BEFORE_SLEEP, || {}), "done");
+}
+
 /// The lead's Keychain check (saved-work/mesh-offline/g5-keychain-check.md), never run on its own: zerod's write of a
 /// dummy login into the Claude Code item of the scratch folder `ZERO_KEYCHAIN_CHECK_DIR`, read back as zerod reads it.
 /// Nothing here touches a live folder's item: the folder's name must say it's the check's.

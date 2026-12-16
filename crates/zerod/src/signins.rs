@@ -208,6 +208,9 @@ struct Live {
     notes: std::collections::HashMap<String, &'static str>,
     /// Logins whose folder lost its refresh token here, their CLIs not yet started again (daemon `restart_lost`).
     lost: std::collections::HashSet<String>,
+    /// macOS is going to sleep (`before_sleep`): no round asks the witness, no folder gets its whole login, until back
+    /// from away.
+    asleep: bool,
     /// Whole logins, where this zerod has no store to keep them in.
     kept: std::collections::HashMap<String, String>,
 }
@@ -1335,10 +1338,28 @@ impl SignIns {
 
     /// Back from away (a start, a sleep, links up after none): nothing here refreshes until the lease is read again.
     pub fn back_from_away(&self) {
+        self.let_go_of_all(false);
+        self.take_now.notify_one();
+    }
+
+    /// macOS is about to sleep (lease.rs's power hook): every login held here lets go, its folder with the access token
+    /// alone, so no CLI can refresh on wake before the lease is read again (`back_from_away` on wake). Rounds ask
+    /// nothing meanwhile.
+    pub fn before_sleep(&self) {
+        self.let_go_of_all(true);
+    }
+
+    /// Whether macOS is going to sleep, since `before_sleep` and until back from away.
+    pub fn asleep(&self) -> bool {
+        self.live.lock().unwrap().asleep
+    }
+
+    fn let_go_of_all(&self, asleep: bool) {
         {
             let mut live = self.live.lock().unwrap();
             live.holding.clear();
             live.cant_hold.clear();
+            live.asleep = asleep;
         }
         // Until the lease is read again, a folder whose login has a holder has its access token alone; what its CLI
         // did first is kept. Its holder counts as heard now: five minutes of silence from here, never from a restart.
@@ -1350,7 +1371,6 @@ impl SignIns {
                 self.live.lock().unwrap().heard.insert(id, now);
             }
         }
-        self.take_now.notify_one();
     }
 
     /// The whole login kept for `id` (refresh token and all), its generation, and the folder's fingerprint as last seen.
@@ -1526,6 +1546,10 @@ impl SignIns {
 
     /// The whole login written into `id`'s folder, where it has none: this machine holds the lease.
     fn restore(&self, id: &str) -> bool {
+        // A round that was under way as macOS went to sleep gives nothing back: the folder stays stripped.
+        if self.asleep() {
+            return false;
+        }
         let Some(signin) = self.get(id) else { return false };
         if self.folder_now(id).is_some_and(|l| refresh_of(signin.cli, &l).is_some()) {
             return true;
