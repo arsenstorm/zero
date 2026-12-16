@@ -127,6 +127,7 @@ pub const FORWARD: &[&str] = &[
     "unfollow",
     "browsers",
     "browserControl",
+    "browserPick",
     "closeTerminal",
     "resumeLater",
 ];
@@ -905,6 +906,16 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         return Ok(json!({"held": true, "text": format!("{} is away: this goes when it's back", name(zerod, &device))}));
     }
     unsuffixed(&mut request, device)?;
+    // A task's browser as this machine lists it: one of that machine's is its own id there, one of this one's is suffixed.
+    if matches!(op, "start" | "browserPick")
+        && let Some(want) = request["browser"].as_str().filter(|b| !b.is_empty())
+    {
+        request["browser"] = json!(match split(want) {
+            Some((id, on)) if on == device => id.to_string(),
+            Some(_) => want.to_string(),
+            None => format!("{want}@{}", own_short(zerod)),
+        });
+    }
     if let Some(request) = request.as_object_mut() {
         request.remove("id");
         // Answered there as its own: never forwarded on.

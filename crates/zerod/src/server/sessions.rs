@@ -14,7 +14,13 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
         // The user's agent files for its folder here first (agent_files.rs): a repository's memory new to this machine.
         "start" => {
             crate::agent_files::before_start(zerod, request.cwd.as_deref().filter(|c| !c.is_empty())).await;
-            start(zerod, &request)
+            // A browser on a linked machine (`id@machine`): checked there first, so a refusal starts nothing.
+            let named = request.browser.as_ref().and_then(Value::as_str).filter(|b| super::browser::is_elsewhere(zerod, b));
+            let elsewhere = match named {
+                Some(want) => Some(super::browser::pick(zerod, None, want).await?),
+                None => None,
+            };
+            start(zerod, &request, elsewhere)
         }
         // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
         "move" => {
@@ -365,7 +371,7 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
 }
 
 /// A new task; a loop named in the prompt (@name) is given as its words, and its use recorded once the session exists.
-fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
+fn start(zerod: &Zerod, request: &Request, elsewhere: Option<String>) -> Result<Value, String> {
     let provider = request.provider.ok_or("Start needs a provider: codex, claude or opencode")?;
     // No folder: zerod makes the task one of its own in ~/Zero.
     let mut options = options(request, request.cwd.clone().filter(|c| !c.is_empty()), Some(request.permissions.unwrap_or_default()));
@@ -373,7 +379,7 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     options.id = request.new_session.clone();
     // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call. The work
     // Zero picks none: a page's or the standalone's pick sent to it starts on its default.
-    let named = request.browser.as_ref().and_then(Value::as_str);
+    let named = request.browser.as_ref().and_then(Value::as_str).filter(|_| elsewhere.is_none());
     let default = named.is_some() && !zerod.browsers.picks();
     let browser = named.filter(|_| !default).map(|b| zerod.browsers.pick_for(None, b)).transpose()?;
     let (prompt, loops) = zerod.loops.expand(request.prompt.as_deref().unwrap_or(""));
@@ -381,6 +387,9 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     // By the key just checked; a device removed in between leaves the task the default, started either way.
     if let Some(browser) = browser {
         let _ = zerod.browsers.pick_for(Some(&id), &browser);
+    }
+    if let Some(there) = elsewhere {
+        zerod.browsers.choose_elsewhere(&id, &there);
     }
     for name in &loops {
         zerod.loops.record(name, &id, "lead")

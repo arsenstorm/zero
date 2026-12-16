@@ -9,9 +9,27 @@ use super::{Request, Zerod, unknown};
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
         "browserCall" => call(zerod, &request).await,
+        // The task page's strip (a session's), or the browsers to pick from: with `macs`, each linked machine's too.
         "browsers" => {
             ended_grants(zerod);
-            Ok(zerod.browsers.strip(request.session.as_deref()))
+            let mut rows = zerod.browsers.strip(request.session.as_deref()).as_array().cloned().unwrap_or_default();
+            match request.session.as_deref() {
+                Some(session) => {
+                    if let Some(row) = strip_elsewhere(zerod, session).await {
+                        rows.iter_mut().for_each(|row| row["used"] = json!(false));
+                        rows.push(row);
+                    }
+                }
+                None if request.macs == Some(true) => {
+                    let mut theirs = browsers_elsewhere(zerod, "zero").await;
+                    if rows.iter().any(|row| row["used"] == true) {
+                        theirs.iter_mut().for_each(|row| row["used"] = json!(false));
+                    }
+                    rows.extend(theirs);
+                }
+                None => {}
+            }
+            Ok(json!(rows))
         }
         "browserState" => {
             zerod
@@ -48,7 +66,13 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         // The task page's strip: Stop, Take over (all its tabs) and Hand back, said to the browser driving the task.
         "browserControl" => {
             let session = zerod.daemon.resolve(&request.session()?)?;
-            zerod.browsers.control(&session, request.action.as_deref().ok_or("stop, hold or release?")?).map(|_| Value::Null)
+            let action = request.action.as_deref().ok_or("stop, hold or release?")?;
+            // A browser on a linked machine drives it: said there, which holds the task's tabs.
+            if let Some((_, key)) = machine_of(zerod, &session) {
+                let asked = json!({"task": session, "control": action});
+                return crate::federation::ask_peer(zerod, &key, "peerBrowser", asked, Duration::from_secs(10)).await.map(|_| Value::Null);
+            }
+            zerod.browsers.control(&session, action).map(|_| Value::Null)
         }
         // The link extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
         "extensionZip" => {
@@ -66,7 +90,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         "browserPick" => {
             let session = request.session()?;
             let want = request.browser.as_ref().and_then(Value::as_str).ok_or("Which browser? Its id or name")?;
-            zerod.browsers.pick_for(Some(&session), want).map(|_| Value::Null)
+            pick(zerod, Some(&session), want).await.map(|_| Value::Null)
         }
         "browserSetup" => setup(),
         // Zero Browser started for Zero.app (its side panel) if it isn't: its pid, which Zero.app reaches it by.
@@ -153,15 +177,60 @@ async fn browsers_elsewhere(zerod: &Zerod, session: &str) -> Vec<Value> {
         else {
             continue;
         };
-        let machine = crate::federation::name(zerod, &short);
-        for mut row in theirs.as_array().cloned().unwrap_or_default() {
-            let (Some(id), Some(name)) = (row["id"].as_str(), row["name"].as_str()) else { continue };
-            (row["id"], row["name"]) = (json!(format!("{id}@{short}")), json!(format!("{name} {machine}")));
-            row["machine"] = json!(machine);
-            rows.push(row);
-        }
+        rows.extend(theirs.as_array().into_iter().flatten().filter_map(|row| suffixed(zerod, &short, row)));
     }
     rows
+}
+
+/// A linked machine's row of a browser, as it is here: its id suffixed with the machine, its name with the machine's.
+fn suffixed(zerod: &Zerod, short: &str, row: &Value) -> Option<Value> {
+    let (id, name) = (row["id"].as_str()?, row["name"].as_str()?);
+    let machine = crate::federation::name(zerod, short);
+    let mut row = row.clone();
+    (row["id"], row["name"]) = (json!(format!("{id}@{short}")), json!(format!("{name} {machine}")));
+    row["machine"] = json!(machine);
+    Some(row)
+}
+
+/// The linked machine online that `session`'s browser is on (its pick `id@machine`): its short id and key.
+fn machine_of(zerod: &Zerod, session: &str) -> Option<(String, String)> {
+    let id = zerod.browsers.picked(session, None)?;
+    let (_, short) = crate::federation::split(&id)?;
+    crate::federation::online(zerod).into_iter().find(|(s, _)| s == short)
+}
+
+/// The strip's row for `session` whose browser is on a linked machine: read there (driving, held, stopped).
+async fn strip_elsewhere(zerod: &Zerod, session: &str) -> Option<Value> {
+    let (short, key) = machine_of(zerod, session)?;
+    let id = zerod.browsers.picked(session, None)?;
+    let asked = json!({"task": session, "strip": true});
+    let rows = crate::federation::ask_peer(zerod, &key, "peerBrowsers", asked, Duration::from_secs(10)).await.ok()?;
+    rows.as_array()?.iter().filter_map(|row| suffixed(zerod, &short, row)).find(|row| row["id"] == id.as_str())
+}
+
+/// Whether `want` names a browser on a linked machine online (`id@machine`).
+pub(super) fn is_elsewhere(zerod: &Zerod, want: &str) -> bool {
+    crate::federation::split(want).is_some_and(|(_, short)| crate::federation::online(zerod).iter().any(|(s, _)| s == short))
+}
+
+/// A browser picked for `session` (None: only checked) by its id or name here, or as `id@machine`, one a linked machine
+/// online lists: its id. One of this machine's own, suffixed, is its own id.
+pub(super) async fn pick(zerod: &Zerod, session: Option<&str>, want: &str) -> Result<String, String> {
+    let Some((id, short)) = crate::federation::split(want) else { return zerod.browsers.pick_for(session, want) };
+    if short == crate::federation::own_short(zerod) {
+        return zerod.browsers.pick_for(session, id);
+    }
+    if !crate::federation::online(zerod).iter().any(|(s, _)| s == short) {
+        return zerod.browsers.pick_for(session, want).map_err(|_| format!("No browser {want}: is its machine online?"));
+    }
+    let rows = browsers_elsewhere(zerod, session.unwrap_or("zero")).await;
+    if !rows.iter().any(|row| row["id"] == want) {
+        return Err(format!("No browser {want}: browser_list says which are connected"));
+    }
+    if let Some(session) = session {
+        zerod.browsers.choose_elsewhere(session, want);
+    }
+    Ok(want.to_string())
 }
 
 /// The browser elsewhere a task with none of its own here uses: the one the user's default is on a linked machine.
@@ -282,12 +351,17 @@ pub(crate) async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Re
     }
     let session = format!("{}@{short}", own("task").ok_or("Which task?")?);
     if op == "peerBrowsers" {
-        return Ok(zerod.browsers.list(Some(&session)));
+        // The task page's strip there: whether a browser here drives the task, holds its tab or stopped it.
+        return Ok(if args["strip"] == true { zerod.browsers.strip(Some(&session)) } else { zerod.browsers.list(Some(&session)) });
     }
     // The user's own message to the task there: a browser here they stopped it in may act for it again.
     if args["resume"] == true {
         zerod.browsers.resume(&session);
         return Ok(Value::Null);
+    }
+    // The task page's Stop, Take over or Hand back there, for the task's tabs here.
+    if let Some(action) = args["control"].as_str() {
+        return zerod.browsers.control(&session, action).map(|_| Value::Null);
     }
     let machine = crate::federation::name(zerod, &short);
     let label = args["name"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| session.clone());

@@ -992,6 +992,87 @@ async fn a_look_only_browser_on_a_linked_machine_asks_on_its_card_and_the_grant_
     assert!(refused.is_err(), "{refused:?}");
 }
 
+/// The task page's strip for a task here whose browser is on a linked machine: its row read there (driving, stopped),
+/// and its Stop and Hand back said there, to the browser driving it.
+#[tokio::test]
+async fn the_strip_and_its_stop_reach_a_browser_on_a_linked_machine() {
+    let (a, b, _links) = linked_pair("cross-strip").await;
+    a.zerod.browsers.pin(Arc::new(|_: &str| None));
+    b.zerod.browsers.pin(Arc::new(|key: &str| (key == "chrome-b").then(|| "Chrome".to_string())));
+    let mut chrome = Extension::attach(&b, "chrome-b").await;
+    let task = named(&a, "Shopper").await;
+    let (there, session) = (format!("chrome-b@{}", b.short()), format!("{task}@{}", a.short()));
+    let asked = browse(&a, &task, "browser_tabs", json!({"createIfEmpty": true}));
+    let pushed = chrome.call().await;
+    chrome.answer(&pushed, json!({"content": [{"type": "text", "text": "[{\"tabId\":7}]"}]})).await;
+    within(asked).await.unwrap().unwrap();
+    assert_eq!(chrome.own(json!({"op": "browserOpenTabs", "tabs": {session.clone(): 1}})).await["ok"], true);
+
+    let strip = || async { call(&a.socket, json!({"op": "browsers", "session": task})).await.unwrap() };
+    let rows = strip().await;
+    let row = rows.as_array().unwrap().iter().find(|r| r["id"] == there).cloned().unwrap_or_else(|| panic!("{rows}"));
+    let shown = format!("Chrome Mac {}", b.short());
+    assert_eq!((&row["name"], &row["driving"], &row["stopped"]), (&json!(shown), &json!(true), &json!(false)), "{rows}");
+    assert_eq!(rows.as_array().unwrap().iter().filter(|r| r["driving"] == true).count(), 1, "{rows}");
+
+    call(&a.socket, json!({"op": "browserControl", "session": task, "action": "stop"})).await.unwrap();
+    let said = within(async {
+        loop {
+            let heard = chrome.next().await;
+            if heard["event"] == "browserControl" {
+                return heard;
+            }
+        }
+    })
+    .await;
+    assert_eq!((&said["session"], &said["action"]), (&json!(session), &json!("stop")), "{said}");
+    let rows = strip().await;
+    assert!(rows.as_array().unwrap().iter().any(|r| r["id"] == there && r["stopped"] == true), "{rows}");
+    call(&a.socket, json!({"op": "browserControl", "session": task, "action": "resume"})).await.unwrap();
+    let rows = strip().await;
+    assert!(rows.as_array().unwrap().iter().any(|r| r["id"] == there && r["stopped"] == false), "{rows}");
+}
+
+/// New task and the page's pick take a browser on a linked machine as `id@machine`: `browsers` with `macs` lists it
+/// (Settings' list stays this machine's), and a pick or a start naming it, here or forwarded from that machine, makes
+/// it the task's.
+#[tokio::test]
+async fn new_task_and_the_pick_take_a_browser_on_a_linked_machine() {
+    let (a, b, _links) = linked_pair("cross-pick").await;
+    a.zerod.browsers.pin(Arc::new(|_: &str| None));
+    b.zerod.browsers.pin(Arc::new(|key: &str| (key == "chrome-b").then(|| "Chrome".to_string())));
+    let _chrome = Extension::attach(&b, "chrome-b").await;
+    let there = format!("chrome-b@{}", b.short());
+
+    let own = call(&a.socket, json!({"op": "browsers"})).await.unwrap();
+    assert!(!own.to_string().contains(&there), "{own}");
+    let all = call(&a.socket, json!({"op": "browsers", "macs": true})).await.unwrap();
+    let row = all.as_array().unwrap().iter().find(|r| r["id"] == there).unwrap_or_else(|| panic!("{all}"));
+    let machine = format!("Mac {}", b.short());
+    assert_eq!((&row["connected"], &row["machine"]), (&json!(true), &json!(machine)), "{all}");
+
+    let task = named(&a, "Shopper").await;
+    call(&a.socket, json!({"op": "browserPick", "session": task, "browser": there})).await.unwrap();
+    assert_eq!(a.zerod.browsers.picked(&task, None), Some(there.clone()));
+    let wrong = call(&a.socket, json!({"op": "browserPick", "session": task, "browser": format!("nope@{}", b.short())})).await;
+    assert!(wrong.is_err(), "{wrong:?}");
+    assert_eq!(a.zerod.browsers.picked(&task, None), Some(there.clone()), "a refused pick changes nothing");
+    // From the browser's machine's page, for the task on A, naming the browser as that machine lists it.
+    let other = named(&a, "Reader").await;
+    let from_b = json!({"op": "browserPick", "session": format!("{other}@{}", a.short()), "browser": "chrome-b"});
+    call(&b.socket, from_b).await.unwrap();
+    assert_eq!(a.zerod.browsers.picked(&other, None), Some(there.clone()));
+
+    let started = call(&a.socket, json!({"op": "start", "provider": "claude", "prompt": "hi", "browser": there})).await.unwrap();
+    let id = started["session"].as_str().unwrap_or_else(|| panic!("{started}"));
+    assert_eq!(a.zerod.browsers.picked(id, None), Some(there.clone()), "{started}");
+    // Made on A from the browser's machine, naming its own browser as it lists it.
+    let on_a = json!({"op": "start", "device": a.short(), "provider": "claude", "prompt": "hi", "browser": "chrome-b"});
+    let forwarded = call(&b.socket, on_a).await.unwrap();
+    let (id, _) = forwarded["session"].as_str().and_then(|s| s.rsplit_once('@')).unwrap_or_else(|| panic!("{forwarded}"));
+    assert_eq!(a.zerod.browsers.picked(id, None), Some(there.clone()), "{forwarded}");
+}
+
 /// A browser paired on one machine is paired on every one (shared_devices.rs): a task here that picked it, connected
 /// on a linked machine alone, works in it there.
 #[tokio::test]
