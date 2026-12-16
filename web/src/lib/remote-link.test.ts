@@ -7,8 +7,10 @@ import {
   committed,
   keep,
   keepsPlain,
+  linkedPairings,
   moved,
   newKey,
+  nextMachine,
   type Pairing,
   privateKeyOf,
   storeOf,
@@ -442,4 +444,68 @@ test("a close's words fit the 123 bytes a close carries, cut by whole characters
   const cut = closeWords(long);
   expect(new TextEncoder().encode(cut).length).toBeLessThanOrEqual(123);
   expect(cut).toBe("é".repeat(61));
+});
+
+// G1: the page reaches any linked machine. Every linked Mac zerod lists is kept as a pairing by this browser's one key.
+test("a linked Mac zerod lists is kept beside the others by this browser's key; one kept already is never written over", async () => {
+  const pairings = storeOf(kv());
+  await pairings.put(paired("a"));
+  await pairings.put(paired("b", { publicKey: "pub-own-b" }));
+  await pairings.use("a");
+  const using = must(await pairings.read(), "a");
+  const rows = [
+    { kind: "mac", mac: "b", key: "key-b-listed", relay: "wss://r" },
+    { kind: "mac", mac: "c", key: "key-c", relay: "wss://relay.withzero.dev" },
+    { kind: "mac", mac: "d", key: "key-d" },
+    { kind: "browser", mac: "e", key: "key-e", relay: "wss://r" },
+    { kind: "mac", mac: "a", key: "key-a-2", relay: "wss://r" },
+  ];
+  await pairings.keepOthers(linkedPairings(rows, using));
+  const all = await pairings.all();
+  expect(macs(all)).toEqual(["a", "b", "c"]);
+  // b had its own record: untouched.
+  expect(all.find((p) => p.mac === "b")?.publicKey).toBe("pub-own-b");
+  expect(all.find((p) => p.mac === "c")).toEqual({
+    relay: "wss://relay.withzero.dev",
+    mac: "c",
+    macKey: "key-c",
+    publicKey: "pub-a",
+  });
+  // Still a in use.
+  expect((await pairings.read())?.mac).toBe("a");
+});
+
+test("a lost link tries every other kept machine in turn, then waits and starts again from the one that answered last", () => {
+  const kept = ["a", "b", "c"];
+  expect(nextMachine(kept, ["a"], "a")).toEqual({ mac: "b", wait: false });
+  expect(nextMachine(kept, ["a", "b"], "a")).toEqual({
+    mac: "c",
+    wait: false,
+  });
+  expect(nextMachine(kept, ["a", "b", "c"], "b")).toEqual({
+    mac: "b",
+    wait: true,
+  });
+  // The one that answered last no longer kept: the first kept.
+  expect(nextMachine(kept, ["a", "b", "c"], "z")).toEqual({
+    mac: "a",
+    wait: true,
+  });
+  // One machine: always it, after the wait.
+  expect(nextMachine(["a"], ["a"], "a")).toEqual({ mac: "a", wait: true });
+});
+
+test("a machine reached as a fallback that forgets this browser drops only its own record; the first stays", async () => {
+  const pairings = storeOf(kv());
+  await pairings.put(paired("a"));
+  const using = must(await pairings.read(), "a");
+  await pairings.keepOthers(
+    linkedPairings(
+      [{ kind: "mac", mac: "b", key: "kb", relay: "wss://r" }],
+      using
+    )
+  );
+  await pairings.use("b");
+  await pairings.remove();
+  expect(macs(await pairings.all())).toEqual(["a"]);
 });

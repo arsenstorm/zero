@@ -504,19 +504,21 @@ export async function signInWithPasskey() {
   }
 }
 
-/** On a browser already in: the Secret Key of the machine its link reaches, read from it (accountKey, Work and over)
- *  and sealed with this passkey, unless the passkey keeps one for it already. So the next browser this passkey signs
- *  in on joins it with nothing typed. The key is only passed to keepKey: never shown, kept or logged here. Never
- *  fails: sealing only spares typing the key later. ponytail: the one machine this page links to; every machine this
- *  browser is in once the page keeps a pairing per machine. */
+/** The account's machines the signed-in passkey keeps no Secret Key for. */
+export const unsealed = (listed: Machine[], wraps: Record<string, string>) =>
+  listed.filter((m) => !wraps[m.signing]);
+
+/** On a browser already in: the account's one Secret Key (every linked machine keeps the same), read from the machine
+ *  its link reaches (accountKey, Work and over) and sealed with this passkey for every machine it keeps none for. So the
+ *  next browser this passkey signs in on joins any of them with nothing typed. The key is only passed to keepKey: never
+ *  shown, kept or logged here. Never fails: sealing only spares typing the key later. */
 async function sealHere() {
-  if (zero.state.status !== "ready") {
+  if (zero.state.status !== "ready" || !unlock) {
     return;
   }
   try {
-    const here = (await keptHere())?.mac;
-    const machine = here && (await machines()).find((m) => m.mac === here);
-    if (!machine || passkeyKeeps(machine.signing)) {
+    const left = unsealed(await machines(), unlock.wraps);
+    if (!left.length) {
       return;
     }
     const { secretKey } = (await zero.call("accountKey", {})) as {
@@ -524,7 +526,7 @@ async function sealHere() {
     };
     const symbols = secretKey && symbolsOf(`Z1${secretKey}`);
     if (symbols) {
-      await keepKey(symbols, machine.signing);
+      await Promise.all(left.map((m) => keepKey(symbols, m.signing)));
     }
   } catch {
     // Not sealed: the key is typed once on the next browser instead.

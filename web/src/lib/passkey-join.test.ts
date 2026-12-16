@@ -308,7 +308,7 @@ test("a passkey sign-in joins every machine it keeps a key for; the last one joi
 // one-step 3: a passkey signed in on a browser already in seals the key of the machine its link reaches, read from that
 // machine (accountKey), so the next browser this passkey signs in on joins it with nothing typed. Only with PRF, only
 // over a link that is in, never for a machine it keeps one for already, and never shown.
-test("a passkey sign-in over a link that is in seals that machine's key, read from the machine", async () => {
+test("a passkey sign-in over a link that is in seals the account's one key for every machine, read from the machine", async () => {
   const z = zero as unknown as {
     call: (op: string, fields?: object) => Promise<unknown>;
     set: (c: object) => void;
@@ -344,14 +344,23 @@ test("a passkey sign-in over a link that is in seals that machine's key, read fr
   z.set({ status: "ready" });
 
   await signedIn();
-  expect(ops).toEqual(["accountKept", "accountKey"]);
+  expect(ops).toEqual(["accountKey"]);
   const sealedFor = calls.filter((c) => c.path === "/zero/wrap");
-  expect(sealedFor.map((c) => c.body.signing)).toEqual(["s-a"]);
+  expect(sealedFor.map((c) => c.body.signing).sort()).toEqual(["s-a", "s-b"]);
   expect(await keptKey("s-a")).toBe(`Z1${SYMBOLS}`);
+  expect(await keptKey("s-b")).toBe(`Z1${SYMBOLS}`);
 
-  // Kept already for this machine: nothing asked of it.
+  // Kept for one: sealed for the other only.
   await signedIn({ "s-a": await sealed(SYMBOLS, "s-a") });
-  expect(ops).toEqual(["accountKept"]);
+  expect(
+    calls.filter((c) => c.path === "/zero/wrap").map((c) => c.body.signing)
+  ).toEqual(["s-b"]);
+  // Kept already for every machine: nothing asked of it.
+  await signedIn({
+    "s-a": await sealed(SYMBOLS, "s-a"),
+    "s-b": await sealed(SYMBOLS, "s-b"),
+  });
+  expect(ops).toEqual([]);
   // The machine keeps no key: nothing sealed.
   given = null;
   await signedIn();

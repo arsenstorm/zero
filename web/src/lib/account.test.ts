@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Machine, pairScreen, thisMachine } from "./account";
+import { type Machine, pairScreen, thisMachine, unsealed } from "./account";
 
 const machine = (mac: string): Machine => ({
   signing: `s-${mac}`,
@@ -167,4 +167,15 @@ test("a Mac listed with no name is named once its Mac has one; a named row or no
 test("zerod's page served on the tailnet pairs by a code", () => {
   expect(pairScreen("studio.tail1234.ts.net", { served: false })).toBe("code");
   expect(pairScreen("ts.net.example.com", { served: false })).toBe("link");
+});
+
+test("the one Secret Key is sealed for every machine of the account the passkey keeps none for", () => {
+  const all = [machine("a1"), machine("b2"), machine("c3")];
+  expect(unsealed(all, { "s-b2": "blob" }).map((m) => m.mac)).toEqual([
+    "a1",
+    "c3",
+  ]);
+  expect(unsealed(all, { "s-a1": "", "s-b2": "x", "s-c3": "y" })).toEqual([
+    all[0],
+  ]);
 });

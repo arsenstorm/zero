@@ -15,7 +15,15 @@ import { extend, type Mark, type Outline } from "./outline";
 import type { PadList, PadSummary } from "./pads";
 import { type Accounts, accountsOf } from "./rail";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
-import { closedWords, FORGOTTEN, relayLimit } from "./remote-link";
+import {
+  closedWords,
+  FORGOTTEN,
+  linkedPairings,
+  nextMachine,
+  type Pairing,
+  pairing,
+  relayLimit,
+} from "./remote-link";
 import type { RewindPreview, Rewound } from "./rewind";
 import { type RunRule, withRunRule } from "./run-rules";
 import type {
@@ -415,6 +423,8 @@ interface State {
   // Archived tasks, once the archived page asks.
   archived?: Archived[];
   asks: Ask[];
+  // The machine the page was on until its link went and another linked one took over (failover): its Mac id and name.
+  awayFrom?: { mac: string; name?: string };
   // A link that was in dropped less than WAIT.blip ago: nothing said of it yet (linkWord, linkLost).
   blip?: boolean;
   // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
@@ -798,6 +808,30 @@ export const lostTip = (s: Pick<State, "limited" | "damaged" | "closed">) =>
   (s.closed
     ? `Can't reach your machine. ${s.closed}`
     : "Can't reach your machine");
+// Every linked Mac zerod lists, kept as a pairing by this browser's key: the page's way in when this one is away.
+async function keepLinked(devices: Device[]) {
+  const using = await pairing.get();
+  if (using && !using.code) {
+    await pairing
+      .keepOthers(linkedPairings(devices, using))
+      .catch(() => undefined);
+  }
+}
+
+/** On another linked machine since the page's own went away: which it is on, while that one is still away. */
+export const onAnotherLine = ({
+  status,
+  machine,
+  awayFrom,
+  devices,
+}: Pick<State, "status" | "machine" | "awayFrom" | "devices">) => {
+  const back =
+    devices?.find((d) => d.kind === "mac" && d.mac === awayFrom?.mac)?.state ===
+    "online";
+  return status === "ready" && awayFrom && !back
+    ? `On ${machine ?? "another machine"} · ${awayFrom.name ?? "your other machine"} is away`
+    : null;
+};
 /** The same, short enough for the sidebar's line beside the workspace's name; lostWords whole on hover. */
 export const lostLine = (s: Pick<State, "limited" | "damaged">) =>
   s.limited?.text ?? (s.damaged ? "Secrets unreadable" : undefined);
@@ -1703,6 +1737,65 @@ class Zero {
   // A try that failed: said (the lost line past a blip's tries), and another after the backoff.
   // The relay's limit: no try before the time it names (Retry still tries at once); past it, forgotten.
   private tryLater() {
+    // Lost past a blip, over the relay with another linked machine kept: the next one dialled at once (failover);
+    // each machine tried, the backoff as before, then a new round.
+    if (this.relay && !this.truth.blip && !this.atOnce && !this.truth.limited) {
+      this.failover().then((now) => (now ? this.dialNext() : this.waitToTry()));
+      return;
+    }
+    this.waitToTry();
+  }
+  private dialNext() {
+    this.set({ status: "offline" });
+    if (this.retry) {
+      clearTimeout(this.retry);
+    }
+    this.retry = setTimeout(() => this.connect(), 0);
+  }
+  // The machines tried since the last one answered, and that one (its Mac id, and its name as hello gave it).
+  private tried: string[] = [];
+  private lastUp: { mac: string; name?: string } | null = null;
+  /** Another kept machine put in use: whether to dial it at once (false: every one tried this round, or none other). */
+  private async failover() {
+    const [using, all] = await Promise.all([
+      pairing.get(),
+      pairing.all(),
+    ]).catch(() => [undefined, [] as Pairing[]] as const);
+    if (!using || using.code || all.length < 2) {
+      return false;
+    }
+    if (!this.tried.includes(using.mac)) {
+      this.tried.push(using.mac);
+    }
+    const next = nextMachine(
+      all.map((p) => p.mac),
+      this.tried,
+      this.lastUp?.mac ?? null
+    );
+    if (next.wait) {
+      this.tried = [];
+    }
+    if (next.mac !== using.mac) {
+      await pairing.use(next.mac).catch(() => undefined);
+    }
+    return !next.wait;
+  }
+  // In on a relay link: which machine, said if it isn't the one before (awayFrom), and the linked ones kept.
+  private async onMachine(name: string | undefined) {
+    const using = await pairing.get();
+    if (!using) {
+      return;
+    }
+    this.tried = [];
+    if (this.lastUp && this.lastUp.mac !== using.mac) {
+      this.set({ awayFrom: this.lastUp });
+    } else if (this.truth.awayFrom?.mac === using.mac) {
+      this.set({ awayFrom: undefined });
+    }
+    this.lastUp = { mac: using.mac, name };
+    await this.loadDevices().catch(() => undefined);
+  }
+  private waitToTry() {
     const limited =
       this.truth.limited && this.truth.limited.until > Date.now()
         ? this.truth.limited
@@ -1891,6 +1984,9 @@ class Zero {
       damaged: null,
       closed: null,
     });
+    if (this.relay) {
+      this.onMachine(hello?.name);
+    }
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
     // A terminal open on this Mac shows on every page, from the start (TerminalBand).
@@ -3746,8 +3842,8 @@ class Zero {
       shares?: string[];
     }>;
   // Answers once both pages said, or refused (either cancelled, or 5 minutes).
-  confirmMac = (pairing: string, ok: boolean) =>
-    this.call("pairConfirm", { args: { pairing, ok } });
+  confirmMac = (id: string, ok: boolean) =>
+    this.call("pairConfirm", { args: { pairing: id, ok } });
   loadMacPairings = async () =>
     this.set({
       macPairings:
@@ -3760,10 +3856,14 @@ class Zero {
       [];
     this.set({ follows: { ...this.truth.follows, [session]: list } });
   };
-  loadDevices = async () =>
-    this.set({
-      devices: ((await this.call("devices")) as Device[] | undefined) ?? [],
-    });
+  loadDevices = async () => {
+    const devices =
+      ((await this.call("devices")) as Device[] | undefined) ?? [];
+    this.set({ devices });
+    if (this.relay) {
+      await keepLinked(devices);
+    }
+  };
   // A zerod without terminals (Zero before the standalone) refuses the op: none open, nothing shown.
   loadTerminals = async () => {
     const listed = (await this.call("terminals").catch(() => null)) as {

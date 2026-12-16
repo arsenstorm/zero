@@ -224,6 +224,20 @@ export function storeOf(kv: Kv) {
               ),
             }
       ),
+    /** Other machines' pairings kept, not put in use: the linked Macs zerod listed. A machine kept already (by its own
+     *  pairing, or listed before) is never written over. One read, one write. */
+    keepOthers: async (values: Pairing[]) => {
+      const [now, kept] = await Promise.all([read(), many()]);
+      const fresh = values.filter((v) => v.mac !== now?.mac && !kept[v.mac]);
+      if (fresh.length) {
+        await kv.write({
+          [MANY]: {
+            ...kept,
+            ...Object.fromEntries(fresh.map((v) => [v.mac, v])),
+          },
+        });
+      }
+    },
     /** Another kept machine's pairing in use; the link reads it on its next open. */
     use: async (mac: string) => {
       const kept = (await all()).find((p) => p.mac === mac);
@@ -248,6 +262,49 @@ export function storeOf(kv: Kv) {
 }
 
 export const pairing = storeOf({ get, write });
+
+/** A linked Mac as zerod's `devices` lists it: its relay id, Noise key (the pin) and relay. */
+export interface LinkedRow {
+  key: string;
+  kind: string;
+  mac?: string | null;
+  relay?: string | null;
+}
+
+/** The linked Macs zerod lists, as pairings by this browser's one key (the one `using` holds): every linked machine
+ *  knows it (zerod's G2), so any of them answers when the one in use doesn't. */
+export const linkedPairings = (rows: LinkedRow[], using: Pairing): Pairing[] =>
+  rows.flatMap(({ kind, mac, key, relay }) =>
+    kind === "mac" && mac && relay && mac !== using.mac
+      ? [
+          {
+            relay,
+            mac,
+            macKey: key,
+            publicKey: using.publicKey,
+            ...(using.privateKey && { privateKey: using.privateKey }),
+            ...(using.wrap && { wrap: using.wrap }),
+          },
+        ]
+      : []
+  );
+
+/** The machine to dial after a lost link: the next kept one not tried this round, at once; every one tried, the one
+ *  that answered last (else the first) after the backoff, a new round. */
+export function nextMachine(
+  machines: string[],
+  dialled: string[],
+  last: string | null
+): { mac: string; wait: boolean } {
+  const left = machines.find((mac) => !dialled.includes(mac));
+  if (left) {
+    return { mac: left, wait: false };
+  }
+  return {
+    mac: last && machines.includes(last) ? last : (machines[0] ?? ""),
+    wait: true,
+  };
+}
 
 /**
  * The X25519 private key, wrapped (pkcs8, AES-GCM) under a non-extractable AES-GCM key: only in a browser that loses

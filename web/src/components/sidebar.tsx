@@ -58,6 +58,7 @@ import {
   lostLine,
   lostTip,
   nameOf,
+  onAnotherLine,
   placeOf,
   type Summary,
   stateTitle,
@@ -884,13 +885,16 @@ export function LinkLine() {
   const lostWhole = useZero(lostTip);
   // Its short line keeps its width: the workspace's name gives way, not the word.
   const damaged = useZero((s) => !!s.damaged);
+  // On another linked machine while the page's own is away (failover).
+  const onAnother = useZero(onAnotherLine);
   if (!lost) {
-    return word ? (
+    const shown = word ?? onAnother;
+    return shown ? (
       <span
         className="text-muted icons:hidden ml-auto shrink-0 text-[13px] whitespace-nowrap"
         role="status"
       >
-        {word}
+        {shown}
       </span>
     ) : null;
   }

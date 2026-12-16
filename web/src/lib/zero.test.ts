@@ -13,6 +13,7 @@ import {
   lostTip,
   lostWords,
   markWaits,
+  onAnotherLine,
   SUMMARIES,
   sessionId,
   shortId,
@@ -2080,4 +2081,30 @@ test("a message sent while the page holds a window of the chat: its end is read,
   await sending;
   zero.request = request;
   truth({ conversations: {}, newer: {}, sending: [] });
+});
+
+test("on another machine after its own went away, the page says which it is on, until that one is back", () => {
+  const mac = (state: "online" | "offline") => ({
+    addedAt: 0,
+    key: "k",
+    kind: "mac" as const,
+    level: "",
+    mac: "m4",
+    name: "MacBook Pro",
+    state,
+    you: false,
+  });
+  const at = {
+    status: "ready" as const,
+    machine: "compute",
+    awayFrom: { mac: "m4", name: "MacBook Pro" },
+    devices: [mac("offline")],
+  };
+  expect(onAnotherLine(at)).toBe("On compute · MacBook Pro is away");
+  expect(onAnotherLine({ ...at, devices: undefined })).toBe(
+    "On compute · MacBook Pro is away"
+  );
+  expect(onAnotherLine({ ...at, devices: [mac("online")] })).toBeNull();
+  expect(onAnotherLine({ ...at, awayFrom: undefined })).toBeNull();
+  expect(onAnotherLine({ ...at, status: "offline" })).toBeNull();
 });
