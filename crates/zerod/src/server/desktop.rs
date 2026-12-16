@@ -196,6 +196,6 @@ async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name:
         if choice == FOR_TASK {
             desktop.drop_card(&session, &purpose)
         }
-        super::browser::told(&zerod, &session, &format!("The user answered the card for {name}: {choice}. Make the call again."));
+        super::browser::card_answered(&zerod, &session, &name, &choice);
     }
 }

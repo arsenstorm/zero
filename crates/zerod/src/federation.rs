@@ -433,6 +433,8 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
         let (zerod, device) = (zerod.clone(), short(key));
         tokio::spawn(async move { watch_there(&zerod, &device, &id, every).await });
     }
+    // Tasks here waiting for a browser there: told if one is connected there now.
+    tokio::spawn(crate::server::browser_linked(zerod.clone(), key.to_string()));
     // Its leads' workers' reports it missed while away: given now.
     give_kept(zerod, &short(key));
     // The words and answers held for it.

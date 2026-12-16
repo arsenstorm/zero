@@ -1086,6 +1086,26 @@ impl Browsers {
         back
     }
 
+    /// Whether any session waits for a browser to connect.
+    pub fn has_waiting(&self) -> bool {
+        !self.state.lock().unwrap().waiting.is_empty()
+    }
+
+    /// `session` waits for its browser (on a linked machine that's away), to be told when it's back.
+    pub fn wait(&self, session: &str) {
+        self.state.lock().unwrap().waiting.insert(session.to_string());
+    }
+
+    /// The sessions waiting that a browser on the linked machine `machine` serves (picked there, or none picked): taken.
+    pub fn take_waiting_elsewhere(&self, machine: &str) -> Vec<String> {
+        let mut state = self.state.lock().unwrap();
+        let there = format!("@{machine}");
+        let theirs: Vec<String> =
+            state.waiting.iter().filter(|s| state.chosen.get(*s).is_none_or(|id| id.ends_with(&there))).cloned().collect();
+        state.waiting.retain(|s| !theirs.contains(s));
+        theirs
+    }
+
     /// A Chrome went: the calls waiting on it are told.
     pub fn detach(&self, id: &str) {
         let mut state = self.state.lock().unwrap();

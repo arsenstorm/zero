@@ -1050,7 +1050,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if let Some(session) =
                 (request.op == "send" && user).then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok())
             {
-                zerod.browsers.resume(&session)
+                super::browser::resume(&zerod, &session)
             }
         }
         let (zerod, out) = (zerod.clone(), out.clone());

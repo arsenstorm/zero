@@ -2060,7 +2060,7 @@ pub async fn link_through<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zer
 }
 
 /// What another Mac's zerod asks (devices::PEER_OPS), on its link to this one, bound to its key.
-pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
+pub async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
     match op {
         // Its level for this Mac and its switch: kept with it, so trust in effect is known on both sides.
         "peerHello" => {
