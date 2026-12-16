@@ -84,3 +84,34 @@ async fn a_machine_in_another_account_keeps_its_own() {
     assert_eq!(kept_key(a.zerod.daemon.home()).as_deref(), Some(SYMBOLS));
     assert_eq!(kept_account(a.zerod.daemon.home()).as_deref(), Some("someone@example.com"));
 }
+
+/// A page on A attaches B to the account too: B's statement, asked through A over their link, is B's own, signed by
+/// B's key (account.rs accountStatement). Nothing secret in it.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn a_page_gets_a_linked_machines_account_statement_through_its_own() {
+    let (a, b) = (mac("account-share-4a").await, mac("account-share-4b").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let port = crate::standalone::web_on(&a.zerod, &a.home).await;
+    let mut page = crate::standalone::paired(port).await;
+    let asked = json!({
+        "device": b.device(),
+        "origin": "https://console.withzero.dev",
+        "email": "user@example.com",
+        "challenge": "000000000000000000000000000000000000000000000000000000000000002a",
+    });
+    // Asked again until the link is up: before it, B is away.
+    let mut answer = json!(null);
+    for _ in 0..500 {
+        answer = page.call("accountStatement", asked.clone()).await;
+        if answer["ok"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let statement = &answer["result"];
+    let theirs = zerod::images::base64(signing(&b.zerod).unwrap().verifying_key().as_bytes());
+    assert_eq!(statement["signing"], theirs, "{answer}");
+    assert_eq!(statement["mac"], "account-share-4b", "B's own relay id: {answer}");
+}

@@ -2129,6 +2129,17 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
         "peerLeadMoved" => crate::federation::lead_moved_peer(zerod, key, args),
         "peerAnswer" => crate::federation::answer_peer(zerod, key, args).await,
         "peerWithdraw" => crate::federation::withdraw_peer(zerod, key, args),
+        // A page on the linked Mac attaching this one to the account too: this Mac's statement, or what it keeps. Never
+        // its Secret Key (that goes with the sign-ins, account.rs `given`).
+        "peerAccount" => {
+            if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+                return Err("No such device".into());
+            }
+            let op = args["op"].as_str().filter(|op| matches!(*op, "accountStatement" | "accountKept")).ok_or("Not an account op")?;
+            let through = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map_or("a linked Mac".into(), |d| d.name);
+            let by = format!("{} (through {through})", args["by"].as_str().unwrap_or("A browser"));
+            crate::account::op(zerod, op, &args["asked"], key, &by).await
+        }
         other => Err(format!("Unknown peer op {other}")),
     }
 }

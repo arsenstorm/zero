@@ -611,7 +611,17 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
                 let (zerod, out, key, id, by) = (zerod.clone(), out.clone(), key.clone(), request.id, by());
                 tokio::spawn(async move {
-                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, &by).await {
+                    // A linked Mac's statement or what it keeps, for attaching it too (tunnel.rs `peerAccount`); never
+                    // its Secret Key.
+                    let elsewhere = asked["device"].as_str().filter(|_| matches!(request.op.as_str(), "accountStatement" | "accountKept"));
+                    let answered = match elsewhere {
+                        Some(device) => {
+                            let args = json!({"op": request.op, "asked": asked, "by": by});
+                            crate::federation::ask_peer(&zerod, device, "peerAccount", args, std::time::Duration::from_secs(30)).await
+                        }
+                        None => crate::account::op(&zerod, &request.op, &asked, &key, &by).await,
+                    };
+                    let _ = out.send(match answered {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });

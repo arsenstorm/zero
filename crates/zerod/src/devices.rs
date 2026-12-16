@@ -521,6 +521,7 @@ pub const PEER_OPS: &[&str] = &[
     // What came of a run a task asked for on the other machine (`zero run --on`), back to it.
     "peerAnswer",
     "peerWithdraw",
+    "peerAccount",
 ];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
