@@ -43,6 +43,8 @@ export interface Accounts {
     fallback?: KeychainNote;
   };
   lastTurn: Record<string, number>;
+  /** A shared account this machine can't take over, and why (lease.rs `NOT_IN_ACCOUNT`). An older zerod leaves it out. */
+  lease?: Record<string, string>;
   /** Each account, the machines that have it: this one first, then each linked one. An older zerod leaves it out. */
   machines?: Record<string, string[]>;
   refused: Record<string, string[]>;
@@ -72,6 +74,7 @@ export const accountsOf = (
   atLimit: answer?.atLimit,
   machines: answer?.machines,
   keychain: answer?.keychain,
+  lease: answer?.lease,
 });
 
 // Where an account is, under its name: nothing when only here, else here and the linked machines that have it too.

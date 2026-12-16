@@ -632,6 +632,8 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
+  // Why this machine can't take a shared account over: said in place of where it is, as it matters more.
+  const lease = useZero((s) => s.accounts?.lease?.[signin.id]);
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -699,7 +701,9 @@ function AccountLine({
               </span>
               <span
                 className={`${rowDetail} flex items-center gap-1.5 truncate leading-4`}
-                title={machines?.length ? machines.join(", ") : undefined}
+                title={
+                  lease ?? (machines?.length ? machines.join(", ") : undefined)
+                }
               >
                 {signin.pending ? (
                   <>
@@ -707,9 +711,10 @@ function AccountLine({
                     Signing in…
                   </>
                 ) : (
+                  (lease ??
                   [detail(signin), machinesLine(machines)]
                     .filter(Boolean)
-                    .join(" · ")
+                    .join(" · "))
                 )}
               </span>
             </span>
