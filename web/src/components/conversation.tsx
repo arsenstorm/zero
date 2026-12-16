@@ -108,6 +108,7 @@ import { FileTile, PlayMark } from "./file-tile";
 import { MessageActions, MessageRowMenu, Quoting } from "./message-menu";
 import { MessageRail } from "./message-rail";
 import {
+  CantShow,
   Linked,
   OpenImage,
   PictureFrom,
@@ -2297,13 +2298,14 @@ function Picture({
   const [shown, setShown] = useState(
     () => zero.seen.get(`${MESSAGE_SIDE} ${path}`) || null
   );
-  const [failed, setFailed] = useState(false);
+  // Why it can't be shown, as zerod says (a video's picture needs ffmpeg there).
+  const [failed, setFailed] = useState<string | null>(null);
   // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
     if (!zero.seen.get(`${MESSAGE_SIDE} ${path}`)?.startsWith("data:")) {
       zero
         .image(path, MESSAGE_SIDE, source)
-        .then(setShown, () => setFailed(true));
+        .then(setShown, (e) => setFailed(errorText(e)));
     }
   }, [path, source]);
   const name = nameOf(path);
@@ -2319,19 +2321,15 @@ function Picture({
   ) : (
     // Said in its box when it can't be read, as a pad's image is.
     <span
-      aria-label={failed ? `${name} can't be shown` : name}
+      aria-label={failed === null ? name : `${name} can't be shown`}
       className="border-stroke bg-selected text-muted flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border px-3 text-center text-[13px]"
       role="img"
     >
-      {failed && !video ? (
-        <>
-          <Icon className="size-[18px]" name="image" />
-          Zero can't show this image
-        </>
-      ) : null}
+      {failed === null ? null : <CantShow video={video} why={failed} />}
     </span>
   );
-  if (video) {
+  // A video whose picture can't be read: the reason, no play mark over it.
+  if (video && failed === null) {
     return (
       <span className="relative" title={name}>
         {tile}

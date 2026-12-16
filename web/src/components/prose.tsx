@@ -28,7 +28,7 @@ import { pictureSize } from "../lib/picture-size";
 import { githubIn, type Known, type Piece, refs, withRepos } from "../lib/refs";
 import { slashCommands, TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
-import { type PictureSource, useZero, zero } from "../lib/zero";
+import { errorText, type PictureSource, useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { propertyLink, wordLink } from "./ui/look";
@@ -309,7 +309,8 @@ export function Picture({
   const [shown, setShown] = useState(() =>
     path ? (zero.seen.get(`${PICTURE_SIDE} ${path}`) ?? null) : (src ?? null)
   );
-  const [failed, setFailed] = useState(false);
+  // Why it can't be shown: zerod's words (an image it can't read, a video's picture without ffmpeg there).
+  const [failed, setFailed] = useState<string | null>(null);
   const from = useContext(PictureFrom);
   useEffect(() => {
     if (!path || zero.seen.get(`${PICTURE_SIDE} ${path}`)) {
@@ -321,12 +322,12 @@ export function Picture({
     const ask = (last: boolean) =>
       zero.image(path, PICTURE_SIDE, from).then(
         (url) => live && setShown(url),
-        () => {
+        (e) => {
           if (!live) {
             return;
           }
           if (last) {
-            setFailed(true);
+            setFailed(errorText(e));
           } else {
             again = setTimeout(() => ask(true), 1500);
           }
@@ -361,13 +362,22 @@ export function Picture({
       data-picture
       role="img"
     >
-      {failed ? (
-        <>
-          <Icon className="size-[18px]" name="image" />
-          Zero can't show this image
-        </>
-      ) : null}
+      {failed === null ? null : <CantShow why={failed} />}
     </span>
+  );
+}
+
+// In a picture's box that can't be shown (an image, a video's first frame): that it can't, and zerod's reason under it,
+// small and muted.
+export function CantShow({ why, video }: { why: string; video?: boolean }) {
+  return (
+    <>
+      <Icon className="size-[18px]" name="image" />
+      {video ? "Zero can't show this video" : "Zero can't show this image"}
+      {why ? (
+        <span className="text-faint line-clamp-3 text-[12px]">{why}</span>
+      ) : null}
+    </>
   );
 }
 // Each block runs the way its first strong letter does: a line in Arabic or Hebrew is set right to left, as the Mac's.
