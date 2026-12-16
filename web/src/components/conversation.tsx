@@ -934,6 +934,8 @@ export function Conversation({
     (e: UIEvent<HTMLDivElement>) => {
       const el = e.currentTarget;
       const below = belowOf(el);
+      // The top fades only once words are under the bar: at the very top the first message is clear.
+      el.toggleAttribute("data-above", el.scrollTop > 0.5);
       // A place still wanted isn't the end, however near it the page's foot cuts it for now.
       pinned.current = below < 40 && !later && !wanted.current;
       mark();
@@ -976,10 +978,10 @@ export function Conversation({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        // Its top fades out at the very top: on a wider screen the task's bar lies over it (no band of its own), so the
+        // Its top fades out once scrolled (data-above): on a wider screen the task's bar lies over it (no band of its own), so the
         // words fade under the bar over its 42 px; on a phone, under PhoneBar over 28 px. The scrollbar's room is kept on
         // both sides, so the column never moves as the page starts to scroll, and stays centred over the composer.
-        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none] md:[mask-image:linear-gradient(to_bottom,transparent_8px,black_50px)]"
+        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [overflow-anchor:none] data-above:[mask-image:linear-gradient(to_bottom,transparent,black_28px)] md:data-above:[mask-image:linear-gradient(to_bottom,transparent_8px,black_50px)]"
         onScroll={scrolled}
         ref={scroller}
       >
