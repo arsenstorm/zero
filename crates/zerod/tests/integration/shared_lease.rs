@@ -97,6 +97,19 @@ fn restarted(m: &Machine, name: &str) -> Machine {
 
 fn machine_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<String, String>>>) -> Machine {
     let signins = SignIns::open(&home);
+    in_memory(&signins, &values);
+    for (cli, dir) in [("claude", home.join("dot-claude")), ("codex", home.join("dot-codex"))] {
+        std::fs::create_dir_all(&dir).unwrap();
+        if cli == "claude" { signins.set_claude_dir(dir) } else { signins.set_codex_dir(dir) }
+    }
+    signins.set_in_use(Arc::new(|_: &std::path::Path| false));
+    let me = format!("signing-{name}");
+    signins.set_me(&me);
+    Machine { signins, me, device: format!("device-{name}"), home, values }
+}
+
+/// `signins`' Keychain in `values`, never the Mac's own.
+fn in_memory(signins: &SignIns, values: &Arc<Mutex<HashMap<String, String>>>) {
     let (read, write) = (values.clone(), values.clone());
     signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
     signins.set_store(Arc::new(move |service, account, value| {
@@ -107,14 +120,6 @@ fn machine_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<St
         };
         Ok(())
     }));
-    for (cli, dir) in [("claude", home.join("dot-claude")), ("codex", home.join("dot-codex"))] {
-        std::fs::create_dir_all(&dir).unwrap();
-        if cli == "claude" { signins.set_claude_dir(dir) } else { signins.set_codex_dir(dir) }
-    }
-    signins.set_in_use(Arc::new(|_: &std::path::Path| false));
-    let me = format!("signing-{name}");
-    signins.set_me(&me);
-    Machine { signins, me, device: format!("device-{name}"), home, values }
 }
 
 /// What `from` gives `to` over their link (tunnel.rs `peerSignIns`), taken.
@@ -130,6 +135,10 @@ fn login(access: &str, refresh: &str, minutes: i64) -> Value {
 
 /// A Claude account made on `m` (a /login in its folder): its id.
 fn made(m: &Machine, first: &Value) -> String {
+    made_on(&m.signins, first)
+}
+
+fn made_on(signins: &SignIns, first: &Value) -> String {
     let signin = SignIn {
         id: String::new(),
         cli: Provider::Claude,
@@ -140,8 +149,8 @@ fn made(m: &Machine, first: &Value) -> String {
         pending: false,
         at_limit: None,
     };
-    let id = m.signins.save(signin).unwrap().id;
-    m.signins.set_claude_login(&id, first).unwrap();
+    let id = signins.save(signin).unwrap().id;
+    signins.set_claude_login(&id, first).unwrap();
     id
 }
 
@@ -543,7 +552,7 @@ fn a_lease_ask_is_signed_as_the_witness_checks_it() {
 }
 
 /// The witness's answers as curl prints them: a row on a 200; busy on a 429 (its limit) or a 400 (a clock off, a
-/// signature it can't check), never a lapse nor the lazy rule; anything else no witness (the lazy rule).
+/// signature it can't check); on no account on a 403; none a lapse nor the lazy rule. Anything else is no witness.
 #[test]
 fn the_witness_answers_a_row_only_on_a_200() {
     let row = r#"{"held":true,"epoch":2,"holder":"k","generation":5,"until":1}"#;
@@ -554,7 +563,9 @@ fn the_witness_answers_a_row_only_on_a_200() {
     for status in ["429", "400"] {
         assert_eq!(zerod::lease::answered(&format!("{{\"error\":\"no\"}}\n{status}")), Answer::Busy, "{status}");
     }
-    for status in ["403", "500", "000"] {
+    // On no account: its own answer, busy in the round and said on the sign-in's row.
+    assert_eq!(zerod::lease::answered("{\"message\":\"that machine is on no account\"}\n403"), Answer::NotInAccount);
+    for status in ["500", "000"] {
         assert_eq!(zerod::lease::answered(&format!("{{\"error\":\"no\"}}\n{status}")), Answer::Away, "{status}");
     }
     assert_eq!(zerod::lease::answered(""), Answer::Away);
@@ -698,4 +709,185 @@ async fn the_console_posts_the_signed_ask_as_json_and_reads_the_status() {
     let body: Value = serde_json::from_str(&data.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap();
     let key = zerod::account::signing(&zerod).unwrap();
     assert_eq!(body, zerod::lease::signed(&key, "https://witness.test", &ask, body["at"].as_i64().unwrap()));
+}
+
+/// The account server as the real one answers a lease ask (apps/account/src/zero.ts `zeroLease`): its signature
+/// checked, then the device table looked up by signing key (filled by the statements of G1's attach), a key with no
+/// row refused 403 "that machine is on no account", and any other answered 200 with the lease as `Fake` keeps it.
+#[derive(Default)]
+struct AccountServer {
+    devices: Mutex<HashSet<String>>,
+    lease: Fake,
+}
+
+impl AccountServer {
+    /// A Mac attached to an account: its statement checked as the account server checks it, its row kept.
+    fn attach(&self, origin: &str, email: &str, challenge: &str, statement: &Value) {
+        let text = |field: &str| statement[field].as_str().unwrap().to_string();
+        let key: [u8; 32] = zerod::images::unbase64(&text("signing")).unwrap().try_into().unwrap();
+        let signature: [u8; 64] = zerod::images::unbase64(&text("signature")).unwrap().try_into().unwrap();
+        let body = zerod::account::fields(&[email, challenge, &text("signing"), &text("noise"), &text("relay"), &text("mac")]);
+        let scope = zerod::account::scope(origin);
+        assert!(zerod::mesh::verify(&key, zerod::mesh::Context::AccountDevice, &scope, &body, &signature), "a statement that checks");
+        self.devices.lock().unwrap().insert(text("signing"));
+    }
+
+    fn answer(&self, config: &str) -> String {
+        let data = config.lines().find_map(|l| l.strip_prefix("data = \"")).unwrap().trim_end_matches('"');
+        let ask: Value = serde_json::from_str(&data.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap();
+        let (signing, login, want) = (ask["signing"].as_str().unwrap(), ask["login"].as_str().unwrap(), ask["want"].as_str().unwrap());
+        let (epoch, generation, at) = (ask["epoch"].as_u64().unwrap(), ask["generation"].as_u64().unwrap(), ask["at"].as_i64().unwrap());
+        let key: [u8; 32] = zerod::images::unbase64(signing).unwrap().try_into().unwrap();
+        let signature: [u8; 64] = zerod::images::unbase64(ask["signature"].as_str().unwrap()).unwrap().try_into().unwrap();
+        let body = zerod::account::fields(&[signing, login, want, &epoch.to_string(), &generation.to_string(), &at.to_string()]);
+        let scope = zerod::account::scope(zerod::lease::ORIGIN);
+        if !zerod::mesh::verify(&key, zerod::mesh::Context::Lease, &scope, &body, &signature) {
+            return "{\"message\":\"the machine's signature doesn't check\"}\n400".into();
+        }
+        if !self.devices.lock().unwrap().contains(signing) {
+            return "{\"message\":\"that machine is on no account\"}\n403".into();
+        }
+        let want = match want {
+            "take" => "take",
+            "renew" => "renew",
+            _ => "read",
+        };
+        let Answer::Row(row) = self.lease.decide(signing, &Ask { login: login.into(), want, epoch, generation }) else { unreachable!() };
+        format!("{}\n200", json!({"held": row.held, "epoch": row.epoch, "holder": row.holder, "generation": row.generation, "until": 0}))
+    }
+}
+
+impl zerod::integrations::Fetcher for AccountServer {
+    fn run(&self, _: Vec<String>, stdin: Option<String>) -> Fut<'_, Result<String, String>> {
+        let answer = self.answer(&stdin.unwrap_or_default());
+        Box::pin(async move { Ok(answer) })
+    }
+}
+
+/// A test zerod whose sign-ins keep their values in memory, never the Mac's Keychain, and a login made on it.
+fn with_login(zerod: &zerod::server::Zerod) -> String {
+    in_memory(&zerod.daemon.signins, &Arc::default());
+    made_on(&zerod.daemon.signins, &login("at-1", "rt-1", 4))
+}
+
+/// `zerod`'s lease round with the account server as its witness, signed with its own key, as `lease::run` makes it.
+async fn console_round(zerod: &zerod::server::Zerod, home: &std::path::Path, server: &Arc<AccountServer>) {
+    let mut asking = zerod.clone();
+    asking.integrations = zerod::integrations::Integrations::open(home, server.clone());
+    let me = zerod::images::base64(zerod::account::signing(zerod).unwrap().verifying_key().as_bytes());
+    zerod.daemon.signins.set_me(&me);
+    let console = zerod::lease::Console { zerod: asking, origin: zerod::lease::ORIGIN.into() };
+    step(&zerod.daemon.signins, &me, &console, true).await;
+}
+
+/// G1's attach is what lets a machine take a lease: one attached through the account (its statement, so its device row
+/// at the witness) takes and is answered 200; one on no account is answered 403, which is busy (never the lazy rule),
+/// and its sign-in's row says why, for the page.
+#[tokio::test]
+async fn an_attached_machine_takes_the_lease_and_one_on_no_account_is_told_why_and_waits() {
+    let server = Arc::new(AccountServer::default());
+    let (attached_home, alone_home) = (crate::common::temp_dir("lease-attached"), crate::common::temp_dir("lease-unattached"));
+    let relay = crate::tunnel::relay().await;
+    let (attached_socket, attached) = crate::tunnel::zerod_at(&attached_home).await;
+    zerod::tunnel::start_remote(&attached, &relay.url).expect("a relay on this machine");
+    crate::tunnel::until(&attached_socket, |s| s["status"] == "connected").await;
+    let (email, challenge) = ("user@example.com", "000000000000000000000000000000000000000000000000000000000000002a");
+    let ask = json!({"origin": zerod::lease::ORIGIN, "email": email, "challenge": challenge});
+    let statement = zerod::account::op(&attached, "accountStatement", &ask, "", "A page").await.unwrap();
+    server.attach(zerod::lease::ORIGIN, email, challenge, &statement);
+
+    let id = with_login(&attached);
+    console_round(&attached, &attached_home, &server).await;
+    assert!(attached.daemon.signins.holds(&id), "taken: answered 200");
+    let listed = crate::tunnel::call(&attached_socket, json!({"op": "signIns"})).await.unwrap();
+    assert!(listed["lease"].get(&id).is_none(), "nothing to say: {}", listed["lease"]);
+
+    let (alone_socket, alone) = crate::tunnel::zerod_at(&alone_home).await;
+    let id = with_login(&alone);
+    console_round(&alone, &alone_home, &server).await;
+    assert!(!alone.daemon.signins.holds(&id));
+    assert!(alone.daemon.signins.lease(&id).is_none_or(|l| l.holder.is_none()), "no lazy claim on a 403");
+    assert!(alone.daemon.signins.claude_login(&id).unwrap()["refreshToken"].is_string(), "busy: its login as it was");
+    let listed = crate::tunnel::call(&alone_socket, json!({"op": "signIns"})).await.unwrap();
+    let note = listed["lease"][&id].as_str().unwrap_or_default();
+    assert!(note.contains("isn't in your Zero account"), "said on its row: {}", listed["lease"]);
+    // Attached at last: answered 200, and the note goes.
+    server.devices.lock().unwrap().insert(zerod::images::base64(zerod::account::signing(&alone).unwrap().verifying_key().as_bytes()));
+    console_round(&alone, &alone_home, &server).await;
+    assert!(alone.daemon.signins.holds(&id));
+    let listed = crate::tunnel::call(&alone_socket, json!({"op": "signIns"})).await.unwrap();
+    assert!(listed["lease"].get(&id).is_none(), "{}", listed["lease"]);
+}
+
+/// The note changes once per change of the witness's answer, so it's logged once, not every round.
+#[tokio::test(start_paused = true)]
+async fn a_403_is_noted_once_until_the_witness_answers_otherwise() {
+    let a = machine("lease-note");
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    assert!(a.signins.lease_note(&id).is_none());
+    assert!(a.signins.note_lease(&id, Some(zerod::lease::NOT_IN_ACCOUNT)), "a change: logged");
+    assert!(!a.signins.note_lease(&id, Some(zerod::lease::NOT_IN_ACCOUNT)), "the same again: not");
+    assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::NOT_IN_ACCOUNT));
+    assert!(a.signins.note_lease(&id, None), "gone: logged");
+    assert!(!a.signins.note_lease(&id, None));
+}
+
+/// A machine that loses a login's lease starts its CLIs on it again, between turns, so none goes on with a refresh
+/// token it read before: one between turns is stopped now (its next message starts it again), one mid-turn as its turn
+/// ends, and a task on another account is left running.
+#[tokio::test(start_paused = true)]
+async fn losing_the_lease_starts_that_logins_clis_again_between_turns() {
+    let home = crate::common::temp_dir("lease-restart");
+    let daemon = zerod::daemon::Daemon::open(&home.join("zerod"), crate::endings::listening(Arc::default())).unwrap();
+    daemon.signins.set_claude_dir(home.join("dot-claude"));
+    in_memory(&daemon.signins, &Arc::default());
+    daemon.signins.set_me("signing-me");
+    let id = made_on(&daemon.signins, &login("at-1", "rt-1", 480));
+    let other = made_on(&daemon.signins, &login("at-9", "rt-9", 480));
+    let options = |signin: &str| zerod::daemon::Options {
+        cwd: Some(home.to_str().unwrap().into()),
+        signin: Some(signin.into()),
+        ..Default::default()
+    };
+    let (idle, busy, elsewhere) = (
+        daemon.start(Provider::Claude, "hi", options(&id)).unwrap(),
+        daemon.start(Provider::Claude, "hi", options(&id)).unwrap(),
+        daemon.start(Provider::Claude, "hi", options(&other)).unwrap(),
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let status = |status, turn: Option<&str>| zerod::model::Change::Status { status, turn: turn.map(Into::into), error: None };
+    for task in [&idle, &elsewhere] {
+        daemon.session(task).unwrap().change(status(zerod::model::Status::Idle, None));
+    }
+    daemon.session(&busy).unwrap().change(status(zerod::model::Status::Working, Some("t1")));
+
+    // Held, then lost (the witness gave it to another): its folder stripped, its CLIs started again.
+    daemon.signins.lose(&id, None);
+    daemon.restart_lost().await;
+    crate::common::until(&daemon.session(&idle).unwrap(), |c| c.status == zerod::model::Status::Offline).await;
+    assert!(daemon.session(&busy).unwrap().is_attached(), "not stopped mid-turn");
+    assert!(daemon.next(&busy).is_some_and(|n| n.restart), "started again as its turn ends");
+    assert!(daemon.session(&elsewhere).unwrap().is_attached() && daemon.next(&elsewhere).is_none(), "another account's runs on");
+    // Lost once: nothing more to start again.
+    daemon.restart_lost().await;
+    assert!(daemon.next(&elsewhere).is_none());
+}
+
+/// The lead's Keychain check (saved-work/mesh-offline/g5-keychain-check.md), never run on its own: zerod's write of a
+/// dummy login into the Claude Code item of the scratch folder `ZERO_KEYCHAIN_CHECK_DIR`, read back as zerod reads it.
+/// Nothing here touches a live folder's item: the folder's name must say it's the check's.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore]
+fn keychain_check_writes_a_scratch_folders_item() {
+    let dir = std::env::var("ZERO_KEYCHAIN_CHECK_DIR").expect("ZERO_KEYCHAIN_CHECK_DIR, the scratch folder");
+    assert!(dir.contains("zero-keychain-check"), "a scratch folder, never a live one: {dir}");
+    let service = zerod::signins::claude_keychain(Some(std::path::Path::new(&dir)));
+    let user = zerod::signins::claude_user();
+    let dummy = json!({"claudeAiOauth": {"accessToken": "dummy-access", "refreshToken": "dummy-refresh", "expiresAt": 4_102_444_800_000i64,
+                       "scopes": ["user:inference"], "subscriptionType": "max"}})
+    .to_string();
+    zerod::vault::write_claude_item(&service, &user, Some(&dummy)).unwrap();
+    assert_eq!(zerod::vault::claude_item(&service, &user).ok().flatten().as_deref(), Some(dummy.as_str()), "read back");
+    println!("written: {service}");
 }

@@ -444,6 +444,33 @@ impl Daemon {
         Ok(())
     }
 
+    /// Busy with something a stop would cut short: a turn, work running in the background, or messages queued (held:
+    /// their release only delivers to a running agent). Started again as its next turn ends instead.
+    fn mid_turn(&self, session: &crate::session::Session, conversation: &crate::model::Conversation) -> bool {
+        let queued = self.pending.lock().unwrap().get(&conversation.id).is_some_and(|list| !list.is_empty());
+        busy_turn(conversation) || has_background(session) || queued
+    }
+
+    /// The logins whose folder here lost its refresh token (signins.rs `take_lost`): the tasks on each start their CLI
+    /// again between turns, as for a new compact window, so none goes on with a refresh token it read as it started.
+    pub async fn restart_lost(&self) {
+        for signin in self.signins.take_lost() {
+            for session in self.sessions() {
+                let conversation = session.summary();
+                if !session.is_attached() || conversation.signin.as_deref() != Some(signin.as_str()) || conversation.terminal.is_some() {
+                    continue;
+                }
+                if self.mid_turn(&session, &conversation) {
+                    let mut next = self.next(&conversation.id).unwrap_or_default();
+                    next.restart = true;
+                    self.keep_next(&conversation.id, next);
+                } else {
+                    self.take_offline(&session).await;
+                }
+            }
+        }
+    }
+
     /// The compact window changed (Settings › Compact context at): Claude Code and Codex read it only as they start, so
     /// each agent started with another is stopped between turns, its next message resuming it with the new one, as
     /// for permissions. One mid-turn, with work still running in the background, or with messages queued (held: their
@@ -457,8 +484,7 @@ impl Daemon {
                 continue;
             }
             let stale = session.compact_window() != window;
-            let queued = self.pending.lock().unwrap().get(&conversation.id).is_some_and(|list| !list.is_empty());
-            if busy_turn(&conversation) || has_background(&session) || queued {
+            if self.mid_turn(&session, &conversation) {
                 let mut next = self.next(&conversation.id).unwrap_or_default();
                 if next.restart != stale {
                     next.restart = stale;

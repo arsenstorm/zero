@@ -260,6 +260,8 @@ fn list(zerod: &Zerod) -> Value {
     // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
     let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
     listed["atLimit"] = json!(at_limit);
+    // Why this machine can't take a shared login over, where the lease's witness said (lease.rs `NOT_IN_ACCOUNT`).
+    listed["lease"] = json!(daemon.signins.lease_notes());
     // The machines that have each account, by name: this one, and each linked Mac that said it has it.
     let elsewhere = daemon.signins.elsewhere();
     let devices = zerod.integrations.devices.list();

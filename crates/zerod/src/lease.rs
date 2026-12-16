@@ -30,6 +30,8 @@ pub const RENEW: Duration = Duration::from_secs(2 * 60);
 pub const LET_GO: Duration = Duration::from_secs(3 * 60);
 /// Without the witness, the silence over the mesh after which another machine may take the lease.
 pub const SILENT: Duration = Duration::from_secs(5 * 60);
+/// What a sign-in's row says while the witness answers 403 (`Answer::NotInAccount`).
+pub const NOT_IN_ACCOUNT: &str = "This machine isn't in your Zero account, so it can't take this sign-in over.";
 /// A machine asks for the lease when its access token ends within this (ms).
 pub const ENDING: i64 = 10 * 60_000;
 
@@ -58,7 +60,10 @@ pub enum Answer {
     Row(Row),
     /// Its rate limit (429): try again at the next round. Never a lapse, never "unreachable" for the lazy rule.
     Busy,
-    /// Unreachable, refused, or this machine in no account: the lazy rule.
+    /// 403: this machine is on no account at the witness (not attached through the account, G1). Busy, as the witness
+    /// answered (a lazy take beside a witnessed holder could revoke the whole login), and said on the sign-in's row.
+    NotInAccount,
+    /// Unreachable, or an answer it couldn't read: the lazy rule.
     Away,
 }
 
@@ -86,12 +91,13 @@ pub fn signed(key: &SigningKey, origin: &str, ask: &Ask, at: i64) -> Value {
 }
 
 /// The witness's answer as curl printed it (its body, then a line with the HTTP status): its row on a 200; busy on a
-/// 429, or a 400 (this clock over five minutes off, or a signature it can't check), which are never the lazy rule.
-/// Anything else (no answer, a server down, a 403 for a machine in no account) is no witness: the lazy rule.
+/// 429, or a 400 (this clock over five minutes off, or a signature it can't check); a 403 this machine on no account.
+/// None of those is the lazy rule. Anything else (no answer, a server down) is no witness: the lazy rule.
 pub fn answered(printed: &str) -> Answer {
     let Some((body, status)) = printed.trim_end_matches('\n').rsplit_once('\n') else { return Answer::Away };
     match status.trim() {
         "429" | "400" => Answer::Busy,
+        "403" => Answer::NotInAccount,
         "200" => row(body).map_or(Answer::Away, Answer::Row),
         _ => Answer::Away,
     }
@@ -145,7 +151,7 @@ pub async fn step(signins: &SignIns, me: &str, witness: &dyn Witness, linked: bo
 }
 
 async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> bool {
-    use Answer::{Away, Busy, Row as Answered};
+    use Answer::{Away, Busy, NotInAccount, Row as Answered};
     // What its CLI did since the last look comes first: a new token in the folder is the next generation.
     let mut changed = signins.harvest(id);
     let Some(state) = signins.lease_state(id, me) else { return changed };
@@ -158,15 +164,15 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
     if state.folder_refreshes && !state.holding {
         // Started, back from away, or a login made here: its folder may refresh, so the lease is read first.
         return changed
-            | match renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await {
+            | match noted(signins, id, renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await) {
                 Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
                 Answered(row) => signins.lose(id, Some(&row)),
                 // No witness: a login no machine ever held is claimed here, where it was made.
                 Away if lease.holder.is_none() => signins.claim(id, me),
                 // Busy: asked again next round; a login never held anywhere else stays as it is meanwhile.
-                Busy if lease.holder.is_none() => false,
+                Busy | NotInAccount if lease.holder.is_none() => false,
                 // Any other waits, stripped, for the witness or the mesh.
-                Away | Busy => signins.lose(id, None),
+                Away | Busy | NotInAccount => signins.lose(id, None),
             };
     }
     if state.holding {
@@ -174,17 +180,17 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
         if state.lease.witnessed && state.since_renewed.saturating_add(TICK / 2) < RENEW {
             return changed | signins.renewed_lazily(id);
         }
-        changed |= match witness.ask(me, &ask("renew")).await {
+        changed |= match noted(signins, id, witness.ask(me, &ask("renew")).await) {
             Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
             // Refused: a lazy take the witness doesn't know of is taken there at once if it's free; else it's lost.
-            Answered(_) => match witness.ask(me, &ask("take")).await {
+            Answered(_) => match noted(signins, id, witness.ask(me, &ask("take")).await) {
                 Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
                 Answered(row) => signins.lose(id, Some(&row)),
-                Away | Busy => signins.lose(id, None),
+                Away | Busy | NotInAccount => signins.lose(id, None),
             },
             // Its own clock, whatever the witness said: let go before the witness may give the lease away.
-            Away | Busy if state.lease.witnessed && state.since_renewed >= LET_GO => signins.lose(id, None),
-            Away | Busy => signins.renewed_lazily(id),
+            Away | Busy | NotInAccount if state.lease.witnessed && state.since_renewed >= LET_GO => signins.lose(id, None),
+            Away | Busy | NotInAccount => signins.renewed_lazily(id),
         };
         return changed;
     }
@@ -196,10 +202,10 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
     let current = state.have >= lease.generation;
     if state.mine || ((ending || state.wanted) && current) {
         signins.asked(id);
-        match renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await {
+        match noted(signins, id, renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await) {
             Answered(row) if fits(&row) && current => return changed | signins.granted(id, me, &row, sent),
             Answered(row) => return changed | signins.adopt(id, &row),
-            Busy => return changed,
+            Busy | NotInAccount => return changed,
             Away => {}
         }
     }
@@ -208,6 +214,22 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
         changed |= signins.claim(id, me);
     }
     changed
+}
+
+/// The witness's answer for `id`, its 403 said on the sign-in's row (and gone with any row it answers), then taken as
+/// busy.
+fn noted(signins: &SignIns, id: &str, answer: Answer) -> Answer {
+    match answer {
+        Answer::Row(_) => {
+            signins.note_lease(id, None);
+            answer
+        }
+        Answer::NotInAccount => {
+            signins.note_lease(id, Some(NOT_IN_ACCOUNT));
+            Answer::Busy
+        }
+        answer => answer,
+    }
 }
 
 /// `ask` of the witness. A renewal refused on a lease no other machine holds has lapsed: asked again at once as a take.
@@ -225,6 +247,14 @@ async fn renew_or_take(witness: &dyn Witness, me: &str, ask: Ask) -> Answer {
 /// the monotonic one (a sleep), or links coming up after none were, is back from away: the lease is read again before
 /// a CLI here may refresh.
 pub async fn run(zerod: Zerod) {
+    // A folder that lost its refresh token (a lease lost, or stripped back from away): its CLIs start again.
+    let restarting = zerod.daemon.clone();
+    tokio::spawn(async move {
+        loop {
+            restarting.signins.lost_now.notified().await;
+            restarting.restart_lost().await;
+        }
+    });
     let witness: Arc<dyn Witness> = Arc::new(Console { zerod: zerod.clone(), origin: ORIGIN.into() });
     let mut tick = tokio::time::interval(TICK);
     let (mut wall, mut mono) = (crate::now_ms(), tokio::time::Instant::now());

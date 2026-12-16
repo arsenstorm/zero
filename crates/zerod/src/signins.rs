@@ -204,6 +204,10 @@ struct Live {
     wanted: std::collections::HashSet<String>,
     /// Logins whose whole login its folder here refused (`restore`).
     cant_hold: std::collections::HashSet<String>,
+    /// What each login's row says of its lease (lease.rs `NOT_IN_ACCOUNT`).
+    notes: std::collections::HashMap<String, &'static str>,
+    /// Logins whose folder lost its refresh token here, their CLIs not yet started again (daemon `restart_lost`).
+    lost: std::collections::HashSet<String>,
     /// Whole logins, where this zerod has no store to keep them in.
     kept: std::collections::HashMap<String, String>,
 }
@@ -264,6 +268,8 @@ pub struct SignIns {
     live: Mutex<Live>,
     /// Wakes the lease's round now: a task's 401 asks for a take (`want_take`).
     pub take_now: tokio::sync::Notify,
+    /// A login's folder lost its refresh token: its CLIs are to start again (lease.rs `run`).
+    pub lost_now: tokio::sync::Notify,
 }
 
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
@@ -388,6 +394,7 @@ impl SignIns {
             me: Mutex::default(),
             live: Mutex::default(),
             take_now: tokio::sync::Notify::new(),
+            lost_now: tokio::sync::Notify::new(),
         }
     }
 
@@ -701,6 +708,8 @@ impl SignIns {
             let mut live = self.live.lock().unwrap();
             live.holding.remove(id);
             live.kept.remove(id);
+            live.notes.remove(id);
+            live.lost.remove(id);
         }
         // What was read of its item goes with it.
         let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
@@ -1545,8 +1554,10 @@ impl SignIns {
         let same = folder
             .as_ref()
             .is_some_and(|l| refresh_of(signin.cli, l).is_none() && access_of(signin.cli, l) == access_of(signin.cli, &access));
-        if !same {
-            self.write_folder(id, &access);
+        if !same && self.write_folder(id, &access) && folder.as_ref().is_some_and(|l| refresh_of(signin.cli, l).is_some()) {
+            // Its CLIs may have read the refresh token as they started: they start again, between turns.
+            self.live.lock().unwrap().lost.insert(id.into());
+            self.lost_now.notify_one();
         }
     }
 
@@ -1563,6 +1574,36 @@ impl SignIns {
             self.live.lock().unwrap().heard.insert(id.into(), tokio::time::Instant::now());
         }
         before != after
+    }
+
+    /// What `id`'s row says of its lease, or none. Whether it changed: logged then, by its label and the reason alone.
+    pub fn note_lease(&self, id: &str, note: Option<&'static str>) -> bool {
+        let mut live = self.live.lock().unwrap();
+        let before = match note {
+            Some(note) => live.notes.insert(id.into(), note),
+            None => live.notes.remove(id),
+        };
+        if before == note {
+            return false;
+        }
+        drop(live);
+        let label = self.get(id).map(|s| s.label).unwrap_or_default();
+        eprintln!("zerod: {label}'s lease: {}", note.unwrap_or("the witness answers again"));
+        true
+    }
+
+    pub fn lease_note(&self, id: &str) -> Option<String> {
+        self.live.lock().unwrap().notes.get(id).map(|n| n.to_string())
+    }
+
+    /// Each login's lease note, for the sign-ins' rows.
+    pub fn lease_notes(&self) -> std::collections::HashMap<String, &'static str> {
+        self.live.lock().unwrap().notes.clone()
+    }
+
+    /// The logins whose folder lost its refresh token since the last call: their CLIs to start again.
+    pub fn take_lost(&self) -> Vec<String> {
+        self.live.lock().unwrap().lost.drain().collect()
     }
 
     /// The round asked the witness for `id`: a 401's want is answered.
