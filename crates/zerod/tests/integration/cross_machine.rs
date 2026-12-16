@@ -1007,8 +1007,8 @@ async fn a_browser_paired_everywhere_and_connected_on_a_linked_machine_is_used_t
 
     let listed = within(browse(&a, &task, "browser_list", json!({}))).await.unwrap().unwrap();
     let rows: Vec<Value> = serde_json::from_str(listed["content"][0]["text"].as_str().unwrap()).unwrap();
-    let used: Vec<&Value> = rows.iter().filter(|r| r["used"] == true).map(|r| &r["id"]).collect();
-    assert_eq!(used, [&json!(there)], "{listed}");
+    let ids: Vec<(&Value, &Value)> = rows.iter().map(|r| (&r["id"], &r["used"])).collect();
+    assert_eq!(ids, [(&json!(there), &json!(true))], "listed once, where it's connected: {listed}");
 
     let asked = browse(&a, &task, "browser_tabs", json!({}));
     let pushed = chrome.call().await;
@@ -1074,6 +1074,41 @@ async fn a_task_whose_browsers_machine_was_away_is_told_when_its_back() {
     assert!(gone.contains("End your turn") && gone.contains("Zero tells this task"), "{gone}");
     let _links = link(&a, &b).await;
     until_said(&a, &task, "connected again").await;
+}
+
+/// The same for a task that picked a browser paired on every machine (shared_devices.rs) by its own id: told when the
+/// machine it's connected on is back, and when it connects there.
+#[tokio::test]
+async fn a_task_waiting_for_a_browser_paired_everywhere_is_told_when_its_connected_on_a_linked_machine() {
+    let (a, b, links) = linked_pair("cross-paired-back").await;
+    let paired = |key: &str| (key == "chrome-b").then(|| "Chrome".to_string());
+    a.zerod.browsers.pin(Arc::new(paired));
+    b.zerod.browsers.pin(Arc::new(paired));
+    let task = named(&a, "Reader").await;
+    a.zerod.browsers.pick_for(Some(&task), "chrome-b").unwrap();
+    let gone = within(browse(&a, &task, "browser_tabs", json!({}))).await.unwrap().unwrap_err();
+    assert!(gone.contains("End your turn"), "{gone}");
+    let chrome = Extension::attach(&b, "chrome-b").await;
+    until_said(&a, &task, "connected again").await;
+
+    for link in links {
+        link.abort()
+    }
+    let other = named(&a, "Watcher").await;
+    a.zerod.browsers.pick_for(Some(&other), "chrome-b").unwrap();
+    let gone = within(async {
+        loop {
+            match browse(&a, &other, "browser_tabs", json!({})).await.unwrap() {
+                Err(gone) if !a.zerod.browsers.picked(&other, None).unwrap().contains('@') => return gone,
+                _ => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+    .await;
+    assert!(gone.contains("End your turn"), "{gone}");
+    let _links = link(&a, &b).await;
+    until_said(&a, &other, "connected again").await;
+    drop(chrome);
 }
 
 /// What a linked machine tells a task here of its browser is typed, and zerod here writes the words: for a task that

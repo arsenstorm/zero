@@ -1096,12 +1096,17 @@ impl Browsers {
         self.state.lock().unwrap().waiting.insert(session.to_string());
     }
 
-    /// The sessions waiting that a browser on the linked machine `machine` serves (picked there, or none picked): taken.
-    pub fn take_waiting_elsewhere(&self, machine: &str) -> Vec<String> {
+    /// The sessions waiting that a browser on the linked machine `machine` serves (picked there, picked by an id of
+    /// `connected` there, or none picked): taken.
+    pub fn take_waiting_elsewhere(&self, machine: &str, connected: &[&str]) -> Vec<String> {
         let mut state = self.state.lock().unwrap();
         let there = format!("@{machine}");
-        let theirs: Vec<String> =
-            state.waiting.iter().filter(|s| state.chosen.get(*s).is_none_or(|id| id.ends_with(&there))).cloned().collect();
+        let theirs: Vec<String> = state
+            .waiting
+            .iter()
+            .filter(|s| state.chosen.get(*s).is_none_or(|id| id.ends_with(&there) || connected.contains(&id.as_str())))
+            .cloned()
+            .collect();
         state.waiting.retain(|s| !theirs.contains(s));
         theirs
     }

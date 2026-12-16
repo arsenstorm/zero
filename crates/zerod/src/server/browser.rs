@@ -208,6 +208,8 @@ async fn elsewhere(zerod: &Zerod, session: &str, lead: Option<&str>) -> Option<S
 async fn list(zerod: &Zerod, session: &str, lead: Option<&str>) -> Result<Value, String> {
     let mut rows: Vec<Value> = zerod.browsers.list(Some(session)).as_array().cloned().unwrap_or_default();
     let theirs = browsers_elsewhere(zerod, session).await;
+    // One paired here as everywhere, connected on a linked machine alone: listed there.
+    rows.retain(|row| row["connected"] == true || row["id"].as_str().is_none_or(|id| connected_there(&theirs, id).is_none()));
     let picked = zerod.browsers.picked(session, lead).filter(|id| id.contains('@'));
     let gone = zerod.browsers.gone(session, lead).and_then(|id| connected_there(&theirs, &id));
     let used = picked.or(gone).or_else(|| (!zerod.browsers.has_own(session, lead)).then(|| default_of(&theirs)).flatten());
@@ -329,8 +331,18 @@ pub(super) fn connected_again(zerod: &Zerod) {
             None => zerod.daemon.tell_from_zero(&session, BACK),
         }
     }
+    // The browsers connected here, by id: a task there that picked one paired on every machine waits for it too.
+    let connected: Vec<Value> = zerod
+        .browsers
+        .list(None)
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["connected"] == true)
+        .map(|row| row["id"].clone())
+        .collect();
     for (short, key) in crate::federation::online(zerod) {
-        let told = json!({"kind": "back", "tasks": elsewhere.remove(&short).unwrap_or_default()});
+        let told = json!({"kind": "back", "tasks": elsewhere.remove(&short).unwrap_or_default(), "connected": connected});
         let zerod = zerod.clone();
         tokio::spawn(async move { crate::federation::ask_peer(&zerod, &key, "peerBrowserTold", told, Duration::from_secs(30)).await });
     }
@@ -345,8 +357,10 @@ pub(crate) async fn linked(zerod: Zerod, key: String) {
     let Ok(rows) = crate::federation::ask_peer(&zerod, &key, "peerBrowsers", json!({"task": "zero"}), Duration::from_secs(10)).await else {
         return;
     };
-    if rows.as_array().is_some_and(|rows| rows.iter().any(|row| row["connected"] == true)) {
-        for task in zerod.browsers.take_waiting_elsewhere(&crate::federation::short(&key)) {
+    let connected: Vec<&str> =
+        rows.as_array().into_iter().flatten().filter(|row| row["connected"] == true).filter_map(|row| row["id"].as_str()).collect();
+    if !connected.is_empty() {
+        for task in zerod.browsers.take_waiting_elsewhere(&crate::federation::short(&key), &connected) {
             zerod.daemon.tell_from_zero(&task, BACK)
         }
     }
@@ -390,8 +404,9 @@ fn told_here(zerod: &Zerod, machine: &str, args: &Value) -> Result<Value, String
     if args["kind"] == "back" {
         // A browser connected there: the tasks it was waiting for, and any here waiting for one anywhere.
         let listed = args["tasks"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|t| theirs(t)).map(String::from);
+        let connected: Vec<&str> = args["connected"].as_array().into_iter().flatten().filter_map(Value::as_str).take(50).collect();
         let mut tasks: Vec<String> =
-            listed.chain(zerod.browsers.take_waiting()).chain(zerod.browsers.take_waiting_elsewhere(machine)).collect();
+            listed.chain(zerod.browsers.take_waiting()).chain(zerod.browsers.take_waiting_elsewhere(machine, &connected)).collect();
         tasks.sort();
         tasks.dedup();
         tasks.iter().for_each(|task| zerod.daemon.tell_from_zero(task, BACK));
