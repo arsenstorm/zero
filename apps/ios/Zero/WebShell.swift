@@ -61,6 +61,7 @@ struct WebShell: View {
         switch body["type"] as? String {
         case "ready":
             ready = true
+            PhoneModel.shared.askedForCode = false
             let waiting = queued
             queued = []
             waiting.forEach(tell)
@@ -68,7 +69,12 @@ struct WebShell: View {
             offerShares()
         case "parent": hasParent = body["has"] as? Bool == true
         // The Macs the page links to (their public keys): whose sealed pushes the Notify extension opens.
-        case "macs": NoteKey.macs = (body["keys"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
+        // Where they are too (`machines`): the ones the app's own key dials, for Siri and the Watch.
+        case "macs":
+            NoteKey.macs = (body["keys"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
+            PhoneModel.shared.machines(Tunnel.Machine.list(body["machines"]))
+        // The page's code for the app's own key (asked with `pairNative`).
+        case "nativeCode": if let link = body["link"] as? String { PhoneModel.shared.take(code: link) }
         case "shown": shown?(); shown = nil
         case "haptic": Self.haptic(body["style"] as? String)
         // The page has a share's files: its folder goes, and with it the files' addresses.

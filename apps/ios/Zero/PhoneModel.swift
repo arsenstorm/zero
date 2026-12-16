@@ -100,6 +100,12 @@ import UserNotifications
     private(set) var pairing = Pairing.load()
     /// Its network, once a Mac admitted it (phase 8): the Macs it may use, dialed before its old pairing.
     @ObservationIgnored private var mesh = MeshPhone.Kept.load()
+    /// The app's own key paired as a browser (BrowserLink): dialed first, as the standalone serves no phone.
+    @ObservationIgnored private var browser = BrowserLink.load()
+    /// Linked through `browser`: its push token is the page's to tell, never this link's.
+    @ObservationIgnored private var viaBrowser = false
+    /// A code asked of the page since it loaded: once, so a code that keeps failing doesn't ask again and again.
+    @ObservationIgnored var askedForCode = false
     /// Said where it pairs, once a Mac said it was removed from the network.
     private(set) var removedNote: String?
     /// Where Apple's push reaches this phone: told to the Mac each time the tunnel opens.
@@ -124,7 +130,7 @@ import UserNotifications
         #endif
         // Kept again, now into the Keychain group the extensions share (the app's own group before them).
         pairing?.save()
-        if pairing != nil { connect() }
+        if paired { connect() }
     }
 
     /// Notifications allowed, then this phone's push token asked of Apple (it comes to the app delegate).
@@ -136,10 +142,36 @@ import UserNotifications
 
     func setPushToken(_ token: String) {
         pushToken = token
-        if status == .connected { Task { _ = try? await link?.call("pushToken", ["token": token]) } }
+        if status == .connected, !viaBrowser { Task { _ = try? await link?.call("pushToken", ["token": token]) } }
     }
 
-    var paired: Bool { pairing != nil }
+    var paired: Bool { pairing != nil || browser?.usable == true }
+
+    /// The machines the page links to, as it said (its `macs` message): the ones this app's key dials. None known to
+    /// take the key yet: the page is asked for a code, once a launch.
+    func machines(_ machines: [Tunnel.Machine]) {
+        guard !machines.isEmpty else { return }
+        var kept = browser ?? BrowserLink()
+        if kept.machines != machines {
+            kept.machines = machines
+            kept.save()
+            browser = kept
+        }
+        if !kept.known, kept.pairing == nil, !askedForCode {
+            askedForCode = true
+            Shell.shared.tell(["type": "pairNative"])
+        }
+        connect()
+    }
+
+    /// The page's code for this app's key (`pairBrowser`'s link): its machine dialed with it next, once.
+    func take(code link: String) {
+        guard let invite = Tunnel.Invite(link: link), var kept = browser else { return }
+        kept.pairing = invite
+        kept.save()
+        browser = kept
+        connect()
+    }
 
     /// Both pairings from one QR: the old one (its code, spent on the first connect), and the network's when the QR
     /// has its key and code, made first. An admission refused leaves the old pairing to reach the Mac.
@@ -242,7 +274,12 @@ import UserNotifications
     }
 
     /// The Mac's project folders, as New task offers them.
-    func projects() async -> [String] { (try? await linked()?.call("projects")) as? [String] ?? [] }
+    /// zerod's own list first (`projectFolders`, which a browser may ask); the Mac app's (`projects`) where it has none.
+    func projects() async -> [String] {
+        guard let link = await linked() else { return [] }
+        let folders = ((try? await link.call("projectFolders")) as? [[String: Any]])?.compactMap { $0["path"] as? String } ?? []
+        return folders.isEmpty ? (try? await link.call("projects")) as? [String] ?? [] : folders
+    }
 
     /// A task started on the Mac, in the workspace shown here: its session.
     func start(
@@ -330,13 +367,16 @@ import UserNotifications
 
     /// Connects, unless connected or connecting already: on launch, coming back to the foreground, after a drop.
     func connect() {
-        guard let pairing, link == nil, !connecting else { return }
+        guard paired, link == nil, !connecting else { return }
         connecting = true
         status = .connecting
         Task {
-            let lines = await lines(for: pairing)
+            let lines = await lines()
             connecting = false
-            guard let lines else { status = .offline("The relay's address is wrong"); return }
+            guard let lines else {
+                status = .offline(browser == nil ? "The relay's address is wrong" : "Can't reach your machines")
+                return
+            }
             start(lines)
         }
     }
@@ -345,7 +385,16 @@ import UserNotifications
     /// The way to the Mac: a Mac of its network, the first to answer, once its old pairing's code is spent (or that
     /// pairing's Mac was removed); else, or with none answering, its old pairing through the relay, unless a removal
     /// names the Mac it reaches.
-    private func lines(for pairing: Pairing) async -> TunnelLines? {
+    private func lines() async -> TunnelLines? {
+        viaBrowser = false
+        if let kept = browser, kept.usable {
+            routes = [Route(id: "Relay", state: .trying, detail: "Connecting to your machines")]
+            if let lines = await browserLines(kept) {
+                viaBrowser = true
+                return lines
+            }
+        }
+        guard let pairing else { return nil }
         if let kept = mesh, let keys = kept.keys, pairing.code == nil || !kept.oldPairing, !kept.dials.isEmpty {
             routes = [Route(id: "Relay", state: .trying, detail: "Connecting to your Macs")]
             if let lines = await meshLines(to: kept.dials, keys: keys) { return lines }
@@ -394,6 +443,56 @@ import UserNotifications
                 })
         else { return nil }
         for await first in said { return MeshAnswer(lines: lines, first: first) }
+        lines.close()
+        return nil
+    }
+
+    private struct Probed: @unchecked Sendable { let lines: TunnelLines, first: Data }
+
+    /// A link to the first of the page's machines that knows this app's key, all dialed side by side in 5 s. The
+    /// page's code goes to its own machine alone, until a machine takes the key or that machine answers (a wrong code
+    /// counts against it). None knowing it, and one saying so: the key isn't known after all, and the page is asked for
+    /// a code again when it next loads.
+    private func browserLines(_ kept: BrowserLink) async -> TunnelLines? {
+        guard let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: kept.key) else { return nil }
+        let code = kept.pairing.map { (Tunnel.Machine(relay: $0.relay, mac: $0.mac, key: $0.key), $0.code) }
+        var forgotten = false, codeAnswered = false
+        let found = await MeshPhone.first(
+            of: kept.dials, within: 5,
+            dial: { machine in await Self.probe(machine, key: key, code: code?.0 == machine ? code?.1 : nil) },
+            takes: { machine, probed in
+                if Tunnel.forgotten(probed.first) { forgotten = true }
+                if machine == code?.0 { codeAnswered = true }
+                return Tunnel.answered(probed.first)
+            },
+            drop: { $0.lines.close() })
+        guard var now = browser else {
+            found?.1.lines.close()
+            return nil
+        }
+        if found != nil || codeAnswered { now.pairing = nil }
+        if found != nil { now.known = true } else if forgotten { now.known = false }
+        now.save()
+        browser = now
+        return found?.1.lines
+    }
+
+    /// `machine`'s link as a browser, once it has answered the probe (or said it doesn't know the key); nil if it never
+    /// does before the dial is cancelled.
+    nonisolated private static func probe(_ machine: Tunnel.Machine, key: Curve25519.KeyAgreement.PrivateKey, code: String?) async
+        -> Probed?
+    {
+        let (said, sink) = AsyncStream.makeStream(of: Data.self)
+        guard
+            let lines = try? TunnelLines(
+                relay: machine.relay, mac: machine.mac, macKey: machine.key, key: key, code: code, name: BrowserLink.name,
+                kind: .browser,
+                first: {
+                    sink.yield($0); sink.finish()
+                })
+        else { return nil }
+        try? lines.write(line: Tunnel.probe)
+        for await first in said { return Probed(lines: lines, first: first) }
         lines.close()
         return nil
     }
@@ -463,7 +562,7 @@ import UserNotifications
                 // The tasks it has copies of may have moved on while it was away: the one open, fetched again.
                 for id in path { await load(id, again: true) }
                 try await link.followInbox()
-                if let pushToken { _ = try? await link.call("pushToken", ["token": pushToken]) }
+                if let pushToken, !viaBrowser { _ = try? await link.call("pushToken", ["token": pushToken]) }
                 status = .connected
                 retries = 0
                 beat(link)
@@ -1134,4 +1233,33 @@ extension MeshPhone.Kept {
     static func load() -> MeshPhone.Kept? { Keychain.read("mesh").flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
     func save() { if let data = try? JSONEncoder().encode(self) { Keychain.write("mesh", data) } }
     static func forget() { Keychain.delete("mesh") }
+}
+
+/// The app's own key paired as a browser, as the standalone serves no phone: Siri and the Watch reach the machines with
+/// it, as the page's key is WebKit's alone. The page vouches for it once with a code (`pairBrowser`); its linked
+/// machines then carry the row (G2), and the app dials every machine the page links to. In the Keychain.
+struct BrowserLink: Codable {
+    var key = Curve25519.KeyAgreement.PrivateKey().rawRepresentation
+    /// The machines the page links to, as it last said.
+    var machines: [Tunnel.Machine] = []
+    /// The page's code and its machine, until dialed once.
+    var pairing: Tunnel.Invite?
+    /// A machine has taken the key.
+    var known = false
+
+    /// Dialed once a machine took the key, or with the page's code: before that, every try would be refused.
+    var usable: Bool { (known || pairing != nil) && !dials.isEmpty }
+
+    /// What it dials: the machines, and the code's machine when the page's list lacks it.
+    var dials: [Tunnel.Machine] {
+        guard let pairing else { return machines }
+        let coded = Tunnel.Machine(relay: pairing.relay, mac: pairing.mac, key: pairing.key)
+        return machines.contains(coded) ? machines : machines + [coded]
+    }
+
+    /// Its name on each machine's Devices list, apart from the page's own row.
+    static let name = "Zero for iPhone"
+
+    static func load() -> BrowserLink? { Keychain.read("browser").flatMap { try? JSONDecoder().decode(BrowserLink.self, from: $0) } }
+    func save() { if let data = try? JSONEncoder().encode(self) { Keychain.write("browser", data) } }
 }
