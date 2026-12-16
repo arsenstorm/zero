@@ -607,15 +607,68 @@ async fn a_picture_of_a_file_on_b_opens_on_a() {
     assert_eq!(&jpeg[..2], [0xff, 0xd8], "a JPEG, made on B");
 }
 
+/// Words for a task on an away Mac wait on this one, and go when it's back (docs/mesh.md: "they wait in the sender's
+/// queue"); a Mac never paired is still refused.
 #[tokio::test]
-async fn a_message_to_an_offline_mac_is_refused_with_when_it_was_last_seen() {
-    let (a, _b, plugged, _, theirs) = steered("federation-24").await;
+async fn a_message_to_an_away_mac_waits_and_goes_when_its_back() {
+    let (a, b, plugged, id, theirs) = steered("federation-24").await;
     plugged.abort();
     listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["status"] == "offline")).await;
-    let refused = call(&a.socket, json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
-    assert!(refused.contains("is offline since"), "{refused}");
+    let held = call(&a.socket, json!({"op": "send", "session": theirs, "text": "Sent while away"})).await.unwrap();
+    assert_eq!(held["held"], true, "{held}");
     let unknown = call(&a.socket, json!({"op": "send", "session": "0123@ffffffff", "text": "hi"})).await.unwrap_err();
     assert!(unknown.contains("isn't paired"), "{unknown}");
+    let stopped = call(&a.socket, json!({"op": "stop", "session": theirs})).await.unwrap_err();
+    assert!(stopped.contains("is offline since"), "control fails at once: {stopped}");
+
+    let _plug = plug(&a, &b);
+    for _ in 0..500 {
+        if json!(b.zerod.daemon.get(&id).unwrap().items).to_string().contains("Sent while away") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("never reached B");
+}
+
+/// Waits for the inbox stream to show `id` with `away` as said.
+async fn away_said(inbox: &mut Client, id: &str, away: bool) {
+    loop {
+        let event = inbox.line(Duration::from_secs(10)).await.unwrap_or_else(|| panic!("never shown away={away}"));
+        let asks = if event["event"] == "asks" { event["asks"].as_array().unwrap().clone() } else { vec![event["ask"].clone()] };
+        if asks.iter().any(|x| x["id"] == id && (x["away"] == true) == away) {
+            return;
+        }
+    }
+}
+
+/// An away Mac's asks stay in the Inbox, said away, and an answer given meanwhile reaches it once it's back.
+#[tokio::test]
+async fn an_away_macs_ask_stays_listed_and_its_answer_goes_when_its_back() {
+    let (a, b, plugged, id, _) = steered("federation-24b").await;
+    let agent =
+        zerod::ask::AgentIdentity { name: format!("zerod-{id}"), host: "mac".into(), session: Some(id.clone()), ..Default::default() };
+    let mut ask = zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600);
+    ask.options = vec!["Merge".into(), "Wait".into()];
+    let ask = b.zerod.inbox.create(ask, false).id;
+    let suffixed = format!("{ask}@{}", b.short());
+    let mut inbox = Client::connect(&a.socket).await;
+    inbox.call(json!({"op": "inbox", "macs": true})).await.unwrap();
+    away_said(&mut inbox, &suffixed, false).await;
+    plugged.abort();
+    away_said(&mut inbox, &suffixed, true).await;
+    let held = call(&a.socket, json!({"op": "choose", "ask": suffixed, "option": 0})).await.unwrap();
+    assert_eq!(held["held"], true, "{held}");
+    assert_eq!(b.zerod.inbox.ask(&ask).map(|x| x.state), Some(zerod::ask::AskState::Waiting), "not yet");
+
+    let _plug = plug(&a, &b);
+    for _ in 0..500 {
+        if b.zerod.inbox.ask(&ask).map(|x| x.state) != Some(zerod::ask::AskState::Waiting) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the answer never reached B");
 }
 
 #[tokio::test]

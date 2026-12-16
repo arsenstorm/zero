@@ -418,6 +418,8 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
     follow(zerod);
     // Its leads' workers' reports it missed while away: given now.
     give_kept(zerod, &short(key));
+    // The words and answers held for it.
+    give_held(zerod, &short(key));
     // What its tasks' runs here came to, that couldn't reach them while it was away (Ask::origin): told now.
     for ask in zerod.inbox.asks() {
         if ask.delivery == Some(crate::ask::Delivery::Failed) && ask.origin.as_ref().is_some_and(|o| o["device"] == key) {
@@ -444,12 +446,12 @@ pub(crate) fn older(zerod: &Zerod, key: &str) {
     });
 }
 
-/// The link to `key` is gone: its tasks offline, its questions left unanswered.
+/// The link to `key` is gone: its tasks offline, its questions kept and said away (`asks`), their answers held.
 pub(crate) fn unlinked(zerod: &Zerod, key: &str) {
     let device = short(key);
     let ids = with(zerod, |macs| {
         let Some(mirror) = macs.get_mut(&device) else { return vec![] };
-        (mirror.online, mirror.following, mirror.link, mirror.asks, mirror.board) = (false, false, None, vec![], vec![]);
+        (mirror.online, mirror.following, mirror.link, mirror.board) = (false, false, None, vec![]);
         mirror.left.clear();
         mirror.waiting.clear();
         mirror.fetching.clear();
@@ -844,7 +846,8 @@ async fn carry_files(zerod: &Zerod, device: &str, request: &mut Value) -> Result
 /// session in its answer with it on the way back. A session's latest items (`recent`) are kept here too, and wanted
 /// from now on.
 pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level) -> Result<Value, String> {
-    let op = request["op"].as_str().unwrap_or("");
+    let op = request["op"].as_str().unwrap_or("").to_string();
+    let op = op.as_str();
     if !FORWARD.contains(&op) {
         return Err(format!("{op} isn't made on another Mac from here: make it on that Mac"));
     }
@@ -852,6 +855,17 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         if let Some((id, _)) = request[field].as_str().and_then(split) {
             request[field] = json!(id);
         }
+    }
+    // Paired but away: words and answers wait here, in order, and go once it's back (`give_held`); the rest fails now.
+    if HELD.contains(&op) && with(zerod, |macs| macs.get(device).is_some_and(|m| !m.online && !m.older)) {
+        let original = request.clone();
+        let device = device.to_string();
+        kept_in(zerod.daemon.home(), "held.json", |kept| {
+            if let Value::Array(held) = kept.entry(device.clone()).or_insert_with(|| json!([])) {
+                held.push(json!({"request": original, "cap": cap}))
+            }
+        })?;
+        return Ok(json!({"held": true, "text": format!("{} is away: this goes when it's back", name(zerod, &device))}));
     }
     unsuffixed(&mut request, device)?;
     if let Some(request) = request.as_object_mut() {
@@ -883,6 +897,32 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         suffix(&mut answer["session"], device);
     }
     Ok(answer)
+}
+
+/// What waits for an away Mac (`forward`): words to its tasks and answers to their asks. Control fails at once.
+const HELD: &[&str] = &["send", "answer", "decide", "choose", "answerAsk", "reply"];
+
+/// What was held for the Mac `device` while it was away (`forward`): given now, in order. One refused (its ask closed,
+/// answered first elsewhere) is only logged.
+fn give_held(zerod: &Zerod, device: &str) {
+    let mut held = vec![];
+    let taken = kept_in(zerod.daemon.home(), "held.json", |kept| {
+        if let Some(Value::Array(requests)) = kept.remove(device) {
+            held = requests
+        }
+    });
+    if taken.is_err() || held.is_empty() {
+        return;
+    }
+    let (zerod, device) = (zerod.clone(), device.to_string());
+    tokio::spawn(async move {
+        for entry in held {
+            let cap = serde_json::from_value(entry["cap"].clone()).unwrap_or(Level::Work);
+            if let Err(why) = Box::pin(forward(&zerod, &device, entry["request"].clone(), cap)).await {
+                eprintln!("zerod: a word held for {} not taken: {why}", name(&zerod, &device));
+            }
+        }
+    });
 }
 
 /// The other tasks a request names (a pause's, a lead, one to introduce), as `device` knows them. Each must be one of
@@ -1015,7 +1055,14 @@ pub fn asks(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
         let mut asks = vec![];
         for (device, mirror) in macs.iter() {
-            asks.extend(mirror.asks.iter().map(|ask| suffixed_ask(zerod, ask.clone(), device, &mirror.key)))
+            asks.extend(mirror.asks.iter().map(|ask| {
+                let mut ask = suffixed_ask(zerod, ask.clone(), device, &mirror.key);
+                // Its Mac away: shown as it was, an answer held for it (`forward`).
+                if !mirror.online {
+                    ask["away"] = json!(true);
+                }
+                ask
+            }))
         }
         asks
     })
