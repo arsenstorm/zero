@@ -94,9 +94,13 @@ pub fn kept_key(home: &Path) -> Option<String> {
 /// The admit key's public half a Secret Key gives (web/src/lib/secret-key.ts admitKey): Ed25519 from
 /// HKDF-SHA256(symbols, "zero secret key v1", "admit").
 pub fn admit_of(symbols: &str) -> String {
+    base64(admit_key(symbols).verifying_key().as_bytes())
+}
+
+fn admit_key(symbols: &str) -> SigningKey {
     let mut seed = [0u8; 32];
     hkdf::Hkdf::<Sha256>::new(Some(b"zero secret key v1"), symbols.as_bytes()).expand(b"admit", &mut seed).expect("32 bytes is in range");
-    base64(SigningKey::from_bytes(&seed).verifying_key().as_bytes())
+    SigningKey::from_bytes(&seed)
 }
 
 /// accountKey: the kept Secret Key, to a paired browser (one level: the user, 2026-12-05; the night's rule, the page
@@ -175,6 +179,45 @@ fn keep(home: &Path, pair: &Value) -> Result<(), String> {
     crate::integrations::write_private(&secret_key_file(home), pair.to_string().as_bytes())
 }
 
+/// The Secret Key for a linked machine (tunnel.rs `peerSignIns`, sealed end to end): its symbols, the account and when
+/// it was set (ms), so every machine keeps the account's one key. None without the symbols. Never logged.
+pub fn given(home: &Path) -> Value {
+    match (kept_key(home), kept(home)) {
+        (Some(symbols), Some(pair)) if pair["email"].is_string() => {
+            json!({"symbols": symbols, "email": pair["email"], "at": pair["at"].as_i64().unwrap_or(0)})
+        }
+        _ => Value::Null,
+    }
+}
+
+/// The Secret Key a linked machine gave (`given`), kept here endorsed for this machine's network: where none is kept,
+/// or a newer one of the same account. Whether it was.
+pub fn take(zerod: &Zerod, from: &str, given: &Value) -> Result<bool, String> {
+    let home = zerod.daemon.home();
+    let (Some(symbols), Some(email), Some(at)) = (given["symbols"].as_str(), given["email"].as_str(), given["at"].as_i64()) else {
+        return Ok(false);
+    };
+    let admit = admit_of(symbols);
+    let ours = kept(home);
+    let newer = match &ours {
+        None => true,
+        Some(ours) => ours["email"].as_str() == Some(email) && ours["admit"] != admit && ours["at"].as_i64().unwrap_or(0) < at,
+    };
+    // A Secret Key's 26 symbols (web/src/lib/secret-key.ts), nothing else kept as one.
+    if !newer || symbols.len() != 26 || !symbols.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()) {
+        return Ok(false);
+    }
+    let network = signing(zerod)?.verifying_key().to_bytes();
+    let endorsement = base64(&sign(&admit_key(symbols), Context::SecretKey, &network, &fields(&[&admit])));
+    keep(home, &json!({"admit": admit, "endorsement": endorsement, "email": email, "at": at}))?;
+    keep_key(home, Some(symbols))?;
+    // The key before it admits no one now: every device's marks of it go.
+    zerod.integrations.renewed_key("")?;
+    let before = if ours.is_some() { " The one before it no longer admits anyone." } else { "" };
+    notice(zerod, format!("{from} gave this Mac your Zero account's Secret Key.{before}"));
+    Ok(true)
+}
+
 fn notice(zerod: &Zerod, text: String) {
     zerod.inbox.note_security("Your Zero account", text);
 }
@@ -235,7 +278,8 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, by: &str) 
             // the same admit key is the same Secret Key, whatever the endorsement's bytes (they can differ between
             // browsers). The one just checked is kept; nothing is new, so no mark goes and nothing is noted.
             if kept_secret_key(home).is_some_and(|(a, _)| a == admit) && kept_account(home).as_deref() == Some(&email) {
-                keep(home, &json!({"admit": admit, "endorsement": endorsement, "email": email}))?;
+                let at = kept(home).and_then(|k| k["at"].as_i64()).unwrap_or(0);
+                keep(home, &json!({"admit": admit, "endorsement": endorsement, "email": email, "at": at}))?;
                 if symbols.is_some() {
                     keep_key(home, symbols)?;
                     // The device that sent the key itself knows it, as one that read it does.
@@ -247,11 +291,13 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, by: &str) 
                 return Ok(Value::Null);
             }
             let replaces = kept_secret_key(home).is_some();
-            let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
+            let pair = json!({"admit": admit, "endorsement": endorsement, "email": email, "at": crate::now_ms()});
             keep(home, &pair)?;
             keep_key(home, symbols)?;
             zerod.integrations.renewed_key(device)?;
             eprintln!("zerod: a new Secret Key kept");
+            // The linked machines get it now, with the sign-ins (tunnel.rs `share_signins`).
+            let _ = zerod.notices.send("signins");
             let before = if replaces { " The one before it no longer admits anyone." } else { "" };
             notice(zerod, format!("{by} set a new Secret Key for this Mac.{before}"));
             Ok(Value::Null)

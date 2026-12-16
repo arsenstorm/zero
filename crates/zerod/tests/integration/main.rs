@@ -219,6 +219,8 @@ mod session;
 #[cfg(unix)]
 mod settled;
 #[cfg(unix)]
+mod shared_account;
+#[cfg(unix)]
 mod shared_devices;
 #[cfg(unix)]
 mod shared_signins;

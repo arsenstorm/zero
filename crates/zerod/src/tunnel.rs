@@ -1853,6 +1853,7 @@ async fn run_link(
                     if said["ok"] == true {
                         take_tokens(zerod, &said["result"]["integrations"]);
                         take_devices(zerod, &said["result"]["devices"]);
+                        take_account(zerod, key, &said["result"]["account"]);
                     }
                 } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
@@ -1976,7 +1977,16 @@ fn signins_and_tokens(zerod: &Zerod) -> Value {
         have.retain(|d| !waiting.iter().any(|key| d["key"] == key.as_str()));
     }
     given["devices"] = devices;
+    given["account"] = crate::account::given(zerod.daemon.home());
     given
+}
+
+/// The account's Secret Key a linked Mac gave (account.rs `take`), kept here: never logged, only whether it failed.
+fn take_account(zerod: &Zerod, key: &str, given: &Value) {
+    let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map_or("A linked Mac".into(), |d| d.name);
+    if let Err(why) = crate::account::take(zerod, &name, given) {
+        eprintln!("zerod: a linked Mac's Secret Key not kept: {why}");
+    }
 }
 
 /// The browsers and phones a linked Mac gave (integrations.rs `take_devices`), taken; a removal closes their links here.
@@ -2063,6 +2073,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             }
             take_tokens(zerod, &args["integrations"]);
             take_devices(zerod, &args["devices"]);
+            take_account(zerod, key, &args["account"]);
             gave_signins(zerod, key);
             keychain_note(zerod);
             Ok(signins_and_tokens(zerod))
