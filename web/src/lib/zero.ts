@@ -14,6 +14,7 @@ import type { Mirrored } from "./network";
 import { extend, type Mark, type Outline } from "./outline";
 import type { PadList, PadSummary } from "./pads";
 import { type Accounts, accountsOf } from "./rail";
+import { shortOf } from "./relabel";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
 import {
   closedWords,
@@ -468,6 +469,8 @@ interface State {
   mcpServers?: McpServer[];
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
+  // The page's last move to another machine: the shorts its task ids are relative to, before and after.
+  moved?: { from: string; to: string };
   // Items after the window held (a far jump, or the newest let go while reading up): above 0, the page doesn't hold
   // the conversation's end.
   newer: Record<string, number>;
@@ -1754,7 +1757,7 @@ class Zero {
   }
   // The machines tried since the last one answered, and that one (its Mac id, and its name as hello gave it).
   private tried: string[] = [];
-  private lastUp: { mac: string; name?: string } | null = null;
+  private lastUp: { mac: string; name?: string; key: string } | null = null;
   /** Another kept machine put in use: whether to dial it at once (false: every one tried this round, or none other). */
   private async failover() {
     const [using, all] = await Promise.all([
@@ -1788,11 +1791,16 @@ class Zero {
     }
     this.tried = [];
     if (this.lastUp && this.lastUp.mac !== using.mac) {
-      this.set({ awayFrom: this.lastUp });
+      const { mac, name: was, key } = this.lastUp;
+      this.set({
+        awayFrom: { mac, name: was },
+        // Ids are this machine's now: __root's useMoved rewrites what the page keeps by them (lib/relabel.ts).
+        moved: { from: shortOf(key), to: shortOf(using.macKey) },
+      });
     } else if (this.truth.awayFrom?.mac === using.mac) {
       this.set({ awayFrom: undefined });
     }
-    this.lastUp = { mac: using.mac, name };
+    this.lastUp = { mac: using.mac, name, key: using.macKey };
     await this.loadDevices().catch(() => undefined);
   }
   private waitToTry() {

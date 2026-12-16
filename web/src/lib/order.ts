@@ -263,6 +263,11 @@ export const onView = (l: () => void) => {
   return () => listeners.delete(l);
 };
 export const viewNow = current;
+/** Read from storage again: the opened rows were rewritten under it (lib/relabel.ts, a machine change). */
+export const rereadView = () => {
+  view = null;
+  change(current());
+};
 export const useView = () => useSyncExternalStore(onView, current, () => none);
 export const setSort = (sort: Sort) => {
   localStorage.setItem(SORT, sort);

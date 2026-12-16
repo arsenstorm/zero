@@ -43,7 +43,9 @@ import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
+import { rereadView } from "../lib/order";
 import { Places } from "../lib/places";
+import { relabel } from "../lib/relabel";
 import { useStacked } from "../lib/stack";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
@@ -186,6 +188,23 @@ function toPage() {
   page?.blur();
 }
 
+// The page moved to another linked machine (failover): what it keeps by task id rewritten to that machine's ids
+// (lib/relabel.ts), the opened rows read again, and the page open taken to its task's new address.
+function useMoved() {
+  const moved = useZero((s) => s.moved);
+  const router = useRouter();
+  useEffect(() => {
+    if (!moved) {
+      return;
+    }
+    const path = relabel(localStorage, moved.from, moved.to, location.pathname);
+    rereadView();
+    if (path !== location.pathname) {
+      router.history.replace(path + location.search + location.hash);
+    }
+  }, [moved, router]);
+}
+
 function App() {
   const status = useZero((s) => s.status);
   // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
@@ -195,6 +214,7 @@ function App() {
   useNotifications();
   useAppShell();
   useTips();
+  useMoved();
   // Zero for Mac's band and the slot in it where the page's title bar draws (components/mac-band.tsx).
   const band = useBand();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
