@@ -13,7 +13,7 @@ fn main() {
     let mut files = vec![];
     // Only a standalone build watches web/dist: any other never rebuilds for the UI.
     if std::env::var_os("CARGO_FEATURE_STANDALONE").is_some() {
-        println!("cargo:rerun-if-changed={}", dist.display());
+        watch(&dist);
         // A standalone with no pages serves nothing: one built for running (release, `make standalone`) is refused. A
         // check's (debug) is told, as its tests and `--web DIR` runs don't need them.
         if !dist.join("index.html").is_file() {
@@ -52,13 +52,26 @@ fn extension() {
     println!("cargo:rustc-env=ZERO_EXTENSION_VERSION={version}");
     println!("cargo:rerun-if-env-changed=ZERO_EXTENSION_ZIP");
     let zip = std::env::var_os("ZERO_EXTENSION_ZIP").map(PathBuf::from).unwrap_or_else(|| root.join("build-beta/chrome.zip"));
-    println!("cargo:rerun-if-changed={}", zip.display());
-    let embedded = match (std::env::var_os("CARGO_FEATURE_STANDALONE").is_some(), zip.canonicalize()) {
+    let standalone = std::env::var_os("CARGO_FEATURE_STANDALONE").is_some();
+    if standalone {
+        watch(&zip);
+    }
+    let embedded = match (standalone, zip.canonicalize()) {
         (true, Ok(zip)) => format!("Some(include_bytes!({zip:?}))"),
         _ => "None".into(),
     };
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("extension_zip.rs");
     std::fs::write(out, embedded).unwrap();
+}
+
+/// Watches a path that exists. Cargo reruns a build script that watches a missing path on every build, and so rebuilds
+/// zerod each time (a worktree has no build-beta/chrome.zip nor web/dist: a test run that changed nothing took
+/// minutes), and a folder above it would be scanned whole, target folder included. So only a release build, which
+/// `make standalone` makes once both exist, watches one that's missing.
+fn watch(path: &Path) {
+    if path.exists() || std::env::var("PROFILE").as_deref() == Ok("release") {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
