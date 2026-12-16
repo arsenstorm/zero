@@ -14,6 +14,7 @@ import {
   wrapKey,
 } from "./passkey-wrap";
 import { endorsement, symbolsOf } from "./secret-key";
+import type { Device } from "./settings";
 import { forgetShown } from "./shown";
 import { zero } from "./zero";
 
@@ -286,19 +287,56 @@ export async function removePasskey(passkey: Passkey) {
 /** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge.
  *  `first` when the account had no machine: the Secret Key is made then, for this Mac's network (its signing key). */
 export async function attachThisMac(
-  email: string
+  email: string,
+  // Another linked Mac's devices-row key: zerod forwards the statement to it (peerAccount).
+  device?: string
 ): Promise<{ first: boolean; network: string }> {
   const { challenge } = await api<{ challenge: string }>(
     `/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`
   );
   const statement = await mac<Machine & { signature: string }>(
     "accountStatement",
-    { origin: location.origin, email: address(email), challenge }
+    {
+      origin: location.origin,
+      email: address(email),
+      challenge,
+      ...(device && { device }),
+    }
   );
   const { first } = await api<{ first: boolean }>("/zero/devices/attach", {
     body: { ...statement, challenge },
   });
   return { first, network: statement.signing };
+}
+
+/** The linked Macs zerod lists that the account hasn't got: their devices-row keys. */
+export const unattached = (
+  rows: Pick<Device, "kind" | "mac" | "key">[],
+  listed: Machine[]
+) =>
+  rows
+    .filter(
+      (r) => r.kind === "mac" && r.mac && !listed.some((m) => m.mac === r.mac)
+    )
+    .map((r) => r.key);
+
+/** Every linked Mac attached too, once this one is: one account for the whole mesh, so any machine lets a browser in.
+ *  Never fails: a Mac not attached now is attached the next time. */
+export async function attachLinked(email: string) {
+  try {
+    const [rows, listed] = await Promise.all([
+      zero.call("devices") as Promise<Device[] | undefined>,
+      machines(),
+    ]);
+    // Each with its own challenge; one refused (another account's) leaves the others.
+    await Promise.all(
+      unattached(rows ?? [], listed).map((key) =>
+        attachThisMac(email, key).catch(() => undefined)
+      )
+    );
+  } catch {
+    // The list unread: attached on the next visit.
+  }
 }
 
 /** The Secret Key, its public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). */

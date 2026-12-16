@@ -13,6 +13,7 @@ import {
   addPasskey,
   again,
   askReset,
+  attachLinked,
   attachThisMac,
   backupSignIn,
   changeEmail,
@@ -1483,6 +1484,8 @@ function SignedIn({
             await keepSecretKey(symbols, made.current.network, email);
             await rekeep(symbols, made.current.network);
           }
+          // The other linked Macs too: every machine keeps the same Secret Key (zerod gives it over the link).
+          await attachLinked(email);
           return made.current;
         })();
       whenAllowed(

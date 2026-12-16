@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { type Machine, pairScreen, thisMachine, unsealed } from "./account";
+import {
+  type Machine,
+  pairScreen,
+  thisMachine,
+  unattached,
+  unsealed,
+} from "./account";
 
 const machine = (mac: string): Machine => ({
   signing: `s-${mac}`,
@@ -178,4 +184,25 @@ test("the one Secret Key is sealed for every machine of the account the passkey 
   expect(unsealed(all, { "s-a1": "", "s-b2": "x", "s-c3": "y" })).toEqual([
     all[0],
   ]);
+});
+
+test("every linked Mac zerod lists and the account hasn't got is attached, by its devices-row key", () => {
+  const row = (kind: "mac" | "browser", mac: string | null, key: string) => ({
+    addedAt: 0,
+    key,
+    kind,
+    level: "",
+    mac,
+    name: key,
+    state: "online" as const,
+    you: false,
+  });
+  const rows = [
+    row("mac", "a1", "ka"),
+    row("mac", "b2", "kb"),
+    row("browser", "c3", "kc"),
+    row("mac", null, "kd"),
+  ];
+  expect(unattached(rows, [machine("a1")])).toEqual(["kb"]);
+  expect(unattached(rows, [machine("a1"), machine("b2")])).toEqual([]);
 });
