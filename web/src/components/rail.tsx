@@ -10,7 +10,7 @@ import {
 import { useDraft } from "../lib/draft";
 import { mac, workspaceDigit } from "../lib/keys";
 import { useLeads } from "../lib/network";
-import { usePick } from "../lib/places";
+import { railMark, usePick } from "../lib/places";
 import { useOpenOnPress } from "../lib/press";
 import {
   byCli,
@@ -40,7 +40,7 @@ import { Mark } from "./mark";
 import { Failed } from "./task-menu";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
-import { Icon } from "./ui/icon";
+import { Icon, type IconName } from "./ui/icon";
 import { floating } from "./ui/look";
 import {
   Sidebar,
@@ -54,22 +54,7 @@ import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark, workspaceColors } from "./workspace-mark";
 import { useWorkspaceMenu } from "./workspace-menu";
 
-// The rail's item the page is under: the Inbox, Settings, Agents, a new workspace, else the workspace shown.
-function markedAt(path: string, current: string) {
-  if (path.startsWith("/inbox")) {
-    return "inbox";
-  }
-  // Settings › Agents is where the usage ring opens: the ring is marked there.
-  if (path === "/settings/agents") {
-    return "agents";
-  }
-  if (path.startsWith("/settings")) {
-    return "settings";
-  }
-  return path === "/workspaces/new" ? "new" : `workspace:${current}`;
-}
-
-// The outer rail, as the Mac's: the Inbox (every workspace's) at the top, the workspaces, a + for a new one; at the foot
+// The outer rail, as the Mac's: the Inbox, Scratchpads and Loops (every workspace's) at the top, the workspaces, a + for a new one; at the foot
 // the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.
 export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -86,7 +71,7 @@ export function Rail() {
   const [failed, setFailed] = useState<string | null>(null);
   const failure = useZero((s) => s.failure);
   const menu = useWorkspaceMenu(setFailed);
-  const marked = markedAt(path, current);
+  const marked = railMark(path, current);
 
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
@@ -251,6 +236,8 @@ export function Rail() {
         />
         {asks && <Dot />}
       </SidebarMenuButton>
+      <Shared icon="note-3" label="Scratchpads" marked={marked} to="/pads" />
+      <Shared icon="repeat" label="Loops" marked={marked} to="/loops" />
       <SidebarSeparator className="my-0.5 w-[18px]" />
       {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. Three tiles hold
           their place until zerod has listed them. */}
@@ -707,5 +694,35 @@ function Ring({ used, r }: { used: number; r: number }) {
         />
       )}
     </g>
+  );
+}
+
+// Scratchpads and Loops: every workspace's, under the Inbox, marked by the rail's bar as it is.
+function Shared({
+  icon,
+  label,
+  marked,
+  to,
+}: {
+  icon: IconName;
+  label: string;
+  marked: string;
+  to: "/pads" | "/loops";
+}) {
+  const openOnPress = useOpenOnPress();
+  const on = marked === to.slice(1);
+  return (
+    <SidebarMenuButton
+      onPointerDown={openOnPress}
+      render={<Link aria-label={label} data-mark={to.slice(1)} to={to} />}
+      size="rail"
+      tooltip={label}
+    >
+      <Icon
+        className={`size-[17px] ${on ? "text-ink" : "text-muted"}`}
+        fill={on ? "glyph" : "outline"}
+        name={icon}
+      />
+    </SidebarMenuButton>
   );
 }

@@ -44,7 +44,7 @@ import {
   views,
 } from "./view";
 
-// Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, the pads of the workspace shown, folders
+// Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, every workspace's pads, folders
 // shared by all; a search over titles and folders; the Trash at the foot. Every change is one `pad` tool (PROTOCOL.md).
 
 const parentOf = (folder: string) =>
@@ -61,7 +61,6 @@ export function usePads() {
   const status = useZero((s) => s.status);
   const all = useZero((s) => s.pads);
   const trash = useZero((s) => s.padTrash);
-  const workspace = useZero((s) => s.workspace);
   // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -86,16 +85,7 @@ export function usePads() {
     );
     return () => clearInterval(again);
   }, []);
-  const here = all && {
-    pads: all.pads.filter((p) => p.workspace === workspace),
-    folders: all.folders,
-  };
-  return {
-    here,
-    trash: trash?.filter((p) => p.workspace === workspace) ?? [],
-    workspace,
-    failed: all ? null : failed,
-  };
+  return { here: all, trash: trash ?? [], failed: all ? null : failed };
 }
 
 // Whether the Trash is unfolded, kept in this browser as the Mac keeps it.
@@ -110,21 +100,17 @@ const tried = (fail: (said: string) => void, work: Promise<unknown>) =>
     (e: Error) => fail(`Zero couldn't do that: ${e.message}`)
   );
 
-// A new pad, "Untitled", in a folder of the workspace shown, opened to be written in.
+// A new pad, "Untitled", in a folder, opened to be written in. No workspace: every workspace's pads are one list.
 let writeNext: string | null = null;
-export function newPad(
-  folder: string,
-  workspace: string,
-  go: (id: string) => void
-) {
+export function newPad(folder: string, go: (id: string) => void) {
   const id = shortId();
-  const made = zero.pad("create", { id, title: "Untitled", folder, workspace });
+  const made = zero.pad("create", { id, title: "Untitled", folder });
   writeNext = id;
   go(id);
   return made;
 }
 
-// The page: the workspace's pads as cards in a grid, folders first (one opens in the page, `folder` in the address);
+// The page: the pads as cards in a grid, folders first (one opens in the page, `folder` in the address);
 // New scratchpad, New folder and a search over titles and folders at its top; the Trash at its foot.
 export function PadsPage({
   folder,
@@ -133,7 +119,7 @@ export function PadsPage({
   folder: string;
   open: (folder: string) => void;
 }) {
-  const { here, trash, workspace, failed } = usePads();
+  const { here, trash, failed } = usePads();
   const navigate = useNavigate();
   const { search, change: type, clear, keys: key } = useSearchWords();
   const [view, setView] = useView();
@@ -156,8 +142,8 @@ export function PadsPage({
   );
   const create = useCallback(() => {
     setProblem(null);
-    return tried(setProblem, newPad(folder, workspace, go));
-  }, [folder, workspace, go]);
+    return tried(setProblem, newPad(folder, go));
+  }, [folder, go]);
   const openTop = useCallback(() => open(""), [open]);
   const startNaming = useCallback(() => setNaming(true), []);
   const stopNaming = useCallback(() => setNaming(false), []);

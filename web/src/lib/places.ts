@@ -200,3 +200,21 @@ export function Places() {
   }, [entry, own, current, open, marked, at.pathname, at.href, router]);
   return null;
 }
+
+const SHARED = /^\/(?<place>inbox|pads|loops)(?:\/|$)/u;
+/** The rail's item the page is under: the Inbox, Scratchpads, Loops (every workspace's), Settings, Agents, a new
+ * workspace, else the workspace shown. */
+export function railMark(path: string, current: string) {
+  const shared = SHARED.exec(path)?.groups?.place;
+  if (shared) {
+    return shared;
+  }
+  // Settings › Agents is where the usage ring opens: the ring is marked there.
+  if (path === "/settings/agents") {
+    return "agents";
+  }
+  if (path.startsWith("/settings")) {
+    return "settings";
+  }
+  return path === "/workspaces/new" ? "new" : `workspace:${current}`;
+}

@@ -1,9 +1,4 @@
-import {
-  createFileRoute,
-  Link,
-  useNavigate,
-  useRouterState,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/react";
 import {
   type ChangeEvent,
@@ -84,9 +79,7 @@ const headOf = (text: string, title: string) => {
 function PadView({ id }: { id: string }) {
   const status = useZero((s) => s.status);
   const seen = useZero((s) => s.padsSeen);
-  const workspace = useZero((s) => s.workspace);
   const hash = useRouterState({ select: (s) => s.location.hash });
-  const navigate = useNavigate();
   // Read already as the pointer came over its row: drawn at once, and read again below.
   const [pad, setPad] = useState<Pad | null>(() => readAhead.get(id) ?? null);
   const direct = useRef(!!pad);
@@ -317,14 +310,6 @@ function PadView({ id }: { id: string }) {
       return flush();
     };
   }, [id]);
-
-  // Another workspace picked while a pad is open: its list, as the Mac goes back to its Scratchpads.
-  const shownIn = useRef(workspace);
-  useEffect(() => {
-    if (shownIn.current !== workspace) {
-      navigate({ to: "/pads" });
-    }
-  }, [workspace, navigate]);
 
   // A section's link: its heading at the top once the text is drawn, flashed, as the Mac's. Once per link (not again
   // on a write).

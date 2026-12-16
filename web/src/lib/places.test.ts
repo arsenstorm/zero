@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { placeAt, spaceAt, spaceOf, whereTo } from "./places";
+import { placeAt, railMark, spaceAt, spaceOf, whereTo } from "./places";
 import type { BoardRow, Summary } from "./zero";
 
 const task = (id: string, parent?: string): Summary => ({
@@ -160,4 +160,17 @@ test("another machine's task open as the router gives its path (@ as %40): read 
     whereTo("alpha", at("alpha", "/t/far%40mac"), { alpha: "a1" }, lists)
   ).toBeNull();
   expect(placeAt("/t/far%40mac", false)).toEqual({ task: "far@mac" });
+});
+
+test("the rail marks the Inbox, Scratchpads and Loops, shared by every workspace, over the workspace shown", () => {
+  expect(railMark("/inbox", "zero")).toBe("inbox");
+  expect(railMark("/pads", "zero")).toBe("pads");
+  expect(railMark("/pads/abc", "zero")).toBe("pads");
+  expect(railMark("/loops", "zero")).toBe("loops");
+  expect(railMark("/loops/nightly", "zero")).toBe("loops");
+  expect(railMark("/padsx", "zero")).toBe("workspace:zero");
+  expect(railMark("/settings/agents", "zero")).toBe("agents");
+  expect(railMark("/settings/general", "zero")).toBe("settings");
+  expect(railMark("/workspaces/new", "zero")).toBe("new");
+  expect(railMark("/later", "billing")).toBe("workspace:billing");
 });

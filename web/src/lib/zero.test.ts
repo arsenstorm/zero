@@ -817,7 +817,7 @@ test("a new note, workspace and loop are listed at once; refused, each goes", as
   const sent = made();
   const note = zero.saveNote("Rework the export", "");
   const space = zero.makeWorkspace({ name: "Side work", glyph: "", color: "" });
-  const loop = zero.makeLoop("nightly", "zero");
+  const loop = zero.makeLoop("nightly");
   expect(
     sent.map((s) => [
       s.op,

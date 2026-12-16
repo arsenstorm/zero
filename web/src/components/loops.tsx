@@ -37,7 +37,7 @@ import {
   views,
 } from "./view";
 
-// Loops, as the Mac's page (LoopsView): the workspace's loops by name, a search over names and descriptions, New loop,
+// Loops, as the Mac's page (LoopsView): every workspace's loops by name, a search over names and descriptions, New loop,
 // and each row's ⋯ (Copy name, Delete…). Every change is a `saveLoop` or `deleteLoop` (notes.rs).
 
 export const copyName = (name: string) => copy(`@${name}`);
@@ -47,7 +47,6 @@ export const copyName = (name: string) => copy(`@${name}`);
 export function useLoops() {
   const status = useZero((s) => s.status);
   const all = useZero((s) => s.loops);
-  const workspace = useZero((s) => s.workspace);
   // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -60,13 +59,7 @@ export function useLoops() {
   }, [status]);
   return {
     all,
-    here:
-      all &&
-      findLoops(
-        all.filter((l) => l.workspace === workspace),
-        ""
-      ),
-    workspace,
+    here: all && findLoops(all, ""),
     failed: all ? null : failed,
   };
 }
@@ -79,7 +72,7 @@ const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
   children: [],
   uses: [],
 }));
-// The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
+// The page: the loops as cards in a grid, New loop and a search over names and descriptions at its top.
 export function LoopsPage() {
   const { all, here, failed } = useLoops();
   const { search, change: type, clear, keys: key } = useSearchWords();
@@ -269,7 +262,7 @@ function DeleteLoop({ name, onClose }: { name: string; onClose: () => void }) {
   );
 }
 
-// A name typed, the loop it makes shown under it as "@slug", or why it won't do; made empty in the workspace shown.
+// A name typed, the loop it makes shown under it as "@slug", or why it won't do; made empty, in no workspace (zerod's default).
 export function NewLoop({
   loops,
   onClose,
@@ -279,7 +272,6 @@ export function NewLoop({
   onClose: () => void;
   made: (name: string) => void;
 }) {
-  const workspace = useZero((s) => s.workspace);
   const [typed, setTyped] = useState("");
   const name = slug(typed);
   const refused = refusal(typed, loops);
@@ -291,14 +283,14 @@ export function NewLoop({
         return;
       }
       zero
-        .makeLoop(name, workspace)
+        .makeLoop(name)
         .catch((err) =>
           zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`)
         );
       onClose();
       made(name);
     },
-    [name, refused, workspace, onClose, made]
+    [name, refused, onClose, made]
   );
   const openChange = useCallback(
     (open: boolean) => !open && onClose(),

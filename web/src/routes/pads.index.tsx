@@ -11,7 +11,7 @@ export const Route = createFileRoute("/pads/")({
       : {},
 });
 
-// Scratchpads: the workspace's pads in a grid, the folder open in the address.
+// Scratchpads: every workspace's pads in a grid, the folder open in the address.
 function PadsIndex() {
   const { folder = "" } = Route.useSearch();
   const navigate = useNavigate();

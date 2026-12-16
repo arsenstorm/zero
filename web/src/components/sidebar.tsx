@@ -447,8 +447,21 @@ export function Sidebar() {
             )}
           </Place>
           <Place icon="bookmark" label="Later" to="/later" />
-          <Place icon="note-3" label="Scratchpads" to="/pads" />
-          <Place icon="repeat" label="Loops" to="/loops" />
+          {/* Every workspace's, in the rail; on a phone, which has none, among the places. */}
+          <Place
+            className="md:hidden"
+            icon="note-3"
+            label="Scratchpads"
+            tip={false}
+            to="/pads"
+          />
+          <Place
+            className="md:hidden"
+            icon="repeat"
+            label="Loops"
+            tip={false}
+            to="/loops"
+          />
           {/* In the app, Settings among the places (no foot button for it there). */}
           <Place
             className="app:block hidden"

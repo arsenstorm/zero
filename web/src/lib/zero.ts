@@ -1191,7 +1191,7 @@ const guessed: Record<string, Guesser<never>> = {
             name: f.name,
             description: f.description,
             body: f.body,
-            workspace: f.workspace ?? state.workspace,
+            workspace: f.workspace ?? "zero",
             children: [],
             uses: [],
           },
@@ -3414,14 +3414,13 @@ class Zero {
     return (await this.call("loop", { name })) as Loop;
   };
   // A new loop, empty, in the list and openable at once; refused, it goes, and the error says why.
-  makeLoop = (name: string, workspace: string) =>
+  makeLoop = (name: string) =>
     this.make(
       name,
       this.call("saveLoop", {
         name,
         description: "",
         body: "",
-        workspace,
         new: true,
       }) as Promise<Loop>
     );
