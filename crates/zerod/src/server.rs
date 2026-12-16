@@ -373,6 +373,8 @@ pub type Peers = Arc<dyn Fn(Option<[u32; 8]>) -> bool + Send + Sync>;
 pub(crate) const APP_ONLY: &[&str] = &[
     "padPurge",
     "openIn",
+    // A linked Mac's alone, over the link (federation::terminal_there): never a process here.
+    "openTerminalThere",
     "choose",
     "setParent",
     "setCwd",
@@ -980,8 +982,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "following" => watches::handle(zerod, request).await,
         "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "move" | "migrate" | "archive" | "unarchive" | "archived"
         | "saveForLater" | "resumeLater" | "restartStatus" | "restart" | "stopLeft" => sessions::lifecycle(zerod, request).await,
-        "release" | "resume" | "openTerminal" | "closeTerminal" | "rewindPreview" | "rewind" | "unrewind" | "branch" | "switch"
-        | "interrupt" | "stop" | "restartAgent" | "pause" | "unpause" => sessions::control(zerod, request).await,
+        "release" | "resume" | "openTerminal" | "openTerminalThere" | "closeTerminal" | "rewindPreview" | "rewind" | "unrewind"
+        | "branch" | "switch" | "interrupt" | "stop" | "restartAgent" | "pause" | "unpause" => sessions::control(zerod, request).await,
         "send" | "queue" | "unqueue" | "notify" | "decide" | "answer" | "seen" | "introduce" => sessions::messages(zerod, request).await,
         "label" | "setPermissions" | "setAdvisor" | "placeInWorkspace" | "setStatus" | "attr" | "issue" | "table" | "place" | "expect"
         | "stopCommand" => sessions::properties(zerod, request).await,

@@ -1276,3 +1276,43 @@ fn an_ssh_open_refuses_a_host_that_is_an_option_and_quotes_its_folder() {
     assert!(zed[0].ends_with("Zed.app/Contents/MacOS/cli"), "{zed:?}");
     assert!(open("com.todesktop.230313mzl4w4u92").is_err(), "Cursor isn't installed");
 }
+
+/// Continue in Terminal on B's task: its CLI made ready on B, its script run in A's terminal app over SSH to B, and B
+/// has the task in a terminal once the script starts there. One that nobody starts leaves it in Zero on B.
+#[tokio::test]
+async fn bs_task_continues_in_a_terminal_here_over_ssh() {
+    let (a, b, _plug, id, theirs) = steered("federation-ssh-terminal").await;
+    a.zerod
+        .integrations
+        .change_device(&b.device(), |d| {
+            d.ssh = Some("me@box".into());
+            Ok(())
+        })
+        .unwrap();
+    let opened: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let seen = opened.clone();
+    a.zerod.daemon.open_terminals_with(std::sync::Arc::new(move |_: &str, file: &Path| {
+        seen.lock().unwrap().push(std::fs::read_to_string(file).unwrap());
+        Ok(())
+    }));
+    b.zerod.daemon.open_terminals_with(std::sync::Arc::new(|_: &str, _: &Path| Err("no terminal app on B".into())));
+    call(&a.socket, json!({"op": "openTerminal", "session": theirs})).await.expect("opened here");
+    let file = opened.lock().unwrap()[0].clone();
+    let script = file.strip_prefix("#!/bin/sh\nexec ssh -t -- me@box '").and_then(|rest| rest.strip_suffix("'\n"));
+    let script = std::path::PathBuf::from(script.unwrap_or_else(|| panic!("{file}")));
+    assert!(script.starts_with(b.zerod.daemon.home()), "B's own script: {}", script.display());
+    // The SSH login there runs it: its CLI's process id where the script writes its own.
+    let mut cli = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
+    std::fs::write(script.with_extension("pid"), cli.id().to_string()).unwrap();
+    let session = b.zerod.daemon.session(&id).unwrap();
+    crate::common::until(&session, |c| c.terminal.is_some()).await;
+    let _ = cli.kill();
+    let _ = cli.wait();
+
+    zerod::daemon::set_terminal_wait(Duration::from_millis(300));
+    let other = b.task().await;
+    let script = b.zerod.daemon.open_terminal_there(&other).await.expect("its script");
+    tokio::time::sleep(Duration::from_millis(1800)).await;
+    assert!(b.zerod.daemon.session(&other).unwrap().snapshot().terminal.is_none(), "still in Zero");
+    assert!(!std::path::Path::new(&script).exists(), "its script gone");
+}

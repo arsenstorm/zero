@@ -389,6 +389,9 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
         // Move on a task of its, from that Mac's page as a browser at Work makes it here (OWN_OPS): never an agent's
         // (sessions.rs), as it carries the task's folders and MCP values.
         || (kind == Kind::Mac && beyond_work && crate::own::isolated() && op == "move")
+        // Continue in Terminal on a task here from a linked Mac, its terminal there over SSH: a Mac's alone, as it takes
+        // the task off Zero for a script only an SSH login here runs.
+        || (kind == Kind::Mac && beyond_work && op == "openTerminalThere")
 }
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
@@ -739,6 +742,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveDevice", Never),
     ("removeDevice", Never),
     ("renameDevice", Never),
+    ("openTerminalThere", Never),
     ("deviceSsh", Never),
     ("adoptDevices", Never),
     ("adoptTunnel", Never),

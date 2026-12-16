@@ -816,8 +816,8 @@ pub fn mark_agent(request: &mut Value, agent: bool) {
 /// The paired Mac a client's request is for: the one whose session or ask it names by a suffixed id, or the one it
 /// names as `device` (its short id or its key: a file there, a picture of one, its settings).
 pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
-    // Open in on a task there opens an app here, over SSH to that machine (`ssh_target`).
-    if matches!(request["op"].as_str(), Some("openTargets" | "openIn")) {
+    // Open in and Continue in Terminal on a task there open an app here, over SSH to that machine (`ssh_target`).
+    if matches!(request["op"].as_str(), Some("openTargets" | "openIn" | "openTerminal")) {
         return None;
     }
     for field in ["session", "ask"] {
@@ -1071,6 +1071,22 @@ pub async fn ssh_target(zerod: &Zerod, device: &str) -> Result<String, String> {
     let (user, host) = (said["user"].as_str().unwrap_or(""), said["host"].as_str().unwrap_or(""));
     let host = if user.is_empty() { host.to_string() } else { format!("{user}@{host}") };
     crate::open_in::ssh_host(&host).map(String::from)
+}
+
+/// Continue in Terminal on `session`, a task of a linked machine: its CLI made ready there (`openTerminalThere`), and
+/// run in the user's terminal app here over SSH. That machine brings it back to Zero when the CLI ends, as its own.
+pub async fn terminal_there(zerod: &Zerod, session: &str) -> Result<Value, String> {
+    let (id, device) = split(session).ok_or("Which task?")?;
+    let host = ssh_target(zerod, device).await?;
+    let made =
+        ask_within(zerod, device, json!({"op": "openTerminalThere", "session": id, "cap": Level::Work}), Duration::from_secs(60)).await?;
+    let command = crate::open_in::ssh_run(&host, made["script"].as_str().unwrap_or(""))?;
+    let file = zerod.daemon.home().join("open-in").join(format!("terminal-{id}.command"));
+    std::fs::create_dir_all(file.parent().unwrap_or(zerod.daemon.home())).map_err(|e| e.to_string())?;
+    std::fs::write(&file, format!("#!/bin/sh\nexec {command}\n")).map_err(|e| e.to_string())?;
+    crate::sys::set_mode(&file, 0o700).map_err(|e| e.to_string())?;
+    zerod.daemon.open_script(&file)?;
+    Ok(json!({"terminal": null, "over": host}))
 }
 
 /// A client's watch of the folder of `session`, a task of a linked machine (`id@device`): one watch there for every

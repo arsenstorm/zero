@@ -128,7 +128,13 @@ pub(super) async fn control(zerod: &Zerod, request: Request) -> Result<Value, St
     match request.op.as_str() {
         "release" => daemon.release(&request.session()?).map(|_| Value::Null),
         "resume" => daemon.resume(&request.session()?).await.map(|_| Value::Null),
+        // Another machine's task: its CLI started there, in a terminal here over SSH (federation::terminal_there).
+        "openTerminal" if crate::federation::folder_there(zerod, &request.session()?).is_some() => {
+            crate::federation::terminal_there(zerod, &request.session()?).await
+        }
         "openTerminal" => daemon.open_terminal(&request.session()?).await.map(|terminal| json!({"terminal": terminal})),
+        // A linked machine's Continue in Terminal on a task here: the script its terminal runs over SSH.
+        "openTerminalThere" => daemon.open_terminal_there(&request.session()?).await.map(|script| json!({"script": script})),
         "rewindPreview" => daemon.rewind_preview(&request.session()?, request.message.as_deref().ok_or("Back to which message?")?),
         "rewind" => {
             let what = match (request.conversation.unwrap_or(true), request.code.unwrap_or(false)) {

@@ -90,6 +90,40 @@ impl Daemon {
     /// Zero's process stopped first, so only one of them ever writes to the thread. Watched until the CLI exits, which
     /// brings the task back. Gives the CLI's process id.
     pub async fn open_terminal(&self, id: &str) -> Result<String, String> {
+        let opener = self.terminal_opener.lock().unwrap().clone();
+        self.open_terminal_by(id, opener, Duration::from_millis(WAIT.load(Ordering::Relaxed))).await
+    }
+
+    /// Continue in Terminal from a linked machine, whose terminal runs the script here over SSH: made as for this
+    /// machine's own terminal, its path given as soon as it's written, and its start waited for as an SSH login may
+    /// take (four times a local start's). One that never starts leaves the task in Zero, as here.
+    pub async fn open_terminal_there(self: &Arc<Self>, id: &str) -> Result<String, String> {
+        if self.session(id)?.snapshot().terminal.is_some() {
+            return Err("It's in a terminal already: bring it back to Zero first".into());
+        }
+        let (give, given) = tokio::sync::oneshot::channel::<PathBuf>();
+        let give = Arc::new(Mutex::new(Some(give)));
+        let opener: Opener = Arc::new(move |_, script| {
+            if let Some(give) = give.lock().unwrap().take() {
+                let _ = give.send(script.to_path_buf());
+            }
+            Ok(())
+        });
+        let (daemon, id, wait) = (self.clone(), id.to_string(), Duration::from_millis(4 * WAIT.load(Ordering::Relaxed)));
+        let opening = tokio::spawn(async move { daemon.open_terminal_by(&id, opener, wait).await });
+        match given.await {
+            Ok(script) => Ok(script.to_string_lossy().into_owned()),
+            Err(_) => Err(opening.await.map_err(|e| e.to_string())?.err().unwrap_or_else(|| "It didn't open".into())),
+        }
+    }
+
+    /// `script` run in the user's terminal app here (a linked machine's task over SSH: `federation::terminal_there`).
+    pub fn open_script(&self, script: &Path) -> Result<(), String> {
+        let opener = self.terminal_opener.lock().unwrap().clone();
+        opener(&terminal_app(&self.home), script)
+    }
+
+    async fn open_terminal_by(&self, id: &str, opener: Opener, wait: Duration) -> Result<String, String> {
         let session = self.session(id)?;
         if let Some(open) = session.snapshot().terminal {
             return Ok(open.id);
@@ -120,9 +154,8 @@ impl Daemon {
             _ => 0,
         };
         let app = terminal_app(&self.home);
-        let opener = self.terminal_opener.lock().unwrap().clone();
         let started = opener(&app, &script_file);
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(WAIT.load(Ordering::Relaxed));
+        let deadline = tokio::time::Instant::now() + wait;
         let pid = loop {
             if let Some(pid) = read_pid(&pid_file) {
                 break pid;

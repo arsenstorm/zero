@@ -169,6 +169,8 @@ async fn only_zero_app_manages_devices_or_says_which_one_a_connection_is() {
         json!({"op": "devices"}),
         json!({"op": "saveDevice", "device": {"key": "bWluZQ==", "name": "x", "kind": "mac", "level": "owner"}}),
         json!({"op": "removeDevice", "key": "d2F0Y2g="}),
+        // A task's CLI made ready for a terminal: a linked Mac's over the link, as openTerminal is the app's here.
+        json!({"op": "openTerminalThere", "session": "x"}),
     ] {
         let refused = agent.call(request.clone()).await.unwrap_err();
         assert!(refused.contains("only Zero.app"), "{request}: {refused}");

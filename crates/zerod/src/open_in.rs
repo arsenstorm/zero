@@ -191,3 +191,8 @@ pub fn remote_command(host: &str, folder: &str, target: &str, apps: &[PathBuf], 
         Remote::Cli => vec![app.join("Contents/MacOS/cli").to_string_lossy().into_owned(), format!("ssh://{host}{}", link_path(folder))],
     })
 }
+
+/// The command that runs `script` on `host` over SSH, in a terminal: Continue in Terminal on another machine's task.
+pub fn ssh_run(host: &str, script: &str) -> Result<String, String> {
+    Ok(format!("ssh -t -- {} {}", ssh_host(host)?, quoted(remote_folder(script)?)))
+}
