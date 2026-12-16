@@ -21,10 +21,10 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
     public var onHeard: (() -> Void)?
 
     /// To the Mac `mac` on `relay`, whose key is `macKey`. `code`: the invite's, while pairing. `kind`: what this device
-    /// says it is (none: a phone).
+    /// says it is (none: a phone). `first`: takes the first line, as the mesh link's does.
     public convenience init(
         relay: String, mac: String, macKey: Data, key: Curve25519.KeyAgreement.PrivateKey, code: String?, name: String,
-        kind: DeviceKind? = nil
+        kind: DeviceKind? = nil, first: ((Data) -> Void)? = nil
     ) throws {
         let task = try MeshPhone.socket(relay: relay, mac: mac)
         let device =
@@ -32,7 +32,7 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
                 Tunnel.Phone(key: key, invite: Tunnel.Invite(relay: relay, mac: mac, key: macKey, code: $0), name: name, kind: kind)
             }
             ?? Tunnel.Phone(key: key, mac: macKey, name: name, kind: kind)
-        try self.init(device: device, socket: task)
+        try self.init(device: device, socket: task, first: first)
     }
 
     /// A phone's mesh link to the Mac whose mesh key `link` pins, on `relay` as `mac` (zerod's mesh/phone.rs): its

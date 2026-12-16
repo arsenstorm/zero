@@ -318,7 +318,8 @@ public enum DeviceLevel: String, Codable, CaseIterable, Comparable, Sendable {
     }
 }
 
-public enum DeviceKind: String, Codable, Sendable { case mac, phone }
+/// `browser`: a page, or the iPhone app's own key paired as one (the standalone serves no phone).
+public enum DeviceKind: String, Codable, Sendable { case mac, phone, browser }
 
 /// A paired device as zerod keeps it: its key (base64), name, kind and level.
 public struct PairedDevice: Codable, Equatable, Sendable {
@@ -369,4 +370,41 @@ public protocol TunnelDevice {
     mutating func receive(_ frame: Data) throws -> [Data]
     mutating func send(_ line: Data) throws -> [Data]
     mutating func lines(_ frame: Data) throws -> [Data]
+}
+
+extension Tunnel {
+    /// A machine the iPhone app's own key reaches as a browser (the standalone serves no phone): its relay, id and
+    /// key, as the app's page keeps its pairings and hands them over (its `macs` message's `machines`).
+    public struct Machine: Codable, Equatable, Sendable {
+        public var relay: String, mac: String, key: Data
+        public init(relay: String, mac: String, key: Data) { self.relay = relay; self.mac = mac; self.key = key }
+
+        /// The machines a page said: `[{relay, mac, key}]`, the key base64; any other entry left out.
+        public static func list(_ said: Any?) -> [Machine] {
+            (said as? [[String: Any]] ?? []).compactMap { entry in
+                guard let relay = entry["relay"] as? String, relay.hasPrefix("wss://") || relay.hasPrefix("ws://"),
+                    let mac = entry["mac"] as? String, !mac.isEmpty,
+                    let key = (entry["key"] as? String).flatMap({ Data(base64Encoded: $0) }), key.count == 32
+                else { return nil }
+                return Machine(relay: relay, mac: mac, key: key)
+            }
+        }
+    }
+
+    /// The probe a browser's link sends first, as zerod says nothing to a browser until asked.
+    public static let probe = #"{"id":"probe","op":"hello"}"#
+
+    /// A browser link's first line, the probe's answer: whether the machine knows the key. `{"forgotten":true}`, a key
+    /// it doesn't know, is no; so is any other line.
+    public static func answered(_ first: Data) -> Bool {
+        guard let line = try? JSONSerialization.jsonObject(with: first) as? [String: Any] else { return false }
+        return line["id"] as? String == "probe" && line["ok"] as? Bool == true
+    }
+}
+
+extension Tunnel {
+    /// A browser link's first line saying the machine doesn't know the key (tunnel.rs, the standalone's word).
+    public static func forgotten(_ first: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: first) as? [String: Any])?["forgotten"] as? Bool == true
+    }
 }

@@ -241,6 +241,30 @@ private final class EchoRelay: FrameSocket, @unchecked Sendable {
     #expect(lines.readLine() == nil)
 }
 
+/// The iPhone app's own key as a browser: its probe's answer goes to `first` (the side-by-side dial), the rest to the
+/// reader (ZerodLink).
+@Test func aBrowsersFirstLineGoesToFirstAndTheRestToTheReader() throws {
+    let host = Tunnel.Host(key: .init())
+    let relay = EchoRelay(host)
+    let device = Tunnel.Phone(
+        key: .init(), invite: host.invite(relay: "wss://relay.example", mac: "mac-1"), name: "Zero for iPhone", kind: .browser)
+    let firsts = Firsts()
+    let lines = try TunnelLines(device: device, socket: relay, first: { firsts.add($0) })
+    try lines.write(line: Tunnel.probe)
+    try lines.write(line: #"{"id":1,"op":"board"}"#)
+    #expect(lines.readLine() == #"{"id":1,"op":"board"}"#)
+    #expect(firsts.all == [Data(Tunnel.probe.utf8)])
+    #expect(relay.kind == .browser)
+    lines.close()
+}
+
+private final class Firsts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: [Data] = []
+    func add(_ line: Data) { lock.lock(); kept.append(line); lock.unlock() }
+    var all: [Data] { lock.lock(); defer { lock.unlock() }; return kept }
+}
+
 /// A task's own folder is in ~/Zero of the Mac it runs on: a joined Mac's home as it said, none until it has.
 @Test func aTaskFolderIsInTheAgentsMacsZeroFolder() {
     #expect(Projects.isTaskFolder("/Users/studio/Zero/fix-login", home: "/Users/studio"))

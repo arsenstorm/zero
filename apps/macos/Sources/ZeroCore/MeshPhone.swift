@@ -357,21 +357,21 @@ public enum MeshPhone {
         public var oldPairing: Bool { scanned.map { !network.claimed($0) } ?? true }
     }
 
-    private enum Dialed<Answer: Sendable>: Sendable { case answered(Mac, Answer), failed, timeUp }
+    private enum Dialed<Target: Sendable, Answer: Sendable>: Sendable { case answered(Target, Answer), failed, timeUp }
 
     /// The first of `macs` to answer within `seconds` that `takes` accepts, all dialed side by side; every other
-    /// answer, refused or late, goes to `drop`. Nil when none did in time.
-    public static func first<Answer: Sendable>(
-        of macs: [Mac], within seconds: Double, dial: @escaping @Sendable (Mac) async -> Answer?,
-        takes: (Mac, Answer) -> Bool, drop: @escaping @Sendable (Answer) -> Void,
+    /// answer, refused or late, goes to `drop`. Nil when none did in time. A network's Macs, or a browser's machines.
+    public static func first<Target: Sendable, Answer: Sendable>(
+        of macs: [Target], within seconds: Double, dial: @escaping @Sendable (Target) async -> Answer?,
+        takes: (Target, Answer) -> Bool, drop: @escaping @Sendable (Answer) -> Void,
         isolation: isolated (any Actor)? = #isolation
-    ) async -> (Mac, Answer)? {
-        await withTaskGroup(of: Dialed<Answer>.self) { group in
+    ) async -> (Target, Answer)? {
+        await withTaskGroup(of: Dialed<Target, Answer>.self) { group in
             for mac in macs { group.addTask { await dial(mac).map { .answered(mac, $0) } ?? .failed } }
             group.addTask {
                 try? await Task.sleep(for: .seconds(seconds)); return .timeUp
             }
-            var taken: (Mac, Answer)?, late = false
+            var taken: (Target, Answer)?, late = false
             for await dialed in group {
                 switch dialed {
                 case .answered(let mac, let answer) where taken == nil && !late && takes(mac, answer):
