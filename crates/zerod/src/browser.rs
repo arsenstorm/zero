@@ -1298,6 +1298,15 @@ impl Browsers {
         }
     }
 
+    /// The browser `session` uses here (or its lead's), if it's paired but not connected here.
+    pub fn gone(&self, session: &str, lead: Option<&str>) -> Option<String> {
+        let state = self.state.lock().unwrap();
+        match self.choice(&state, Some(session), lead) {
+            Choice::Gone(id, _) => Some(id),
+            _ => None,
+        }
+    }
+
     /// `session` picks a browser on a linked machine (`id@machine`), kept as a pick here is.
     pub fn choose_elsewhere(&self, session: &str, id: &str) {
         let mut state = self.state.lock().unwrap();

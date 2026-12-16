@@ -992,6 +992,31 @@ async fn a_look_only_browser_on_a_linked_machine_asks_on_its_card_and_the_grant_
     assert!(refused.is_err(), "{refused:?}");
 }
 
+/// A browser paired on one machine is paired on every one (shared_devices.rs): a task here that picked it, connected
+/// on a linked machine alone, works in it there.
+#[tokio::test]
+async fn a_browser_paired_everywhere_and_connected_on_a_linked_machine_is_used_there() {
+    let (a, b, _links) = linked_pair("cross-paired").await;
+    let paired = |key: &str| (key == "chrome-b").then(|| "Chrome".to_string());
+    a.zerod.browsers.pin(Arc::new(paired));
+    b.zerod.browsers.pin(Arc::new(paired));
+    let mut chrome = Extension::attach(&b, "chrome-b").await;
+    let task = named(&a, "Shopper").await;
+    a.zerod.browsers.pick_for(Some(&task), "chrome-b").unwrap();
+    let there = format!("chrome-b@{}", b.short());
+
+    let listed = within(browse(&a, &task, "browser_list", json!({}))).await.unwrap().unwrap();
+    let rows: Vec<Value> = serde_json::from_str(listed["content"][0]["text"].as_str().unwrap()).unwrap();
+    let used: Vec<&Value> = rows.iter().filter(|r| r["used"] == true).map(|r| &r["id"]).collect();
+    assert_eq!(used, [&json!(there)], "{listed}");
+
+    let asked = browse(&a, &task, "browser_tabs", json!({}));
+    let pushed = chrome.call().await;
+    assert_eq!(pushed["task"]["session"], json!(format!("{task}@{}", a.short())), "{pushed}");
+    chrome.answer(&pushed, json!({"content": [{"type": "text", "text": "[]"}]})).await;
+    assert!(within(asked).await.unwrap().is_ok());
+}
+
 /// No browser anywhere: the task is told to end its turn, and told once one connects on a linked machine. The same
 /// for a task whose browser there went away.
 #[tokio::test]

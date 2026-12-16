@@ -169,6 +169,12 @@ fn default_of(rows: &[Value]) -> Option<String> {
     rows.iter().find(|row| row["used"] == true && row["connected"] == true).and_then(|row| row["id"].as_str().map(String::from))
 }
 
+/// The row of browser `id`, paired here, connected on a linked machine.
+fn connected_there(rows: &[Value], id: &str) -> Option<String> {
+    let there = |row: &&str| row.rsplit_once('@').is_some_and(|(key, _)| key == id);
+    rows.iter().filter(|row| row["connected"] == true).filter_map(|row| row["id"].as_str()).find(there).map(String::from)
+}
+
 /// Where `session`'s call goes if not here: its pick (or its lead's) on a linked machine, else, with no browser of its
 /// own here, the user's default where it's connected, kept as its pick.
 async fn elsewhere(zerod: &Zerod, session: &str, lead: Option<&str>) -> Option<String> {
@@ -179,7 +185,18 @@ async fn elsewhere(zerod: &Zerod, session: &str, lead: Option<&str>) -> Option<S
         }
         return Some(id);
     }
-    if zerod.browsers.has_own(session, lead) || crate::federation::online(zerod).is_empty() {
+    if crate::federation::online(zerod).is_empty() {
+        return None;
+    }
+    // Paired here as on every machine (integrations.rs `take_devices`), but connected on a linked one: used there.
+    if let Some(id) = zerod.browsers.gone(session, lead) {
+        let there = connected_there(&browsers_elsewhere(zerod, session).await, &id);
+        if let Some(there) = &there {
+            zerod.browsers.choose_elsewhere(session, there);
+        }
+        return there;
+    }
+    if zerod.browsers.has_own(session, lead) {
         return None;
     }
     let id = default_of(&browsers_elsewhere(zerod, session).await)?;
@@ -192,7 +209,8 @@ async fn list(zerod: &Zerod, session: &str, lead: Option<&str>) -> Result<Value,
     let mut rows: Vec<Value> = zerod.browsers.list(Some(session)).as_array().cloned().unwrap_or_default();
     let theirs = browsers_elsewhere(zerod, session).await;
     let picked = zerod.browsers.picked(session, lead).filter(|id| id.contains('@'));
-    let used = picked.or_else(|| (!zerod.browsers.has_own(session, lead)).then(|| default_of(&theirs)).flatten());
+    let gone = zerod.browsers.gone(session, lead).and_then(|id| connected_there(&theirs, &id));
+    let used = picked.or(gone).or_else(|| (!zerod.browsers.has_own(session, lead)).then(|| default_of(&theirs)).flatten());
     if used.is_some() {
         rows.iter_mut().for_each(|row| row["used"] = json!(false));
     }
