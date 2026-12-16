@@ -629,7 +629,7 @@ export function PadMenu({
   );
 }
 
-// A pad's ⋯ and right-click: its links, Rename…, Move to folder ▸, Move to workspace ▸, Move to Trash; the Mac's menu.
+// A pad's ⋯ and right-click: its links, Rename…, Move to folder ▸, Move to Trash; the Mac's menu.
 // Rename's dialog apart from the items: a menu's rows go as it closes.
 function usePadMenu(
   pad: PadSummary,
@@ -640,7 +640,6 @@ function usePadMenu(
   const listed = useContext(Problem);
   const fail = failed ?? listed;
   const navigate = useNavigate();
-  const workspaces = useZero((s) => s.workspaces);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [renaming, setRenaming] = useState(false);
   const elsewhere = [
@@ -651,10 +650,7 @@ function usePadMenu(
   const href = link(pad);
   const move = useCallback(
     (args: Record<string, string>) =>
-      tried(
-        fail,
-        zero.pad(args.workspace ? "place" : "move", { pad: id, ...args })
-      ),
+      tried(fail, zero.pad("move", { pad: id, ...args })),
     [fail, id]
   );
   const trash = useCallback(
@@ -711,9 +707,7 @@ function usePadMenu(
         <Icon name="pen" />
         Rename
       </DropdownMenuItem>
-      {(elsewhere.length > 0 || workspaces.length > 1) && (
-        <DropdownMenuSeparator />
-      )}
+      {elsewhere.length > 0 && <DropdownMenuSeparator />}
       {elsewhere.length > 0 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -722,28 +716,11 @@ function usePadMenu(
           </DropdownMenuSubTrigger>
           <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {elsewhere.map((f) => (
-              <MoveItem field="folder" key={f || "/"} move={move} to={f}>
+              <MoveItem key={f || "/"} move={move} to={f}>
                 <Icon name={f ? "folder" : "note-3"} />
                 {f || "Scratchpads"}
               </MoveItem>
             ))}
-          </DropdownMenuContent>
-        </DropdownMenuSub>
-      )}
-      {workspaces.length > 1 && (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Icon name="layers" />
-            Move to workspace
-          </DropdownMenuSubTrigger>
-          <DropdownMenuContent align="start" side="right" sideOffset={4}>
-            {workspaces
-              .filter((w) => w.id !== pad.workspace)
-              .map((w) => (
-                <MoveItem field="workspace" key={w.id} move={move} to={w.id}>
-                  {w.name}
-                </MoveItem>
-              ))}
           </DropdownMenuContent>
         </DropdownMenuSub>
       )}
@@ -784,19 +761,17 @@ function SectionItem({
   );
 }
 
-// Move to a folder, or to a workspace.
+// Move to a folder.
 function MoveItem({
-  field,
   to,
   move,
   children,
 }: {
-  field: "folder" | "workspace";
   to: string;
   move: (args: Record<string, string>) => unknown;
   children: ReactNode;
 }) {
-  const moveIt = useCallback(() => move({ [field]: to }), [move, field, to]);
+  const moveIt = useCallback(() => move({ folder: to }), [move, to]);
   return <DropdownMenuItem onClick={moveIt}>{children}</DropdownMenuItem>;
 }
 

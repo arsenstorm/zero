@@ -3424,18 +3424,8 @@ class Zero {
         new: true,
       }) as Promise<Loop>
     );
-  saveLoop = async (
-    name: string,
-    description: string,
-    body: string,
-    workspace?: string
-  ) =>
-    (await this.call("saveLoop", {
-      name,
-      description,
-      body,
-      ...(workspace ? { workspace } : {}),
-    })) as Loop;
+  saveLoop = async (name: string, description: string, body: string) =>
+    (await this.call("saveLoop", { name, description, body })) as Loop;
   // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
   deleteLoop = async (name: string) => {
     const out = (state: State) => ({
