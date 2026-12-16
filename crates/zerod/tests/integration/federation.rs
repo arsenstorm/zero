@@ -195,6 +195,20 @@ impl Client {
         }
     }
 
+    /// The first event `check` holds of, for up to ten seconds.
+    async fn heard(&mut self, check: impl Fn(&Value) -> bool) -> Value {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let event = match self.events.is_empty() {
+                false => self.events.remove(0),
+                true => self.line(deadline - tokio::time::Instant::now()).await.expect("heard"),
+            };
+            if check(&event) {
+                return event;
+            }
+        }
+    }
+
     /// Every event about `session` that comes within `wait`.
     async fn during(&mut self, session: &str, wait: Duration) -> Vec<Value> {
         let deadline = tokio::time::Instant::now() + wait;
@@ -1136,4 +1150,20 @@ async fn bs_browser_is_the_users_alone_to_steer_from_a() {
     zerod::federation::mark_agent(&mut marked, true);
     let refused = zerod::federation::forward(&a.zerod, &b.short(), marked, zerod::devices::Level::Owner).await.unwrap_err();
     assert!(refused.contains("Only the user"), "{refused}");
+}
+
+/// What B's feed says of its tasks reaches a page on A: its browsers and follows changed (the strip and the details
+/// read again), and what its tasks left running (the Archive dialog, Left running), by their suffixed ids.
+#[tokio::test]
+async fn bs_notices_and_what_its_tasks_left_reach_a_page_on_a() {
+    let (a, b, _plug, id, theirs) = steered("federation-feed").await;
+    let mut page = Client::connect(&a.socket).await;
+    page.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    let left = zerod::left::Left { task: "B's task".into(), archived: false, settled: true, things: vec![] };
+    b.zerod.daemon.publish_left([(id, left)].into_iter().collect());
+    page.heard(|e| e["event"] == "left" && e["tasks"].get(&theirs).is_some()).await;
+    for notice in ["browsers", "following"] {
+        let _ = b.zerod.notices.send(notice);
+        page.heard(|e| e["event"] == notice).await;
+    }
 }

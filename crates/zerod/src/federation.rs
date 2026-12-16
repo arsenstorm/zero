@@ -32,6 +32,10 @@ pub enum Mirrored {
     Ask(Value),
     Removed(String),
     Output(String, Value),
+    /// One of its notices a page reads its tasks' state again on: its browsers or its follows changed.
+    Notice(&'static str),
+    /// What its tasks left running, changed (`left`).
+    Left,
 }
 
 /// What a client here may ask of another Mac: its tasks' reads, steering them, answering their asks, its files and
@@ -293,6 +297,9 @@ struct Mirror {
     asks: Vec<Value>,
     #[serde(skip)]
     board: Vec<Value>,
+    /// What its tasks left running (left.rs), by their suffixed ids.
+    #[serde(skip)]
+    left: serde_json::Map<String, Value>,
     #[serde(skip)]
     link: Option<mpsc::Sender<Vec<u8>>>,
     #[serde(skip)]
@@ -443,6 +450,7 @@ pub(crate) fn unlinked(zerod: &Zerod, key: &str) {
     let ids = with(zerod, |macs| {
         let Some(mirror) = macs.get_mut(&device) else { return vec![] };
         (mirror.online, mirror.following, mirror.link, mirror.asks, mirror.board) = (false, false, None, vec![], vec![]);
+        mirror.left.clear();
         mirror.waiting.clear();
         mirror.fetching.clear();
         mirror.changed = true;
@@ -537,7 +545,14 @@ pub(crate) fn heard(zerod: &Zerod, key: &str, said: Value) {
             tell(zerod, Mirrored::Removed(format!("{id}@{device}")))
         }
         "output" => tell(zerod, Mirrored::Output(format!("{}@{device}", said["ask"].as_str().unwrap_or("")), said["chunk"].clone())),
-        // The rest of its feed (uses, left, its notices) is its own Mac's business.
+        "browsers" => tell(zerod, Mirrored::Notice("browsers")),
+        "following" => tell(zerod, Mirrored::Notice("following")),
+        "left" => {
+            let tasks = said["tasks"].as_object().into_iter().flatten().map(|(id, left)| (format!("{id}@{device}"), left.clone()));
+            with(zerod, |macs| macs.get_mut(&device).map(|m| m.left = tasks.collect()));
+            tell(zerod, Mirrored::Left)
+        }
+        // The rest of its feed (uses, its other notices) is its own Mac's business.
         _ => {}
     }
 }
@@ -958,6 +973,11 @@ pub async fn introduce(zerod: &Zerod, a: &str, b: &str, cap: Level) -> Result<Va
 /// The linked machine whose task `id` is (its own id, as that machine knows it).
 pub fn holding(zerod: &Zerod, id: &str) -> Option<String> {
     with(zerod, |macs| macs.iter().find(|(_, mirror)| mirror.sessions.contains_key(id)).map(|(device, _)| device.clone()))
+}
+
+/// What every linked machine's tasks left running, by their suffixed ids.
+pub fn left(zerod: &Zerod) -> serde_json::Map<String, Value> {
+    with(zerod, |macs| macs.values().flat_map(|m| m.left.clone()).collect())
 }
 
 /// Every mirror's sessions as summaries, for `list`.

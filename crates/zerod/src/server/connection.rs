@@ -1069,8 +1069,22 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
         (zerod.daemon.subscribe(), zerod.inbox.subscribe(), zerod.notices.subscribe(), zerod.daemon.subscribe_queues());
     let mut mirrored = crate::federation::subscribe(&zerod);
     let (mut uses, mut left) = (zerod.daemon.uses(), zerod.daemon.left());
+    // This machine's and, for a client that asks with `macs`, the linked ones' (by their suffixed ids).
+    let lefts = |own: &crate::left::Tasks| {
+        let mut tasks = json!(own);
+        if let Some(tasks) = tasks.as_object_mut().filter(|_| macs) {
+            tasks.extend(crate::federation::left(&zerod))
+        }
+        json!({"event": "left", "tasks": tasks})
+    };
+    // A linked machine's notice or `left` sent on; whether the client is still there.
+    let relayed = |heard: crate::federation::Mirrored, own: &crate::left::Tasks| match heard {
+        crate::federation::Mirrored::Notice(notice) => out.send(json!({"event": notice})).is_ok(),
+        crate::federation::Mirrored::Left => out.send(lefts(own)).is_ok(),
+        _ => true,
+    };
     if out.send(json!({"event": "uses", "tasks": *uses.borrow_and_update()})).is_err()
-        || out.send(json!({"event": "left", "tasks": *left.borrow_and_update()})).is_err()
+        || out.send(lefts(&left.borrow_and_update())).is_err()
     {
         return;
     }
@@ -1092,7 +1106,11 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
         tokio::select! {
             heard = sessions.recv() => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
             heard = asks.recv() => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
-            heard = mirrored.recv(), if macs => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
+            heard = mirrored.recv(), if macs => match heard {
+                Err(broadcast::error::RecvError::Closed) => return,
+                Ok(heard) => if !relayed(heard, &left.borrow()) { return },
+                Err(_) => {}
+            },
             // A queue changed by the user's hand (queued, taken out, sent): shown at once, not after the settle.
             heard = queues.recv() => match heard { Err(broadcast::error::RecvError::Closed) => return, _ => { fresh = true; continue } },
             notice = notices.recv() => match notice {
@@ -1105,7 +1123,7 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
                 continue
             }
             changed = left.changed() => {
-                if changed.is_err() || out.send(json!({"event": "left", "tasks": *left.borrow_and_update()})).is_err() { return }
+                if changed.is_err() || out.send(lefts(&left.borrow_and_update())).is_err() { return }
                 continue
             }
             _ = tick.tick() => {}
@@ -1115,7 +1133,11 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
         while sessions.try_recv().is_ok() {}
         while asks.try_recv().is_ok() {}
         while queues.try_recv().is_ok() {}
-        while mirrored.try_recv().is_ok() {}
+        while let Ok(heard) = mirrored.try_recv() {
+            if !relayed(heard, &left.borrow()) {
+                return;
+            }
+        }
     }
 }
 
