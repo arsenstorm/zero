@@ -29,14 +29,23 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
   code. A test that waits out one of zerod's timers runs on paused time (`#[tokio::test(start_paused = true)]`):
   the whole program runs in seconds, and one real 4-minute wait once made it 4 minutes. Swift UI isn't unit tested;
   `ZeroCore` is (`apps/macos/Tests/ZeroCoreTests`).
-- One cargo build or test at a time across all tasks, always at low load, day and night: `lockf /tmp/zero-cargo.lock
-  taskpolicy -b nice -n 19 cargo … -j 4` (background QoS keeps it on the efficiency cores: at full speed a build froze
-  the user's game, mouse and screen, 2026-12-05); `make` and `bun` builds the same way (`taskpolicy -b nice -n 19 …`).
+- zerod's Rust checks run on compute, not the Mac: `sh scripts/test-remote.sh test -p zerod -- <filter>`,
+  `sh scripts/test-remote.sh clippy -p zerod --all-targets [--features standalone] -- -D warnings`, and
+  `sh scripts/test-remote.sh all` (fmt, Clippy and both suites, as CI has them) once before handing work over. No
+  lock, no `taskpolicy`; any number of worktrees at once (3 build at a time, the others wait). The lead doesn't run a
+  worker's `all` again: CI's `zerod (Rust)` job decides; the `Mac` workflow is advisory.
+- On the Mac, cargo runs only for what Linux can't check: code or tests under `target_os = "macos"` (`git diff main
+  --name-only -- crates | xargs grep -l 'target_os = "macos"'` names a file: both Clippy builds and those files' test
+  modules), and builds to install (`make standalone`, `make install`). One at a time, always at low load, day and
+  night: `lockf /tmp/zero-cargo.lock taskpolicy -b nice -n 19 cargo … -j 4` (background QoS keeps it on the
+  efficiency cores: at full speed a build froze the user's game, mouse and screen, 2026-12-05); `make` and `bun`
+  builds the same way (`taskpolicy -b nice -n 19 …`). Never `LOW=` on a make target (it drops `taskpolicy`), never
+  `CARGO_INCREMENTAL=0` (a rebuild takes 3 times as long). One target dir per worktree, kept between runs.
   Targeted tests unless a full run is asked for. Never Playwright or any headless Chromium (the user, 2026-12-01): check with
   unit tests, type checks and builds; a check that needs a browser uses Zero's browser_ tools or is left to the user.
 - Zero's browser_ tools work in the one Chrome the user has open: browser_tabs first, reuse the task's tab, open a tab
   only if it has none, close the tabs it opened; never a new window, another Chrome instance or profile.
-- Before installing: `cargo test -p zerod`, `cargo clippy -p zerod --all-targets` (clean), `swift test --package-path apps/macos`.
+- Before installing: `sh scripts/test-remote.sh all`, and `swift test --package-path apps/macos` when the app changed.
 - Where the cut was made (`scripts/switch-to-beta.sh`: `~/.zero-old` exists), Zero is the daemon `make standalone` builds:
   `sh scripts/install-zerod.sh build-beta`, then `echo '{"op":"restart"}' | nc -U ~/.zero/zerod.sock`. `make install`
   refuses there: the Mac app is retired, and its zerod would start on the new Zero's folder. The rest of this item is
