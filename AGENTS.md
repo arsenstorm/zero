@@ -92,12 +92,17 @@ settings, its zerod registers a relay id of its own on the user's relay, so two 
   in) and hands each CLI the chosen one as it starts, in the form that CLI reads. It never calls providers' services
   itself (the CLIs make every call), and never logs or prints a sign-in. A sign-in that is a value alone (a Claude
   Code token, an API key) is kept on every linked Mac: `peerSignIns` (tunnel.rs) carries it zerod to zerod over
-  their link, end to end, never on the socket or in `FORWARD`. A Claude /login is held where it was made: its
-  refresh token never leaves that machine, and the others get its access token alone
-  (build-dev/mesh/signins-shared.md). The standalone never touches the Keychain but for one read: Claude Code's item
-  of an account folder of its own (`vault::claude_item`), read-only, through `/usr/bin/security`, the tool Claude Code
-  writes it with and that the item trusts, so macOS asks nothing (the user, 2026-12-07), as Claude Code keeps a Mac's
-  /login only there. Use the `claude` CLI
+  their link, end to end, never on the socket or in `FORWARD`. A rotating login (a Claude /login, a Codex ChatGPT login) is kept whole on every linked machine, carried the same
+  way, and refreshed by one machine at a time: the holder of its lease (`lease.rs`), which the account server's
+  witness grants by epoch and generation (apps/account `/zero/lease`). Only the holder's CLI folder has the refresh
+  token; every other folder has the access token alone, and a machine that loses the lease takes the refresh token
+  out of its folder and restarts that login's CLIs before they call again. Without the witness (no answer), a
+  machine takes the lease only after five minutes of its holder's silence; a witness that answers (a 403 included)
+  is always obeyed (build-dev/mesh/signins-shared.md). The standalone touches the Keychain
+  only for Claude Code's item of an account folder of its own (`vault::claude_item`, `vault::write_claude_item`):
+  it reads it, and writes the login into it or takes the refresh token out of it as the lease moves, always through
+  `/usr/bin/security`, the tool Claude Code writes it with and that the item trusts, so macOS asks nothing (checked
+  on a scratch item, 2026-12-16), as Claude Code keeps a Mac's /login only there. Use the `claude` CLI
   (stream-json), never the Agent SDK with a subscription.
 - Integrations' tokens (and their write switches) live in zerod's own Keychain item (`vault.rs`), never in a file.
   An op only the user makes (answering, settings, sign-ins, connections) goes in `APP_ONLY` (server.rs): zerod
