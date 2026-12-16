@@ -243,6 +243,8 @@ pub struct SignIns {
     /// Wakes the accounts' usage reads (server/signins.rs `follow_usage`) to read now: the Accounts page opened, a
     /// limit heard in a task.
     pub read_now: tokio::sync::Notify,
+    /// Held while the logins held here let go (`let_go_of_all`).
+    letting_go: Mutex<()>,
     /// Accounts a task found signed out (its CLI couldn't renew the sign-in): not chosen until a read of their usage
     /// gives their plan's figures, which only a signed-in account has.
     // ponytail: in memory; after a restart a task finds it signed out again, once, and moves on.
@@ -386,6 +388,7 @@ impl SignIns {
             claude: Mutex::new(claude),
             activity: Mutex::new(activity),
             read_now: tokio::sync::Notify::new(),
+            letting_go: Mutex::default(),
             signed_out: Mutex::default(),
             failed: Mutex::default(),
             replaced: Mutex::default(),
@@ -1355,6 +1358,10 @@ impl SignIns {
     }
 
     fn let_go_of_all(&self, asleep: bool) {
+        // One at a time: a letting go before sleep that outlasted its bound ends before the wake's starts, never after.
+        // ponytail: one whose thread hadn't even started by then still marks the machine asleep after the wake; a
+        // thread stalled five seconds before its first lock, then frozen, so taken as never.
+        let _one = self.letting_go.lock().unwrap();
         {
             let mut live = self.live.lock().unwrap();
             live.holding.clear();
@@ -1375,8 +1382,10 @@ impl SignIns {
 
     /// The whole login kept for `id` (refresh token and all), its generation, and the folder's fingerprint as last seen.
     fn whole(&self, id: &str) -> Option<(serde_json::Value, u64, String)> {
-        let text = match self.store.lock().unwrap().is_some() {
-            true => (self.secrets.lock().unwrap().clone())(KEYCHAIN, &whole_account(id)),
+        // No lock held over the read: a slow Keychain (the Mac going to sleep) holds up no one else.
+        let (stored, read) = (self.store.lock().unwrap().is_some(), self.secrets.lock().unwrap().clone());
+        let text = match stored {
+            true => read(KEYCHAIN, &whole_account(id)),
             false => self.live.lock().unwrap().kept.get(id).cloned(),
         }?;
         let kept: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -1385,7 +1394,8 @@ impl SignIns {
 
     fn keep_whole(&self, id: &str, login: &serde_json::Value, generation: u64, seen: &str) {
         let text = serde_json::json!({"login": login, "generation": generation, "seen": seen}).to_string();
-        let kept = match self.store.lock().unwrap().clone() {
+        let store = self.store.lock().unwrap().clone();
+        let kept = match store {
             Some(store) => store(KEYCHAIN, &whole_account(id), Some(&text)).is_ok(),
             None => false,
         };

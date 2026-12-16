@@ -911,6 +911,41 @@ fn the_wait_before_sleep_is_bounded() {
     assert!(zerod::lease::bounded(zerod::lease::BEFORE_SLEEP, || {}), "done");
 }
 
+/// A letting go before sleep that outlasts the bound finishes on wake: the wake waits for it, so a lease taken back
+/// on wake is never stripped after.
+#[test]
+fn a_late_letting_go_before_sleep_never_strips_what_the_wake_took_back() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let (a, witness) = (machine("lease-late-sleep"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    rt.block_on(round(&a, &witness));
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+
+    // The first Keychain read before sleep stalls (a slow Keychain, the Mac asleep) until it's let go.
+    let (stall, go) = (Arc::new(std::sync::atomic::AtomicBool::new(true)), Arc::new(std::sync::Barrier::new(2)));
+    let (stalls, waits, values) = (stall.clone(), go.clone(), a.values.clone());
+    a.signins.set_secrets(Arc::new(move |service, account| {
+        if stalls.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            waits.wait();
+            waits.wait();
+        }
+        values.lock().unwrap().get(&format!("{service}|{account}")).cloned()
+    }));
+    std::thread::scope(|s| {
+        let sleeping = s.spawn(|| a.signins.before_sleep());
+        go.wait();
+        let waking = s.spawn(|| a.signins.back_from_away());
+        std::thread::sleep(Duration::from_millis(200));
+        rt.block_on(round(&a, &witness));
+        go.wait();
+        sleeping.join().unwrap();
+        waking.join().unwrap();
+    });
+    assert!(!a.signins.asleep(), "awake");
+    rt.block_on(round(&a, &witness));
+    assert!(a.signins.holds(&id) && refreshes(&a, &id), "held, its refresh token back: {}", folder(&a, &id));
+}
+
 /// The lead's Keychain check (saved-work/mesh-offline/g5-keychain-check.md), never run on its own: zerod's write of a
 /// dummy login into the Claude Code item of the scratch folder `ZERO_KEYCHAIN_CHECK_DIR`, read back as zerod reads it.
 /// Nothing here touches a live folder's item: the folder's name must say it's the check's.
