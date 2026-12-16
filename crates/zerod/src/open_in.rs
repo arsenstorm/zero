@@ -89,3 +89,105 @@ pub fn command(folder: &Path, target: &str, apps: &[PathBuf]) -> Result<Vec<Stri
         None => Err("That app isn't one this folder opens in here".into()),
     }
 }
+
+/// Editors that open a folder on another machine over SSH, by the name shown, the app's file name, its bundle id and
+/// how: a VS Code's `<scheme>://vscode-remote/ssh-remote+<host><path>` link (its Remote - SSH), or Zed's own CLI in its
+/// bundle with `ssh://<host><path>`. Both reach an editor that is open already. ponytail: forks of VS Code whose remote
+/// link isn't confirmed (Windsurf) aren't offered.
+const REMOTE_EDITORS: [(&str, &str, &str, Remote); 5] = [
+    ("Cursor", "Cursor", "com.todesktop.230313mzl4w4u92", Remote::Link("cursor")),
+    ("VS Code", "Visual Studio Code", "com.microsoft.VSCode", Remote::Link("vscode")),
+    ("VS Code Insiders", "Visual Studio Code - Insiders", "com.microsoft.VSCodeInsiders", Remote::Link("vscode-insiders")),
+    ("Zed", "Zed", "dev.zed.Zed", Remote::Cli),
+    ("Zed Preview", "Zed Preview", "dev.zed.Zed-Preview", Remote::Cli),
+];
+
+#[derive(Clone, Copy)]
+enum Remote {
+    Link(&'static str),
+    Cli,
+}
+
+/// A host to reach over SSH, as another machine says it or the user set it: `user@host` or `host`, plain letters,
+/// digits, `.`, `-` and `_` (an ssh config alias too), never starting with `-`, which ssh would read as an option.
+pub fn ssh_host(host: &str) -> Result<&str, String> {
+    let plain = |part: &str| {
+        !part.is_empty() && !part.starts_with('-') && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    };
+    let ok = match host.split_once('@') {
+        Some((user, name)) => plain(user) && plain(name),
+        None => plain(host),
+    };
+    if ok { Ok(host) } else { Err(format!("{host:?} isn't a host to reach over SSH: user@host or host, plain letters and digits")) }
+}
+
+/// A folder on another machine, as it says it: a whole path, one line.
+fn remote_folder(folder: &str) -> Result<&str, String> {
+    if folder.starts_with('/') && !folder.contains(['\n', '\r', '\0']) {
+        Ok(folder)
+    } else {
+        Err(format!("Its folder there isn't a whole path: {folder:?}"))
+    }
+}
+
+/// `text` as one word to a POSIX shell.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// A path in a link: what isn't a plain character (a space, a quote) percent-encoded, `/` kept.
+fn link_path(path: &str) -> String {
+    path.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The command that opens a shell in `folder` on `host` over SSH: what Copy SSH command gives, and what the terminal
+/// runs.
+pub fn ssh_command(host: &str, folder: &str) -> Result<String, String> {
+    let (host, folder) = (ssh_host(host)?, remote_folder(folder)?);
+    let there = format!("cd {} && exec \"$SHELL\" -l", quoted(folder));
+    Ok(format!("ssh -t -- {host} {}", quoted(&there)))
+}
+
+/// What another machine's task's `folder` opens in here, over SSH to `host`: the remote editors found in `apps`, the
+/// terminal app (macOS), and Copy SSH command (`kind: copy`, its `command`).
+pub fn remote_targets(host: &str, folder: &str, apps: &[PathBuf]) -> Result<Vec<Value>, String> {
+    let command = ssh_command(host, folder)?;
+    let installed = |file: &str| apps.iter().any(|dir| dir.join(format!("{file}.app")).is_dir());
+    let mut found: Vec<Value> = REMOTE_EDITORS
+        .iter()
+        .filter(|(_, file, ..)| installed(file))
+        .map(|(name, _, bundle, _)| json!({"id": bundle, "name": name, "kind": "editor"}))
+        .collect();
+    if cfg!(target_os = "macos") {
+        found.push(json!({"id": "terminal", "name": "Terminal", "kind": "terminal"}));
+    }
+    found.push(json!({"id": "ssh", "name": "Copy SSH command", "kind": "copy", "command": command}));
+    Ok(found)
+}
+
+/// The command that opens another machine's task's `folder` in `target` here, over SSH to `host`: never a shell. The
+/// terminal's runs a `.command` file written in `scratch`, as Terminal opens one.
+pub fn remote_command(host: &str, folder: &str, target: &str, apps: &[PathBuf], scratch: &Path) -> Result<Vec<String>, String> {
+    let (host, folder) = (ssh_host(host)?, remote_folder(folder)?);
+    let installed =
+        |file: &str| apps.iter().find(|dir| dir.join(format!("{file}.app")).is_dir()).map(|dir| dir.join(format!("{file}.app")));
+    if target == "terminal" && cfg!(target_os = "macos") {
+        std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
+        let file = scratch.join(format!("ssh-{}.command", crate::now()));
+        std::fs::write(&file, format!("#!/bin/sh\nexec {}\n", ssh_command(host, folder)?)).map_err(|e| e.to_string())?;
+        crate::sys::set_mode(&file, 0o700).map_err(|e| e.to_string())?;
+        return Ok(vec!["/usr/bin/open".into(), "-a".into(), "Terminal".into(), file.to_string_lossy().into_owned()]);
+    }
+    let (_, file, _, how) =
+        REMOTE_EDITORS.iter().find(|(_, _, bundle, _)| *bundle == target).ok_or("That app doesn't open a folder on another machine")?;
+    let app = installed(file).ok_or("That app isn't one this folder opens in here")?;
+    Ok(match how {
+        Remote::Link(scheme) => vec!["/usr/bin/open".into(), format!("{scheme}://vscode-remote/ssh-remote+{host}{}", link_path(folder))],
+        Remote::Cli => vec![app.join("Contents/MacOS/cli").to_string_lossy().into_owned(), format!("ssh://{host}{}", link_path(folder))],
+    })
+}

@@ -867,6 +867,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     zerod.integrations.save_device(device).unwrap();
@@ -1193,6 +1194,7 @@ fn browser_at(zerod: &zerod::server::Zerod, name: &str, level: zerod::devices::L
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     zerod.integrations.save_device(device).unwrap();

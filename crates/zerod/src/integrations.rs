@@ -523,6 +523,7 @@ impl Integrations {
                     by_key: false,
                     read_key: false,
                     terminal: None,
+                    ssh: None,
                 }),
             }
         }

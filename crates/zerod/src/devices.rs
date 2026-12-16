@@ -76,6 +76,10 @@ pub struct Device {
     /// A browser's passkey for Terminal (terminal.rs), once the user allowed it on that device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<crate::terminal::Passkey>,
+    /// A Mac: how this one reaches it over SSH, set by the user here (`deviceSsh`), over what it says (`sshAddress`).
+    /// This machine's alone: never told to another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh: Option<String>,
 }
 
 /// One Mac's view of another: the level it gives it and whether it trusts it.
@@ -289,7 +293,7 @@ pub const SIGN_INS: [&str; 8] =
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 36] = [
+pub const OWN_OPS: [&str; 37] = [
     "configure",
     // The Move button: a task to another machine (moving.rs).
     "move",
@@ -317,6 +321,8 @@ pub const OWN_OPS: [&str; 36] = [
     "devices",
     "removeDevice",
     "renameDevice",
+    // A linked Mac's SSH host, set here (Open in on its tasks).
+    "deviceSsh",
     "accountStatement",
     "accountSecretKey",
     "accountKept",
@@ -733,6 +739,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveDevice", Never),
     ("removeDevice", Never),
     ("renameDevice", Never),
+    ("deviceSsh", Never),
     ("adoptDevices", Never),
     ("adoptTunnel", Never),
     ("tunnel", Never),

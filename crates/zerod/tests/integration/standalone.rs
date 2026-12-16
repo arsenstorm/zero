@@ -1178,6 +1178,7 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
         "devices",
         "removeDevice",
         "renameDevice",
+        "deviceSsh",
         // The Zero account's signatures (accounts 1b): a machine's statement and its Secret Key, no sign-in change.
         "accountStatement",
         "accountSecretKey",
@@ -1411,6 +1412,7 @@ async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     zerod.integrations.save_device(browser).unwrap();
@@ -1527,6 +1529,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "devices",
         "removeDevice",
         "renameDevice",
+        "deviceSsh",
         "accountStatement",
         "accountSecretKey",
         "accountKept",
@@ -2492,6 +2495,7 @@ pub(crate) mod isolated {
             by_key: false,
             read_key: false,
             terminal: None,
+            ssh: None,
             note: None,
         };
         // A Mac paired first: every browser at Work hears of it, as `devices` lists it to each.
@@ -2926,6 +2930,7 @@ pub(crate) mod isolated {
             by_key: true,
             read_key: false,
             terminal: None,
+            ssh: None,
             note: None,
         };
         zerod::integrations::Integrations::open(&home, Arc::new(zerod::integrations::Commands::default())).save_device(browser).unwrap();
@@ -3195,6 +3200,7 @@ pub(crate) mod isolated {
             by_key: false,
             read_key: false,
             terminal: None,
+            ssh: None,
             note: None,
         };
         zerod.integrations.save_device(studio).unwrap();
@@ -3799,6 +3805,7 @@ pub(crate) mod isolated {
             by_key: false,
             read_key: false,
             terminal: None,
+            ssh: None,
             note: None,
         };
         kept().save_device(phone).unwrap();
@@ -3856,6 +3863,7 @@ pub(crate) mod isolated {
             by_key: false,
             read_key: false,
             terminal: None,
+            ssh: None,
             note: None,
         };
         kept().save_device(page).unwrap();
@@ -3881,6 +3889,7 @@ pub(crate) mod isolated {
         for request in [
             json!({"id": 1, "op": "removeDevice", "key": "cGFnZQ=="}),
             json!({"id": 1, "op": "renameDevice", "key": "cGFnZQ==", "name": "Mine"}),
+            json!({"id": 1, "op": "deviceSsh", "key": "cGFnZQ==", "name": "box"}),
             json!({"id": 1, "op": "saveDevice", "device": {"key": "cGFnZQ==", "name": "x", "kind": "browser", "level": "never"}}),
             json!({"id": 1, "op": "machineRemove", "mac": "0123"}),
             json!({"id": 1, "op": "asDevice", "key": "cGFnZQ=="}),
@@ -4241,6 +4250,15 @@ pub(crate) mod isolated {
         assert_eq!((b_on_a.level, a_on_b.level), (zerod::devices::Level::Work, zerod::devices::Level::Work));
         let devices = page_a.call("devices", json!({})).await;
         assert!(devices["result"].as_array().unwrap().iter().any(|d| d["kind"] == "mac" && d["key"] == b_on_a.key.as_str()), "{devices}");
+        // How A reaches B over SSH, set on A's page (Settings › Devices): a plain host only; none, B's own word again.
+        let option = page_a.call("deviceSsh", json!({"key": b_on_a.key, "name": "-oProxyCommand=x"})).await;
+        assert!(option["error"].as_str().is_some_and(|e| e.contains("isn't a host")), "{option}");
+        let set = page_a.call("deviceSsh", json!({"key": b_on_a.key, "name": "me@box"})).await;
+        assert_eq!(set["ok"], true, "{set}");
+        let devices = page_a.call("devices", json!({})).await;
+        assert!(devices["result"].as_array().unwrap().iter().any(|d| d["key"] == b_on_a.key.as_str() && d["ssh"] == "me@box"), "{devices}");
+        page_a.call("deviceSsh", json!({"key": b_on_a.key, "name": ""})).await;
+        assert!(mac_of(&a).unwrap().ssh.is_none(), "cleared");
 
         // A's page: B's task, its changes, a message to it.
         let short: String = zerod::images::unbase64(&b_on_a.key).unwrap()[..4].iter().map(|x| format!("{x:02x}")).collect();

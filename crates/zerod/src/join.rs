@@ -225,6 +225,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         by_key,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;

@@ -816,6 +816,10 @@ pub fn mark_agent(request: &mut Value, agent: bool) {
 /// The paired Mac a client's request is for: the one whose session or ask it names by a suffixed id, or the one it
 /// names as `device` (its short id or its key: a file there, a picture of one, its settings).
 pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
+    // Open in on a task there opens an app here, over SSH to that machine (`ssh_target`).
+    if matches!(request["op"].as_str(), Some("openTargets" | "openIn")) {
+        return None;
+    }
     for field in ["session", "ask"] {
         if let Some((_, device)) = request[field].as_str().and_then(split) {
             return Some(device.to_string());
@@ -1048,6 +1052,25 @@ pub async fn introduce(zerod: &Zerod, a: &str, b: &str, cap: Level) -> Result<Va
 /// The linked machine whose task `id` is (its own id, as that machine knows it).
 pub fn holding(zerod: &Zerod, id: &str) -> Option<String> {
     with(zerod, |macs| macs.iter().find(|(_, mirror)| mirror.sessions.contains_key(id)).map(|(device, _)| device.clone()))
+}
+
+/// The machine and folder of `session`, a task of a linked machine (`id@device`), as its mirror here has it.
+pub fn folder_there(zerod: &Zerod, session: &str) -> Option<(String, String)> {
+    let (id, device) = split(session).filter(|(_, device)| *device != own_short(zerod))?;
+    with(zerod, |macs| macs.get(device)?.sessions.get(id).map(|entry| (device.to_string(), entry.conversation.cwd.clone())))
+}
+
+/// How this machine reaches the linked machine `device` over SSH: the host the user set for it here (Settings ›
+/// Devices), else its user and host name as it says them (device_ops `sshAddress`). An older machine says none.
+pub async fn ssh_target(zerod: &Zerod, device: &str) -> Result<String, String> {
+    let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).ok_or_else(|| format!("{device} isn't paired"))?;
+    if let Some(set) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).and_then(|d| d.ssh) {
+        return Ok(set);
+    }
+    let said = ask_within(zerod, device, json!({"op": "sshAddress"}), Duration::from_secs(10)).await?;
+    let (user, host) = (said["user"].as_str().unwrap_or(""), said["host"].as_str().unwrap_or(""));
+    let host = if user.is_empty() { host.to_string() } else { format!("{user}@{host}") };
+    crate::open_in::ssh_host(&host).map(String::from)
 }
 
 /// A client's watch of the folder of `session`, a task of a linked machine (`id@device`): one watch there for every

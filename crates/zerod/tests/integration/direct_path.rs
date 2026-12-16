@@ -33,6 +33,7 @@ fn save(zerod: &zerod::server::Zerod, key: &str, kind: Kind, mac: Option<&str>, 
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     zerod.integrations.save_device(device).unwrap();

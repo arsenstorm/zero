@@ -578,7 +578,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "pairExtension"
                     || request.op == "devices"
                     || request.op == "removeDevice"
-                    || request.op == "renameDevice")
+                    || request.op == "renameDevice"
+                    || request.op == "deviceSsh")
             {
                 let (asked, name) = (request.key.as_deref(), request.name.as_deref());
                 let named = |key: &str| zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.named());

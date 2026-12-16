@@ -35,6 +35,16 @@ pub async fn answer(zerod: &Zerod, key: &str, op: &str, request: &Value) -> Opti
         "name" => Ok(json!(crate::tunnel::mac_name())),
         "home" => Ok(json!({"home": std::env::var("HOME").unwrap_or_default(), "zero": zero})),
         "mcpServers" => Ok(mcp_servers(zerod)),
+        // How a linked machine reaches this one over SSH (Open in, Continue in Terminal there): the user zerod runs as
+        // and this machine's MagicDNS name while Tailscale runs, else its host name.
+        "sshAddress" => {
+            let user = std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default();
+            let host = match zerod.integrations.tailscale.dns_name().await {
+                Some(name) => name,
+                None => crate::bridge::hostname(),
+            };
+            Ok(json!({"user": user, "host": host}))
+        }
         _ => return None,
     })
 }

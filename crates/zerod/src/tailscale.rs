@@ -30,7 +30,12 @@ pub struct Tailscale {
     codes: Mutex<Vec<Admit>>,
     /// Where the name is noted for the browser tools' keep-off (browser::consoles), in the user's own zerod.
     note: Mutex<Option<PathBuf>>,
+    /// This machine's MagicDNS name while Tailscale runs, served or not, as last read and when (`dns_name`).
+    dns: Mutex<Option<(std::time::Instant, Option<String>)>>,
 }
+
+/// How long `dns_name` keeps what it read.
+const DNS_KEPT: Duration = Duration::from_secs(300);
 
 impl Tailscale {
     /// The CLI to run: a test's fake, or the one Zero found.
@@ -49,6 +54,26 @@ impl Tailscale {
     /// The name tailnet requests must carry, while Tailscale serves this bridge.
     pub fn name(&self) -> Option<String> {
         self.name.lock().unwrap().clone()
+    }
+
+    /// This machine's MagicDNS name while Tailscale runs, whether or not it serves the bridge: how another machine
+    /// reaches it over SSH (device_ops `sshAddress`). Read at most every five minutes.
+    pub async fn dns_name(&self) -> Option<String> {
+        if let Some((at, name)) = self.dns.lock().unwrap().clone()
+            && at.elapsed() < DNS_KEPT
+        {
+            return name;
+        }
+        let status = match self.program() {
+            Some(program) => run(&program, &["status", "--json"]).await.ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+            None => None,
+        };
+        let name = status
+            .filter(|status| status["BackendState"] == "Running")
+            .and_then(|status| status["Self"]["DNSName"].as_str().map(|name| name.trim_end_matches('.').to_lowercase()))
+            .filter(|name| !name.is_empty());
+        *self.dns.lock().unwrap() = Some((std::time::Instant::now(), name.clone()));
+        name
     }
 
     fn program(&self) -> Option<PathBuf> {

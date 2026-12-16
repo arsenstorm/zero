@@ -1220,3 +1220,59 @@ async fn bs_notices_and_what_its_tasks_left_reach_a_page_on_a() {
         page.heard(|e| e["event"] == notice).await;
     }
 }
+
+/// Open in on B's task opens an app here over SSH to B: B says how it's reached (its user, and its MagicDNS name while
+/// Tailscale runs), a host set here wins, and Copy SSH command gives the command itself. Nothing is opened here.
+#[tokio::test]
+async fn bs_task_opens_here_over_ssh_as_b_says_or_as_set_here() {
+    let (a, b, _plug, id, theirs) = steered("federation-ssh").await;
+    b.zerod.integrations.tailscale.use_program(crate::standalone::fake_tailscale("federation-ssh-ts"));
+    a.zerod.daemon.place(&a.home);
+    std::fs::create_dir_all(a.home.join("Applications/Visual Studio Code.app")).unwrap();
+    let cwd = b.zerod.daemon.get(&id).unwrap().cwd;
+    let user = std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default();
+    let said = if user.is_empty() { crate::standalone::TAILNET.to_string() } else { format!("{user}@{}", crate::standalone::TAILNET) };
+    let copied = |targets: Value| {
+        assert!(targets.as_array().unwrap().iter().any(|t| t["id"] == "com.microsoft.VSCode"), "{targets}");
+        let copy = targets.as_array().unwrap().iter().find(|t| t["kind"] == "copy").cloned();
+        copy.unwrap_or_else(|| panic!("Copy SSH command: {targets}"))["command"].as_str().unwrap().to_string()
+    };
+    let targets = call(&a.socket, json!({"op": "openTargets", "session": theirs})).await.unwrap();
+    assert_eq!(copied(targets), zerod::open_in::ssh_command(&said, &cwd).unwrap());
+    a.zerod
+        .integrations
+        .change_device(&b.device(), |d| {
+            d.ssh = Some("box".into());
+            Ok(())
+        })
+        .unwrap();
+    let targets = call(&a.socket, json!({"op": "openTargets", "session": theirs})).await.unwrap();
+    assert!(copied(targets).starts_with("ssh -t -- box "));
+    let refused = call(&a.socket, json!({"op": "openIn", "session": theirs, "name": "nosuch"})).await.unwrap_err();
+    assert!(refused.contains("doesn't open a folder on another machine"), "{refused}");
+}
+
+/// What another machine says ends up in a command here: a host that is an option to ssh, or anything but a plain one,
+/// is refused; a folder is quoted, a quote and a space in it too, and percent-encoded in an editor's link.
+#[test]
+fn an_ssh_open_refuses_a_host_that_is_an_option_and_quotes_its_folder() {
+    for host in ["-oProxyCommand=touch /tmp/x", "box;rm", "a b", "", "@box", "me@-o"] {
+        assert!(zerod::open_in::ssh_command(host, "/home/me").is_err(), "{host:?}");
+    }
+    assert!(zerod::open_in::ssh_command("box", "relative/path").is_err());
+    assert!(zerod::open_in::ssh_command("box", "/home/me\nrm -rf ~").is_err());
+    assert_eq!(
+        zerod::open_in::ssh_command("me@box.tail1234.ts.net", "/home/me/it's here").unwrap(),
+        r#"ssh -t -- me@box.tail1234.ts.net 'cd '\''/home/me/it'\''\'\'''\''s here'\'' && exec "$SHELL" -l'"#
+    );
+    let apps = crate::common::temp_dir("ssh-open-apps");
+    std::fs::create_dir_all(apps.join("Visual Studio Code.app")).unwrap();
+    std::fs::create_dir_all(apps.join("Zed.app")).unwrap();
+    let scratch = apps.join("scratch");
+    let open = |target| zerod::open_in::remote_command("me@box", "/home/me/it's here", target, std::slice::from_ref(&apps), &scratch);
+    assert_eq!(open("com.microsoft.VSCode").unwrap(), ["/usr/bin/open", "vscode://vscode-remote/ssh-remote+me@box/home/me/it%27s%20here"]);
+    let zed = open("dev.zed.Zed").unwrap();
+    assert_eq!(zed[1], "ssh://me@box/home/me/it%27s%20here");
+    assert!(zed[0].ends_with("Zed.app/Contents/MacOS/cli"), "{zed:?}");
+    assert!(open("com.todesktop.230313mzl4w4u92").is_err(), "Cursor isn't installed");
+}

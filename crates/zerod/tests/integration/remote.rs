@@ -547,6 +547,7 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     zerod.integrations.save_device(device("mac-key", "Other Mac", zerod::devices::Kind::Mac)).unwrap();

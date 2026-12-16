@@ -423,6 +423,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "saveDevice",
     "removeDevice",
     "renameDevice",
+    "deviceSsh",
     "adoptDevices",
     "adoptTunnel",
     "tunnel",
@@ -988,6 +989,21 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "outline" | "anchor" | "moveFolders" => sessions::reads(zerod, request).await,
         // "Open in": the apps a task's folder opens in on this machine, and opening it in one (open_in.rs).
         "openTargets" | "openIn" => {
+            // Another machine's task: its folder opened here over SSH (open_in::remote_targets). Offered once a host is
+            // known; a failed open says what failed, with no check before.
+            if let Some((device, folder)) = crate::federation::folder_there(zerod, &request.session()?) {
+                let apps = crate::open_in::app_folders(&zerod.daemon.user_home());
+                let host = crate::federation::ssh_target(zerod, &device).await;
+                if request.op == "openTargets" {
+                    return Ok(json!(host.and_then(|host| crate::open_in::remote_targets(&host, &folder, &apps)).unwrap_or_default()));
+                }
+                let target = request.name.as_deref().ok_or("Open it in which app?")?;
+                let scratch = zerod.daemon.home().join("open-in");
+                let argv = crate::open_in::remote_command(&host?, &folder, target, &apps, &scratch)?;
+                let opened =
+                    std::process::Command::new(&argv[0]).args(&argv[1..]).status().map_err(|e| format!("Couldn't open it: {e}"))?;
+                return if opened.success() { Ok(Value::Null) } else { Err("The app didn't open it".into()) };
+            }
             let folder = std::path::PathBuf::from(zerod.daemon.get(&request.session()?).ok_or("No such task")?.cwd);
             let apps = crate::open_in::app_folders(&crate::projects::user_home());
             if request.op == "openTargets" {

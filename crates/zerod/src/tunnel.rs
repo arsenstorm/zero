@@ -226,6 +226,8 @@ const DEVICE_OPS: &[(&str, Level)] = &[
     ("upload", Level::Work),
     ("uploadPart", Level::Work),
     ("uploadDone", Level::Work),
+    // How a linked machine reaches this one over SSH (device_ops): its user and host name.
+    ("sshAddress", Level::Work),
     ("mcpServers", Level::Owner),
 ];
 
@@ -548,12 +550,26 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
                 if d.kind == Kind::Mac && let Some(relay) = d.relay.as_ref().filter(|r| !r.is_empty()) {
                     row["relay"] = json!(relay)
                 }
+                if let Some(ssh) = d.kind.eq(&Kind::Mac).then_some(d.ssh.as_ref()).flatten() {
+                    row["ssh"] = json!(ssh)
+                }
                 for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
                     row[field] = value.clone()
                 }
                 row
             });
             Ok(json!(rows.collect::<Vec<_>>()))
+        }
+        // How this machine reaches a linked Mac over SSH, over what that Mac says (`sshAddress`); none: what it says.
+        "deviceSsh" => {
+            let key = key.ok_or("Which device?")?;
+            let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && d.kind == Kind::Mac);
+            let device = device.as_mut().ok_or("Not a machine linked with this one")?;
+            let host = name.map(str::trim).filter(|host| !host.is_empty());
+            device.ssh = host.map(|host| crate::open_in::ssh_host(host).map(String::from)).transpose()?;
+            zerod.integrations.save_device(device.clone())?;
+            let _ = zerod.notices.send("devices");
+            Ok(Value::Null)
         }
         "renameDevice" => {
             let key = key.ok_or("Which device?")?;
@@ -1301,6 +1317,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
@@ -2309,6 +2326,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     let check = check(hash);

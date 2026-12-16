@@ -1017,6 +1017,7 @@ fn damaged_secrets_are_never_saved_over() {
         by_key: false,
         read_key: false,
         terminal: None,
+        ssh: None,
         note: None,
     };
     // serde's own message would quote the string it didn't expect: here, a token.
