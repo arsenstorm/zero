@@ -1042,7 +1042,8 @@ fn attach_snapshot(session: &Session, commit: String) {
 }
 
 /// What a task is told of another it should work with: who it is, where, what it's on, and how to reach it.
-fn introduction(other: &Conversation) -> String {
+/// What a task is told of `other`, to work with it.
+pub(crate) fn introduction(other: &Conversation) -> String {
     let doing = other
         .answer()
         .or_else(|| {

@@ -938,6 +938,24 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // at no more than whoever asks here. Never for a Mac's own link: nothing goes on from it.
         let raw =
             (!mac_link && (line.contains('@') || line.contains("\"device\""))).then(|| serde_json::from_str::<Value>(&line).ok()).flatten();
+        // Two tasks of two machines introduced (the dialog offers every machine's): told on both.
+        let other = raw.as_ref().and_then(|raw| raw.pointer("/args/other")?.as_str().map(String::from));
+        if let Some(other) =
+            other.filter(|other| request.op == "introduce" && crate::federation::across(&request.session().unwrap_or_default(), other))
+        {
+            let cap = level.unwrap_or_else(|| match *app.get_or_insert_with(|| (zerod.peers)(token)) {
+                true => crate::devices::Level::Owner,
+                false => crate::devices::Level::Work,
+            });
+            let (zerod, out, id, session) = (zerod.clone(), out.clone(), request.id.clone(), request.session().unwrap_or_default());
+            tokio::spawn(async move {
+                let _ = out.send(match crate::federation::introduce(&zerod, &session, &other, cap).await {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
+            });
+            continue;
+        }
         if let Some((mut raw, device)) = raw.and_then(|raw| crate::federation::target(&zerod, &raw).map(|device| (raw, device))) {
             // Whether an agent asked is this zerod's word, from the socket it came on, never the line's own.
             crate::federation::mark_agent(&mut raw, request.task);

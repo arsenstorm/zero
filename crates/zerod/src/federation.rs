@@ -932,6 +932,27 @@ fn offline(zerod: &Zerod, mirror: &Mirror, conversation: &mut Value) {
     }
 }
 
+/// Whether `a` and `b` are of two machines, one of them this one: an introduction made on both (`introduce`).
+pub fn across(a: &str, b: &str) -> bool {
+    split(a).is_some() != split(b).is_some()
+}
+
+/// A task here and one of a linked machine's introduced: each told of the other where it runs, by the id it reaches
+/// it by (this one's suffixed as the other machine knows it).
+pub async fn introduce(zerod: &Zerod, a: &str, b: &str, cap: Level) -> Result<Value, String> {
+    let (here, there) = if split(a).is_none() { (a, b) } else { (b, a) };
+    let (id, device) = split(there).ok_or("Introduce to which task?")?;
+    let mut mine = zerod.daemon.get(here).ok_or_else(|| format!("No task {here}"))?;
+    let mut theirs = with(zerod, |macs| macs.get(device).and_then(|m| m.sessions.get(id)).map(|e| e.conversation.clone()))
+        .ok_or_else(|| format!("No task {there}"))?;
+    mine.id = format!("{here}@{}", own_short(zerod));
+    theirs.id = there.to_string();
+    let words = json!({"op": "notify", "session": there, "text": crate::daemon::introduction(&mine), "from": "zero"});
+    forward(zerod, device, words, cap).await?;
+    zerod.daemon.tell_from_zero(here, &crate::daemon::introduction(&theirs));
+    Ok(Value::Null)
+}
+
 /// The linked machine whose task `id` is (its own id, as that machine knows it).
 pub fn holding(zerod: &Zerod, id: &str) -> Option<String> {
     with(zerod, |macs| macs.iter().find(|(_, mirror)| mirror.sessions.contains_key(id)).map(|(device, _)| device.clone()))

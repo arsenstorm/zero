@@ -1102,3 +1102,19 @@ async fn bs_task_saved_for_later_on_a_comes_back_from_as_later() {
     assert_eq!(back["session"], theirs, "{back}");
     assert!(!b.zerod.daemon.is_saved(&id) && !b.zerod.daemon.is_paused(&id), "back on B");
 }
+
+/// One of A's tasks and one of B's introduced, from either one's menu (the dialog offers every machine's tasks): each
+/// told of the other, by the id it reaches it by.
+#[tokio::test]
+async fn a_task_on_a_and_one_on_b_are_introduced_from_either() {
+    let (a, b, _plug, id, theirs) = steered("federation-introduce-across").await;
+    let mine = a.task().await;
+    let ours = format!("{mine}@{}", a.short());
+    call(&a.socket, json!({"op": "introduce", "session": mine, "args": {"other": theirs}})).await.unwrap();
+    told(&a, &mine, &format!("zero send {theirs}")).await;
+    told(&b, &id, &format!("zero send {ours}")).await;
+    let other = a.task().await;
+    call(&a.socket, json!({"op": "introduce", "session": theirs, "args": {"other": other}})).await.unwrap();
+    told(&a, &other, &format!("zero send {theirs}")).await;
+    told(&b, &id, &format!("zero send {other}@{}", a.short())).await;
+}
