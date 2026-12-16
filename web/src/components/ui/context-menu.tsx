@@ -7,41 +7,12 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useRef,
-  useState,
 } from "react";
 import { haptic, inApp } from "../../lib/app-shell";
-import {
-  contentOf,
-  imageName,
-  type PageMenu as Offer,
-  type Content as Offered,
-  pageMenu,
-} from "../../lib/page-menu";
-import { Drill, DropdownMenuSeparator } from "./dropdown-menu";
+import { browserMenu } from "../../lib/browser-menu";
+import { Drill } from "./dropdown-menu";
 import { IconFill } from "./icon";
 import { card } from "./look";
-
-// The items for what a click is on (selected words, a link, an image) and for a field: out of the first load, read once
-// the page is idle after its first paint, long before a right-click. Until then, an empty-handed stand-in.
-type Items = typeof import("./context-menu-items");
-let loaded: Items | null = null;
-if (typeof window !== "undefined") {
-  (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
-    () => {
-      import("./context-menu-items").then((m) => {
-        loaded = m;
-      });
-    }
-  );
-}
-const MenuItems = {
-  ContentItems: (props: { content: Offered }) =>
-    loaded ? <loaded.ContentItems {...props} /> : null,
-  FieldItems: (props: { offer: FieldOffer; field: Field; paste: boolean }) =>
-    loaded ? <loaded.FieldItems {...props} /> : null,
-};
-type FieldOffer = Extract<NonNullable<Offer>, { kind: "field" }>;
 
 // A trigger's events, with Base UI's own handler they may stop.
 type Opening = Parameters<
@@ -51,10 +22,9 @@ type Touching = Parameters<
   NonNullable<Primitive.Trigger.Props["onTouchStart"]>
 >[0];
 
-// Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
-// fields (PageMenu). Selected words, a link, an image get their items in either, above a row's own. The items are
-// dropdown-menu.tsx's: Base UI's context menu is made of the same menu parts. Shift with the right button keeps the
-// browser's menu.
+// Zero's own menu on a row: its ⋯ items at the pointer (RowMenu). Selected words, a text field, a link or picture
+// keep the browser's own menu (lib/browser-menu.ts decides, in PageMenu), and so does Shift with the right button. The
+// items are dropdown-menu.tsx's: Base UI's context menu is made of the same menu parts.
 
 function Content({
   children,
@@ -107,9 +77,8 @@ function byFinger(open: boolean, details: { event?: Event }) {
 }
 
 /**
- * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's, under what the click is
- * on (selected words, an image). `text` for text a long press must select (a message, a pad), whose links are its
- * content too (a row's own link is the row). `onOpen` hears where the click was. The row is `children`.
+ * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's. `text` for text a long
+ * press must select (a message, a pad), whose links and pictures keep the browser's menu (a row's own link is the row). `onOpen` hears where the click was. The row is `children`.
  */
 export function RowMenu({
   items,
@@ -122,28 +91,16 @@ export function RowMenu({
   text?: boolean;
   onOpen?: (target: Element, row: HTMLElement) => void;
 }) {
-  const [content, setContent] = useState<Offered | null>(null);
   const opening = useCallback(
     (e: Opening) => {
       const target = e.target as Element;
-      // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's. A field's
-      // is the page menu's.
-      const { offer } = read(target);
-      if (!e.currentTarget.contains(target) || offer?.kind === "field") {
+      // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's.
+      if (!e.currentTarget.contains(target)) {
         return e.preventBaseUIHandler();
       }
-      const under =
-        offer?.kind === "content"
-          ? contentOf({
-              selected: offer.text ?? "",
-              href: text ? offer.href : null,
-              image: offer.image,
-            })
-          : null;
-      setContent(under);
       onOpen?.(target, e.currentTarget);
     },
-    [text, onOpen]
+    [onOpen]
   );
   // A long press opens it too. Words to select keep the phone's own long press, but in the app a message's opens the
   // menu, as a native app's would (its words still select in a field). Opened by a finger: a tick, and no selection.
@@ -161,7 +118,7 @@ export function RowMenu({
   return (
     <Primitive.Root onOpenChange={byFinger}>
       <Primitive.Trigger
-        data-row-menu={text ? undefined : ""}
+        data-row-menu={text ? "text" : "row"}
         onContextMenu={opening}
         onKeyDown={keyboard}
         onTouchStart={touching}
@@ -170,163 +127,76 @@ export function RowMenu({
         // Base UI turns the callout off on its triggers, inherited: text a long press selects keeps the phone's.
         style={text ? { WebkitTouchCallout: "inherit" } : undefined}
       />
-      <Content>
-        {content && loaded ? (
-          <>
-            <MenuItems.ContentItems content={content} />
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        {items}
-      </Content>
+      <Content>{items}</Content>
     </Primitive.Root>
   );
 }
 
-const stopTouch = (e: Touching) => e.preventBaseUIHandler();
-
-// What the page's menu works on: the field, and its selection as it was at the right-click (the menu takes the focus).
-export interface Field {
-  element: HTMLInputElement | HTMLTextAreaElement | HTMLElement;
-  end: number | null;
-  start: number | null;
+// The page's selection as it was when the right button went down: the browser may select the word under it before
+// the menu opens.
+interface Held {
+  ranges: Range[];
+  text: string;
 }
-interface Opened {
-  field: Field | null;
-  offer: NonNullable<Offer>;
-  paste: boolean;
-}
-
-const TEXT = /^(?<type>text|search|email|url|tel|password|number)$/u;
-
-// A link drawn to open its app keeps its web address for the menu.
-function hrefOf(target: Element) {
-  const link = target.closest<HTMLAnchorElement>("a[href]");
-  return link ? (link.dataset.web ?? link.href) : null;
-}
-
-function read(target: Element): { offer: Offer; field: Field | null } {
-  const element = target.closest<HTMLElement>(
-    "input, textarea, [contenteditable]:not([contenteditable='false'])"
-  );
-  // A text field, not a checkbox's or a button's input.
-  const input =
-    element instanceof HTMLInputElement && !TEXT.test(element.type)
-      ? null
-      : element;
-  const box =
-    input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
-      ? input
-      : null;
-  // selectionStart is null on an e-mail or number field: no selection to copy there.
-  const start = box?.selectionStart ?? null;
-  const end = box?.selectionEnd ?? null;
-  const selection = getSelection();
-  const onIt = !!selection?.rangeCount && selection.containsNode(target, true);
-  const picture = target.closest("img");
-  let selected = onIt ? String(selection) : "";
-  if (box) {
-    selected =
-      start !== null && end !== null ? box.value.slice(start, end) : "";
+function hold(): Held {
+  const now = getSelection();
+  const ranges: Range[] = [];
+  for (let i = 0; i < (now?.rangeCount ?? 0); i += 1) {
+    ranges.push((now as Selection).getRangeAt(i).cloneRange());
   }
-  const fieldKind = box?.type === "password" ? "password" : "text";
-  const offer = pageMenu({
-    field: input ? fieldKind : null,
-    readOnly: !!box?.readOnly || !!box?.disabled,
-    selected,
-    href: hrefOf(target),
-    image: picture
-      ? {
-          src: picture.currentSrc || picture.src,
-          name: imageName(picture.alt, picture.currentSrc || picture.src),
-        }
-      : null,
-  });
-  return { offer, field: input ? { element: input, start, end } : null };
+  return { ranges, text: String(now ?? "") };
+}
+const picked = ({ ranges, text }: Held) => ({
+  isCollapsed: !text,
+  rangeCount: ranges.length,
+  getRangeAt: (i: number) => ranges[i] as Range,
+  toString: () => text,
+});
+// Zero's menu opening on a row leaves the selection as it was.
+function putBack({ ranges, text }: Held) {
+  const now = getSelection();
+  if (!now || String(now) === text) {
+    return;
+  }
+  now.removeAllRanges();
+  for (const r of ranges) {
+    now.addRange(r);
+  }
 }
 
-const clipboardRead = async () => {
-  if (!navigator.clipboard?.readText) {
-    return false;
-  }
-  try {
-    return (
-      (
-        await navigator.permissions.query({
-          name: "clipboard-read" as PermissionName,
-        })
-      ).state !== "denied"
-    );
-  } catch {
-    // Firefox and Safari don't know the permission: they ask at the paste.
-    return true;
-  }
-};
-
-/** The page's own menu around the app: fields, selected words, links, images; elsewhere none, the browser's neither. */
+/** Around the app: the browser's own menu where lib/browser-menu.ts says, and off a row; a row's own (RowMenu) on it. */
 export function PageMenu({ children }: { children: ReactNode }) {
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const touched = useRef<boolean>(false);
   useEffect(() => {
+    let touched = false;
+    let before: Held | null = null;
     const pointer = (e: PointerEvent) => {
-      touched.current = e.pointerType === "touch";
+      touched = e.pointerType === "touch";
+      before = e.button === 2 ? hold() : null;
     };
-    // First of all: Shift keeps the browser's menu, and so does a long press on touch outside a row (selecting words, a
-    // link's preview). Everywhere else never the browser's, the portals (dialogs, open menus) too: ours, or none.
+    // First of all, before any row hears it: the browser's menu is stopped from reaching Zero's.
     const pass = (e: MouseEvent) => {
-      const row = (e.target as Element).closest?.("[data-row-menu]");
-      if (e.shiftKey || (touched.current && !row)) {
+      const target = e.target as Element;
+      const held = before ?? hold();
+      before = null;
+      const row = target.closest?.("[data-row-menu]");
+      const browsers =
+        e.shiftKey ||
+        !row ||
+        (touched && row.getAttribute("data-row-menu") === "text") ||
+        browserMenu(target, picked(held), e.clientX, e.clientY);
+      if (browsers) {
         e.stopPropagation();
-      } else {
-        e.preventDefault();
+        return;
       }
+      e.preventDefault();
+      putBack(held);
     };
     addEventListener("pointerdown", pointer, true);
     addEventListener("contextmenu", pass, true);
     return () => {
       removeEventListener("pointerdown", pointer, true);
-      return removeEventListener("contextmenu", pass, true);
+      removeEventListener("contextmenu", pass, true);
     };
   }, []);
-  const pageOpening = useCallback((e: Opening) => {
-    // A row that passed a field's click on (preventBaseUIHandler) marked this same event: cleared, so this menu
-    // still opens for it.
-    (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented = false;
-    const { offer: offered, field: fieldAt } = read(e.target as Element);
-    // Its items not read yet (a right-click in the page's first moments): no empty menu.
-    if (!(offered && loaded)) {
-      return e.preventBaseUIHandler();
-    }
-    setOpened({ offer: offered, field: fieldAt, paste: false });
-    if (offered.kind === "field" && offered.paste) {
-      clipboardRead().then((paste) => setOpened((o) => o && { ...o, paste }));
-    }
-  }, []);
-  const offer = opened?.offer;
-  const field = opened?.field;
-  return (
-    <Primitive.Root>
-      <Primitive.Trigger
-        onContextMenu={pageOpening}
-        onTouchStart={stopTouch}
-        render={<div className="contents" />}
-        // Not for the whole page: links keep their preview, words their Copy, on a phone.
-        style={{ WebkitTouchCallout: "inherit" }}
-      >
-        {children}
-      </Primitive.Trigger>
-      <Content className="min-w-44">
-        {offer?.kind === "field" && field && (
-          <MenuItems.FieldItems
-            field={field}
-            offer={offer}
-            paste={!!opened?.paste}
-          />
-        )}
-        {offer?.kind === "content" && (
-          <MenuItems.ContentItems content={offer} />
-        )}
-      </Content>
-    </Primitive.Root>
-  );
+  return children;
 }
