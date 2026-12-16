@@ -104,6 +104,13 @@ async fn set_up(name: &str) -> Setup {
     let home = temp_dir(&format!("{name}-shell"));
     let rc = "HISTFILE=$HOME/.zsh_history\nSAVEHIST=100\nHISTSIZE=100\nsetopt INC_APPEND_HISTORY\nPROMPT='%% '\n";
     std::fs::write(home.join(".zshrc"), rc).unwrap();
+    // The machine's own start files (/etc/zprofile, /etc/zshrc, /etc/zlogin) stay out of the test's shell: Ubuntu's
+    // /etc/zsh/zshrc runs compinit, which stops to ask about a folder of functions others may write to (as a CI
+    // runner has), and takes the test's typing for the answer. Such a folder here, so every machine has one.
+    let functions = home.join("functions");
+    std::fs::create_dir_all(&functions).unwrap();
+    std::fs::set_permissions(&functions, std::os::unix::fs::PermissionsExt::from_mode(0o777)).unwrap();
+    std::fs::write(home.join(".zshenv"), format!("fpath=({} $fpath)\nsetopt NO_GLOBAL_RCS\n", functions.display())).unwrap();
     zerod.terminals.use_shell("/bin/zsh".into(), home.clone());
     Setup { relay, zerod, local, mac, theirs, home }
 }
