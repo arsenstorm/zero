@@ -468,7 +468,7 @@ impl Integrations {
 
     /// What a linked machine gave (`shared_devices`), taken: its removals (each one kept, and a device paired here before
     /// it removed), then its browsers and phones this one lacks, at Work, unless removed since they were paired; a
-    /// phone's push token where this one has none. Whether anything changed.
+    /// device's push token, and its note key, where this one has none. Whether anything changed.
     // ponytail: removals are kept for good, a key each; prune them if a network ever pairs thousands.
     pub fn take_devices(&self, given: &Value) -> Result<bool, String> {
         let _saving = self.saving.lock().unwrap();
@@ -498,9 +498,10 @@ impl Integrations {
             match list.iter().find(|d| d.key == device.key) {
                 Some(kept) if kept.kind != device.kind => {}
                 Some(kept) if kept.push.is_none() && device.push.is_some() => {
-                    let push = device.push.take();
+                    // The note key with it: a page's pushes are sealed for that key alone.
+                    let (push, note) = (device.push.take(), device.note.take());
                     let give = |d: &mut crate::devices::Device| {
-                        d.push = push;
+                        (d.push, d.note) = (push, note);
                         Ok(())
                     };
                     self.devices.change(&device.key, give, |devices| self.save_with(devices))?;

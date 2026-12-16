@@ -6,8 +6,11 @@ use std::time::Duration;
 
 use serde_json::json;
 use zerod::devices::{Device, Kind, Level};
+use zerod::images::{base64, unbase64};
+use zerod::noise::Key;
 
 use crate::federation::{Mac, mac, pair, plug};
+use crate::tunnel::direct_over;
 
 fn device(key: &str, name: &str, kind: Kind) -> Device {
     serde_json::from_value(json!({"key": key, "name": name, "kind": kind, "level": "work"})).unwrap()
@@ -125,4 +128,47 @@ async fn a_joined_browser_not_back_yet_stays_where_it_joined() {
     let _plug = plug(&a, &b);
     until(&a, |a| kept(a, "browser-key").is_some()).await;
     assert!(kept(&a, "joined-key").is_none());
+}
+
+/// A page's push token carried to a machine that had its row with no token: its note key comes with it, or that
+/// machine's pushes to the page go with the generic line alone ("A task has news").
+#[tokio::test]
+async fn a_carried_push_token_brings_its_note_key() {
+    let (a, b) = (mac("devices-6a").await, mac("devices-6b").await);
+    pair(&a, &b);
+    a.zerod.integrations.save_device(device("browser-key", "Chrome", Kind::Browser)).unwrap();
+    let mut told = device("browser-key", "Chrome", Kind::Browser);
+    (told.push, told.note) = (Some("apns-page".into()), Some(base64(&[7; 32])));
+    b.zerod.integrations.save_device(told).unwrap();
+    let _plug = plug(&a, &b);
+
+    until(&a, |a| kept(a, "browser-key").is_some_and(|d| d.push.is_some())).await;
+    assert_eq!(kept(&a, "browser-key").unwrap().note, Some(base64(&[7; 32])), "the key its pushes are sealed for");
+}
+
+/// The page tells its token to the machine it's linked to, which tells the machines linked to it (`peerPushToken`):
+/// one of those then pushes to the page with its words sealed, the machine the page told being away or not. B holds an
+/// older token, which the carried rows never replace: only the word passed on does.
+#[tokio::test]
+async fn a_pages_push_token_told_one_machine_reaches_the_machine_linked_to_it() {
+    let (a, b) = (mac("devices-7a").await, mac("devices-7b").await);
+    pair(&a, &b);
+    let page = Key::random();
+    a.zerod.integrations.save_device(device(&base64(&page.public()), "Chrome", Kind::Browser)).unwrap();
+    let mut older = device(&base64(&page.public()), "Chrome", Kind::Browser);
+    (older.push, older.note) = (Some("apns-old".into()), Some(base64(&[1; 32])));
+    b.zerod.integrations.save_device(older).unwrap();
+    let _plug = plug(&a, &b);
+    // Linked once A took B's rows: a word told before the link is up waits for the page's next.
+    until(&a, |a| kept(a, &base64(&page.public())).is_some_and(|d| d.push.is_some())).await;
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(a.zerod.clone(), theirs, "192.168.1.64".parse().unwrap()));
+    let a_key: [u8; 32] = unbase64(&a.device()).unwrap().try_into().unwrap();
+    let mut link = direct_over(ours, a_key, &page, json!({"name": "Browser", "kind": "browser"})).await.unwrap();
+    let note = base64(&[9; 32]);
+    link.call(json!({"op": "pushToken", "token": "apns-page", "note": note})).await.unwrap();
+
+    let page = base64(&page.public());
+    until(&b, |b| kept(b, &page).is_some_and(|d| d.push.as_deref() == Some("apns-page"))).await;
+    assert_eq!(kept(&b, &page).unwrap().note, Some(note), "the key its pushes are sealed for");
 }
