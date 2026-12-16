@@ -144,6 +144,8 @@ pub struct Inbox {
     mcp: std::sync::OnceLock<McpApply>,
     /// What an approved move does (moving.rs).
     mover: std::sync::OnceLock<McpApply>,
+    /// What an approved loop change does (server/notes.rs).
+    looper: std::sync::OnceLock<McpApply>,
     /// Where an ask's outcome goes when its task is on another machine (federation.rs): given once.
     elsewhere: std::sync::OnceLock<Elsewhere>,
     /// Withdraws an ask made on another machine (federation.rs): given once.
@@ -220,6 +222,7 @@ impl Inbox {
             conversations: std::sync::OnceLock::new(),
             mcp: std::sync::OnceLock::new(),
             mover: std::sync::OnceLock::new(),
+            looper: std::sync::OnceLock::new(),
             elsewhere: std::sync::OnceLock::new(),
             withdraws: std::sync::OnceLock::new(),
             to_lead: std::sync::OnceLock::new(),
@@ -250,6 +253,17 @@ impl Inbox {
         self.ask(&made.id).unwrap_or(made)
     }
 
+    /// A loop's save or removal an agent asked for (`zero loop save`, `zero loop remove`): an approval whose Yes does
+    /// it (`on_loop`).
+    pub fn create_loop(&self, ask: Ask, change: serde_json::Value) -> Ask {
+        let made = self.create(ask, false);
+        self.update(&made.id, |a| {
+            a.loop_change = Some(change.clone());
+            true
+        });
+        self.ask(&made.id).unwrap_or(made)
+    }
+
     /// A run a task on a linked machine asked for here (`zero run --on`): a card, never decided by the rules or the
     /// reviewer, its outcome going back to that task (`origin`, `deliver_elsewhere`).
     /// `terms`: what approving it means, which machine runs it among them.
@@ -265,6 +279,11 @@ impl Inbox {
     /// What an approved move does: given once.
     pub fn on_move(&self, apply: McpApply) {
         let _ = self.mover.set(apply);
+    }
+
+    /// What an approved loop change does: given once.
+    pub fn on_loop(&self, apply: McpApply) {
+        let _ = self.looper.set(apply);
     }
 
     /// Where an ask's outcome goes when its task is on another machine: given once.
@@ -732,6 +751,7 @@ impl Inbox {
         ask.done_check = false;
         ask.mcp_made = false;
         ask.moving = None;
+        ask.loop_change = None;
         ask.origin = None;
         ask.askpass = None;
         ask.security = security;
@@ -1114,7 +1134,12 @@ impl Inbox {
             self.run(ask)
         } else if ask.moving.is_some() {
             match self.mover.get().cloned() {
-                Some(apply) => self.apply_move(ask, apply),
+                Some(apply) => self.apply_approved(ask, apply),
+                None => self.finish(id, AskState::Declined, None),
+            }
+        } else if ask.loop_change.is_some() {
+            match self.looper.get().cloned() {
+                Some(apply) => self.apply_approved(ask, apply),
                 None => self.finish(id, AskState::Declined, None),
             }
         } else if ask.mcp.is_some() {
@@ -1215,9 +1240,9 @@ impl Inbox {
         });
     }
 
-    /// The move the user approved: its outcome the answer. A task that moved hears nothing here: it was put away, and its
-    /// words would bring it back; one that didn't hears why.
-    fn apply_move(&self, ask: Ask, apply: McpApply) {
+    /// The move or loop change the user approved: its outcome the answer. A task that moved hears nothing here: it was
+    /// put away, and its words would bring it back; one that didn't hears why.
+    fn apply_approved(&self, ask: Ask, apply: McpApply) {
         let id = ask.id.clone();
         self.update(&id, |a| {
             a.state = AskState::Running;
@@ -1235,7 +1260,9 @@ impl Inbox {
                             moving["moved"] = true.into()
                         }
                     }
-                    Err(why) => a.output = format!("Not moved: {why}"),
+                    Err(why) if a.moving.is_some() => a.output = format!("Not moved: {why}"),
+                    // A loop's: approved, but not done (its CLI exits 1).
+                    Err(why) => (a.output, a.status) = (why.clone(), Some("failed".into())),
                 }
                 true
             });
@@ -1485,7 +1512,7 @@ impl Inbox {
             );
         }
         let reason = ask.answer.as_ref().map(|a| format!(": {a}")).unwrap_or_else(|| ".".into());
-        if (ask.mcp.is_some() || ask.moving.is_some()) && ask.state == AskState::Answered {
+        if (ask.mcp.is_some() || ask.moving.is_some() || ask.loop_change.is_some()) && ask.state == AskState::Answered {
             return format!("The user approved your ask {id} (\"{}\"). {}", ask.title, ask.output);
         }
         if ask.kind != AskKind::Run {

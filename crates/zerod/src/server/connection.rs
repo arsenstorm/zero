@@ -22,6 +22,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     }));
     zerod.integrations.tell_damaged(&zerod.inbox);
     crate::moving::on_cards(&zerod);
+    super::notes::on_loop_cards(&zerod);
     crate::federation::agents_across(&zerod);
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));

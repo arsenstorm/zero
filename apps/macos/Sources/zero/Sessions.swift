@@ -169,9 +169,21 @@ func describe(_ session: [String: Any]) -> String {
     }
 }
 
+/// `zero loop <name>`: its description, a blank line, its body, the shape `zero loop save --file` reads. `zero loop save`
+/// and `zero loop remove`: a card for the user, the loop saved or removed once they approve.
 @MainActor func loopCommand() async {
-    guard let name = positional.first else { usage() }
-    print(await zerod { try await $0.loop(name) }.body)
+    switch (positional.first, positional.dropFirst().first) {
+    case ("save"?, let name?):
+        guard let text = artifact() else { fail("zero loop save needs --file FILE (or --file - for stdin)") }
+        var args: [String: Any] = ["tool": "loop_save", "name": name, "text": text]
+        if let description = flag("description") { args["description"] = description }
+        await propose(args)
+    case ("remove"?, let name?): await propose(["tool": "loop_remove", "name": name])
+    case (let name?, _):
+        let found = await zerod { try await $0.loop(name) }
+        print("\(found.description)\n\n\(found.body)")
+    default: usage()
+    }
 }
 
 @MainActor func usageCommand() async {

@@ -114,8 +114,14 @@ async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         return zerod.inbox.blocked(&agent, &said, args["confirm"].as_str()).map(|_| json!({"blocked": true}));
     }
     let ttl = Settings::load(daemon.home()).ttl.unwrap_or(3600);
+    let mut change = None;
     let mut ask = match args["tool"].as_str() {
         Some("mcp") => mcp_ask(daemon, &args, &conversation, agent, ttl)?,
+        Some("loop_save" | "loop_remove") => {
+            let (ask, loop_change) = super::notes::loop_ask(zerod, &args, &conversation, agent, ttl)?;
+            change = Some(loop_change);
+            ask
+        }
         _ => ask_of(&args, &conversation, agent, ttl)?,
     };
     // `zero run --on <machine>`: its card made on that linked machine, which runs it; a worker's goes to its lead.
@@ -142,7 +148,11 @@ async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     if !ran && let Some(told) = zerod.inbox.pass_up(&ask) {
         return Ok(json!({"passed": told}));
     }
-    let made = if ask.mcp.is_some() { zerod.inbox.create_mcp(ask) } else { zerod.inbox.create_reviewed(ask, review) };
+    let made = match change {
+        Some(change) => zerod.inbox.create_loop(ask, change),
+        None if ask.mcp.is_some() => zerod.inbox.create_mcp(ask),
+        None => zerod.inbox.create_reviewed(ask, review),
+    };
     Ok(json!({"id": made.id, "hint": zerod.inbox.unsaid(&made)}))
 }
 

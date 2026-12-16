@@ -76,12 +76,7 @@ impl Loops {
 
     /// The same; `new`, refused if a loop has the name rather than saved over.
     pub fn save_as(&self, name: &str, description: &str, body: &str, workspace: Option<&str>, new: bool) -> Result<Loop, String> {
-        let file = self.file(name)?;
-        for child in self.children_of(body) {
-            if child == name || self.reaches(&child, name, 0) {
-                return Err(format!("@{child} leads back to @{name}: a loop names its children, never a parent."));
-            }
-        }
+        let file = self.check(name, body)?;
         let workspace = match workspace {
             Some(workspace) => workspace.trim().to_string(),
             None => self.read(name).map(|l| l.workspace).unwrap_or_else(|_| DEFAULT.into()),
@@ -107,6 +102,18 @@ impl Loops {
         }
         std::fs::write(&file, text).map_err(|e| e.to_string())?;
         self.read(name)
+    }
+
+    /// Its file, if `body` may be saved as `name`: refused for a name that isn't one and a body that leads back to it
+    /// through its children.
+    pub fn check(&self, name: &str, body: &str) -> Result<PathBuf, String> {
+        let file = self.file(name)?;
+        for child in self.children_of(body) {
+            if child == name || self.reaches(&child, name, 0) {
+                return Err(format!("@{child} leads back to @{name}: a loop names its children, never a parent."));
+            }
+        }
+        Ok(file)
     }
 
     pub fn delete(&self, name: &str) -> Result<(), String> {
@@ -227,6 +234,53 @@ fn split(text: &str) -> (String, String, String) {
         return (field("description:"), workspace, body.to_string());
     }
     (String::new(), DEFAULT.into(), text.to_string())
+}
+
+/// A loop as `zero loop` prints it and `zero loop save --file` reads it: its description, a blank line, its body.
+pub fn printed(description: &str, body: &str) -> String {
+    format!("{description}\n\n{body}")
+}
+
+/// The description and body of a text in the shape `printed` gives: the first line, then a blank line, then the body.
+pub fn unprinted(text: &str) -> Result<(String, String), String> {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    if rest.is_empty() {
+        return Ok((first.trim().into(), String::new()));
+    }
+    match rest.split_once('\n') {
+        Some((blank, body)) if blank.trim().is_empty() => Ok((first.trim().into(), body.into())),
+        None if rest.trim().is_empty() => Ok((first.trim().into(), String::new())),
+        _ => Err("A loop's file is its description on the first line, then a blank line, then its body (as zero loop prints it); \
+                  or give --description and the whole file is its body"
+            .into()),
+    }
+}
+
+/// Every line of `new`, marked as a unified diff marks it against `old`: ` ` kept, `-` gone, `+` come. All of it, as
+/// a card the user approves shows what changes in full.
+/// ponytail: an O(lines²) common-subsequence table; a loop is tens of lines, Myers' if one is ever thousands.
+pub fn line_diff(old: &str, new: &str) -> String {
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    let mut common = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            common[i][j] = if a[i] == b[j] { common[i + 1][j + 1] + 1 } else { common[i + 1][j].max(common[i][j + 1]) };
+        }
+    }
+    let (mut i, mut j, mut out) = (0, 0, String::new());
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            out += &format!(" {}\n", a[i]);
+            (i, j) = (i + 1, j + 1);
+        } else if j == b.len() || (i < a.len() && common[i + 1][j] >= common[i][j + 1]) {
+            out += &format!("-{}\n", a[i]);
+            i += 1;
+        } else {
+            out += &format!("+{}\n", b[j]);
+            j += 1;
+        }
+    }
+    out
 }
 
 fn expanded(found: &Loop) -> String {

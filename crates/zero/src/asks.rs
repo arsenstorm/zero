@@ -381,6 +381,37 @@ pub fn list() -> ! {
     std::process::exit(0)
 }
 
+/// A change for the user to approve that zerod makes the card of (`zero loop save`, `zero loop remove`): followed to its
+/// end, what Zero did printed; with --async, its id printed instead and the answer comes as a message.
+pub fn propose(args: Value) -> ! {
+    let made = wire::zerod("agentAsk", json!({"session": crate::tasks::target_session(), "args": args}));
+    if let Some(told) = made["passed"].as_str() {
+        println!("{told}");
+        std::process::exit(5)
+    }
+    let Some(id) = made["id"].as_str() else { fail("zero: Zero made no ask of it") };
+    if is_async() {
+        println!("Asked as {id}. End your turn with [zero: asked {id}]; the answer comes to you as a message.");
+        std::process::exit(0)
+    }
+    eprintln!("zero: waiting on ask {id}");
+    let mut socket = Socket::asks();
+    socket.send(&json!({"op": "wait", "id": id}));
+    follow(socket, id, proposed)
+}
+
+/// A proposal's end: what Zero did once the user approved (exit 1 if it couldn't), else as any ask's.
+fn proposed(ask: &Value) {
+    if ask["state"] != "answered" {
+        return outcome(ask);
+    }
+    if ask["status"] == "failed" {
+        fail(ask["output"].as_str().unwrap_or("zero: not done"))
+    }
+    println!("{}", ask["output"].as_str().unwrap_or(""));
+    std::process::exit(0)
+}
+
 /// Sends the ask and follows it to its end: with --async, its id printed instead.
 fn create(ask: Map<String, Value>, finish: impl Fn(&Value)) -> ! {
     let mut socket = Socket::asks();

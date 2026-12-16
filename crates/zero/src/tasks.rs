@@ -372,10 +372,27 @@ pub fn loops() -> ! {
     std::process::exit(0)
 }
 
+/// `zero loop <name>`: its description, a blank line, its body, the shape `zero loop save --file` reads. `zero loop save`
+/// and `zero loop remove`: a card for the user, the loop saved or removed once they approve.
 pub fn show_loop() -> ! {
-    let Some(name) = positional().first() else { usage() };
-    println!("{}", text(&zerod("loop", json!({"name": name})), "body"));
-    std::process::exit(0)
+    let given = positional();
+    match (given.first().map(String::as_str), given.get(1)) {
+        (Some("save"), Some(name)) => {
+            let Some(text) = artifact() else { fail("zero loop save needs --file FILE (or --file - for stdin)") };
+            let mut args = json!({"tool": "loop_save", "name": name, "text": text});
+            if let Some(description) = flag("description") {
+                args["description"] = json!(description);
+            }
+            crate::asks::propose(args)
+        }
+        (Some("remove"), Some(name)) => crate::asks::propose(json!({"tool": "loop_remove", "name": name})),
+        (Some(name), _) => {
+            let found = zerod("loop", json!({"name": name}));
+            println!("{}\n\n{}", text(&found, "description"), text(&found, "body"));
+            std::process::exit(0)
+        }
+        _ => usage(),
+    }
 }
 
 pub fn label() -> ! {

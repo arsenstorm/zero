@@ -84,3 +84,14 @@ fn a_loop_is_in_a_workspace_named_in_its_header_else_zeros_and_keeps_it_when_sav
     assert_eq!(loops.save_in("triage", "", "Go.", Some("zero")).unwrap().workspace, "zero");
     assert_eq!(std::fs::read_to_string(root.join("triage.md")).unwrap(), "Go.", "Zero's needs no header");
 }
+
+#[test]
+fn a_loops_file_is_its_description_a_blank_line_and_its_body_and_a_change_shows_every_line() {
+    assert_eq!(unprinted(&printed("One ticket", "Do it.\nVerify.\n")).unwrap(), ("One ticket".into(), "Do it.\nVerify.\n".into()));
+    assert_eq!(unprinted("\n\nGo.").unwrap(), (String::new(), "Go.".into()), "no description");
+    assert_eq!(unprinted("Only a description").unwrap(), ("Only a description".into(), String::new()));
+    assert!(unprinted("One ticket\nDo it.").unwrap_err().contains("blank line"));
+    // A moved line shows as gone and come again, not as nothing (a set difference's blind spot).
+    assert_eq!(line_diff("a\nb\nc", "b\na\nc"), "-a\n b\n+a\n c\n");
+    assert_eq!(line_diff("a\nb", "a\nb\nb"), " a\n b\n+b\n", "a repeated line counts");
+}

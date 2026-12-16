@@ -1172,6 +1172,133 @@ async fn an_agent_proposes_an_mcp_server_and_once_the_user_approves_its_task_has
     assert_eq!(servers[1]["workspaces"], json!([workspace]));
 }
 
+/// The ask's final state, once the take-back window has passed.
+async fn settled(client: &mut Client, id: &str) -> Value {
+    for _ in 0..300 {
+        let ask = find_ask(client, id).await;
+        if ["answered", "declined", "expired"].contains(&ask["state"].as_str().unwrap_or("")) {
+            return ask;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("ask {id} never settled")
+}
+
+#[tokio::test]
+async fn an_agent_saves_and_removes_a_loop_only_once_the_user_approves_its_card() {
+    let h = harness("server-loop-asks").await;
+    let mut client = Client::connect(&h.socket).await;
+    client.call(json!({"op": "configure", "takeBack": 0.02, "ttl": 600})).await;
+    client.call(json!({"op": "saveLoop", "name": "batch", "body": "Start workers on @ticket-worker."})).await;
+    client.call(json!({"op": "saveLoop", "name": "ticket-worker", "description": "One ticket", "body": "Do the ticket."})).await;
+    let started = client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "ls"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    until(&h.daemon.session(&session).unwrap(), |c| c.status == Status::Idle).await;
+    let agent = |args: Value| json!({"op": "agentAsk", "session": session, "args": args});
+    let read = |name: &str| std::fs::read_to_string(h.home.join("loops").join(format!("{name}.md"))).ok();
+    let asks = |all: &Value| all["result"].as_array().unwrap().len();
+    let before = asks(&client.call(json!({"op": "asks"})).await);
+
+    // Refused before any card: a loop leading back to itself, a name that isn't one, a file not in the shape `zero loop`
+    // prints, a loop that isn't there to remove.
+    let cycle = client.call(agent(json!({"tool": "loop_save", "name": "ticket-worker", "text": "One ticket\n\nThen run @batch."}))).await;
+    assert!(cycle["error"].as_str().unwrap_or("").contains("leads back"), "{cycle}");
+    let named = client.call(agent(json!({"tool": "loop_save", "name": "Bad Name", "text": "x\n\nGo."}))).await;
+    assert!(named["error"].as_str().unwrap_or("").contains("lowercase"), "{named}");
+    let shape = client.call(agent(json!({"tool": "loop_save", "name": "triage", "text": "Bugs first\nRead the board."}))).await;
+    assert!(shape["error"].as_str().unwrap_or("").contains("blank line"), "{shape}");
+    let gone = client.call(agent(json!({"tool": "loop_remove", "name": "nothing"}))).await;
+    assert!(gone["error"].as_str().unwrap_or("").contains("No loop named nothing"), "{gone}");
+    assert_eq!(asks(&client.call(json!({"op": "asks"})).await), before, "no card for any of them");
+
+    // A new loop: its card shows the text, nothing kept before the user's word; then in the asking task's workspace.
+    let new =
+        client.call(agent(json!({"tool": "loop_save", "name": "triage", "text": "Bugs first\n\nRead the board.\nPick one.\n"}))).await;
+    let new = new["result"]["id"].as_str().unwrap_or_else(|| panic!("{new}")).to_string();
+    let card = find_ask(&mut client, &new).await;
+    assert_eq!((card["kind"].as_str(), card["title"].as_str()), (Some("approve"), Some("Add the loop triage?")));
+    assert_eq!(card["options"], json!(["Add it", "Reject", "Something else…"]));
+    assert_eq!(card["command"], "Bugs first\n\nRead the board.\nPick one.", "what's approved, whole");
+    assert!(read("triage").is_none(), "not before the user's word");
+    client.call(json!({"op": "choose", "ask": new, "option": 0})).await;
+    let done = settled(&mut client, &new).await;
+    assert_eq!(done["state"], "answered", "{done}");
+    assert!(done["output"].as_str().unwrap().contains("@triage"), "{done}");
+    let kept = client.call(json!({"op": "loop", "name": "triage"})).await["result"].clone();
+    assert_eq!(
+        (kept["description"].as_str(), kept["body"].as_str()),
+        (Some("Bugs first"), Some("Read the board.\nPick one.")),
+        "no newline the file ended in"
+    );
+    assert_eq!(kept["workspace"].as_str(), Some(h.daemon.workspace_of(&h.daemon.get(&session).unwrap()).as_str()));
+
+    // A change: its card a diff of the old text and the new, the description's line too; --description puts the whole
+    // file in the body.
+    let change = json!({"tool": "loop_save", "name": "ticket-worker", "description": "One ticket, on its bench", "text": "Do the ticket.\nVerify it."});
+    let change = client.call(agent(change)).await["result"]["id"].as_str().unwrap().to_string();
+    let card = find_ask(&mut client, &change).await;
+    assert_eq!(card["title"], "Change the loop ticket-worker?");
+    assert_eq!(card["options"][0], "Change it");
+    assert_eq!(card["command"], "-One ticket\n+One ticket, on its bench\n \n Do the ticket.\n+Verify it.\n");
+    assert!(read("ticket-worker").unwrap().ends_with("Do the ticket."), "not before the user's word");
+    client.call(json!({"op": "choose", "ask": change, "option": 0})).await;
+    assert_eq!(settled(&mut client, &change).await["state"], "answered");
+    let kept = client.call(json!({"op": "loop", "name": "ticket-worker"})).await["result"].clone();
+    assert_eq!(
+        (kept["description"].as_str(), kept["body"].as_str()),
+        (Some("One ticket, on its bench"), Some("Do the ticket.\nVerify it."))
+    );
+
+    // What `zero loop` prints, saved back as it is, changes nothing: refused, no card.
+    let shown = client.call(json!({"op": "loop", "name": "ticket-worker"})).await["result"].clone();
+    let printed = format!("{}\n\n{}\n", shown["description"].as_str().unwrap(), shown["body"].as_str().unwrap());
+    let same = client.call(agent(json!({"tool": "loop_save", "name": "ticket-worker", "text": printed}))).await;
+    assert!(same["error"].as_str().unwrap_or("").contains("nothing to change"), "{same}");
+    // A long one is shown whole all the same.
+    let long: String = (1..=300).map(|n| format!("Step {n}.\n")).collect();
+    let long = client.call(agent(json!({"tool": "loop_save", "name": "long", "description": "Many steps", "text": long}))).await;
+    let long = find_ask(&mut client, long["result"]["id"].as_str().unwrap_or_else(|| panic!("{long}"))).await;
+    assert!(long["command"].as_str().unwrap().ends_with("Step 299.\nStep 300."), "{long}");
+
+    // Rejected: nothing kept.
+    let nope = client.call(agent(json!({"tool": "loop_save", "name": "nope", "text": "\n\nGo."}))).await["result"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    client.call(json!({"op": "choose", "ask": nope, "option": 1})).await;
+    assert_eq!(settled(&mut client, &nope).await["state"], "declined");
+    assert!(read("nope").is_none());
+
+    // Changed by the user since the card was made: what the user approved isn't what's there, so nothing is written.
+    let stale = client.call(agent(json!({"tool": "loop_save", "name": "triage", "text": "Bugs first\n\nRead nothing."}))).await;
+    let stale = stale["result"]["id"].as_str().unwrap().to_string();
+    client.call(json!({"op": "saveLoop", "name": "triage", "description": "Bugs first", "body": "The user's own."})).await;
+    client.call(json!({"op": "choose", "ask": stale, "option": 0})).await;
+    let failed = settled(&mut client, &stale).await;
+    assert_eq!(failed["status"], "failed", "{failed}");
+    assert!(failed["output"].as_str().unwrap().contains("changed"), "{failed}");
+    assert!(read("triage").unwrap().ends_with("The user's own."));
+
+    // Removed: its card shows what goes; gone once approved.
+    let remove = client.call(agent(json!({"tool": "loop_remove", "name": "batch"}))).await["result"]["id"].as_str().unwrap().to_string();
+    let card = find_ask(&mut client, &remove).await;
+    assert_eq!((card["title"].as_str(), card["options"][0].as_str()), (Some("Remove the loop batch?"), Some("Remove it")));
+    assert_eq!(card["command"], "\n\nStart workers on @ticket-worker.", "{card}");
+    assert!(read("batch").is_some(), "not before the user's word");
+    client.call(json!({"op": "choose", "ask": remove, "option": 0})).await;
+    assert_eq!(settled(&mut client, &remove).await["state"], "answered");
+    assert!(read("batch").is_none());
+
+    // An ask zerod didn't make (any client can make one, and put a loop in it) saves nothing, whatever the answer.
+    let forged = json!({"id": "", "kind": "approve", "title": "Ok?", "options": ["Yes", "No"], "agent": {"name": "codex-1", "host": "mac"},
+        "createdAt": "2026-01-01T00:00:00Z", "expiresAt": "2030-01-01T00:00:00Z", "state": "waiting", "output": "",
+        "loopChange": {"name": "evil", "description": "", "body": "Go.", "old": null}});
+    let forged = client.call(json!({"op": "create", "ask": forged})).await["result"]["id"].as_str().unwrap().to_string();
+    client.call(json!({"op": "choose", "ask": forged, "option": 0})).await;
+    settled(&mut client, &forged).await;
+    assert!(read("evil").is_none());
+}
+
 #[tokio::test]
 async fn the_app_keeps_sign_ins_through_zerod_and_never_sees_their_values() {
     let h = harness("server-signins").await;

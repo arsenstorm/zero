@@ -737,7 +737,7 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         (&["migrate", "abc", "--label", "L"], json!({"op": "migrate", "thread": "abc", "label": "L"}), "01a2000000000004\n"),
         (&["workspaces"], json!({"op": "workspaces"}), "w1  Work\n"),
         (&["loops"], json!({"op": "loops"}), "issue  One issue  → @fix\n"),
-        (&["loop", "issue"], json!({"op": "loop", "name": "issue"}), "Do the issue.\n"),
+        (&["loop", "issue"], json!({"op": "loop", "name": "issue"}), "\n\nDo the issue.\n"),
         (&["result", "01a2000000000002"], json!({"op": "result", "session": "01a2000000000002"}), "All done.\n"),
         (&["close", "01a2000000000002"], json!({"op": "archive", "session": "01a2000000000002"}), ""),
         (
@@ -823,6 +823,16 @@ fn integrations_and_watches_go_through_zerod() {
             &["mcp", "add", "docs", "--why", "the docs", "--url", "https://d"],
             json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "mcp", "name": "docs", "why": "the docs", "lazy": false,
                 "env": [], "headers": [], "url": "https://d"}}),
+            "Asked as m1. End your turn with [zero: asked m1]; the answer comes to you as a message.\n",
+        ),
+        (
+            &["loop", "save", "triage", "--file", "/dev/null", "--description", "Bugs first", "--async"],
+            json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "loop_save", "name": "triage", "text": "", "description": "Bugs first"}}),
+            "Asked as m1. End your turn with [zero: asked m1]; the answer comes to you as a message.\n",
+        ),
+        (
+            &["loop", "remove", "triage", "--async"],
+            json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "loop_remove", "name": "triage"}}),
             "Asked as m1. End your turn with [zero: asked m1]; the answer comes to you as a message.\n",
         ),
         (
@@ -1064,4 +1074,25 @@ fn the_rest_of_the_commands_against_zerod() {
 
 fn wire_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+#[test]
+fn a_loop_saved_waits_for_the_user_and_prints_what_zero_did() {
+    let saved = done_ask(json!({"kind": "approve", "output": "Saved @triage.", "loopChange": {"name": "triage"}}));
+    let zero = daemon("loop-save", json!({"agentAsk": {"id": "abc234"}}), json!({"wait": {"op": "done", "ask": saved}}));
+    std::fs::write(zero.dir.join("cwd/triage.md"), "Bugs first\n\nRead the board.\n").unwrap();
+    let ran = zero.run(&["loop", "save", "triage", "--file", "triage.md"], &AGENT, "");
+    assert_eq!(
+        zerod_sent(&ran),
+        [
+            json!({"id": 1, "op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "loop_save", "name": "triage", "text": "Bugs first\n\nRead the board.\n"}})
+        ]
+    );
+    assert_eq!(ran.sent.last().unwrap(), &("asks".into(), json!({"op": "wait", "id": "abc234"})));
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Saved @triage.\n", Some(0)));
+    // Approved, but the loop changed meanwhile: nothing written, and it says so.
+    let failed = done_ask(json!({"kind": "approve", "status": "failed", "output": "Not done: @triage changed since you asked."}));
+    let zero = daemon("loop-save-failed", json!({"agentAsk": {"id": "abc234"}}), json!({"wait": {"op": "done", "ask": failed}}));
+    let ran = zero.run(&["loop", "remove", "triage"], &AGENT, "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: waiting on ask abc234\nNot done: @triage changed since you asked.\n", Some(1)));
 }

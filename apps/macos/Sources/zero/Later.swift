@@ -49,7 +49,7 @@ import ZeroCore
 }
 
 /// --file's text, "-" being stdin.
-@MainActor private func artifact() -> String? {
+@MainActor func artifact() -> String? {
     guard let file = flag("file") else { return nil }
     if file == "-" { return String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self) }
     guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { fail("zero: can't read \(file)") }

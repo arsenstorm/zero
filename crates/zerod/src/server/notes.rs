@@ -45,6 +45,81 @@ pub(super) fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     }
 }
 
+/// `zero loop save` and `zero loop remove`: a loop to add, change or remove, for the user to approve, and what the card
+/// shows of it (the new text, a diff of the old and the new, or the text that goes). Refused before any card where
+/// saving it would be: a name that isn't one, a body that leads back to itself, a loop that isn't there to remove,
+/// a change that changes no line.
+pub(super) fn loop_ask(
+    zerod: &Zerod, args: &Value, conversation: &crate::model::Conversation, agent: crate::ask::AgentIdentity, ttl: i64,
+) -> Result<(crate::ask::Ask, Value), String> {
+    use crate::loops::{line_diff, printed, unprinted};
+    let name = args["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or("Which loop? name")?;
+    let old = zerod.loops.read(name).ok().map(|l| printed(&l.description, &l.body));
+    let (title, yes, shown, change) = if args["tool"] == "loop_remove" {
+        let old = old.ok_or_else(|| format!("No loop named {name}"))?;
+        (format!("Remove the loop {name}?"), "Remove it", old.clone(), json!({"name": name, "old": old, "remove": true}))
+    } else {
+        let text = args["text"].as_str().ok_or("Save what? text")?;
+        let (description, body) = match args["description"].as_str() {
+            Some(description) => (description.trim().to_string(), text.to_string()),
+            None => unprinted(text)?,
+        };
+        // A file ends in a newline the body never had (`zero loop x > f` prints one): kept as each save would grow it.
+        let body = body.trim_end_matches(['\n', '\r']).to_string();
+        zerod.loops.check(name, &body)?;
+        let new = printed(&description, &body);
+        let mut change = json!({"name": name, "description": description, "body": body, "old": old});
+        match &old {
+            Some(old) => {
+                let diff = line_diff(old, &new);
+                if !diff.lines().any(|l| l.starts_with(['+', '-'])) {
+                    return Err(format!("@{name} is already that: nothing to change"));
+                }
+                (format!("Change the loop {name}?"), "Change it", diff, change)
+            }
+            None => {
+                // A new one is the asking task's workspace's; a change keeps the one it's in.
+                change["workspace"] = json!(zerod.daemon.workspace_of(conversation));
+                (format!("Add the loop {name}?"), "Add it", new, change)
+            }
+        }
+    };
+    let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, &title, agent, ttl);
+    // What's approved, as every card shows it (the page and the Mac alike): the text, or the diff, whole.
+    ask.command = Some(shown);
+    ask.options = [yes, "Reject", "Something else…"].map(String::from).to_vec();
+    Ok((ask, change))
+}
+
+/// What the user's Yes on a loop's card does: the save or removal, if the loop is still as the card showed it.
+pub(super) fn on_loop_cards(zerod: &Zerod) {
+    let looper = zerod.clone();
+    zerod.inbox.on_loop(std::sync::Arc::new(move |ask| {
+        let zerod = looper.clone();
+        Box::pin(async move { approved_loop(&zerod, &ask.loop_change.ok_or("No loop in it")?) })
+    }));
+}
+
+fn approved_loop(zerod: &Zerod, change: &Value) -> Result<String, String> {
+    let name = change["name"].as_str().ok_or("No loop in it")?;
+    let now = zerod.loops.read(name).ok().map(|l| crate::loops::printed(&l.description, &l.body));
+    if now.as_deref() != change["old"].as_str() {
+        return Err(format!("Not done: @{name} changed since you asked. Read it again (zero loop {name}) and ask again."));
+    }
+    let said = if change["remove"] == true {
+        zerod.loops.delete(name)?;
+        format!("Removed @{name}.")
+    } else {
+        let text = |key: &str| change[key].as_str().unwrap_or("");
+        let workspace = change["workspace"].as_str();
+        zerod.loops.save_as(name, text("description"), text("body"), workspace, now.is_none()).map_err(|e| format!("Not saved: {e}"))?;
+        format!("Saved @{name}.")
+    };
+    crate::shared::loop_written(zerod, name);
+    let _ = zerod.notices.send("loops");
+    Ok(said)
+}
+
 /// A loop in the workspace it was put in, or Zero's if that's gone.
 fn placed(zerod: &Zerod, mut found: crate::loops::Loop) -> crate::loops::Loop {
     found.workspace = zerod.daemon.workspaces.of(Some(&found.workspace));

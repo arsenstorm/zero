@@ -261,6 +261,27 @@ func about() -> Ask.About? { flag("about").map { Ask.About(anchor: $0) } }
     }
 }
 
+/// A change for the user to approve that zerod makes the card of (`zero loop save`, `zero loop remove`): followed to its
+/// end, what Zero did printed; with --async, its id printed instead and the answer comes as a message.
+@MainActor func propose(_ args: [String: Any]) async -> Never {
+    let made = await zerod { try await $0.call("agentAsk", ["session": targetSession(), "args": args]) } as? [String: Any]
+    if let told = made?["passed"] as? String { print(told); exit(5) }
+    guard let id = made?["id"] as? String else { fail("zero: Zero made no ask of it") }
+    if async {
+        print("Asked as \(id). End your turn with [zero: asked \(id)]; the answer comes to you as a message.")
+        exit(0)
+    }
+    stderr("zero: waiting on ask \(id)")
+    let socket = connect()
+    try? socket.send(Request(op: "wait", id: id))
+    follow(socket, id: id) { ask in
+        guard ask.state == .answered else { outcome(ask) }
+        if ask.status == "failed" { fail(ask.output, 1) }
+        print(ask.output)
+        exit(0)
+    }
+}
+
 /// `zero mcp add <name> --why "…" (-- command args… | --url URL)`: an MCP server proposed for the user to approve, new
 /// or a change of the one there of that name; `zero mcp list`: the servers there are, without their values.
 @MainActor func mcpCommand() async {

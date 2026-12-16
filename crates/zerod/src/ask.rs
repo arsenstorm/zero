@@ -195,6 +195,11 @@ pub struct Ask {
     /// Set by zerod alone (Inbox::create_move), never taken from a client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving: Option<serde_json::Value>,
+    /// A loop an agent asked to save or remove (`zero loop save`, `zero loop remove`): `{name, description, body,
+    /// workspace?, old, remove?}`, `old` the text it had as `zero loop` prints it (null: a new one). Done once the user
+    /// approves, if the loop is still as `old` was. Set by zerod alone (Inbox::create_loop), never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_change: Option<serde_json::Value>,
     /// A run a task on a linked machine asked for here (`zero run --on`): `{device, task}`, that machine's key and the
     /// task's id there. Its outcome goes back over their link (federation.rs). Set by zerod alone, never taken from a client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -318,6 +323,7 @@ impl Ask {
             replies: vec![],
             mcp: None,
             moving: None,
+            loop_change: None,
             origin: None,
         }
     }

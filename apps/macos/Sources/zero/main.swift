@@ -86,7 +86,15 @@ func usage(help: Bool = false) -> Never {
                        sidebar shows them; --watch prints it again, a line of JSON, each time it changes)
           zero result  <session>   (its last answer)
           zero loops   (the loops Zero keeps: named instructions, used as @name in a message or a brief, or with spawn --loop)
-          zero loop    <name>   (a loop's words; an @name inside it is a child loop: start workers on it with spawn --loop)
+          zero loop    <name>   (a loop's description, a blank line, then its words; an @name inside it is a child loop:
+                       start workers on it with spawn --loop)
+          zero loop    save <name> --file FILE [--description "…"] [--async]   |   remove <name> [--async]
+                       asks the user to add, change or remove a loop: a card shows the new text, a diff of the old and the new,
+                       or the text that goes, and Zero saves it only once they approve. FILE (- for stdin) is in zero loop's
+                       shape: the description on the first line, a blank line, the body; with --description, the whole file is
+                       the body. Waits for the answer and prints what Zero did (exit 1 if the loop changed meanwhile, 2 rejected);
+                       --async prints the ask's id: end your turn [zero: asked <id>]. A loop that leads back to itself is
+                       refused at once, with no card
           zero later   save "note" [--asked] [--file artifact.md | --file -] [--link URL]... [--attach FILE]...
                        (saves work the user will come back to, in Zero's Later: the note is a headline under 100 characters
                        in plain words; the artifact is everything you worked out behind it, in full. --asked only when the
