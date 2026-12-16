@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { accountServed, session } from "../lib/account";
 import { useZero } from "../lib/zero";
 import { PointerCard } from "./pointer-card";
 import { ghost, primary } from "./ui/look";
 
-// Apart from ZeroAccount so New task, on the first screen, doesn't bring the account pages and Settings with it.
+// Apart from ZeroAccount so New task, on the first screen, doesn't bring the account pages and Settings with it; the
+// account's code itself read only once asked, out of the first load.
+const account = () => import("../lib/account");
 export const accountPage = {
   to: "/settings/account",
   title: "Account",
@@ -16,7 +17,9 @@ export const accountPage = {
 export function useAccountServed() {
   const [served, setServed] = useState<boolean | undefined>(undefined);
   useEffect(() => {
-    accountServed().then(setServed);
+    account()
+      .then((a) => a.accountServed())
+      .then(setServed, () => setServed(false));
   }, []);
   return served;
 }
@@ -34,10 +37,12 @@ export function AccountCard() {
   );
   useEffect(() => {
     if (served && !hidden) {
-      session().then(
-        (who) => setOut(!who),
-        () => undefined
-      );
+      account()
+        .then((a) => a.session())
+        .then(
+          (who) => setOut(!who),
+          () => undefined
+        );
     }
   }, [served, hidden]);
   const notNow = useCallback(() => {
