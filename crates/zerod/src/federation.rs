@@ -103,6 +103,22 @@ pub const FORWARD: &[&str] = &[
     // What "/" and "@" offer: the skills and files of the machine the task runs on.
     "commands",
     "files",
+    // The task menu's and the page's, on a task of its (the user, 2026-12-16: "complete mesh parity"): its tree, its
+    // words, its folder and account, what it left running and follows, its browsers and terminal, Later's Resume.
+    "notify",
+    "setParent",
+    "introduce",
+    "setCwd",
+    "switchAccount",
+    "stopLeft",
+    "release",
+    "branchNow",
+    "following",
+    "unfollow",
+    "browsers",
+    "browserControl",
+    "closeTerminal",
+    "resumeLater",
 ];
 
 pub struct Federation {
@@ -766,6 +782,12 @@ pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
             return Some(device.to_string());
         }
     }
+    // The page's Resume: its task in `sessions` alone, every one of one machine.
+    let sessions: Vec<_> =
+        request["sessions"].as_array().into_iter().flatten().map(|s| s.as_str().and_then(split).map(|(_, d)| d)).collect();
+    if let Some(Some(device)) = sessions.first().filter(|first| sessions.iter().all(|d| d == *first)) {
+        return Some(device.to_string());
+    }
     let named = request["device"].as_str()?;
     with(zerod, |macs| macs.iter().find(|(device, m)| *device == named || m.key == named).map(|(device, _)| device.clone()))
         .or_else(|| zerod.integrations.devices.list().into_iter().find(|d| d.key == named).map(|d| short(&d.key)))
@@ -814,6 +836,7 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
             request[field] = json!(id);
         }
     }
+    unsuffixed(&mut request, device)?;
     if let Some(request) = request.as_object_mut() {
         request.remove("id");
         // Answered there as its own: never forwarded on.
@@ -843,6 +866,27 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         suffix(&mut answer["session"], device);
     }
     Ok(answer)
+}
+
+/// The other tasks a request names (a pause's, a lead, one to introduce), as `device` knows them. Each must be one of
+/// its own: a task of another machine there would be no task, and a pause naming none holds every task.
+fn unsuffixed(request: &mut Value, device: &str) -> Result<(), String> {
+    let session = request["session"].as_str().map(String::from);
+    if matches!(request["op"].as_str(), Some("pause" | "unpause")) && request["sessions"].as_array().is_none_or(Vec::is_empty) {
+        request["sessions"] = json!([session.as_deref().ok_or("Which of its tasks?")?]);
+    }
+    let own = |value: &mut Value| -> Result<(), String> {
+        let Some(id) = value.as_str() else { return Ok(()) };
+        match split(id) {
+            Some((id, on)) if on == device => *value = json!(id),
+            // Its session, made its own already.
+            None if session.as_deref() == Some(id) => {}
+            _ => return Err(format!("{id} isn't a task of that machine: this is made with tasks of one machine")),
+        }
+        Ok(())
+    };
+    request["sessions"].as_array_mut().into_iter().flatten().try_for_each(&own)?;
+    ["/args/parent", "/args/other"].into_iter().try_for_each(|at| request.pointer_mut(at).map_or(Ok(()), &own))
 }
 
 fn suffix(value: &mut Value, device: &str) {

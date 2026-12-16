@@ -979,3 +979,86 @@ async fn a_task_an_agent_starts_on_another_mac_believes_no_repository_there() {
     zerod::federation::mark_agent(&mut stripped, false);
     assert!(stripped.get("agentAsked").is_none(), "the line's own word dropped");
 }
+
+// What the page offers on a task of another machine works as on one of its own (the user, 2026-12-16: "we have not
+// achieved complete mesh parity"): its task menu, top bar, composer and details, made on the machine it runs on.
+
+/// Its words in Zero's tasks as B's own, its items once they're in.
+async fn told(b: &Mac, id: &str, words: &str) {
+    crate::common::until(&b.zerod.daemon.session(id).unwrap(), |c| json!(c.items).to_string().contains(words)).await;
+}
+
+/// The task menu's Pause and Resume (its id as `session`, and in `sessions`) and the page's Resume (in `sessions`
+/// alone) hold and free B's task, never every task (no ids) nor one of another machine.
+#[tokio::test]
+async fn pause_and_resume_on_a_hold_and_free_bs_task() {
+    let (a, b, _plug, id, theirs) = steered("federation-pause").await;
+    let other = b.task().await;
+    let refused = call(&a.socket, json!({"op": "pause", "session": theirs, "sessions": [theirs, "0123@ffffffff"]})).await;
+    assert!(refused.is_err(), "a task of another machine in the list: {refused:?}");
+    assert!(!b.zerod.daemon.is_paused(&id) && !b.zerod.daemon.is_paused(&other), "nothing held on B");
+    call(&a.socket, json!({"op": "pause", "session": theirs, "sessions": [theirs]})).await.unwrap();
+    assert!(b.zerod.daemon.is_paused(&id), "held on B");
+    assert!(!b.zerod.daemon.is_paused(&other), "its task alone");
+    call(&a.socket, json!({"op": "unpause", "sessions": [theirs]})).await.unwrap();
+    assert!(!b.zerod.daemon.is_paused(&id), "free on B");
+}
+
+/// The menu's reads: the branch its folder is on (Copy), its follows (Copy, details), the browsers driving it (the
+/// strip): B's answers.
+#[tokio::test]
+async fn the_menus_reads_of_bs_task_are_bs() {
+    let (a, _b, _plug, _, theirs) = steered("federation-reads").await;
+    let branch = call(&a.socket, json!({"op": "branchNow", "session": theirs})).await.unwrap();
+    assert!(branch.get("branch").is_some(), "{branch}");
+    let following = call(&a.socket, json!({"op": "following", "session": theirs})).await.unwrap();
+    assert_eq!(following, json!([]));
+    let unfollowed = call(&a.socket, json!({"op": "unfollow", "session": theirs, "all": true})).await.unwrap();
+    assert!(unfollowed.get("removed").is_some(), "{unfollowed}");
+    let browsers = call(&a.socket, json!({"op": "browsers", "session": theirs})).await;
+    assert!(browsers.is_ok(), "{browsers:?}");
+}
+
+/// Archive's "stop what it left running too" (here nothing is), and a held queue let go: on B.
+#[tokio::test]
+async fn what_bs_task_left_running_is_stopped_from_a() {
+    let (a, _b, _plug, _, theirs) = steered("federation-left").await;
+    let none = call(&a.socket, json!({"op": "stopLeft", "session": theirs})).await.unwrap_err();
+    assert!(none.contains("Nothing like that is left running"), "asked on B: {none}");
+    call(&a.socket, json!({"op": "release", "session": theirs})).await.unwrap();
+}
+
+/// Detach from lead and Move under (a lead of its machine): B's tree.
+#[tokio::test]
+async fn bs_task_moves_under_a_lead_of_bs_and_off_it_from_a() {
+    let (a, b, _plug, id, theirs) = steered("federation-parent").await;
+    let lead = b.task().await;
+    let under = format!("{lead}@{}", b.short());
+    call(&a.socket, json!({"op": "setParent", "session": theirs, "args": {"parent": under}})).await.unwrap();
+    assert_eq!(b.zerod.daemon.get(&id).unwrap().parent.as_deref(), Some(lead.as_str()), "under B's lead");
+    call(&a.socket, json!({"op": "setParent", "session": theirs, "args": {"parent": null}})).await.unwrap();
+    assert_eq!(b.zerod.daemon.get(&id).unwrap().parent, None, "a task of its own");
+}
+
+/// Two of B's tasks introduced from A: each told of the other, on B.
+#[tokio::test]
+async fn two_of_bs_tasks_are_introduced_from_a() {
+    let (a, b, _plug, id, theirs) = steered("federation-introduce").await;
+    let other = b.task().await;
+    b.title(&other, "Second task");
+    let named = format!("{other}@{}", b.short());
+    call(&a.socket, json!({"op": "introduce", "session": theirs, "args": {"other": named}})).await.unwrap();
+    told(&b, &id, "Second task").await;
+}
+
+/// Another of its agent's accounts, and its folder moved into a project: on B, by B's sign-ins and folders.
+#[tokio::test]
+async fn bs_task_changes_account_and_folder_on_b() {
+    let (a, b, _plug, id, theirs) = steered("federation-account").await;
+    let none = call(&a.socket, json!({"op": "switchAccount", "session": theirs, "signin": "nosuch"})).await.unwrap_err();
+    assert!(none.contains("No sign-in nosuch"), "asked on B: {none}");
+    // B's rule for its folder: only one of its own in ~/Zero moves (this one is B's home).
+    let kept = call(&a.socket, json!({"op": "setCwd", "session": theirs, "cwd": b.home.join("project")})).await.unwrap_err();
+    assert!(kept.contains("Only a task in a folder of its own"), "asked on B: {kept}");
+    assert_eq!(b.zerod.daemon.get(&id).unwrap().cwd, b.home.to_str().unwrap());
+}
