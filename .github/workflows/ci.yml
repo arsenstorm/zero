@@ -61,9 +61,8 @@ jobs:
       - name: Clippy (standalone)
         run: cargo clippy -p zerod --all-targets --features standalone -- -D warnings
 
-      # Skipped here: on Linux it fails in most full runs, never alone (2026-12-16); mac.yml still runs it.
       - name: Test (standalone)
-        run: cargo test -p zerod --features standalone -- --skip restart::a_run_that_outlives_its_agent_stopped_between_turns_wakes_the_task_when_it_ends
+        run: cargo test -p zerod --features standalone
 
   # zerod and `zero` on Windows (build-dev/web/plan-windows.md): Clippy for both, with and without the standalone, and
   # the tests that build there so far (the integration modules without `cfg(unix)`, `zero`'s own). MSVC: the first

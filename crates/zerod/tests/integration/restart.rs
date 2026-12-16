@@ -1040,6 +1040,9 @@ exec sleep 600
     let runtime: Runtime = {
         let home = home.clone();
         Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+            // A look at the processes made just before its run starts, as other tasks' make all the time: Linux keeps
+            // one scan of /proc a while, which has no run in it.
+            zerod::uses::children(1);
             zerod::process::spawn(
                 &["/bin/bash".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
                 std::path::Path::new(&conversation.cwd),

@@ -1087,7 +1087,8 @@ fn outliving(session: &Session) -> Option<(Vec<String>, Vec<Process>)> {
         })
         .collect();
     let agent = session.pid()?;
-    let (mut pids, mut stack) = (vec![], crate::uses::children(agent));
+    // A fresh read of the processes: Linux keeps one scan of /proc a while, made before a run started just now.
+    let (mut pids, mut stack) = (vec![], crate::uses::children_now(agent));
     while let Some(under) = stack.pop() {
         stack.extend(crate::uses::children(under));
         if let Some(info) = crate::uses::info(under).filter(|i| i.pgid == under as u32 && i.status != crate::session::ZOMBIE) {

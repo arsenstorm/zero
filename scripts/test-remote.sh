@@ -7,7 +7,6 @@
 #   sh scripts/test-remote.sh test -p zerod -- health::
 #   sh scripts/test-remote.sh clippy -p zerod --all-targets --features standalone -- -D warnings
 #   sh scripts/test-remote.sh all      fmt, then Clippy and the suite with and without the standalone, as CI has them
-#                                      (CI's one skip too: a restart:: test that fails on Linux in most full runs)
 #
 # Tests gated to macOS (askpass::, seatbelt::, and the `cfg(target_os = "macos")` ones in shared_signins::, images::,
 # device_ops::, zero_browser::, scripts::) don't run there: run the ones a change touches on the Mac, under the lock.
@@ -19,7 +18,7 @@ set -eu
 host=${ZERO_REMOTE:-compute}
 base=${ZERO_REMOTE_DIR:-/data/build/wt}
 slots=${ZERO_REMOTE_SLOTS:-3}
-[ $# -gt 0 ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 root=$(git rev-parse --show-toplevel)
 dir=$base/$(basename "$root")-$(printf '%s' "$root" | shasum | cut -c1-8)
@@ -67,7 +66,7 @@ if [ "\$*" = all ]; then
     cargo clippy -p zerod --all-targets -- -D warnings &&
     cargo clippy -p zerod --all-targets --features standalone -- -D warnings &&
     cargo test -p zerod &&
-    cargo test -p zerod --features standalone -- --skip restart::a_run_that_outlives_its_agent_stopped_between_turns_wakes_the_task_when_it_ends
+    cargo test -p zerod --features standalone
 else
   cargo "\$@"
 # stdin: bash reads this script from it, and a test that reads stdin mustn't take it. 9: the slot, which a process a
