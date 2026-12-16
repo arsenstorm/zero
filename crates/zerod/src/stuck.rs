@@ -388,6 +388,9 @@ const GRACE: Duration = Duration::from_secs(5);
 /// Ends the command's processes: asked first (SIGTERM), then made to (SIGKILL) after a grace. Its own process group
 /// when it has one apart from the CLI's, else each process. False when none were found.
 pub(crate) fn terminate(cli: i32, command: &str) -> bool {
+    // A fresh read of the processes for the walk: Linux keeps one scan of /proc a while, made before a process the
+    // command started just now.
+    crate::uses::children_now(cli);
     let trees = processes(cli, command);
     if trees.is_empty() {
         return false;

@@ -216,12 +216,15 @@ async fn stop_it_ends_the_commands_processes_and_nothing_else() {
     let dir = temp_dir("stuck-stop").canonicalize().unwrap();
     let (events, _) = broadcast::channel(4096);
     let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+    // A look at the processes made just before the command starts, as Zero's watch of commands makes all the time:
+    // Linux keeps one scan of /proc a while, which has no command in it.
+    zerod::uses::children(1);
     session.attach(zerod::process::spawn(&cli("sleep 601"), &dir, "s1", None).unwrap());
-    for _ in 0..50 {
+    for _ in 0..500 {
         if session.running_command() && alive("sleep 601") {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(alive("sleep 601") && alive("sleep 599"));
     assert!(session.stop_command("nope").is_err(), "only a command of its own that's running");
