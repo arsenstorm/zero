@@ -19,12 +19,12 @@ fn server_argv() -> String {
     format!("{} left::stand_in_server --exact --ignored --test-threads=1 -q", exe.display())
 }
 
+/// There, and not a zombie: one that ended but its parent (launchd, init) hasn't reaped yet is gone.
 fn alive(pid: i32) -> bool {
-    std::process::Command::new("/bin/kill")
-        .args(["-0", &pid.to_string()])
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .is_ok_and(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim_start().starts_with('Z'))
 }
 
 #[tokio::test]
