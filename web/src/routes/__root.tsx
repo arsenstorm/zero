@@ -51,6 +51,8 @@ import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
 
+const BUILD: string | undefined = import.meta.env.VITE_ZERO_BUILD;
+
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -67,6 +69,8 @@ export const Route = createRootRoute({
         content: "telephone=no, email=no, address=no, date=no",
       },
       { title: "Zero" },
+      // The build's commit (apps/console/build.sh) in the first load: deploy-console.yml's check finds it there.
+      ...(BUILD ? [{ name: "zero-build", content: BUILD }] : []),
     ],
     links: [{ rel: "stylesheet", href: css }],
   }),
