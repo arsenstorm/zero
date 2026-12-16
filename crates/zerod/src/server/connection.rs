@@ -401,14 +401,18 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let mac = bound.get().filter(|key| {
                 linked && zerod.integrations.devices.list().iter().any(|d| &&d.key == key && d.kind == crate::devices::Kind::Mac)
             });
-            // A wait (`zero wait` of a lead's worker here) holds no link: answered when it settles, off this loop.
+            // A wait (`zero wait` of a lead's worker here) and a browser call (a page, the user's card) hold no link:
+            // answered when they're done, off this loop.
             if let Some(key) = mac.cloned()
-                && matches!(request.op.as_str(), "peerAgent")
-                && request.args.as_ref().is_some_and(|args| args["op"] == "wait")
+                && match request.op.as_str() {
+                    "peerAgent" => request.args.as_ref().is_some_and(|args| args["op"] == "wait"),
+                    other => matches!(other, "peerBrowser"),
+                }
             {
                 let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
+                let op = request.op.clone();
                 tokio::spawn(async move {
-                    let _ = out.send(match crate::tunnel::peer_op(&zerod, &key, "peerAgent", &args).await {
+                    let _ = out.send(match crate::tunnel::peer_op(&zerod, &key, &op, &args).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });
@@ -791,10 +795,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 hello = json!({"id": device.key, "name": device.name, "version": hello["version"], "lookOnly": hello["lookOnly"]});
             }
             held.browser = Some(zerod.browsers.attach(&hello, out.clone()));
-            // Tasks whose browser call found Chrome gone are told it's back, as Zero's word between their turns.
-            for session in zerod.browsers.take_waiting() {
-                zerod.daemon.tell_from_zero(&session, "Zero for Chrome is connected again: carry on with the browser work.");
-            }
+            // Tasks whose browser call found Chrome gone are told it's back, as Zero's word between their turns: those
+            // here, and the linked machines' (server/browser.rs).
+            super::browser::connected_again(&zerod);
             // The version of Zero for Chrome this zerod ships: an older link build reloads itself from the folder
             // the install put it in (scripts/install-zerod.sh, apps/chrome-link/link.js).
             // And this Mac's tailnet name while Tailscale serves its bridge: a Chrome on another machine links there first.

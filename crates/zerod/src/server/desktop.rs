@@ -116,12 +116,23 @@ pub(super) async fn approve(
     zerod: &Zerod, conversation: &crate::model::Conversation, purpose: &str, name: &str, title: &str, body: &str, command: Option<String>,
     options: &[&'static str], allow: Option<Allow>,
 ) -> Result<&'static str, String> {
-    let (inbox, desktop, session) = (&zerod.inbox, &zerod.desktop, conversation.id.as_str());
+    let identity = crate::bridge::identity(conversation, &crate::bridge::hostname());
+    approve_as(zerod, &conversation.id, identity, purpose, name, title, body, command, options, allow).await
+}
+
+/// `approve` for `session` as `identity` says it: a task here, or one on a linked machine (`id@machine`) whose call is
+/// made here (server/browser.rs).
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn approve_as(
+    zerod: &Zerod, session: &str, identity: crate::ask::AgentIdentity, purpose: &str, name: &str, title: &str, body: &str,
+    command: Option<String>, options: &[&'static str], allow: Option<Allow>,
+) -> Result<&'static str, String> {
+    let (inbox, desktop) = (&zerod.inbox, &zerod.desktop);
     let mut events = inbox.subscribe();
     let id = match desktop.card(session, purpose).filter(|id| inbox.ask(id).is_some()) {
         Some(id) => id,
         None => {
-            let mut ask = Ask::new(AskKind::Permission, title, crate::bridge::identity(conversation, &crate::bridge::hostname()), CARD_TTL);
+            let mut ask = Ask::new(AskKind::Permission, title, identity, CARD_TTL);
             ask.body = body.into();
             ask.command = command;
             ask.options = options.iter().map(|o| o.to_string()).collect();
@@ -185,6 +196,6 @@ async fn watch(zerod: Zerod, session: String, purpose: String, id: String, name:
         if choice == FOR_TASK {
             desktop.drop_card(&session, &purpose)
         }
-        zerod.daemon.tell_from_zero(&session, &format!("The user answered the card for {name}: {choice}. Make the call again."));
+        super::browser::told(&zerod, &session, &format!("The user answered the card for {name}: {choice}. Make the call again."));
     }
 }

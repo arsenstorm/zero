@@ -355,7 +355,7 @@ pub fn short_of(key: &[u8]) -> String {
     key.iter().take(4).map(|b| format!("{b:02x}")).collect()
 }
 
-fn short(key: &str) -> String {
+pub(crate) fn short(key: &str) -> String {
     short_of(&crate::images::unbase64(key).unwrap_or_default())
 }
 
@@ -725,6 +725,14 @@ async fn ask(zerod: &Zerod, device: &str, request: Value) -> Result<Value, Strin
     ask_within(zerod, device, request, Duration::from_secs(30)).await
 }
 
+/// The linked Macs online now, each by its short id and its key, as this Mac lists them.
+pub(crate) fn online(zerod: &Zerod) -> Vec<(String, String)> {
+    let mut online = with(zerod, |macs| macs.iter().filter(|(_, m)| m.online).map(|(d, m)| (d.clone(), m.key.clone())).collect::<Vec<_>>());
+    let order: Vec<String> = zerod.integrations.devices.list().into_iter().map(|d| d.key).collect();
+    online.sort_by_key(|(_, key)| order.iter().position(|k| k == key));
+    online
+}
+
 /// One of devices::PEER_OPS asked of the linked Mac `key`, over this Mac's link to it: its answer within `wait`.
 pub(crate) async fn ask_peer(zerod: &Zerod, key: &str, op: &str, args: Value, wait: Duration) -> Result<Value, String> {
     ask_within(zerod, &short(key), json!({"op": op, "args": args}), wait).await
@@ -742,7 +750,8 @@ async fn ask_answered(zerod: &Zerod, device: &str, mut request: Value, wait: Dur
         mirror.next += 1;
         request["id"] = json!(mirror.next);
         let recent = (request["op"] == "recent").then(|| request["session"].as_str().unwrap_or("").to_string());
-        let download = matches!(request["op"].as_str(), Some("downloadPart" | "image"));
+        // A browser call's answer (a screenshot) is a task's own work, never a mirror's stream: as a download.
+        let download = matches!(request["op"].as_str(), Some("downloadPart" | "image" | "peerBrowser"));
         mirror.waiting.insert(mirror.next, Waiting { answer, recent, download });
         Some((mirror.next, mirror.link.clone()?))
     });
@@ -784,7 +793,7 @@ fn clock(at: i64) -> String {
     })
 }
 
-fn name(zerod: &Zerod, device: &str) -> String {
+pub(crate) fn name(zerod: &Zerod, device: &str) -> String {
     let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
     named(zerod, &key).unwrap_or_else(|| "The other Mac".into())
 }
@@ -1607,7 +1616,7 @@ pub async fn spawn_on(zerod: &Zerod, lead: &str, on: &str, mut asked: Value) -> 
 }
 
 /// This machine's short id, as ids from it are suffixed elsewhere.
-fn own_short(zerod: &Zerod) -> String {
+pub(crate) fn own_short(zerod: &Zerod) -> String {
     zerod.integrations.tunnel.keys().and_then(|keys| keys.key()).map(|k| short_of(&k.public())).unwrap_or_default()
 }
 

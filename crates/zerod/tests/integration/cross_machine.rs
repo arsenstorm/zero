@@ -794,3 +794,207 @@ async fn a_report_to_a_lead_that_moved_while_its_workers_machine_was_away_follow
     until(|| b.zerod.daemon.get(&worker).unwrap().reports_to.as_deref() == Some(there.as_str())).await;
     assert!(a.zerod.daemon.get(&lead).is_none(), "its copy on A stays put away");
 }
+
+/// Zero for Chrome on `mac`, attached as its native host attaches it: what it's sent, line by line.
+struct Extension {
+    lines: tokio::io::Lines<tokio::io::BufReader<tokio::net::unix::OwnedReadHalf>>,
+    write: tokio::net::unix::OwnedWriteHalf,
+}
+
+impl Extension {
+    async fn attach(mac: &Mac, id: &str) -> Extension {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        let (read, mut write) = tokio::net::UnixStream::connect(&mac.socket).await.unwrap().into_split();
+        let attach = json!({"id": "attach", "op": "browserAttach", "browser": {"id": id, "name": "Chrome", "version": "0.1"}});
+        write.write_all(format!("{attach}\n").as_bytes()).await.unwrap();
+        let mut extension = Extension { lines: tokio::io::BufReader::new(read).lines(), write };
+        while extension.next().await["id"] != "attach" {}
+        extension
+    }
+
+    async fn next(&mut self) -> Value {
+        let line = within(self.lines.next_line()).await.unwrap().expect("the connection stays");
+        serde_json::from_str(&line).unwrap()
+    }
+
+    async fn send(&mut self, line: Value) {
+        use tokio::io::AsyncWriteExt;
+        self.write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+    }
+
+    /// The next call a task makes in it.
+    async fn call(&mut self) -> Value {
+        loop {
+            let heard = self.next().await;
+            if heard["event"] == "browserCall" {
+                return heard;
+            }
+        }
+    }
+
+    async fn answer(&mut self, call: &Value, result: Value) {
+        self.send(json!({"op": "browserAnswer", "browser": {"call": call["call"], "result": result}})).await
+    }
+
+    /// One of its own ops (its popup's): the answer.
+    async fn own(&mut self, mut line: Value) -> Value {
+        line["id"] = json!("own");
+        self.send(line).await;
+        loop {
+            let heard = self.next().await;
+            if heard["id"] == "own" {
+                return heard;
+            }
+        }
+    }
+}
+
+/// A task's browser tool, called on its own machine as its MCP server calls it.
+fn browse(mac: &Mac, task: &str, tool: &str, args: Value) -> tokio::task::JoinHandle<Result<Value, String>> {
+    let (socket, task, tool) = (mac.socket.clone(), task.to_string(), tool.to_string());
+    tokio::spawn(async move { call(&socket, json!({"op": "browserCall", "session": task, "tool": tool, "args": args})).await })
+}
+
+/// A task on a machine with no browser of its own (compute, 2026-12-16) works in the user's Chrome on a linked machine:
+/// listed with that machine's name and used by default, each call made there in the task's own group, its answers back
+/// here (a screenshot kept where the agent reads it, a file uploaded from here), Zero's own pages refused.
+#[tokio::test]
+async fn a_task_with_no_browser_of_its_own_works_in_one_on_a_linked_machine() {
+    let (a, b, _links) = linked_pair("cross-browser").await;
+    // Both the standalone's way (picks kept, browsers named by their devices): A pairs none, B one.
+    a.zerod.browsers.pin(Arc::new(|_: &str| None));
+    b.zerod.browsers.pin(Arc::new(|key: &str| (key == "chrome-b").then(|| "Chrome".to_string())));
+    let mut chrome = Extension::attach(&b, "chrome-b").await;
+    let task = named(&a, "Shopper").await;
+    let there = format!("chrome-b@{}", b.short());
+    let shown = format!("Chrome Mac {}", b.short());
+
+    let listed = within(browse(&a, &task, "browser_list", json!({}))).await.unwrap().unwrap();
+    let rows: Vec<Value> = serde_json::from_str(listed["content"][0]["text"].as_str().unwrap()).unwrap();
+    let row = rows.iter().find(|r| r["id"] == there).unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!((row["name"].as_str(), &row["used"], &row["connected"]), (Some(shown.as_str()), &json!(true), &json!(true)), "{listed}");
+
+    let asked = browse(&a, &task, "browser_tabs", json!({"createIfEmpty": true}));
+    let pushed = chrome.call().await;
+    let session = format!("{task}@{}", a.short());
+    let of = |field: &str| pushed["task"][field].as_str().map(String::from);
+    assert_eq!(
+        (of("session"), of("group"), of("name")),
+        (Some(session.clone()), Some(session.clone()), Some("Shopper".into())),
+        "{pushed}"
+    );
+    assert!(pushed["task"].get("elsewhere").is_none(), "zerod's own marks stay zerod's: {pushed}");
+    chrome.answer(&pushed, json!({"content": [{"type": "text", "text": "[{\"tabId\":7}]"}]})).await;
+    let answer = within(asked).await.unwrap().unwrap();
+    assert_eq!(answer["content"][0]["text"], "[{\"tabId\":7}]", "the extension's own answer first: {answer}");
+    let said = answer.to_string();
+    assert!(said.contains(&there) && said.contains(&shown), "it says which browser and machine: {answer}");
+
+    let asked = browse(&a, &task, "browser_computer", json!({"action": "screenshot", "save_to_disk": true, "tabId": 7}));
+    let pushed = chrome.call().await;
+    chrome.answer(&pushed, json!({"content": [], "keep": [{"data": zerod::images::base64(b"png"), "extension": "png"}]})).await;
+    let answer = within(asked).await.unwrap().unwrap();
+    assert!(answer.to_string().contains(a.home.join("media").to_str().unwrap()), "kept on A: {answer}");
+
+    let file = a.home.join("receipt.txt");
+    std::fs::write(&file, "paid").unwrap();
+    let asked = browse(&a, &task, "browser_upload", json!({"paths": [file], "tabId": 7, "ref": "ref_1"}));
+    let pushed = chrome.call().await;
+    assert_eq!(pushed["args"]["files"][0]["name"], "receipt.txt", "read on A, where the path is: {pushed}");
+    assert_eq!(pushed["args"]["files"][0]["data"], zerod::images::base64(b"paid"));
+    chrome.answer(&pushed, json!({"content": []})).await;
+    within(asked).await.unwrap().unwrap();
+
+    // (A batch's step: a navigation of its own waits on the task's reviewer first, in Auto.)
+    let console = json!({"actions": [{"name": "navigate", "input": {"url": "https://console.withzero.dev/t/x"}}]});
+    let refused = within(browse(&a, &task, "browser_batch", console)).await.unwrap();
+    assert!(refused.as_ref().is_err_and(|e| e.contains("Zero console")), "{refused:?}");
+
+    // The popup's Stop and Take over, for the task on A: made there.
+    let stopped = chrome.own(json!({"op": "browserStop", "session": session})).await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    let held =
+        chrome.own(json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Cart", "url": "https://shop.example/cart"})).await;
+    assert_eq!(held["ok"], true, "{held}");
+    until_said(&a, &task, "The user took over tab 7").await;
+}
+
+/// A Look only browser on the linked machine asks there, on its card, as for a task of its own: Allow for this task
+/// holds for the task's later calls, with no second card. A machine at Never asks nothing of it.
+#[tokio::test]
+async fn a_look_only_browser_on_a_linked_machine_asks_on_its_card_and_the_grant_holds() {
+    let (a, b, _links) = linked_pair("cross-browser-look").await;
+    std::fs::write(b.home.join("browser.json"), json!({"lookOnly": ["chrome-b"]}).to_string()).unwrap();
+    let mut chrome = Extension::attach(&b, "chrome-b").await;
+    let task = named(&a, "Shopper").await;
+
+    let asked = browse(&a, &task, "browser_tab_new", json!({}));
+    let card = within(async {
+        loop {
+            let asks = call(&b.socket, json!({"op": "asks"})).await.unwrap();
+            if let Some(card) = asks.as_array().unwrap().iter().find(|a| a["state"] == "waiting") {
+                return card.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    let title = card["title"].as_str().unwrap();
+    assert!(title.contains("Shopper") && title.ends_with("act in Chrome?"), "{card}");
+    let option = card["options"].as_array().unwrap().iter().position(|o| o == "Allow for this task").unwrap();
+    call(&b.socket, json!({"op": "choose", "ask": card["id"], "option": option})).await.unwrap();
+    let pushed = chrome.call().await;
+    assert_eq!((&pushed["task"]["lookOnly"], &pushed["task"]["granted"]), (&json!(false), &json!(true)), "{pushed}");
+    chrome.answer(&pushed, json!({"content": []})).await;
+    within(asked).await.unwrap().unwrap();
+
+    let asked = browse(&a, &task, "browser_computer", json!({"action": "left_click", "coordinate": [10, 10], "tabId": 3}));
+    let pushed = chrome.call().await;
+    assert_eq!(pushed["task"]["granted"], true, "{pushed}");
+    chrome.answer(&pushed, json!({"content": []})).await;
+    within(asked).await.unwrap().unwrap();
+    let asks = call(&b.socket, json!({"op": "asks"})).await.unwrap();
+    assert!(asks.as_array().unwrap().iter().all(|a| a["state"] != "waiting"), "no second card: {asks}");
+
+    // A at Never on B: its tasks' calls are refused there.
+    b.zerod
+        .integrations
+        .change_device(&a.device(), |d| {
+            d.level = zerod::devices::Level::Never;
+            Ok(())
+        })
+        .unwrap();
+    let refused = within(browse(&a, &task, "browser_tab_new", json!({}))).await.unwrap();
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+/// No browser anywhere: the task is told to end its turn, and told once one connects on a linked machine. The same
+/// for a task whose browser there went away.
+#[tokio::test]
+async fn a_task_is_told_when_a_browser_connects_on_a_linked_machine() {
+    let (a, b, _links) = linked_pair("cross-browser-back").await;
+    let task = named(&a, "Reader").await;
+    let gone = within(browse(&a, &task, "browser_tabs", json!({}))).await.unwrap().unwrap_err();
+    assert!(gone.contains("isn't connected") && gone.contains("End your turn"), "{gone}");
+    let mut chrome = Extension::attach(&b, "chrome-b").await;
+    until_said(&a, &task, "connected again").await;
+
+    let other = named(&a, "Watcher").await;
+    let asked = browse(&a, &other, "browser_tabs", json!({}));
+    let pushed = chrome.call().await;
+    chrome.answer(&pushed, json!({"content": []})).await;
+    within(asked).await.unwrap().unwrap();
+    drop(chrome);
+    let gone = within(async {
+        loop {
+            match browse(&a, &other, "browser_tabs", json!({})).await.unwrap() {
+                Err(gone) if gone.contains("isn't connected") => return gone,
+                _ => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+    .await;
+    assert!(gone.contains("End your turn"), "{gone}");
+    let _chrome = Extension::attach(&b, "chrome-b").await;
+    until_said(&a, &other, "connected again").await;
+}

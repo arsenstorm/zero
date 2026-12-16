@@ -1,5 +1,7 @@
 //! Browsers over the socket: a task's browser calls, each browser's state and settings, and setting them up.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use super::{Request, Zerod, unknown};
@@ -92,13 +94,26 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     });
     let tool = request.tool.as_deref().ok_or("Which tool?")?;
     let mut args = request.args.clone().unwrap_or(json!({}));
+    let lead = task["window"].as_str().filter(|l| Some(*l) != session).map(String::from);
+    // A task's browsers are every linked machine's too.
+    match (tool, session) {
+        ("browser_list", Some(session)) => return list(zerod, session, lead.as_deref()).await,
+        ("browser_select", Some(session)) => {
+            let want = args["browser"].as_str().ok_or("Which browser? Its id or name from browser_list")?;
+            return select(zerod, session, &task, want).await;
+        }
+        _ => {}
+    }
     // browser_tabs' and browser_tab_new's browser: picked as browser_select picks it, before anything is asked of the
     // browser it names (its Look only card, below).
     if crate::browser::names_tabs(tool)
         && let Some(want) = args.as_object_mut().and_then(|a| a.remove("browser"))
     {
         let want = want.as_str().ok_or("browser: its id or name from browser_list")?;
-        zerod.browsers.call(session, task.clone(), "browser_select", json!({"browser": want})).await?;
+        match session {
+            Some(session) => select(zerod, session, &task, want).await?,
+            None => zerod.browsers.call(session, task.clone(), "browser_select", json!({"browser": want})).await?,
+        };
     }
     if let Some(conversation) = &conversation
         && let Err(why) = review(zerod, conversation, tool, &args).await
@@ -107,13 +122,212 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         return Err(why);
     }
     ended_grants(zerod);
+    // ponytail: browser_compare stays here; across machines, each machine's browsers compare on their own.
+    if let Some(session) = session.filter(|_| tool != "browser_compare")
+        && let Some(id) = elsewhere(zerod, session, lead.as_deref()).await
+    {
+        zerod.browsers.checked(Some(session), &task, tool, &args)?;
+        return call_elsewhere(zerod, session, &task, tool, args, &id).await;
+    }
     let mut task = task;
     if let (Some(conversation), Some(session)) = (&conversation, session)
         && let Some((id, name)) = zerod.browsers.needs_grant(session, &task, tool, &args)
     {
-        task["once"] = json!(grant(zerod, conversation, &task, &id, &name, tool, &args).await?);
+        let (identity, label) = (crate::bridge::identity(conversation, &crate::bridge::hostname()), crate::bridge::label(conversation));
+        task["once"] = json!(grant(zerod, session, identity, &label, &task, &id, &name, tool, &args).await?);
     }
     zerod.browsers.call(session, task, tool, args).await
+}
+
+/// How long a call made on a linked machine may take there: the call's own two minutes, and its card's wait.
+const ELSEWHERE: Duration = Duration::from_secs(200);
+/// What a task waiting for a browser is told once one connects, here or on a linked machine.
+const BACK: &str = "Zero for Chrome is connected again: carry on with the browser work.";
+
+/// The browsers on each linked machine online, as `session` would use them: ids suffixed with the machine
+/// (`id@machine`), names with its name ("Chrome M4"). ponytail: asked of each machine in turn, a few at most.
+async fn browsers_elsewhere(zerod: &Zerod, session: &str) -> Vec<Value> {
+    let mut rows = vec![];
+    for (short, key) in crate::federation::online(zerod) {
+        let Ok(theirs) = crate::federation::ask_peer(zerod, &key, "peerBrowsers", json!({"task": session}), Duration::from_secs(10)).await
+        else {
+            continue;
+        };
+        let machine = crate::federation::name(zerod, &short);
+        for mut row in theirs.as_array().cloned().unwrap_or_default() {
+            let (Some(id), Some(name)) = (row["id"].as_str(), row["name"].as_str()) else { continue };
+            (row["id"], row["name"]) = (json!(format!("{id}@{short}")), json!(format!("{name} {machine}")));
+            row["machine"] = json!(machine);
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+/// The browser elsewhere a task with none of its own here uses: the one the user's default is on a linked machine.
+fn default_of(rows: &[Value]) -> Option<String> {
+    rows.iter().find(|row| row["used"] == true && row["connected"] == true).and_then(|row| row["id"].as_str().map(String::from))
+}
+
+/// Where `session`'s call goes if not here: its pick (or its lead's) on a linked machine, else, with no browser of its
+/// own here, the user's default where it's connected, kept as its pick.
+async fn elsewhere(zerod: &Zerod, session: &str, lead: Option<&str>) -> Option<String> {
+    if let Some(id) = zerod.browsers.picked(session, lead).filter(|id| id.contains('@')) {
+        return Some(id);
+    }
+    if zerod.browsers.has_own(session, lead) || crate::federation::online(zerod).is_empty() {
+        return None;
+    }
+    let id = default_of(&browsers_elsewhere(zerod, session).await)?;
+    zerod.browsers.choose_elsewhere(session, &id);
+    Some(id)
+}
+
+/// browser_list: this machine's browsers and every linked machine's, the one the task uses marked.
+async fn list(zerod: &Zerod, session: &str, lead: Option<&str>) -> Result<Value, String> {
+    let mut rows: Vec<Value> = zerod.browsers.list(Some(session)).as_array().cloned().unwrap_or_default();
+    let theirs = browsers_elsewhere(zerod, session).await;
+    let picked = zerod.browsers.picked(session, lead).filter(|id| id.contains('@'));
+    let used = picked.or_else(|| (!zerod.browsers.has_own(session, lead)).then(|| default_of(&theirs)).flatten());
+    if used.is_some() {
+        rows.iter_mut().for_each(|row| row["used"] = json!(false));
+    }
+    for mut row in theirs {
+        row["used"] = json!(used.is_some() && row["id"].as_str() == used.as_deref());
+        rows.push(row);
+    }
+    Ok(json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&rows).unwrap_or_default()}]}))
+}
+
+/// browser_select: a browser here, else one on a linked machine by its id (`id@machine`) or its name there.
+async fn select(zerod: &Zerod, session: &str, task: &Value, want: &str) -> Result<Value, String> {
+    let mut why = format!("No browser {want}: browser_list says which are connected");
+    if !want.contains('@') {
+        match zerod.browsers.call(Some(session), task.clone(), "browser_select", json!({"browser": want})).await {
+            Err(here) if !crate::federation::online(zerod).is_empty() => why = here,
+            said => return said,
+        }
+    }
+    let rows = browsers_elsewhere(zerod, session).await;
+    let named = |row: &&Value| row["id"] == want || row["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(want));
+    let row = rows.iter().find(named).ok_or(why)?;
+    let (id, name) = (row["id"].as_str().unwrap_or(want), row["name"].as_str().unwrap_or(want));
+    zerod.browsers.choose_elsewhere(session, id);
+    Ok(json!({"content": [{"type": "text", "text": format!("This task uses {name} ({id}) from now on.")}]}))
+}
+
+/// A task's call in its browser on a linked machine: made there, as that machine's own task's (`peer`), its files read
+/// here first and what it keeps kept here.
+async fn call_elsewhere(zerod: &Zerod, session: &str, task: &Value, tool: &str, args: Value, id: &str) -> Result<Value, String> {
+    let (browser, short) = crate::federation::split(id).ok_or("Which browser?")?;
+    let machine = crate::federation::name(zerod, short);
+    let Some((_, key)) = crate::federation::online(zerod).into_iter().find(|(s, _)| s == short) else {
+        return Err(format!(
+            "{machine} isn't online, so its browser {id} can't be reached. End your turn rather than retrying, or browser_select another from browser_list."
+        ));
+    };
+    let args = if tool == "browser_upload" { crate::browser::with_files(args)? } else { args };
+    let lead = task["window"].as_str().filter(|l| *l != session);
+    let asked = json!({"task": session, "name": task["name"], "ticket": task["ticket"], "lead": lead, "browser": browser,
+        "tool": tool, "args": args, "consoles": crate::browser::own_consoles()});
+    let said = crate::federation::ask_peer(zerod, &key, "peerBrowser", asked, ELSEWHERE).await?;
+    let mut answer = zerod.browsers.keep_media(said["answer"].clone(), session);
+    if crate::browser::names_tabs(tool)
+        && let Some(content) = answer["content"].as_array_mut()
+    {
+        let name = format!("{} {machine}", said["browser"].as_str().unwrap_or("Chrome"));
+        let words = format!("These tabs are in {name} ({id}). Another browser: browser_list, then browser_select or this tool's browser.");
+        content.push(json!({"type": "text", "text": words}));
+    }
+    Ok(answer)
+}
+
+/// What a linked machine `key` asks of this one's browsers for one of its tasks (devices::PEER_OPS): the browsers it may
+/// use, a call in one, made here as a task of this machine's would make it (its own group, its tabs, Look only and its
+/// card, Zero's consoles, the blocked sites), and the words its task is told of it there. The task is named
+/// `id@machine` by the link's key: never by what the line says.
+pub(crate) async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
+    if zerod.integrations.devices.level(key).is_none_or(|level| level == crate::devices::Level::Never) {
+        return Err("No such device".into());
+    }
+    let own = |field: &str| args[field].as_str().filter(|t| !t.is_empty() && !t.contains('@')).map(String::from);
+    if op == "peerBrowserTold" {
+        let tasks: Vec<String> = args["tasks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|t| !t.contains('@'))
+            .map(String::from)
+            .collect();
+        match args["text"].as_str() {
+            Some(text) => {
+                let text: String = text.chars().take(2000).collect();
+                tasks.iter().for_each(|task| drop(zerod.daemon.notify_from(task, "zero", &text)));
+            }
+            // A browser connected there: the tasks it was waiting for, and any here waiting for one anywhere.
+            None => tasks.into_iter().chain(zerod.browsers.take_waiting()).for_each(|task| zerod.daemon.tell_from_zero(&task, BACK)),
+        }
+        return Ok(Value::Null);
+    }
+    let short = crate::federation::short(key);
+    let session = format!("{}@{short}", own("task").ok_or("Which task?")?);
+    if op == "peerBrowsers" {
+        return Ok(zerod.browsers.list(Some(&session)));
+    }
+    let machine = crate::federation::name(zerod, &short);
+    let label = args["name"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| session.clone());
+    let lead = own("lead").map(|lead| format!("{lead}@{short}")).unwrap_or_else(|| session.clone());
+    let ticket = args["ticket"].as_str().and_then(crate::devices::plain_name);
+    let mut task = json!({"session": session, "group": session, "window": lead, "name": label, "state": "working", "ticket": ticket});
+    if let Some(want) = args["browser"].as_str() {
+        // Not connected: the call below finds none, and the task waits for it (`connected_again`).
+        let _ = zerod.browsers.call(Some(&session), task.clone(), "browser_select", json!({"browser": want})).await;
+    }
+    let tool =
+        args["tool"].as_str().filter(|t| !matches!(*t, "browser_list" | "browser_select" | "browser_compare")).ok_or("Which tool?")?;
+    let asked = args["args"].clone();
+    ended_grants(zerod);
+    if let Some((id, name)) = zerod.browsers.needs_grant(&session, &task, tool, &asked) {
+        let shown = format!("{label} on {machine}");
+        let identity = crate::ask::AgentIdentity {
+            name: format!("zerod-{session}"),
+            host: machine.clone(),
+            label: Some(shown.clone()),
+            reference: Some(session.clone()),
+            ..Default::default()
+        };
+        task["once"] = json!(grant(zerod, &session, identity, &shown, &task, &id, &name, tool, &asked).await?);
+    }
+    let consoles: Vec<&str> = args["consoles"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    task["elsewhere"] = json!({"consoles": consoles});
+    let answer = zerod.browsers.call(Some(&session), task, tool, asked).await?;
+    Ok(json!({"answer": answer, "browser": zerod.browsers.used(&session).map(|(_, name)| name)}))
+}
+
+/// A browser connected here: the tasks waiting for one are told, those here and each linked machine's (which tells its
+/// own waiting for one anywhere too).
+pub(super) fn connected_again(zerod: &Zerod) {
+    let mut elsewhere: std::collections::HashMap<String, Vec<String>> = Default::default();
+    for session in zerod.browsers.take_waiting() {
+        match crate::federation::split(&session) {
+            Some((task, short)) => elsewhere.entry(short.to_string()).or_default().push(task.to_string()),
+            None => zerod.daemon.tell_from_zero(&session, BACK),
+        }
+    }
+    for (short, key) in crate::federation::online(zerod) {
+        let told = json!({"tasks": elsewhere.remove(&short).unwrap_or_default()});
+        let zerod = zerod.clone();
+        tokio::spawn(async move { crate::federation::ask_peer(&zerod, &key, "peerBrowserTold", told, Duration::from_secs(30)).await });
+    }
+}
+
+/// Zero's words for `session`: a task here, or one on a linked machine whose browser is here (`id@machine`).
+pub(super) fn told(zerod: &Zerod, session: &str, text: &str) {
+    let Some((task, short)) = crate::federation::split(session) else { return zerod.daemon.tell_from_zero(session, text) };
+    let Some((_, key)) = crate::federation::online(zerod).into_iter().find(|(s, _)| s == short) else { return };
+    let (zerod, told) = (zerod.clone(), json!({"tasks": [task], "text": text}));
+    tokio::spawn(async move { crate::federation::ask_peer(&zerod, &key, "peerBrowserTold", told, Duration::from_secs(30)).await });
 }
 
 /// An acting call in a Look only browser: the user's card, Allow once (the browser's id, for this call alone), Allow
@@ -121,11 +335,12 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
 /// Deny (refused as Look only refuses). Never asked for a script or an upload (`browser::scripts`), which stay refused.
 /// The card names the task by its label (as its other cards do), the browser, and the call's tools and sites in zerod's
 /// own words; it goes to the user, never a worker's lead: only the user lifts Look only.
+#[allow(clippy::too_many_arguments)]
 async fn grant(
-    zerod: &Zerod, conversation: &crate::model::Conversation, task: &Value, id: &str, name: &str, tool: &str, args: &Value,
+    zerod: &Zerod, session: &str, identity: crate::ask::AgentIdentity, label: &str, task: &Value, id: &str, name: &str, tool: &str,
+    args: &Value,
 ) -> Result<Option<String>, String> {
-    use super::desktop::{DENY, FOR_TASK, ONCE, approve};
-    let label = crate::bridge::label(conversation);
+    use super::desktop::{DENY, FOR_TASK, ONCE, approve_as};
     let title = format!("Let {label} act in {name}?");
     let body = format!(
         "{name} is Look only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
@@ -134,31 +349,43 @@ and read what the pages show. Scripts and uploads stay blocked, so their cookies
         crate::browser::shown_call(tool, args)
     );
     let allow: super::desktop::Allow = {
-        let (browsers, session, id, label) = (zerod.browsers.clone(), conversation.id.clone(), id.to_string(), label.clone());
+        let (browsers, session, id, label) = (zerod.browsers.clone(), session.to_string(), id.to_string(), label.to_string());
         std::sync::Arc::new(move || browsers.grant(&session, &id, &label))
     };
     // The card is this call's (its browser, tool and site): an Allow once answered late goes to the same call made
     // again, never to another.
     let purpose = format!("browser {id} {}", crate::browser::shown_call(tool, args));
-    match approve(zerod, conversation, &purpose, &format!("acting in {name}"), &title, &body, None, &[FOR_TASK, ONCE, DENY], Some(allow))
-        .await?
-    {
+    let options = [FOR_TASK, ONCE, DENY];
+    match approve_as(zerod, session, identity, &purpose, &format!("acting in {name}"), &title, &body, None, &options, Some(allow)).await? {
         FOR_TASK => {
-            zerod.browsers.grant(&conversation.id, id, &label);
+            zerod.browsers.grant(session, id, label);
             Ok(None)
         }
         ONCE => Ok(Some(id.to_string())),
         _ => {
-            zerod.browsers.refused(Some(&conversation.id), task, tool, "lookOnly", args);
+            zerod.browsers.refused(Some(session), task, tool, "lookOnly", args);
             Err(format!("The user declined this on its card. {}", crate::browser::look_only_words(name)))
         }
     }
 }
 
-/// A grant ends with its task: those of tasks archived or gone dropped.
+/// A grant ends with its task: those of tasks archived or gone dropped. A linked machine's task's (`id@machine`) holds
+/// while that machine is linked above Never. ponytail: not when that task ends there; until this zerod restarts, or the
+/// user takes it back in Settings › Browsers.
 fn ended_grants(zerod: &Zerod) {
     let daemon = &zerod.daemon;
-    zerod.browsers.keep_grants(|session| daemon.get(session).is_some() && !daemon.is_archived(session));
+    let linked: Vec<String> = zerod
+        .integrations
+        .devices
+        .list()
+        .into_iter()
+        .filter(|d| d.kind == crate::devices::Kind::Mac && d.level != crate::devices::Level::Never)
+        .map(|d| crate::federation::short(&d.key))
+        .collect();
+    zerod.browsers.keep_grants(|session| match crate::federation::split(session) {
+        Some((_, machine)) => linked.iter().any(|m| m == machine),
+        None => daemon.get(session).is_some() && !daemon.is_archived(session),
+    });
 }
 
 /// Zero Browser started if it isn't, its socket served as one more connection: its pid.
@@ -300,6 +527,11 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value, rem
                 return Err("This browser doesn't drive that task".into());
             }
             zerod.browsers.stop(session);
+            // A linked machine's task: stopped there, as Stop in Zero stops it.
+            if let Some((_, machine)) = crate::federation::split(session) {
+                let stop = json!({"op": "interrupt", "session": session});
+                return crate::federation::forward(zerod, machine, stop, crate::devices::Level::Work).await.map(|_| Value::Null);
+            }
             zerod.daemon.interrupt(session).await.map(|_| Value::Null)
         }
         // How many tabs each task has open in this browser (its groups' and those given it), on attach and as they
@@ -335,6 +567,10 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value, rem
                     crate::browser::handed_back_words(tab, title, url, &urls("visited"), &urls("opened"), closed, &blocked)
                 }
             };
+            if crate::federation::split(session).is_some() {
+                told(zerod, session, &text);
+                return Ok(Value::Null);
+            }
             zerod.daemon.notify_from(session, "zero", &text).map(|_| Value::Null)
         }
         other => unknown(other),

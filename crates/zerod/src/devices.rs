@@ -534,6 +534,11 @@ pub const PEER_OPS: &[&str] = &[
     "peerAnswer",
     "peerWithdraw",
     "peerAccount",
+    // A browser here for a task there (server/browser.rs): the browsers it may use, a call in one, and the words its
+    // task is told of it (a browser connected, a tab the user took over).
+    "peerBrowsers",
+    "peerBrowser",
+    "peerBrowserTold",
 ];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)

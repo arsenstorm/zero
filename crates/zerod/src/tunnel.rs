@@ -2157,6 +2157,9 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             let by = format!("{} (through {through})", args["by"].as_str().unwrap_or("A browser"));
             crate::account::op(zerod, op, &args["asked"], key, &by).await
         }
+        "peerBrowsers" => crate::server::browser_peer(zerod, key, op, args).await,
+        "peerBrowser" => crate::server::browser_peer(zerod, key, op, args).await,
+        "peerBrowserTold" => crate::server::browser_peer(zerod, key, op, args).await,
         other => Err(format!("Unknown peer op {other}")),
     }
 }

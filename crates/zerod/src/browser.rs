@@ -1237,22 +1237,58 @@ impl Browsers {
     /// sites go with it. browser_list and browser_select are answered here; files to upload are read here, so the
     /// extension gets their bytes.
     pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, args: Value) -> Result<Value, String> {
-        // An unread settings file: the user's blocked sites aren't known, so no call goes to any browser (Safari too).
-        if let Err(why) = self.read_settings() {
-            self.refused(session, &task, tool, "other", &args);
-            return Err(why);
-        }
-        let consoles = consoles(&user_home());
-        for url in urls(&args) {
-            if let Err(why) = zero_console(url, &consoles) {
-                self.refused(session, &task, tool, "console", &args);
-                return Err(why);
-            }
-        }
+        self.checked(session, &task, tool, &args)?;
         if tool == "browser_compare" {
             return self.compare(session, &task, &args).await;
         }
         self.call_on(None, session, task, tool, args).await
+    }
+
+    /// What every call passes before it goes to a browser, here or on a linked machine: the settings read (else the
+    /// user's blocked sites aren't known, so no call goes to any browser, Safari too), and no URL of Zero's consoles.
+    pub fn checked(&self, session: Option<&str>, task: &Value, tool: &str, args: &Value) -> Result<(), String> {
+        if let Err(why) = self.read_settings() {
+            self.refused(session, task, tool, "other", args);
+            return Err(why);
+        }
+        let consoles = consoles(&user_home());
+        for url in urls(args) {
+            if let Err(why) = zero_console(url, &consoles) {
+                self.refused(session, task, tool, "console", args);
+                return Err(why);
+            }
+        }
+        Ok(())
+    }
+
+    /// The pick `session` has, else its lead's, as kept: a browser here by its id, or on a linked machine (`id@machine`).
+    pub fn picked(&self, session: &str, lead: Option<&str>) -> Option<String> {
+        let state = self.state.lock().unwrap();
+        [Some(session), lead].into_iter().flatten().find_map(|s| state.chosen.get(s).cloned())
+    }
+
+    /// Whether `session`'s call has a browser here to go to (or one Zero opens here), with no pick elsewhere: else a
+    /// browser on a linked machine is its default (server/browser.rs).
+    pub fn has_own(&self, session: &str, lead: Option<&str>) -> bool {
+        let state = self.state.lock().unwrap();
+        match self.choice(&state, Some(session), lead) {
+            Choice::Use(_) | Choice::Gone(..) => true,
+            Choice::Nothing if self.pinned.lock().unwrap().is_some() => false,
+            Choice::Nothing => Self::pick(&state, Some(session)).is_some() || self.launcher.lock().unwrap().is_some(),
+        }
+    }
+
+    /// `session` picks a browser on a linked machine (`id@machine`), kept as a pick here is.
+    pub fn choose_elsewhere(&self, session: &str, id: &str) {
+        let mut state = self.state.lock().unwrap();
+        self.choose(&mut state, session, id);
+    }
+
+    /// The browser `session` uses (its row of `list`): its id and name.
+    pub fn used(&self, session: &str) -> Option<(String, String)> {
+        let rows = self.list(Some(session));
+        let used = rows.as_array()?.iter().find(|row| row["used"] == true)?;
+        Some((used["id"].as_str()?.to_string(), used["name"].as_str()?.to_string()))
     }
 
     /// A tool in the browser `on` (by id), or the one the session uses.
@@ -1261,6 +1297,9 @@ impl Browsers {
     ) -> Result<Value, String> {
         // The user's Allow once on this call's card (server/browser.rs): for that browser alone, and never told on.
         let once = task.as_object_mut().and_then(|t| t.remove("once")).and_then(|o| o.as_str().map(String::from));
+        // A call of a task on a linked machine (server/browser.rs `peer`): its files were read there (never here), what's kept
+        // is kept there, it says there which browser it used, and that machine's consoles are refused too.
+        let elsewhere = task.as_object_mut().and_then(|t| t.remove("elsewhere"));
         match tool {
             "browser_list" => return Ok(text(&serde_json::to_string_pretty(&self.list(session)).unwrap_or_default())),
             "browser_select" if self.pinned.lock().unwrap().is_some() => {
@@ -1294,14 +1333,17 @@ impl Browsers {
                 self.choose(&mut state, session.unwrap_or(""), want);
                 return Ok(text(&format!("This task uses {want} from now on.")));
             }
-            "browser_upload" => args = with_files(args)?,
+            "browser_upload" if elsewhere.is_none() => args = with_files(args)?,
             _ => {}
         }
         let settings = self.settings();
         task["blocked"] = settings["blocked"].clone();
         task["dialogs"] = settings["dialogs"].clone();
         // Zero's own consoles: the extension refuses a tab on one, however it got there.
-        task["zero"] = json!(consoles(&user_home()));
+        let mut zero = consoles(&user_home());
+        let theirs = elsewhere.as_ref().and_then(|e| e["consoles"].as_array()).into_iter().flatten().filter_map(Value::as_str);
+        zero.extend(theirs.take(20).map(String::from));
+        task["zero"] = json!(zero);
         // Chrome closed: opened, and given a moment to connect, before the call is refused.
         self.opening().await;
         let (call, waiting, shown) = {
@@ -1378,6 +1420,7 @@ impl Browsers {
             (call, waiting, shown)
         };
         match tokio::time::timeout(CALL_TIMEOUT, waiting).await {
+            Ok(Ok(answer)) if elsewhere.is_some() => answer,
             Ok(Ok(answer)) => answer.map(|a| {
                 let mut a = self.keep_media(a, session.unwrap_or(""));
                 // Which browser the tabs are in, after the extension's own answer (its first text stays its list).
@@ -1495,7 +1538,7 @@ pub fn upload_type(path: &str) -> &'static str {
 }
 
 /// browser_upload's paths as the files themselves: `files: [{name, mimeType, data}]`, data in base64.
-fn with_files(mut args: Value) -> Result<Value, String> {
+pub fn with_files(mut args: Value) -> Result<Value, String> {
     let paths: Vec<String> = args["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
     if paths.is_empty() {
         return Err("Upload which files? Their absolute paths".into());
@@ -1694,6 +1737,11 @@ pub fn consoles(home: &Path) -> Vec<String> {
         consoles.extend([format!("127.0.0.1:{port}"), format!("localhost:{port}")]);
     }
     consoles
+}
+
+/// This machine's consoles (`consoles` of the user's home): refused too where a task's call goes to a linked machine.
+pub fn own_consoles() -> Vec<String> {
+    consoles(&user_home())
 }
 
 /// The refusal of a tool sent to a Zero console, in the words the extension uses too.
