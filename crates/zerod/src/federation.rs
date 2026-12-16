@@ -1289,7 +1289,9 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
         return Err("No such device".into());
     }
     let op = args["op"].as_str().unwrap_or("");
-    if !crate::server::AGENT_OPS.contains(&op) {
+    // `close`: `zero close` of one worker, apart from `archive` (its lead put away, its team with it), which a zerod
+    // before it would take for the team.
+    if !crate::server::AGENT_OPS.contains(&op) && op != "close" {
         return Err(format!("{op} isn't one of the agents' ops"));
     }
     match op {
@@ -1423,6 +1425,15 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             let timeout = Duration::from_secs(args["timeout"].as_u64().unwrap_or(30 * 60));
             let settled = zerod.daemon.wait(&ids, args["any"] == true, timeout).await?;
             Ok(json!(crate::server::settled_rows(&settled, &format!("@{}", own_short(zerod)))))
+        }
+        // That machine's task's `zero close` of its worker here (close_elsewhere): put away as a local close would.
+        "close" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+            let id = args["session"].as_str().unwrap_or("");
+            if zerod.daemon.get(id).is_none_or(|c| c.reports_to.as_deref() != Some(format!("{task}@{}", short(key)).as_str())) {
+                return Err("An agent acts on its own task and the workers under it only".into());
+            }
+            zerod.daemon.archive(id).await.map(|_| Value::Null)
         }
         // That machine's task paused, unpaused or put away: its workers here with it (team_elsewhere).
         "pause" | "unpause" | "archive" => {
@@ -1693,6 +1704,34 @@ pub fn workers_of(zerod: &Zerod, lead: &str) -> Vec<Value> {
 pub fn names_elsewhere<'a>(zerod: &Zerod, mut ids: impl Iterator<Item = &'a String>) -> bool {
     let own = own_short(zerod);
     ids.any(|id| split(id).is_some_and(|(_, at)| at != own))
+}
+
+/// `lead`'s worker on another machine that `reference` names: its `id@machine` (that machine says whether it's the
+/// lead's), or the id or name of one mirrored here reporting to it. None when it's a task here, as a local one wins.
+pub fn worker_elsewhere(zerod: &Zerod, lead: &str, reference: &str) -> Option<String> {
+    let own = own_short(zerod);
+    if names_elsewhere(zerod, std::iter::once(&reference.to_string())) {
+        return Some(reference.to_string());
+    }
+    if zerod.daemon.own(lead, reference).is_some() {
+        return None;
+    }
+    let reports_to = format!("{lead}@{own}");
+    with(zerod, |macs| {
+        macs.iter().find_map(|(device, mirror)| {
+            mirror.sessions.iter().find_map(|(id, entry)| {
+                let c = &entry.conversation;
+                let named = id == reference.trim() || crate::bridge::label(c).eq_ignore_ascii_case(reference.trim());
+                (named && c.reports_to.as_deref() == Some(reports_to.as_str())).then(|| format!("{id}@{device}"))
+            })
+        })
+    })
+}
+
+/// `task`'s `zero close` of `id`, its worker on another machine (`id@machine`): put away there, which refuses another's.
+pub async fn close_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
+    let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
+    ask_within(zerod, device, json!({"op": "peerAgent", "args": {"op": "close", "task": task, "session": bare}}), AGENT_WAIT).await
 }
 
 /// `task`'s `zero result` of `id`, its worker on another machine (`id@machine`): read there, which refuses another's.

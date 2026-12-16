@@ -690,6 +690,42 @@ async fn a_lead_waits_on_reads_and_lists_its_worker_on_another_machine() {
     within(call(&socket, json!({"op": "result", "session": id}))).await.expect_err("not its worker");
 }
 
+/// A lead's `zero close` of its worker on another machine, by its id or its name, puts it away there as a local close
+/// would; another task's is refused, there by B or here by name.
+#[tokio::test]
+async fn a_lead_closes_its_worker_on_another_machine_by_its_id_or_name() {
+    let (a, b, _links) = within(linked_pair("cross-close")).await;
+    let (lead, other) = (within(named(&a, "Lead")).await, within(named(&a, "Other")).await);
+    let first = within(spawn_there(&a, &b, &lead, json!({"label": "Builder"}))).await;
+    let second = within(spawn_there(&a, &b, &lead, json!({"label": "Tester"}))).await;
+    let (socket, inside) = within(agents(&a)).await;
+    // Its name known here once B's list is mirrored.
+    let mirrored = format!("{first}@{}", b.short());
+    within(async {
+        while call(&a.socket, json!({"op": "list", "macs": true}))
+            .await
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["id"] != mirrored.as_str())
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    *inside.lock().unwrap() = other.clone();
+    within(call(&socket, json!({"op": "archive", "session": format!("{first}@{}", b.short())}))).await.expect_err("not its worker");
+    within(call(&socket, json!({"op": "archive", "session": "Builder"}))).await.expect_err("not its worker by name");
+    assert!(b.zerod.daemon.get(&first).is_some(), "still on B");
+    *inside.lock().unwrap() = lead.clone();
+    within(call(&socket, json!({"op": "result", "session": "Builder"}))).await.expect("read by its name");
+    within(call(&socket, json!({"op": "archive", "session": "Builder"}))).await.expect("closed by its name");
+    until(|| b.zerod.daemon.get(&first).is_none()).await;
+    within(call(&socket, json!({"op": "archive", "session": format!("{second}@{}", b.short())}))).await.expect("closed by its id");
+    until(|| b.zerod.daemon.get(&second).is_none()).await;
+}
+
 /// A lead's pause, unpause or archive with no worker on another machine changes nothing there (no ids would be every
 /// task), nor echoes back.
 #[tokio::test]
