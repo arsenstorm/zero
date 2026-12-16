@@ -893,6 +893,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // the device's level let it through.
         if request.op == "notify"
             && !mac_link
+            && request.from.as_deref().is_some_and(|from| from != "zero")
             && let Some(to) = request.session.clone().filter(|to| crate::federation::words_elsewhere(&zerod, to))
         {
             let (zerod, out, id, from, text) = (zerod.clone(), out.clone(), request.id.clone(), request.from.clone(), request.text.clone());

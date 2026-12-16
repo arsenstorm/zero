@@ -1028,6 +1028,15 @@ async fn what_bs_task_left_running_is_stopped_from_a() {
     call(&a.socket, json!({"op": "release", "session": theirs})).await.unwrap();
 }
 
+/// The menu's "ask it" for its status: Zero's words, to B's task.
+#[tokio::test]
+async fn zeros_words_from_a_reach_bs_task() {
+    let (a, b, _plug, id, theirs) = steered("federation-notify").await;
+    let words = "Where are you with it?";
+    call(&a.socket, json!({"op": "notify", "session": theirs, "text": words, "from": "zero"})).await.unwrap();
+    told(&b, &id, words).await;
+}
+
 /// Detach from lead and Move under (a lead of its machine): B's tree.
 #[tokio::test]
 async fn bs_task_moves_under_a_lead_of_bs_and_off_it_from_a() {
