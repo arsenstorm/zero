@@ -782,10 +782,12 @@ pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
             return Some(device.to_string());
         }
     }
-    // The page's Resume: its task in `sessions` alone, every one of one machine.
+    // A pause or the page's Resume: its tasks in `sessions` alone, every one of one machine. Any other op with such a
+    // list (the sidebar's order, an agent's wait) is this machine's.
+    let paused = matches!(request["op"].as_str(), Some("pause" | "unpause"));
     let sessions: Vec<_> =
         request["sessions"].as_array().into_iter().flatten().map(|s| s.as_str().and_then(split).map(|(_, d)| d)).collect();
-    if let Some(Some(device)) = sessions.first().filter(|first| sessions.iter().all(|d| d == *first)) {
+    if paused && let Some(Some(device)) = sessions.first().filter(|first| sessions.iter().all(|d| d == *first)) {
         return Some(device.to_string());
     }
     let named = request["device"].as_str()?;

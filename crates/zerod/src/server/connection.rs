@@ -990,10 +990,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         if request.op == "send" || request.op == "browserControl" {
             let users_device = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key));
             let user = match users_device {
-                // A linked machine's for the user's page or app there: its zerod's word that no agent asked.
+                // A linked machine's Stop, Take over or Hand back is its user's (no agent makes browserControl), unless
+                // its zerod marked it an agent's; its forwarded words lift no Stop here.
                 Some(device) => match device.kind {
                     crate::devices::Kind::Browser | crate::devices::Kind::Phone => true,
-                    crate::devices::Kind::Mac => request.agent_asked != Some(true),
+                    crate::devices::Kind::Mac => request.op == "browserControl" && request.agent_asked != Some(true),
                     _ => false,
                 },
                 None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),

@@ -1118,3 +1118,22 @@ async fn a_task_on_a_and_one_on_b_are_introduced_from_either() {
     told(&a, &other, &format!("zero send {theirs}")).await;
     told(&b, &id, &format!("zero send {other}@{}", a.short())).await;
 }
+
+/// Only a pause and its Resume name another machine's tasks in `sessions` alone: the rest with such a list are this
+/// machine's own (the order of its sidebar, an agent's wait).
+#[tokio::test]
+async fn a_list_of_bs_tasks_is_as_own_ops_but_a_pause() {
+    let (a, _b, _plug, _, theirs) = steered("federation-lists").await;
+    let arranged = call(&a.socket, json!({"op": "arrangeTasks", "workspace": "zero", "sessions": [theirs]})).await;
+    assert!(arranged.is_ok(), "made on A: {arranged:?}");
+}
+
+/// An agent's word never stops, takes over or hands back a task's browser: forwarded as an agent's, B refuses it.
+#[tokio::test]
+async fn bs_browser_is_the_users_alone_to_steer_from_a() {
+    let (a, b, _plug, id, _) = steered("federation-strip-agent").await;
+    let mut marked = json!({"op": "browserControl", "session": id, "action": "stop"});
+    zerod::federation::mark_agent(&mut marked, true);
+    let refused = zerod::federation::forward(&a.zerod, &b.short(), marked, zerod::devices::Level::Owner).await.unwrap_err();
+    assert!(refused.contains("Only the user"), "{refused}");
+}
