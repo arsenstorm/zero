@@ -36,6 +36,8 @@ pub enum Mirrored {
     Notice(&'static str),
     /// What its tasks left running, changed (`left`).
     Left,
+    /// Files changed in a task's folder it watches for this Mac (`watch_files`): the `files` event, its id suffixed.
+    Files(Value),
 }
 
 /// What a client here may ask of another Mac: its tasks' reads, steering them, answering their asks, its files and
@@ -98,8 +100,8 @@ pub const FORWARD: &[&str] = &[
     "browseFolders",
     "moveFolders",
     // A task's folder read (devices::FILES): there only if that Mac grants them to this one, which the standalone alone
-    // does; Zero itself refuses them to every device. Not watchFiles: its changes are told to the connection that
-    // watches, and nothing carries them back over the link; a client reads them again.
+    // does; Zero itself refuses them to every device. Its watch is this Mac's link's there, its changes heard here
+    // (`watch_files`).
     "taskChanges",
     "fileDiff",
     "folder",
@@ -107,6 +109,8 @@ pub const FORWARD: &[&str] = &[
     // What "/" and "@" offer: the skills and files of the machine the task runs on.
     "commands",
     "files",
+    "watchFiles",
+    "unwatchFiles",
     // The task menu's and the page's, on a task of its (the user, 2026-12-16: "complete mesh parity"): its tree, its
     // words, its folder and account, what it left running and follows, its browsers and terminal, Later's Resume.
     "notify",
@@ -300,6 +304,9 @@ struct Mirror {
     /// What its tasks left running (left.rs), by their suffixed ids.
     #[serde(skip)]
     left: serde_json::Map<String, Value>,
+    /// Its tasks whose folders this Mac's clients watch: how many watch each, and how often the first asked.
+    #[serde(skip)]
+    watched: HashMap<String, (usize, Option<u64>)>,
     #[serde(skip)]
     link: Option<mpsc::Sender<Vec<u8>>>,
     #[serde(skip)]
@@ -416,6 +423,14 @@ pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
         mirror.linked_at = Some(std::time::Instant::now());
     });
     follow(zerod);
+    // Its tasks' folders watched here: watched there again, as the link's watches ended with it.
+    let watched: Vec<(String, Option<u64>)> =
+        with(zerod, |macs| macs.get(&short(key)).map(|m| m.watched.iter().map(|(id, (_, every))| (id.clone(), *every)).collect()))
+            .unwrap_or_default();
+    for (id, every) in watched {
+        let (zerod, device) = (zerod.clone(), short(key));
+        tokio::spawn(async move { watch_there(&zerod, &device, &id, every).await });
+    }
     // Its leads' workers' reports it missed while away: given now.
     give_kept(zerod, &short(key));
     // The words and answers held for it.
@@ -547,6 +562,11 @@ pub(crate) fn heard(zerod: &Zerod, key: &str, said: Value) {
             tell(zerod, Mirrored::Removed(format!("{id}@{device}")))
         }
         "output" => tell(zerod, Mirrored::Output(format!("{}@{device}", said["ask"].as_str().unwrap_or("")), said["chunk"].clone())),
+        "files" => {
+            let mut files = said.clone();
+            suffix(&mut files["session"], &device);
+            tell(zerod, Mirrored::Files(files))
+        }
         "browsers" => tell(zerod, Mirrored::Notice("browsers")),
         "following" => tell(zerod, Mirrored::Notice("following")),
         "left" => {
@@ -1013,6 +1033,51 @@ pub async fn introduce(zerod: &Zerod, a: &str, b: &str, cap: Level) -> Result<Va
 /// The linked machine whose task `id` is (its own id, as that machine knows it).
 pub fn holding(zerod: &Zerod, id: &str) -> Option<String> {
     with(zerod, |macs| macs.iter().find(|(_, mirror)| mirror.sessions.contains_key(id)).map(|(device, _)| device.clone()))
+}
+
+/// A client's watch of the folder of `session`, a task of a linked machine (`id@device`): one watch there for every
+/// client here (its link's, which ends with it), its `files` events told to each (`Mirrored::Files`). Unwatched as the
+/// last client here lets it go (`Watch`'s drop).
+pub async fn watch_files(zerod: &Zerod, session: &str, every: Option<u64>) -> Result<Watch, String> {
+    let (id, device) = split(session).ok_or("Which task?")?;
+    let first = with(zerod, |macs| {
+        let mirror = macs.get_mut(device)?;
+        let watched = mirror.watched.entry(id.to_string()).or_insert((0, every));
+        watched.0 += 1;
+        Some(watched.0 == 1)
+    })
+    .ok_or_else(|| format!("{device} isn't paired"))?;
+    let watch = Watch { zerod: zerod.clone(), device: device.to_string(), id: id.to_string() };
+    if first {
+        watch_there(zerod, device, id, every).await?;
+    }
+    Ok(watch)
+}
+
+async fn watch_there(zerod: &Zerod, device: &str, id: &str, every: Option<u64>) -> Result<Value, String> {
+    ask(zerod, device, json!({"op": "watchFiles", "session": id, "every": every, "cap": Level::Work})).await
+}
+
+/// One client's watch of another machine's task's folder: let go, the watch there ends with the last.
+pub struct Watch {
+    zerod: Zerod,
+    device: String,
+    id: String,
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let last = with(&self.zerod, |macs| {
+            let watched = &mut macs.get_mut(&self.device)?.watched;
+            let count = &mut watched.get_mut(&self.id)?.0;
+            *count -= 1;
+            (*count == 0).then(|| watched.remove(&self.id))
+        });
+        if last.is_some() {
+            let (zerod, device, id) = (self.zerod.clone(), self.device.clone(), self.id.clone());
+            tokio::spawn(async move { ask(&zerod, &device, json!({"op": "unwatchFiles", "session": id, "cap": Level::Work})).await });
+        }
+    }
 }
 
 /// What every linked machine's tasks left running, by their suffixed ids.

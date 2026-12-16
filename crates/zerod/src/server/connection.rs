@@ -856,11 +856,32 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if let Some(running) = held.watching.remove(&session) {
                 running.abort()
             }
-            let answer = match request.op == "watchFiles" {
-                true => crate::files::watch(&zerod, &session, request.every, out.clone()).await.map(|task| {
+            // Another machine's task's: watched there, its changes heard here, as long as this connection's task runs.
+            let answer = match (request.op == "watchFiles", crate::federation::split(&session).is_some() && !mac_link) {
+                (true, true) => crate::federation::watch_files(&zerod, &session, request.every).await.map(|watch| {
+                    let (mut told, out, watched) = (crate::federation::subscribe(&zerod), out.clone(), session.clone());
+                    held.watching.insert(
+                        session,
+                        tokio::spawn(async move {
+                            let _watch = watch;
+                            loop {
+                                match told.recv().await {
+                                    Ok(crate::federation::Mirrored::Files(files)) if files["session"] == watched.as_str() => {
+                                        if out.send(files).is_err() {
+                                            return;
+                                        }
+                                    }
+                                    Err(broadcast::error::RecvError::Closed) => return,
+                                    _ => {}
+                                }
+                            }
+                        }),
+                    );
+                }),
+                (true, false) => crate::files::watch(&zerod, &session, request.every, out.clone()).await.map(|task| {
                     held.watching.insert(session, task);
                 }),
-                false => Ok(()),
+                (false, _) => Ok(()),
             };
             let _ = out.send(match answer {
                 Ok(()) => json!({"id": request.id, "ok": true, "result": null}),

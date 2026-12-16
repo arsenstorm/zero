@@ -4280,6 +4280,19 @@ pub(crate) mod isolated {
                 said => assert!(answer["error"].as_str().is_some_and(|e| e.contains(said)), "{op} on B: {answer}"),
             }
         }
+        // The details' live list of changed files: watched on B, each change heard on A's page by its suffixed id.
+        let repo = crate::common::temp_dir("web-mac-b-repo");
+        std::process::Command::new("git").args(["init", "-q"]).current_dir(&repo).status().unwrap();
+        let started = page_b.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": repo})).await;
+        let watched = format!("{}@{short}", started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")));
+        listed(&mut page_a, |l| l.iter().any(|s| s["id"] == watched.as_str())).await;
+        let watching = page_a.call("watchFiles", json!({"session": watched, "every": 250})).await;
+        assert_eq!(watching["ok"], true, "watched on B: {watching}");
+        std::fs::write(repo.join("new.md"), "# New\n").unwrap();
+        let heard = page_a.until(|m| m["event"] == "files" && m["session"] == watched.as_str()).await;
+        assert_eq!(heard["paths"], json!(["new.md"]), "{heard}");
+        let unwatched = page_a.call("unwatchFiles", json!({"session": watched})).await;
+        assert_eq!(unwatched["ok"], true, "{unwatched}");
         let sent = page_a.call("send", json!({"session": theirs, "text": "From A"})).await;
         assert_eq!(sent["ok"], true, "{sent}");
         // A's page saved at Watch on A, and A saved at Watch on B: one level, B's task is steered as before.
