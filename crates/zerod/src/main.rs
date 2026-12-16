@@ -222,6 +222,7 @@ async fn main() {
         daemon.signins.set_store(std::sync::Arc::new(zerod::mcp_servers::keychain_write));
     }
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
+    tokio::spawn(zerod::lease::run(zerod.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
     let mesh = zerod.mesh.clone();
     if zerod::own::isolated() {

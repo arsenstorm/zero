@@ -129,7 +129,7 @@ impl Daemon {
             return true;
         }
         let (Some(failure), Some(signin)) = (conversation.failure.as_ref(), conversation.signin.as_deref()) else { return false };
-        if failure.kind == crate::model::FailureKind::SignIn && self.signins.is_copy(signin) {
+        if failure.kind == crate::model::FailureKind::SignIn && self.signins.borrowed(signin) {
             self.renew_copy(conversation, signin);
             return true;
         }
@@ -143,17 +143,20 @@ impl Daemon {
     /// signed out (`switch_away`).
     fn renew_copy(&self, conversation: &Conversation, signin: &str) {
         let signin = signin.to_string();
-        let token = move |daemon: &Daemon| daemon.signins.copy_token(&signin);
+        let held = signin.clone();
+        let token = move |daemon: &Daemon| daemon.signins.copy_token(&held);
         let before = token(self);
         self.switching.lock().unwrap().insert(conversation.id.clone());
         self.signins.want_fresh();
+        // A login under a lease: the witness is asked to give it to this machine, whose CLI then refreshes it.
+        self.signins.want_take(&signin);
         let (me, conversation) = (self.me.clone(), conversation.clone());
         tokio::spawn(async move {
             // ponytail: its store read each second for a minute; a notice from take_shared if the reads ever cost.
             let mut renewed = false;
             for _ in 0..60 {
                 let Some(daemon) = me.upgrade() else { return };
-                if token(&daemon) != before {
+                if token(&daemon) != before || daemon.signins.holds(&signin) {
                     renewed = true;
                     break;
                 }

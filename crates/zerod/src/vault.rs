@@ -272,6 +272,47 @@ pub fn security_answer(status: Option<i32>, printed: &[u8]) -> Result<Option<Str
     }
 }
 
+/// Claude Code's item of an account folder written (none removes it), by that name alone: a rotating login's lease
+/// taken here (its whole login) or lost (its access token alone), lease.rs. Through `security -i`, the value on its
+/// input, never a command line, as Claude Code writes the item: it keeps trusting `security`, and Claude Code with it.
+/// What it kept is read back. Never in a dev build.
+#[cfg(target_os = "macos")]
+pub fn write_claude_item(service: &str, account: &str, value: Option<&str>) -> Result<(), String> {
+    use std::io::Write;
+    if cfg!(feature = "dev") || !claude_folder_item(service) {
+        return Err(format!("{service} isn't a Claude Code folder's item"));
+    }
+    let Some(value) = value else {
+        let output = std::process::Command::new("/usr/bin/security")
+            .args(["delete-generic-password", "-s", service, "-a", account])
+            .output()
+            .map_err(|e| e.to_string())?;
+        return if output.status.success() || output.status.code() == Some(44) { Ok(()) } else { Err("the Keychain refused".into()) };
+    };
+    if !crate::mcp_servers::fits_keychain(service, account, value) {
+        return Err(format!("too long to give the Keychain without a command line ({} bytes)", value.len()));
+    }
+    let mut child = std::process::Command::new("/usr/bin/security")
+        .arg("-i")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let line = crate::mcp_servers::security_line(service, account, value);
+    child.stdin.take().ok_or("no input")?.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    child.wait().map_err(|e| e.to_string())?;
+    if claude_item(service, account).ok().flatten().as_deref() != Some(value) {
+        return Err("the Keychain didn't keep it".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn write_claude_item(_: &str, _: &str, _: Option<&str>) -> Result<(), String> {
+    Err("this system has no Keychain".into())
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn claude_item(_: &str, _: &str) -> Result<Option<String>, crate::signins::Unread> {
     Ok(None)

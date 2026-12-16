@@ -49,6 +49,8 @@ pub enum Context {
     /// ephemeral one; and P, the admit key's over the handshake and the browser's record. Their mesh id is the network's.
     JoinMachine,
     SecretKeyJoin,
+    /// A machine's ask of the lease witness (lease.rs): its mesh id is the account server's origin, hashed.
+    Lease,
 }
 
 impl Context {
@@ -62,6 +64,7 @@ impl Context {
             Context::SecretKey => b"zero secret key",
             Context::JoinMachine => b"zero join machine",
             Context::SecretKeyJoin => b"zero secret key join",
+            Context::Lease => b"zero lease v1",
         }
     }
 }

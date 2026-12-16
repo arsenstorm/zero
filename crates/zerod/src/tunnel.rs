@@ -2022,7 +2022,7 @@ fn take_devices(zerod: &Zerod, given: &Value) {
 fn keychain_note(zerod: &Zerod) {
     if zerod.daemon.signins.keychain_note_due() {
         let text = "Zero reads your Claude login with macOS's own security tool, as Claude Code does, and shares it with your \
-                    linked machines. Its refresh token stays on this Mac; they get its access token alone.";
+                    linked machines. Every linked machine keeps it whole; only one at a time refreshes it.";
         zerod.inbox.note_security("Your devices", text.into());
     }
 }

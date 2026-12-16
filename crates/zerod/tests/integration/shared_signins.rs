@@ -1,7 +1,8 @@
 //! Sign-ins shared between linked machines (tunnel.rs `peerSignIns`): a key or a Claude Code token kept on one is
-//! kept on every Mac it's linked to, with its value, over their link alone. A Claude login stays held where it was
-//! made, its refresh token never leaving; the others get its access token alone, each new one as it comes
-//! (build-dev/mesh/signins-shared.md).
+//! kept on every Mac it's linked to, with its value, over their link alone. A rotating login (a Claude /login, a Codex
+//! ChatGPT login) is kept whole on every machine once its lease runs (lease.rs, shared_lease.rs), but only the lease's
+//! holder's folder has its refresh token; the others' folders get its access token alone, each new one as it comes.
+//! Before a lease runs (a machine linked to none, an older zerod), the login stays where it was made.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -151,15 +152,27 @@ fn login(access: &str) -> Value {
            "scopes": ["user:inference", "user:profile"], "subscriptionType": "max"})
 }
 
+/// B's lease's round (lease.rs), its witness `witness`: B claims the login it made, and shares it at once.
+async fn lease_round(b: &Mac, witness: &crate::shared_lease::Fake) {
+    b.zerod.daemon.signins.set_me(&b.device());
+    if zerod::lease::step(&b.zerod.daemon.signins, &b.device(), witness, true).await {
+        let _ = b.zerod.notices.send("signins");
+    }
+}
+
 #[tokio::test]
-async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_token_follows() {
+async fn a_claude_login_held_on_b_reaches_a_whole_its_folder_with_the_access_token_alone_and_each_new_token_follows() {
     let ((a, _), (b, b_values)) = (machine("shared-4a").await, machine("shared-4b").await);
     pair(&a, &b);
+    let witness = crate::shared_lease::Fake::default();
     let id = keep(&b, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
     // Near its end (Claude Code renews it in its last minutes): what makes a usage read worth reading it again for.
     let mut ending = login("at-1");
     ending["expiresAt"] = json!(zerod::now() * 1000 + 10 * 60_000);
     hold(&b, &b_values, &id, &ending);
+    // B's lease: it holds the login it made, and gives it whole, zerod to zerod.
+    lease_round(&b, &witness).await;
+    assert!(b.zerod.daemon.signins.holds(&id));
     // Each Mac keeps a link out to the other, as paired Macs do: B's own carries its new tokens at once.
     let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
 
@@ -168,16 +181,19 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
     let copy = a.zerod.daemon.signins.claude_login(&id).expect("a copy in A's folder");
     assert_eq!(copy["accessToken"], "at-1");
     assert_eq!((copy["subscriptionType"].as_str(), copy["scopes"].as_array().map(Vec::len)), (Some("max"), Some(2)));
-    assert!(copy.get("refreshToken").is_none() && copy.get("refreshTokenExpiresAt").is_none(), "the refresh token stays on B: {copy}");
-    assert!(!b.zerod.daemon.signins.shared().to_string().contains("rt-held"), "B never gives it");
-    assert!(a.zerod.daemon.signins.shared()["logins"].as_array().is_none_or(Vec::is_empty), "a copy is given on by no one");
+    assert!(copy.get("refreshToken").is_none() && copy.get("refreshTokenExpiresAt").is_none(), "A's folder can't refresh: {copy}");
+    assert!(!list.to_string().contains("rt-held"), "never on the socket");
+    // A keeps it whole, to take the lease when B is away, and gives it on (a new holder's tokens reach the rest).
+    let given = a.zerod.daemon.signins.shared();
+    assert_eq!(given["logins"][0]["login"]["refreshToken"], "rt-held", "kept whole on A");
+    assert_eq!(given["logins"][0]["lease"]["holder"], b.device());
+    assert!(!a.zerod.daemon.signins.holds(&id));
     let env = a.zerod.daemon.signins.environment(&a.zerod.daemon.signins.get(&id).unwrap()).unwrap();
     assert!(env.iter().any(|(name, _)| name == "CLAUDE_CONFIG_DIR"), "A's tasks run as it, in a folder of their own");
 
-    // B's Claude Code renews it: the new token reaches A at once.
+    // B's Claude Code renews it: its lease's round sees the next generation, and it reaches A at once.
     hold(&b, &b_values, &id, &login("at-2"));
-    // As Zero's own read of its usage (which renews it) does: its item read again, and given once it's in.
-    b.zerod.daemon.signins.read_again(&id);
+    lease_round(&b, &witness).await;
     for _ in 0..500 {
         if a.zerod.daemon.signins.claude_login(&id).is_some_and(|l| l["accessToken"] == "at-2") {
             break;
@@ -200,11 +216,13 @@ fn codex_login(access: &str) -> Value {
 }
 
 #[tokio::test]
-async fn a_codex_login_held_on_b_reaches_a_without_its_refresh_token_and_each_new_token_follows() {
+async fn a_codex_login_held_on_b_reaches_a_whole_its_home_without_the_refresh_token_and_each_new_token_follows() {
     let ((a, _), (b, _)) = (machine("shared-5a").await, machine("shared-5b").await);
     pair(&a, &b);
+    let witness = crate::shared_lease::Fake::default();
     let id = keep(&b, signin(Provider::Codex, Kind::CodexHome, "me@example.com", None), None);
     b.zerod.daemon.signins.set_codex_login(&id, &codex_login("cat-1")).unwrap();
+    lease_round(&b, &witness).await;
     let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
 
     let list = listed(&a, |l| has(l, &id)).await;
@@ -212,13 +230,12 @@ async fn a_codex_login_held_on_b_reaches_a_without_its_refresh_token_and_each_ne
     let copy = a.zerod.daemon.signins.codex_login(&id).expect("a copy in A's Codex home");
     assert_eq!((copy["tokens"]["access_token"].as_str(), copy["tokens"]["account_id"].as_str()), (Some("cat-1"), Some("acct-1")));
     // Codex refuses an auth.json without the field, so it's there, empty: nothing to renew it with.
-    assert_eq!(copy["tokens"]["refresh_token"], "", "the refresh token stays on B: {copy}");
-    assert!(!b.zerod.daemon.signins.shared().to_string().contains("rt-codex-held"), "B never gives it");
+    assert_eq!(copy["tokens"]["refresh_token"], "", "A's home can't refresh: {copy}");
     assert!(a.zerod.daemon.signins.is_copy(&id));
-    assert!(a.zerod.daemon.signins.shared()["logins"].as_array().is_none_or(Vec::is_empty), "a copy is given on by no one");
+    assert_eq!(a.zerod.daemon.signins.shared()["logins"][0]["codex"]["tokens"]["refresh_token"], "rt-codex-held", "kept whole on A");
 
     b.zerod.daemon.signins.set_codex_login(&id, &codex_login("cat-2")).unwrap();
-    let _ = b.zerod.notices.send("signins");
+    lease_round(&b, &witness).await;
     for _ in 0..500 {
         if a.zerod.daemon.signins.codex_login(&id).is_some_and(|l| l["tokens"]["access_token"] == "cat-2") {
             break;
@@ -254,9 +271,19 @@ async fn a_copy_takes_its_token_its_name_and_its_removal_from_its_holder_alone()
     assert!(!signins.take_shared("other-key", &json!({"removed": ["held"]})));
     assert!(signins.get("held").is_some(), "only its holder removes a copy");
 
+    // Under a lease, a later generation's tokens come from any linked Mac (a new holder's), its name still not.
+    let mut leased = given_login("held", "someone else", "at-leased", zerod::now_ms());
+    leased["logins"][0]["login"]["refreshToken"] = json!("rt-leased");
+    leased["logins"][0]["generation"] = json!(3);
+    leased["logins"][0]["lease"] = json!({"epoch": 2, "holder": "other-signing", "generation": 3, "renewed": 1});
+    assert!(signins.take_shared("other-key", &leased));
+    assert_eq!(signins.copy_token("held"), Some(json!("at-leased")));
+    assert!(signins.claude_login("held").unwrap().get("refreshToken").is_none(), "its folder: the access token alone");
+    assert_eq!(signins.get("held").unwrap().label, "me@example.com");
+
     // Its holder: all three.
     assert!(signins.take_shared("holder-key", &given_login("held", "Work", "at-2", 2)));
-    assert_eq!((signins.copy_token("held"), signins.get("held").unwrap().label), (Some(json!("at-2")), "Work".into()));
+    assert_eq!(signins.get("held").unwrap().label, "Work");
     assert!(signins.take_shared("holder-key", &json!({"removed": ["held"]})));
     assert!(signins.get("held").is_none());
 }
@@ -305,7 +332,8 @@ async fn the_mac_that_gives_its_sign_ins_to_another_for_the_first_time_leaves_a_
 }
 
 /// The one item a build without the Keychain reads there (signins.rs `set_claude_items`): the Claude Code item of an
-/// account folder of its own, read-only, to give that login's access token. Never any other item, never a write.
+/// account folder of its own, to give that login. Never any other item, and never a write before a lease is taken or
+/// lost here (lease.rs, shared_lease.rs).
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_written() {

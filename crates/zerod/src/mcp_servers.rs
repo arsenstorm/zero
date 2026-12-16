@@ -328,7 +328,7 @@ pub fn fits_keychain(service: &str, account: &str, value: &str) -> bool {
 }
 
 /// The command `security -i` is given to keep a value, each word quoted.
-fn security_line(service: &str, account: &str, value: &str) -> String {
+pub(crate) fn security_line(service: &str, account: &str, value: &str) -> String {
     let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
     format!("add-generic-password -U -a {} -s {} -w {}\n", quoted(account), quoted(service), quoted(value))
 }

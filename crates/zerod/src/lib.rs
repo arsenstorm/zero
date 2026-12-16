@@ -54,6 +54,7 @@ pub mod ipc;
 pub mod join;
 pub mod later;
 pub mod launchd;
+pub mod lease;
 pub mod left;
 pub mod loops;
 pub mod mcp;

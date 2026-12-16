@@ -1,0 +1,701 @@
+//! Rotating logins shared by every linked machine, refreshed by one at a time (lease.rs; saved-work/mesh-offline/
+//! g5-protocol.md). Two machines' sign-ins, their links played by hand (`give`), a witness in memory, time paused:
+//! only the lease's holder's folder ever has the refresh token.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::time::Instant;
+use zerod::inbox::Fut;
+use zerod::lease::{Answer, Ask, Row, Witness, step};
+use zerod::model::Provider;
+use zerod::signins::{Kind, SignIn, SignIns};
+
+/// The account server's witness as the protocol has it, on tokio's clock; a machine cut off from it gets no answer.
+#[derive(Default)]
+pub(crate) struct Fake {
+    rows: Mutex<HashMap<String, (u64, String, u64, Instant)>>,
+    down: Mutex<HashSet<String>>,
+    /// How long its answer takes to come back, the lease already granted when it's sent.
+    slow: Mutex<Duration>,
+    /// How many asks reached it.
+    asked: Mutex<usize>,
+}
+
+impl Fake {
+    fn cut(&self, me: &str, cut: bool) {
+        let mut down = self.down.lock().unwrap();
+        if cut {
+            down.insert(me.into())
+        } else {
+            down.remove(me)
+        };
+    }
+}
+
+impl Witness for Fake {
+    fn ask(&self, signing: &str, ask: &Ask) -> Fut<'_, Answer> {
+        let (signing, ask) = (signing.to_string(), ask.clone());
+        Box::pin(async move {
+            if self.down.lock().unwrap().contains(&signing) {
+                return Answer::Away;
+            }
+            *self.asked.lock().unwrap() += 1;
+            let answer = self.decide(&signing, &ask);
+            let slow = *self.slow.lock().unwrap();
+            tokio::time::sleep(slow).await;
+            answer
+        })
+    }
+}
+
+impl Fake {
+    fn decide(&self, signing: &str, ask: &Ask) -> Answer {
+        let signing = signing.to_string();
+        let now = Instant::now();
+        let mut rows = self.rows.lock().unwrap();
+        let row = rows.get(&ask.login).cloned();
+        let live = |r: &(u64, String, u64, Instant)| r.3 >= now;
+        let held = match ask.want {
+            "renew" => row.as_ref().is_some_and(|r| r.1 == signing && r.0 == ask.epoch && live(r)),
+            "take" => ask.generation >= row.as_ref().map_or(0, |r| r.2) && row.as_ref().is_none_or(|r| !live(r) || r.1 == signing),
+            _ => false,
+        };
+        let (epoch, holder, generation) = row.clone().map_or((0, None, 0), |r| (r.0, Some(r.1), r.2));
+        if !held {
+            return Answer::Row(Row { held, epoch, holder, generation });
+        }
+        // As the witness's take: a new holder is the next epoch, the same holder keeps its own.
+        let epoch = if ask.want == "take" && holder.as_deref() != Some(signing.as_str()) { epoch + 1 } else { epoch };
+        let generation = generation.max(ask.generation);
+        rows.insert(ask.login.clone(), (epoch, signing.clone(), generation, now + zerod::lease::LIFE));
+        Answer::Row(Row { held, epoch, holder: Some(signing), generation })
+    }
+}
+
+struct Machine {
+    signins: SignIns,
+    /// Its signing key, as the lease names it.
+    me: String,
+    /// Its device key, as a link names it.
+    device: String,
+    home: std::path::PathBuf,
+    /// Its Keychain, in memory, by service and account.
+    values: Arc<Mutex<HashMap<String, String>>>,
+}
+
+fn machine(name: &str) -> Machine {
+    machine_at(name, crate::common::temp_dir(name), Arc::default())
+}
+
+/// `m`'s zerod started again: what it kept on disk and in its Keychain, nothing it had in memory.
+fn restarted(m: &Machine, name: &str) -> Machine {
+    machine_at(name, m.home.clone(), m.values.clone())
+}
+
+fn machine_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<String, String>>>) -> Machine {
+    let signins = SignIns::open(&home);
+    let (read, write) = (values.clone(), values.clone());
+    signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
+    signins.set_store(Arc::new(move |service, account, value| {
+        let mut values = write.lock().unwrap();
+        match value {
+            Some(value) => values.insert(format!("{service}|{account}"), value.into()),
+            None => values.remove(&format!("{service}|{account}")),
+        };
+        Ok(())
+    }));
+    for (cli, dir) in [("claude", home.join("dot-claude")), ("codex", home.join("dot-codex"))] {
+        std::fs::create_dir_all(&dir).unwrap();
+        if cli == "claude" { signins.set_claude_dir(dir) } else { signins.set_codex_dir(dir) }
+    }
+    signins.set_in_use(Arc::new(|_: &std::path::Path| false));
+    let me = format!("signing-{name}");
+    signins.set_me(&me);
+    Machine { signins, me, device: format!("device-{name}"), home, values }
+}
+
+/// What `from` gives `to` over their link (tunnel.rs `peerSignIns`), taken.
+fn give(from: &Machine, to: &Machine) -> bool {
+    to.signins.take_shared(&from.device, &from.signins.shared())
+}
+
+/// A Claude login as Claude Code keeps it, ending `minutes` from now.
+fn login(access: &str, refresh: &str, minutes: i64) -> Value {
+    json!({"accessToken": access, "refreshToken": refresh, "expiresAt": zerod::now_ms() + minutes * 60_000,
+           "refreshTokenExpiresAt": zerod::now_ms() + 28 * 86_400_000i64, "scopes": ["user:inference"], "subscriptionType": "max"})
+}
+
+/// A Claude account made on `m` (a /login in its folder): its id.
+fn made(m: &Machine, first: &Value) -> String {
+    let signin = SignIn {
+        id: String::new(),
+        cli: Provider::Claude,
+        kind: Kind::ClaudeHome,
+        label: "me@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let id = m.signins.save(signin).unwrap().id;
+    m.signins.set_claude_login(&id, first).unwrap();
+    id
+}
+
+/// Its CLI refreshed it: the folder has a new login.
+fn refreshed(m: &Machine, id: &str, new: &Value) {
+    m.signins.set_claude_login(id, new).unwrap();
+}
+
+fn folder(m: &Machine, id: &str) -> Value {
+    m.signins.claude_login(id).unwrap_or_default()
+}
+
+fn refreshes(m: &Machine, id: &str) -> bool {
+    folder(m, id)["refreshToken"].is_string()
+}
+
+async fn round(m: &Machine, witness: &Fake) -> bool {
+    step(&m.signins, &m.me, witness, true).await
+}
+
+async fn minutes(n: u64) {
+    tokio::time::advance(Duration::from_secs(n * 60)).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_machines_racing_for_the_lease_leave_one_holder_and_the_other_never_gets_the_refresh_token() {
+    let (a, b, witness) = (machine("lease-race-a"), machine("lease-race-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 5));
+    a.signins.harvest(&id);
+    assert!(give(&a, &b));
+    assert!(!refreshes(&b, &id), "B has its access token alone: {}", folder(&b, &id));
+    assert_eq!(folder(&b, &id)["accessToken"], "at-1");
+
+    // A claims the login it made; B, its token ending in five minutes, asks for it at the same moment.
+    tokio::join!(round(&a, &witness), round(&b, &witness));
+    let holders: Vec<&Machine> = [&a, &b].into_iter().filter(|m| m.signins.holds(&id)).collect();
+    assert_eq!(holders.len(), 1, "one holder");
+    let other = if holders[0].me == a.me { &b } else { &a };
+    assert!(refreshes(holders[0], &id) && !refreshes(other, &id), "only the holder's folder refreshes");
+    // Each round after: still one.
+    for _ in 0..3 {
+        give(&a, &b);
+        give(&b, &a);
+        tokio::join!(round(&a, &witness), round(&b, &witness));
+        minutes(1).await;
+        assert!(!refreshes(other, &id) && refreshes(holders[0], &id));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_gone_mid_life_hands_the_latest_generation_to_whoever_takes_once_its_lease_lapses() {
+    let (a, b, witness) = (machine("lease-gone-a"), machine("lease-gone-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    give(&a, &b);
+    // A's Claude Code refreshes: the next generation, shared at once.
+    refreshed(&a, &id, &login("at-2", "rt-2", 4));
+    round(&a, &witness).await;
+    assert_eq!(a.signins.lease(&id).unwrap().generation, 2);
+    give(&a, &b);
+    assert_eq!(folder(&b, &id)["accessToken"], "at-2");
+    assert!(!refreshes(&b, &id));
+
+    // A goes away. B's token ends in minutes, but A's lease is the witness's for five more: B waits.
+    witness.cut(&a.me, true);
+    round(&b, &witness).await;
+    assert!(!b.signins.holds(&id) && !refreshes(&b, &id));
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id), "taken once it lapsed");
+    let whole = folder(&b, &id);
+    assert_eq!((whole["accessToken"].as_str(), whole["refreshToken"].as_str()), (Some("at-2"), Some("rt-2")), "the latest generation");
+    let lease = b.signins.lease(&id).unwrap();
+    assert_eq!((lease.epoch, lease.holder.as_deref(), lease.generation), (2, Some(b.me.as_str()), 2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stale_holder_back_from_away_lets_go_and_takes_the_newer_generation() {
+    let (a, b, witness) = (machine("lease-stale-a"), machine("lease-stale-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    // A sleeps; B takes once A's lease lapses, and its Claude Code refreshes.
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id));
+    refreshed(&b, &id, &login("at-2", "rt-2", 480));
+    round(&b, &witness).await;
+
+    // A wakes with the witness still out of reach: the mesh's higher epoch is enough. Its folder loses the refresh
+    // token, and it has B's newer generation.
+    a.signins.back_from_away();
+    assert!(!refreshes(&a, &id), "the access token alone until the lease is read: {}", folder(&a, &id));
+    assert_eq!(folder(&a, &id)["accessToken"], "at-1");
+    give(&b, &a);
+    assert!(!refreshes(&a, &id), "{}", folder(&a, &id));
+    assert_eq!(folder(&a, &id)["accessToken"], "at-2");
+    let lease = a.signins.lease(&id).unwrap();
+    assert_eq!((lease.epoch, lease.holder.as_deref(), lease.generation), (2, Some(b.me.as_str()), 2));
+    // Its next round, the witness back: still B's.
+    witness.cut(&a.me, false);
+    round(&a, &witness).await;
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stale_holder_back_from_away_reads_the_witness_before_its_cli_may_refresh() {
+    let (a, b, witness) = (machine("lease-back-a"), machine("lease-back-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id));
+    // A wakes, nothing heard over the mesh yet, the witness reachable: its renewal is refused, so it lets go.
+    witness.cut(&a.me, false);
+    a.signins.back_from_away();
+    round(&a, &witness).await;
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert_eq!(a.signins.lease(&id).unwrap().holder.as_deref(), Some(b.me.as_str()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_cut_off_from_the_witness_lets_go_before_its_lease_can_be_given_away() {
+    let (a, b, witness) = (machine("lease-cut-a"), machine("lease-cut-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    // A runs on, its renewals failing: it lets go within three minutes, before the witness's five are up.
+    witness.cut(&a.me, true);
+    for _ in 0..4 {
+        minutes(1).await;
+        round(&a, &witness).await;
+    }
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id), "let go");
+    minutes(2).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id));
+    // A reaches the witness again: its renewal is refused, it stays without the refresh token.
+    witness.cut(&a.me, false);
+    round(&a, &witness).await;
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert_eq!(a.signins.lease(&id).unwrap().epoch, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_lets_go_before_its_lease_lapses_however_late_the_witness_answers() {
+    let (a, witness) = (machine("lease-slow"), Fake::default());
+    *witness.slow.lock().unwrap() = Duration::from_secs(14);
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    // The rounds run on the minute; each answer comes back 14 seconds after the witness granted.
+    let start = Instant::now();
+    let tick = |k: u32| start + Duration::from_secs(60) * k;
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    // Renewed every two minutes, not three.
+    for k in 1..=4 {
+        tokio::time::advance(tick(k) - Instant::now()).await;
+        round(&a, &witness).await;
+    }
+    assert_eq!(*witness.asked.lock().unwrap(), 3, "the first take, and renewals at minutes 2 and 4");
+    witness.cut(&a.me, true);
+    let until = witness.rows.lock().unwrap()[&zerod::lease::login_id(&id)].3;
+    for k in 5..=10 {
+        tokio::time::advance(tick(k) - Instant::now()).await;
+        assert!(Instant::now() < until || !refreshes(&a, &id), "still refreshing at minute {k}, its lease lapsed");
+        round(&a, &witness).await;
+    }
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_whose_folder_refuses_the_whole_login_doesnt_hold_it_nor_ask_again() {
+    let (a, b, witness) = (machine("lease-refuse-a"), machine("lease-refuse-b"), Fake::default());
+    let signin = SignIn {
+        id: String::new(),
+        cli: Provider::Codex,
+        kind: Kind::CodexHome,
+        label: "me@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let id = a.signins.save(signin).unwrap().id;
+    let auth = json!({"auth_mode": "chatgpt", "last_refresh": "2026-12-06T10:00:00Z",
+                      "tokens": {"id_token": "id-1", "access_token": "cat-1", "refresh_token": "crt-1", "account_id": "acct-1"}});
+    a.signins.set_codex_login(&id, &auth).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    // B's Codex home can't be written: granted, B doesn't hold, and asks no more.
+    let home = b.home.join("codex-homes").join(&id);
+    let lock = |mode| {
+        for dir in [home.clone(), home.join(zerod::signins::CODEX_AUTO)] {
+            if dir.is_dir() {
+                std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap()
+            }
+        }
+    };
+    lock(0o555);
+    b.signins.want_take(&id);
+    round(&b, &witness).await;
+    let asked = *witness.asked.lock().unwrap();
+    b.signins.want_take(&id);
+    round(&b, &witness).await;
+    lock(0o755);
+    assert!(!b.signins.holds(&id), "not held");
+    assert_eq!(b.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "");
+    assert_eq!(*witness.asked.lock().unwrap(), asked, "not asked again");
+    // Back from away, it may try again.
+    b.signins.back_from_away();
+    b.signins.want_take(&id);
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id));
+    assert_eq!(b.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "crt-1");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_holder_back_after_its_lease_lapsed_with_no_one_else_takes_it_again_at_once() {
+    let (a, witness) = (machine("lease-lapsed"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    // A sleeps past its lease's life; no other machine wanted it.
+    minutes(6).await;
+    a.signins.back_from_away();
+    assert!(!refreshes(&a, &id));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id), "its renewal refused as lapsed, taken in the same round");
+    assert_eq!(a.signins.lease(&id).unwrap().epoch, 1, "the same holder keeps its epoch");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_restarted_waits_five_minutes_of_its_holders_silence_before_the_lazy_rule() {
+    let (a, b, witness) = (machine("lease-restart-a"), machine("lease-restart-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    // B starts again, its token ending, the witness out of its reach: nothing heard since the restart is no silence.
+    witness.cut(&b.me, true);
+    let reopened = restarted(&b, "lease-restart-b");
+    drop(b);
+    let b = reopened;
+    b.signins.back_from_away();
+    round(&b, &witness).await;
+    assert!(!b.signins.holds(&id) && !refreshes(&b, &id), "not at once");
+    for _ in 0..4 {
+        minutes(1).await;
+        round(&b, &witness).await;
+        assert!(!b.signins.holds(&id), "not yet");
+    }
+    minutes(1).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id), "after five silent minutes");
+}
+
+/// The holder's CLI is asked for its usage when its token nears its end, which renews it before the others need it.
+#[tokio::test(start_paused = true)]
+async fn the_holders_cli_is_asked_to_renew_a_token_near_its_end() {
+    let (a, witness) = (machine("lease-nudge"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    a.signins.shared();
+    let quiet = tokio::time::timeout(Duration::from_millis(200), a.signins.read_now.notified()).await;
+    assert!(quiet.is_err(), "hours left: not asked");
+    refreshed(&a, &id, &login("at-2", "rt-2", 5));
+    round(&a, &witness).await;
+    a.signins.shared();
+    tokio::time::timeout(Duration::from_secs(1), a.signins.read_now.notified()).await.expect("five minutes left: asked now");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_renewal_the_witness_refuses_strips_the_holder_at_once() {
+    let (a, b, witness) = (machine("lease-refused-a"), machine("lease-refused-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    // The witness gave it to B (A was out of reach past its life, as far as the witness knows).
+    let login_id = zerod::lease::login_id(&id);
+    witness.rows.lock().unwrap().insert(login_id, (2, b.me.clone(), 1, Instant::now() + zerod::lease::LIFE));
+    // Renewed over the mesh alone between the witness's renewals (its rate limit); refused at the next.
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    tokio::time::advance(zerod::lease::RENEW).await;
+    round(&a, &witness).await;
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert_eq!(folder(&a, &id)["accessToken"], "at-1", "its access token stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_the_witness_a_machine_takes_only_after_five_minutes_of_its_holders_silence() {
+    let (a, b, witness) = (machine("lease-lazy-a"), machine("lease-lazy-b"), Fake::default());
+    witness.cut(&a.me, true);
+    witness.cut(&b.me, true);
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id), "the login made here, claimed without the witness");
+    give(&a, &b);
+    // A renews over the mesh each minute: B, its token ending, waits.
+    for _ in 0..6 {
+        minutes(1).await;
+        round(&a, &witness).await;
+        give(&a, &b);
+        round(&b, &witness).await;
+        assert!(!b.signins.holds(&id) && !refreshes(&b, &id));
+    }
+    // A partitioned from B, still running: after five minutes of silence B takes.
+    for _ in 0..4 {
+        minutes(1).await;
+        round(&a, &witness).await;
+        round(&b, &witness).await;
+        assert!(!b.signins.holds(&id), "not yet");
+    }
+    minutes(2).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id));
+    // The partition heals: A sees the higher epoch and lets go.
+    give(&b, &a);
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert_eq!(a.signins.lease(&id).unwrap().holder.as_deref(), Some(b.me.as_str()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_s_401_asks_for_the_lease_at_once() {
+    let (a, b, witness) = (machine("lease-401-a"), machine("lease-401-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert!(b.signins.borrowed(&id));
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    // Hours left on its token, but a task got a 401.
+    round(&b, &witness).await;
+    assert!(!b.signins.holds(&id), "nothing asked for");
+    b.signins.want_take(&id);
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_machine_linked_to_none_asks_no_witness_and_keeps_its_login_as_it_is() {
+    let (a, witness) = (machine("lease-alone"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    assert!(!step(&a.signins, &a.me, &witness, false).await);
+    assert!(witness.rows.lock().unwrap().is_empty());
+    assert!(refreshes(&a, &id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_codex_login_is_leased_the_same_way() {
+    let (a, b, witness) = (machine("lease-codex-a"), machine("lease-codex-b"), Fake::default());
+    let signin = SignIn {
+        id: String::new(),
+        cli: Provider::Codex,
+        kind: Kind::CodexHome,
+        label: "me@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let id = a.signins.save(signin).unwrap().id;
+    let auth = |access: &str, refresh: &str| {
+        json!({"auth_mode": "chatgpt", "last_refresh": "2026-12-06T10:00:00Z",
+               "tokens": {"id_token": "id-1", "access_token": access, "refresh_token": refresh, "account_id": "acct-1"}})
+    };
+    a.signins.set_codex_login(&id, &auth("cat-1", "crt-1")).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert_eq!(b.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "", "the refresh token stays out of B's home");
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    b.signins.want_take(&id);
+    round(&b, &witness).await;
+    assert_eq!(b.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "crt-1", "taken: B's Codex refreshes now");
+    witness.cut(&a.me, false);
+    round(&a, &witness).await;
+    assert_eq!(a.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "", "A let go");
+}
+
+/// The witness's signature, as the account server checks it (g5-vector.json, apps/account/test/vector.test.ts).
+#[test]
+fn a_lease_ask_is_signed_as_the_witness_checks_it() {
+    let seed: [u8; 32] = std::array::from_fn(|i| i as u8 + 1);
+    let key = ed25519_dalek::SigningKey::from_bytes(&seed);
+    let ask = Ask { login: "ab".repeat(32), want: "take", epoch: 3, generation: 7 };
+    let body = zerod::lease::signed(&key, "https://console.withzero.dev", &ask, 1_765_900_000_000);
+    assert_eq!(
+        body,
+        json!({"signing": "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=", "login": "ab".repeat(32), "want": "take", "epoch": 3,
+               "generation": 7, "at": 1_765_900_000_000i64,
+               "signature": "/9kX9x69NeUc8HsoTtj03LtPbBjSU2ITGW6mbhP7yY1ldiZ+/w+eqQd/xcMtSofiIeQw2Vs7LQt/P9QJaetpBw=="})
+    );
+}
+
+/// The witness's answers as curl prints them: a row on a 200; busy on a 429 (its limit) or a 400 (a clock off, a
+/// signature it can't check), never a lapse nor the lazy rule; anything else no witness (the lazy rule).
+#[test]
+fn the_witness_answers_a_row_only_on_a_200() {
+    let row = r#"{"held":true,"epoch":2,"holder":"k","generation":5,"until":1}"#;
+    assert_eq!(
+        zerod::lease::answered(&format!("{row}\n200")),
+        Answer::Row(Row { held: true, epoch: 2, holder: Some("k".into()), generation: 5 })
+    );
+    for status in ["429", "400"] {
+        assert_eq!(zerod::lease::answered(&format!("{{\"error\":\"no\"}}\n{status}")), Answer::Busy, "{status}");
+    }
+    for status in ["403", "500", "000"] {
+        assert_eq!(zerod::lease::answered(&format!("{{\"error\":\"no\"}}\n{status}")), Answer::Away, "{status}");
+    }
+    assert_eq!(zerod::lease::answered(""), Answer::Away);
+}
+
+/// What the witness is told of a login: a hash of its sign-in's id, never a token.
+#[test]
+fn the_witness_never_sees_a_token() {
+    let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+    let ask = Ask { login: zerod::lease::login_id("abc123"), want: "renew", epoch: 1, generation: 1 };
+    let body = zerod::lease::signed(&key, zerod::lease::ORIGIN, &ask, 1).to_string();
+    assert!(!body.contains("abc123"));
+    assert_eq!(ask.login.len(), 64);
+}
+
+/// The whole login crosses the link zerod to zerod, and nothing else: never the socket's answers, never an event.
+#[tokio::test]
+async fn a_shared_login_s_tokens_are_never_on_the_socket_or_in_an_event() {
+    use crate::federation::{mac, pair, plug};
+    use crate::tunnel::call;
+    let (a, b) = (mac("lease-socket-a").await, mac("lease-socket-b").await);
+    pair(&a, &b);
+    let mut events = Vec::new();
+    for m in [&a, &b] {
+        let values: Arc<Mutex<HashMap<String, String>>> = Arc::default();
+        let (read, write) = (values.clone(), values);
+        let signins = &m.zerod.daemon.signins;
+        signins.set_secrets(Arc::new(move |s, acc| read.lock().unwrap().get(&format!("{s}|{acc}")).cloned()));
+        signins.set_store(Arc::new(move |s, acc, v| {
+            let mut values = write.lock().unwrap();
+            match v {
+                Some(v) => values.insert(format!("{s}|{acc}"), v.into()),
+                None => values.remove(&format!("{s}|{acc}")),
+            };
+            Ok(())
+        }));
+        let own = m.home.join("dot-claude");
+        std::fs::create_dir_all(&own).unwrap();
+        signins.set_claude_dir(own);
+        signins.set_me(&m.device());
+        events.push(m.zerod.notices.subscribe());
+    }
+    let signin = SignIn {
+        id: String::new(),
+        cli: Provider::Claude,
+        kind: Kind::ClaudeHome,
+        label: "me@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let id = b.zerod.daemon.signins.save(signin).unwrap().id;
+    b.zerod.daemon.signins.set_claude_login(&id, &login("at-secret", "rt-secret", 480)).unwrap();
+    let witness = Fake::default();
+    step(&b.zerod.daemon.signins, &b.device(), &witness, true).await;
+    let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
+    for _ in 0..500 {
+        if a.zerod.daemon.signins.lease(&id).is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(a.zerod.daemon.signins.lease(&id).unwrap().holder, Some(b.device()), "the lease reached A");
+    for m in [&a, &b] {
+        let listed = call(&m.socket, json!({"op": "signIns"})).await.unwrap().to_string();
+        assert!(!listed.contains("rt-secret") && !listed.contains("at-secret"), "{listed}");
+        let refused = call(&m.socket, json!({"op": "peerSignIns"})).await.unwrap_err();
+        assert!(!refused.contains("secret"), "{refused}");
+    }
+    // Events are names alone ("signins"): nothing of a value.
+    for mut heard in events {
+        while let Ok(name) = heard.try_recv() {
+            assert!(!name.contains("secret"));
+        }
+    }
+}
+
+/// On a Mac, Claude Code keeps a /login it refreshes in its folder's Keychain item: a lease taken writes the whole
+/// login there, and a lease lost takes the refresh token out of it, the access token staying.
+#[cfg(target_os = "macos")]
+#[tokio::test(start_paused = true)]
+async fn on_a_mac_the_holders_claude_code_item_has_the_whole_login_and_loses_its_refresh_token_with_the_lease() {
+    let (a, b, witness) = (machine("lease-item-a"), machine("lease-item-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    let item = |m: &Machine| -> Value {
+        let service = zerod::signins::claude_keychain(Some(&m.home.join("claude-homes").join(&id)));
+        let text = m.values.lock().unwrap().get(&format!("{service}|{}", zerod::signins::claude_user())).cloned().unwrap_or_default();
+        serde_json::from_str::<Value>(&text).unwrap_or_default()["claudeAiOauth"].clone()
+    };
+    assert_eq!(item(&a)["refreshToken"], "rt-1");
+    assert!(item(&b)["refreshToken"].is_null(), "B's item: the access token alone");
+    witness.cut(&a.me, true);
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert_eq!((item(&b)["accessToken"].as_str(), item(&b)["refreshToken"].as_str()), (Some("at-1"), Some("rt-1")), "taken: whole");
+    witness.cut(&a.me, false);
+    round(&a, &witness).await;
+    assert!(item(&a)["refreshToken"].is_null() && item(&a)["accessToken"] == "at-1", "lost: the access token alone");
+}
+
+/// curl as the witness's client runs it: each config it was given, and canned answers in turn.
+#[derive(Default)]
+struct Curl {
+    answers: Mutex<Vec<String>>,
+    asked: Mutex<Vec<(Vec<String>, String)>>,
+}
+
+impl zerod::integrations::Fetcher for Curl {
+    fn run(&self, argv: Vec<String>, stdin: Option<String>) -> Fut<'_, Result<String, String>> {
+        self.asked.lock().unwrap().push((argv, stdin.unwrap_or_default()));
+        let answer = self.answers.lock().unwrap().remove(0);
+        Box::pin(async move { Ok(answer) })
+    }
+}
+
+/// The account server's witness asked as it takes it: the signed body POSTed as JSON to its lease path, no cookie nor
+/// Origin, the status read back from curl.
+#[tokio::test]
+async fn the_console_posts_the_signed_ask_as_json_and_reads_the_status() {
+    let home = crate::common::temp_dir("lease-console");
+    let curl = Arc::new(Curl::default());
+    let row = r#"{"held":true,"epoch":2,"holder":"k","generation":5,"until":1}"#;
+    *curl.answers.lock().unwrap() = vec![format!("{row}\n200"), "{\"message\":\"slow down\"}\n429".into()];
+    let mut zerod = crate::tunnel::zerod_in(&home);
+    zerod.integrations = zerod::integrations::Integrations::open(&home, curl.clone());
+    let console = zerod::lease::Console { zerod: zerod.clone(), origin: "https://witness.test".into() };
+    let ask = Ask { login: zerod::lease::login_id("abc"), want: "take", epoch: 1, generation: 2 };
+    assert_eq!(console.ask("", &ask).await, Answer::Row(Row { held: true, epoch: 2, holder: Some("k".into()), generation: 5 }));
+    assert_eq!(console.ask("", &ask).await, Answer::Busy);
+
+    let (argv, config) = curl.asked.lock().unwrap()[0].clone();
+    assert_eq!(argv, ["curl", "-sS", "-K", "-"]);
+    assert!(config.contains("url = \"https://witness.test/api/auth/zero/lease\"\n"), "{config}");
+    assert!(config.contains("header = \"Content-Type: application/json\"\n"));
+    assert!(config.contains("write-out = \"\\n%{http_code}\"\n"));
+    assert!(!config.to_lowercase().contains("cookie") && !config.to_lowercase().contains("origin:"));
+    let data = config.lines().find_map(|l| l.strip_prefix("data = \"")).unwrap().trim_end_matches('"');
+    let body: Value = serde_json::from_str(&data.replace("\\\"", "\"").replace("\\\\", "\\")).unwrap();
+    let key = zerod::account::signing(&zerod).unwrap();
+    assert_eq!(body, zerod::lease::signed(&key, "https://witness.test", &ask, body["at"].as_i64().unwrap()));
+}

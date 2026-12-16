@@ -1,0 +1,263 @@
+//! Rotating logins shared by every linked machine, refreshed by one at a time (saved-work/mesh-offline/g5-protocol.md):
+//! a Claude Code /login or a Codex ChatGPT login is kept whole on every machine (signins.rs), but only the lease's
+//! holder's CLI folder has its refresh token, as a reused refresh token can revoke the whole login. A witness on the
+//! account server decides the lease; when it can't be reached, a machine takes it only once its holder has been silent
+//! over the mesh for five minutes ("lazy"). On any doubt the folder keeps the access token alone.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ed25519_dalek::SigningKey;
+use serde_json::{Value, json};
+
+use crate::images::base64;
+use crate::inbox::Fut;
+use crate::mesh::{Context, sign};
+use crate::server::Zerod;
+use crate::signins::SignIns;
+
+/// The account server the witness is on (apps/account wrangler.toml `ORIGIN`).
+pub const ORIGIN: &str = "https://console.withzero.dev";
+/// How long the witness grants a lease for.
+pub const LIFE: Duration = Duration::from_secs(5 * 60);
+/// How often the rounds run.
+pub const TICK: Duration = Duration::from_secs(60);
+/// How often a holder renews with the witness: it allows ten requests a minute per address, for every login and
+/// machine behind it. Between renewals the holder's renewal is heard over the mesh alone.
+pub const RENEW: Duration = Duration::from_secs(2 * 60);
+/// A holder that couldn't renew for this long (since it sent the ask the witness last renewed on) lets go: two rounds
+/// before the lease can lapse, whatever a round's asks take.
+pub const LET_GO: Duration = Duration::from_secs(3 * 60);
+/// Without the witness, the silence over the mesh after which another machine may take the lease.
+pub const SILENT: Duration = Duration::from_secs(5 * 60);
+/// A machine asks for the lease when its access token ends within this (ms).
+pub const ENDING: i64 = 10 * 60_000;
+
+/// What a machine asks the witness.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    /// The login's opaque id: hex SHA-256 of its sign-in's id, never a token.
+    pub login: String,
+    pub want: &'static str,
+    pub epoch: u64,
+    pub generation: u64,
+}
+
+/// The witness's row for a login, as it answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub held: bool,
+    pub epoch: u64,
+    pub holder: Option<String>,
+    pub generation: u64,
+}
+
+/// The witness's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Row(Row),
+    /// Its rate limit (429): try again at the next round. Never a lapse, never "unreachable" for the lazy rule.
+    Busy,
+    /// Unreachable, refused, or this machine in no account: the lazy rule.
+    Away,
+}
+
+/// The lease's witness: the account server's (`Console`), or a test's.
+pub trait Witness: Send + Sync {
+    /// `ask`, by the machine whose signing key is `signing` (base64).
+    fn ask(&self, signing: &str, ask: &Ask) -> Fut<'_, Answer>;
+}
+
+/// The login id the witness knows a sign-in by: hex SHA-256 of its id.
+pub fn login_id(signin: &str) -> String {
+    crate::integrations::sha256(signin.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The witness's request body, signed by `key` at `at` (ms): the one place its format lives.
+/// The signature is over the account server's message (sig.ts): "zero lease v1", SHA-256 of the origin, then the fields
+/// [signing, login, want, epoch, generation, at], the three numbers as decimal strings.
+pub fn signed(key: &SigningKey, origin: &str, ask: &Ask, at: i64) -> Value {
+    let signing = base64(key.verifying_key().as_bytes());
+    let (epoch, generation, at_text) = (ask.epoch.to_string(), ask.generation.to_string(), at.to_string());
+    let body = crate::account::fields(&[&signing, &ask.login, ask.want, &epoch, &generation, &at_text]);
+    let signature = base64(&sign(key, Context::Lease, &crate::account::scope(origin), &body));
+    json!({"signing": signing, "login": ask.login, "want": ask.want, "epoch": ask.epoch, "generation": ask.generation, "at": at,
+           "signature": signature})
+}
+
+/// The witness's answer as curl printed it (its body, then a line with the HTTP status): its row on a 200; busy on a
+/// 429, or a 400 (this clock over five minutes off, or a signature it can't check), which are never the lazy rule.
+/// Anything else (no answer, a server down, a 403 for a machine in no account) is no witness: the lazy rule.
+pub fn answered(printed: &str) -> Answer {
+    let Some((body, status)) = printed.trim_end_matches('\n').rsplit_once('\n') else { return Answer::Away };
+    match status.trim() {
+        "429" | "400" => Answer::Busy,
+        "200" => row(body).map_or(Answer::Away, Answer::Row),
+        _ => Answer::Away,
+    }
+}
+
+fn row(body: &str) -> Option<Row> {
+    let row: Value = serde_json::from_str(body).ok()?;
+    Some(Row {
+        held: row["held"].as_bool()?,
+        epoch: row["epoch"].as_u64()?,
+        holder: row["holder"].as_str().map(String::from),
+        generation: row["generation"].as_u64()?,
+    })
+}
+
+/// The account server's witness, asked with curl through the integrations' fetcher, signed with this Mac's key.
+pub struct Console {
+    pub zerod: Zerod,
+    pub origin: String,
+}
+
+impl Witness for Console {
+    fn ask(&self, _: &str, ask: &Ask) -> Fut<'_, Answer> {
+        let ask = ask.clone();
+        Box::pin(async move {
+            let Ok(key) = crate::account::signing(&self.zerod) else { return Answer::Away };
+            let body = signed(&key, &self.origin, &ask, crate::now_ms());
+            let url = format!("{}/api/auth/zero/lease", self.origin);
+            let config = crate::integrations::curl_config(&url, None, &body.to_string(), "application/json")
+                + "max-time = 15\nwrite-out = \"\\n%{http_code}\"\n";
+            match self.zerod.integrations.fetch(["curl", "-sS", "-K", "-"].map(String::from).to_vec(), Some(config)).await {
+                Ok(printed) => answered(&printed),
+                Err(_) => Answer::Away,
+            }
+        })
+    }
+}
+
+/// One round over every rotating login this machine has (`me` its signing key, base64): each holder renews, a machine
+/// whose token is ending (or whose task got a 401) takes, a holder that lost lets go. A machine linked to no other
+/// leaves its logins as they are: nothing to share, no witness asked. Whether anything changed, to share at once.
+pub async fn step(signins: &SignIns, me: &str, witness: &dyn Witness, linked: bool) -> bool {
+    if !linked {
+        return false;
+    }
+    let mut changed = false;
+    for id in signins.rotating() {
+        changed |= round(signins, me, witness, &id).await;
+    }
+    changed
+}
+
+async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> bool {
+    use Answer::{Away, Busy, Row as Answered};
+    // What its CLI did since the last look comes first: a new token in the folder is the next generation.
+    let mut changed = signins.harvest(id);
+    let Some(state) = signins.lease_state(id, me) else { return changed };
+    // Before any ask: a renewal counts from when it was sent, as the witness's lease does from when it was received.
+    let sent = tokio::time::Instant::now();
+    let lease = state.lease.clone();
+    let ask = |want: &'static str| Ask { login: login_id(id), want, epoch: lease.epoch, generation: lease.generation };
+    // A grant counts only past the epoch the mesh knows of (a lazy take may be ahead of the witness), or as a renewal.
+    let fits = |row: &Row| row.held && (row.epoch > lease.epoch || (state.mine && row.epoch == lease.epoch));
+    if state.folder_refreshes && !state.holding {
+        // Started, back from away, or a login made here: its folder may refresh, so the lease is read first.
+        return changed
+            | match renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await {
+                Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
+                Answered(row) => signins.lose(id, Some(&row)),
+                // No witness: a login no machine ever held is claimed here, where it was made.
+                Away if lease.holder.is_none() => signins.claim(id, me),
+                // Busy: asked again next round; a login never held anywhere else stays as it is meanwhile.
+                Busy if lease.holder.is_none() => false,
+                // Any other waits, stripped, for the witness or the mesh.
+                Away | Busy => signins.lose(id, None),
+            };
+    }
+    if state.holding {
+        // Half a round's slack, so a renewal due on a round isn't put off to the next by a round's own delay.
+        if state.lease.witnessed && state.since_renewed.saturating_add(TICK / 2) < RENEW {
+            return changed | signins.renewed_lazily(id);
+        }
+        changed |= match witness.ask(me, &ask("renew")).await {
+            Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
+            // Refused: a lazy take the witness doesn't know of is taken there at once if it's free; else it's lost.
+            Answered(_) => match witness.ask(me, &ask("take")).await {
+                Answered(row) if fits(&row) => signins.granted(id, me, &row, sent),
+                Answered(row) => signins.lose(id, Some(&row)),
+                Away | Busy => signins.lose(id, None),
+            },
+            // Its own clock, whatever the witness said: let go before the witness may give the lease away.
+            Away | Busy if state.lease.witnessed && state.since_renewed >= LET_GO => signins.lose(id, None),
+            Away | Busy => signins.renewed_lazily(id),
+        };
+        return changed;
+    }
+    // A login whose whole login its folder refused isn't asked for again until back from away.
+    if state.cant_hold {
+        return changed;
+    }
+    let ending = state.ends.is_some_and(|at| at < crate::now_ms() + ENDING);
+    let current = state.have >= lease.generation;
+    if state.mine || ((ending || state.wanted) && current) {
+        signins.asked(id);
+        match renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await {
+            Answered(row) if fits(&row) && current => return changed | signins.granted(id, me, &row, sent),
+            Answered(row) => return changed | signins.adopt(id, &row),
+            Busy => return changed,
+            Away => {}
+        }
+    }
+    // The lazy rule: no witness, the holder silent over the mesh for five minutes, and this machine's token ending.
+    if ending && current && state.since_heard >= SILENT {
+        changed |= signins.claim(id, me);
+    }
+    changed
+}
+
+/// `ask` of the witness. A renewal refused on a lease no other machine holds has lapsed: asked again at once as a take.
+async fn renew_or_take(witness: &dyn Witness, me: &str, ask: Ask) -> Answer {
+    let answer = witness.ask(me, &ask).await;
+    match &answer {
+        Answer::Row(row) if ask.want == "renew" && !row.held && row.holder.as_deref().is_none_or(|h| h == me) => {
+            witness.ask(me, &Ask { want: "take", ..ask }).await
+        }
+        _ => answer,
+    }
+}
+
+/// The lease's rounds, every minute and when a task's 401 asks for one, while zerod runs. A clock that jumped ahead of
+/// the monotonic one (a sleep), or links coming up after none were, is back from away: the lease is read again before
+/// a CLI here may refresh.
+pub async fn run(zerod: Zerod) {
+    let witness: Arc<dyn Witness> = Arc::new(Console { zerod: zerod.clone(), origin: ORIGIN.into() });
+    let mut tick = tokio::time::interval(TICK);
+    let (mut wall, mut mono) = (crate::now_ms(), tokio::time::Instant::now());
+    // The links at the last round (none before the first: zerod starting is back from away), and this Mac's signing
+    // key, made only once it's linked to another.
+    let (mut were_up, mut me): (Option<bool>, Option<String>) = (None, None);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            _ = zerod.daemon.signins.take_now.notified() => {}
+        }
+        let (wall_now, mono_now) = (crate::now_ms(), tokio::time::Instant::now());
+        let slept = (wall_now - wall) - mono_now.duration_since(mono).as_millis() as i64 > 2 * 60_000;
+        (wall, mono) = (wall_now, mono_now);
+        let up = !zerod.integrations.tunnel.links.lock().unwrap().is_empty();
+        let linked = zerod.integrations.devices.list().iter().any(|d| d.kind == crate::devices::Kind::Mac);
+        let away = were_up.is_none() || slept || (up && were_up == Some(false));
+        were_up = Some(up);
+        if !linked {
+            continue;
+        }
+        if me.is_none() {
+            let Ok(key) = crate::account::signing(&zerod) else { continue };
+            let signing = base64(key.verifying_key().as_bytes());
+            zerod.daemon.signins.set_me(&signing);
+            me = Some(signing);
+        }
+        if away {
+            zerod.daemon.signins.back_from_away();
+        }
+        let me = me.as_deref().unwrap_or_default();
+        if step(&zerod.daemon.signins, me, witness.as_ref(), linked).await {
+            let _ = zerod.notices.send("signins");
+        }
+    }
+}

@@ -223,6 +223,8 @@ mod shared_account;
 #[cfg(unix)]
 mod shared_devices;
 #[cfg(unix)]
+mod shared_lease;
+#[cfg(unix)]
 mod shared_signins;
 #[cfg(unix)]
 mod shared_state;
