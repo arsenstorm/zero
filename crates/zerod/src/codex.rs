@@ -636,7 +636,7 @@ pub async fn start(
     handshake(session, transport).await?;
     let conversation = session.snapshot();
     let (approvals, sandbox) = policy(conversation.permissions);
-    let mut params = json!({"cwd": conversation.cwd, "model": model, "approvalPolicy": approvals, "approvalsReviewer": reviewer(conversation.permissions), "sandbox": sandbox, "developerInstructions": instructions(conversation.plain_answers)});
+    let mut params = json!({"cwd": conversation.cwd, "model": model, "approvalPolicy": approvals, "approvalsReviewer": reviewer(conversation.permissions), "sandbox": sandbox, "developerInstructions": instructions(conversation.plain_answers, conversation.permissions)});
     if !conversation.mcp.is_empty() {
         params["config"] = mcp_config(&conversation.mcp)
     }
@@ -660,7 +660,7 @@ pub async fn resume(session: &Session, transport: Transport) -> Result<(), Strin
     };
     let (approvals, sandbox) = policy(conversation.permissions);
     let mut params = json!({"threadId": thread, "cwd": conversation.cwd, "approvalPolicy": approvals, "approvalsReviewer": reviewer(conversation.permissions),
-                            "sandbox": sandbox, "developerInstructions": instructions(conversation.plain_answers), "excludeTurns": true});
+                            "sandbox": sandbox, "developerInstructions": instructions(conversation.plain_answers, conversation.permissions), "excludeTurns": true});
     if let Some(model) = &conversation.model {
         params["model"] = json!(model)
     }

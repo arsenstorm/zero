@@ -252,6 +252,8 @@ mod terminals;
 #[cfg(unix)]
 mod timing;
 #[cfg(unix)]
+mod told_permissions;
+#[cfg(unix)]
 mod tunnel;
 #[cfg(unix)]
 mod uses;

@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common::{Seen, fixture, play, temp_dir};
-use zerod::adapter::{ANSWERS, INSTRUCTIONS};
+use zerod::adapter::{ANSWERS, INSTRUCTIONS, permissions_note};
 use zerod::daemon::{Daemon, Options, Runtime};
-use zerod::model::{Conversation, Provider};
+use zerod::model::{Conversation, Permissions, Provider};
 use zerod::workspaces::Workspace;
 
 type Started = Arc<Mutex<Vec<(Vec<String>, Seen)>>>;
@@ -52,6 +52,7 @@ async fn agents_are_told_the_answer_rules_unless_the_user_turned_them_off_for_al
         tasks: vec![],
     };
     daemon.workspaces.save(quiet).unwrap();
+    let auto = format!("{INSTRUCTIONS} {}", permissions_note(Permissions::Auto, false, cfg!(target_os = "linux")));
     let start = |provider: Provider, workspace: Option<&str>| {
         let options = Options { cwd: Some(project.to_str().unwrap().into()), workspace: workspace.map(Into::into), ..Default::default() };
         daemon.start(provider, "hi", options).unwrap();
@@ -59,18 +60,18 @@ async fn agents_are_told_the_answer_rules_unless_the_user_turned_them_off_for_al
     };
 
     let (argv, _) = start(Provider::Claude, None);
-    assert_eq!(appended(&argv), format!("{INSTRUCTIONS} {ANSWERS}"), "on by default");
+    assert_eq!(appended(&argv), format!("{auto} {ANSWERS}"), "on by default");
     let (_, seen) = start(Provider::Codex, None);
-    assert_eq!(codex_instructions(&seen).await, format!("{INSTRUCTIONS} {ANSWERS}"), "Codex's developer instructions too");
+    assert_eq!(codex_instructions(&seen).await, format!("{auto} {ANSWERS}"), "Codex's developer instructions too");
 
     let (argv, _) = start(Provider::Claude, Some("quiet"));
-    assert_eq!(appended(&argv), INSTRUCTIONS, "off for its workspace");
+    assert_eq!(appended(&argv), auto, "off for its workspace");
     let (_, seen) = start(Provider::Codex, Some("quiet"));
-    assert_eq!(codex_instructions(&seen).await, INSTRUCTIONS);
+    assert_eq!(codex_instructions(&seen).await, auto);
 
     std::fs::write(home.join("settings.json"), r#"{"plainAnswers": false}"#).unwrap();
     let (argv, _) = start(Provider::Claude, None);
-    assert_eq!(appended(&argv), INSTRUCTIONS, "off for every task");
+    assert_eq!(appended(&argv), auto, "off for every task");
 }
 
 #[test]

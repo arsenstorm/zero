@@ -98,7 +98,7 @@ pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, e
 pub fn command_with(
     conversation: &Conversation, resume: bool, model: Option<&str>, effort: Option<&str>, subagents: bool, tools: Option<&Tools>,
 ) -> Vec<String> {
-    let mut instructions = instructions(conversation.plain_answers);
+    let mut instructions = instructions(conversation.plain_answers, conversation.permissions);
     // Left to Claude Code's own words on it, an agent went a whole task without its advisor, then said it had asked.
     if conversation.advisor.is_some() {
         instructions.push_str(ADVISOR)

@@ -88,7 +88,7 @@ async fn codex_starts_by_initializing_then_a_thread_and_its_first_turn() {
     );
     // Auto hands what's beyond the sandbox to Codex's own reviewer, not to the user command by command.
     assert_eq!(thread["params"]["approvalsReviewer"], "auto_review");
-    assert_eq!(thread["params"]["developerInstructions"], zerod::adapter::INSTRUCTIONS);
+    assert_eq!(thread["params"]["developerInstructions"], zerod::adapter::instructions(false, Permissions::Auto));
     let turn = seen.first("turn/start").unwrap();
     assert_eq!(turn["params"]["threadId"], "01a177f4-5525-7141-bfb3-f350d91476d6");
     assert_eq!(turn["params"]["input"][0]["text"], "Run the shell command `ls -la` here");
@@ -160,9 +160,13 @@ async fn codex_resumes_an_offline_session_on_its_thread() {
         json!({"out": {"id": "b", "method": "thread/resume"}}),
         json!({"in": {"id": "b", "result": {"thread": {"id": thread, "name": "Listing files"}, "model": "gpt-6-sol"}}}),
     ];
+    // Its permissions changed while it was offline (Daemon::set_permissions): the resume tells Codex the new mode.
+    session.change(zerod::model::Change::Permitted { permissions: Permissions::Full, fresh: false });
     let (transport, seen) = play(script);
     session.resume(transport).await.unwrap();
-    assert_eq!(seen.first("thread/resume").unwrap()["params"]["threadId"], thread);
+    let resumed = seen.first("thread/resume").unwrap();
+    assert_eq!(resumed["params"]["threadId"], thread);
+    assert_eq!(resumed["params"]["developerInstructions"], zerod::adapter::instructions(false, Permissions::Full));
     assert_eq!(until(&session, |c| c.status == Status::Idle).await.title.as_deref(), Some("Listing files"));
     session.send(zerod::session::Message::text("again"), Default::default()).await.unwrap();
     assert_eq!(seen.first("turn/start").unwrap()["params"]["threadId"], thread);
@@ -245,7 +249,10 @@ async fn opencode_initializes_opens_a_session_sets_the_model_and_prompts() {
     assert_eq!(settings[1]["configId"], "effort");
     // ACP has no standing instructions: Zero's come first, as context the transcript leaves out.
     let prompt = seen.first("session/prompt").unwrap()["params"]["prompt"].clone();
-    assert_eq!((prompt[0]["text"].as_str(), &prompt[0]["_meta"]), (Some(zerod::adapter::INSTRUCTIONS), &json!({"zero": "context"})));
+    assert_eq!(
+        (prompt[0]["text"].as_str(), &prompt[0]["_meta"]),
+        (Some(zerod::adapter::instructions(false, Permissions::Auto).as_str()), &json!({"zero": "context"}))
+    );
     assert_eq!(prompt[1]["text"], "mkdir and write");
     assert_eq!(
         session

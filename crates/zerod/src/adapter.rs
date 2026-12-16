@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::model::{Approval, Change, Conversation, Item, ItemKind, ItemStatus, Provider, Question, Status};
+use crate::model::{Approval, Change, Conversation, Item, ItemKind, ItemStatus, Permissions, Provider, Question, Status};
 
 /// Answers to a question, by field id: the options picked, or the user's own words.
 pub type Answers = HashMap<String, Vec<String>>;
@@ -198,9 +198,40 @@ condition before the command (\"If the build fails, run …\"); no filler, hedge
 the end, the next step or what you need from the user, said plainly. These rules are for that message alone, not your \
 thinking, tool use, or messages to other agents and workers; code, commands, identifiers and quoted errors stay as they are.";
 
-/// Zero's instructions for a CLI, with the answer rules unless the user turned them off for this task's workspace or all.
-pub fn instructions(plain_answers: bool) -> String {
-    if plain_answers { format!("{INSTRUCTIONS} {ANSWERS}") } else { INSTRUCTIONS.to_string() }
+/// Zero's instructions for a CLI: the task's permissions told, then the answer rules unless the user turned them off for
+/// this task's workspace or all. Made as the CLI starts, so a change of permissions (which restarts it) is told too.
+pub fn instructions(plain_answers: bool, permissions: Permissions) -> String {
+    let sandboxed = permissions != Permissions::Full && crate::seatbelt::armed();
+    let told = format!("{INSTRUCTIONS} {}", permissions_note(permissions, sandboxed, cfg!(target_os = "linux")));
+    if plain_answers { format!("{told} {ANSWERS}") } else { told }
+}
+
+/// What the task's permissions let its agent run, so it neither asks for what it can run nor tries what it can't: a Full
+/// access lead once sent the user commands its Unrestricted workers' sandbox refused, taking its own shell for theirs.
+/// `sandboxed`: under the standalone's profile (seatbelt.rs; bwrap.rs on Linux, which hides /run/user).
+pub fn permissions_note(permissions: Permissions, sandboxed: bool, linux: bool) -> String {
+    let mode = match permissions {
+        Permissions::Auto => "Your permissions here are Auto: your CLI asks before what it judges unsafe",
+        Permissions::Unrestricted => "Your permissions here are Unrestricted: you act without asking",
+        Permissions::Full => "Your permissions here are Full access: you act without asking",
+    };
+    let session = if linux {
+        "no systemd --user, no session bus, no other process's arguments or environment"
+    } else {
+        "no launchctl or LaunchAgents, no other process's arguments or environment, no Keychain on a token sign-in"
+    };
+    match (permissions, sandboxed) {
+        (Permissions::Auto, false) => format!("{mode}."),
+        (_, false) => format!(
+            "{mode}, as the user and with no sandbox, so run commands yourself, those a worker's sandbox refuses \
+             included (the user's services and session): `zero run` is only for what needs the user's own machine \
+             or credentials."
+        ),
+        (_, true) => format!(
+            "{mode}, inside a sandbox that hides the user's session ({session}): a command that needs it goes to your \
+             lead, or to the user with `zero run`."
+        ),
+    }
 }
 
 /// The start of a compaction row's id, whichever CLI compacted: once it's done, Zero gives the agent its record (recap.rs).
