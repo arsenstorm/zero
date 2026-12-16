@@ -1071,3 +1071,20 @@ async fn bs_task_changes_account_and_folder_on_b() {
     assert!(kept.contains("Only a task in a folder of its own"), "asked on B: {kept}");
     assert_eq!(b.zerod.daemon.get(&id).unwrap().cwd, b.home.to_str().unwrap());
 }
+
+/// The browser strip's Stop on B's task: the user's, from A's page, said to B's browsers (here none drives it).
+#[tokio::test]
+async fn the_browser_strip_on_a_steers_bs_task() {
+    let (a, _b, _plug, _, theirs) = steered("federation-strip").await;
+    let none = call(&a.socket, json!({"op": "browserControl", "session": theirs, "action": "stop"})).await.unwrap_err();
+    assert!(none.contains("No browser is driving"), "asked on B as the user's: {none}");
+}
+
+/// "Bring it back" for B's task open in a terminal on B: asked on B (here it isn't in one).
+#[tokio::test]
+async fn bs_task_is_brought_back_from_its_terminal_from_a() {
+    let (a, _b, _plug, _, theirs) = steered("federation-terminal").await;
+    let answer = call(&a.socket, json!({"op": "closeTerminal", "session": theirs})).await;
+    let said = format!("{answer:?}");
+    assert!(!said.contains("isn't made on another") && !said.contains("Only on the Mac"), "{said}");
+}

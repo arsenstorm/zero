@@ -4253,6 +4253,29 @@ pub(crate) mod isolated {
         assert!(commands["result"].as_array().is_some_and(|c| c.iter().any(|c| c["name"] == "compact")), "read on B: {commands}");
         let files = page_a.call("files", json!({"session": theirs})).await;
         assert!(files["result"].is_array(), "read on B: {files}");
+        // The task menu's and the page's, made on B for A's page as B's grants for a linked machine allow.
+        page_a.call("pause", json!({"session": theirs, "sessions": [theirs]})).await;
+        assert!(b.daemon.is_paused(&session), "held on B");
+        let resumed = page_a.call("unpause", json!({"sessions": [theirs]})).await;
+        assert!(!b.daemon.is_paused(&session), "free on B: {resumed}");
+        for (op, args, said) in [
+            ("branchNow", json!({}), ""),
+            ("following", json!({}), ""),
+            ("browsers", json!({}), ""),
+            ("notify", json!({"text": "Status?", "from": "zero"}), ""),
+            ("stopLeft", json!({}), "Nothing like that is left running"),
+            ("switchAccount", json!({"signin": "nosuch"}), "No sign-in nosuch"),
+            ("browserControl", json!({"action": "stop"}), "No browser is driving"),
+            ("introduce", json!({"args": {"other": theirs}}), "can't be introduced to itself"),
+        ] {
+            let mut asked = args;
+            asked["session"] = json!(theirs);
+            let answer = page_a.call(op, asked).await;
+            match said {
+                "" => assert_eq!(answer["ok"], true, "{op} on B: {answer}"),
+                said => assert!(answer["error"].as_str().is_some_and(|e| e.contains(said)), "{op} on B: {answer}"),
+            }
+        }
         let sent = page_a.call("send", json!({"session": theirs, "text": "From A"})).await;
         assert_eq!(sent["ok"], true, "{sent}");
         // A's page saved at Watch on A, and A saved at Watch on B: one level, B's task is steered as before.

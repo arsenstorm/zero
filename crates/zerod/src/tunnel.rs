@@ -1472,7 +1472,9 @@ fn screen(line: &[u8], kind: Kind) -> Screened {
     }
     // Not for the standalone's page: there a browser at Work does through the relay what it does on the machine (the
     // user, 2026-12-04), and its grants say what that is.
-    if MAC_ONLY.contains(&op) && !(kind == Kind::Browser && crate::own::isolated()) {
+    // Bringing a task back from its terminal there is the user's from any machine of theirs: it ends the CLI there.
+    let from_anywhere = kind == Kind::Mac && op == "closeTerminal";
+    if MAC_ONLY.contains(&op) && !(kind == Kind::Browser && crate::own::isolated()) && !from_anywhere {
         return Screened::Refused(json!({"id": request["id"], "ok": false, "error": format!("Only on the Mac: {op}")}));
     }
     // A browser's are the loopback bridge's (web.rs), answered here; the rest are zerod's, under its grants.
