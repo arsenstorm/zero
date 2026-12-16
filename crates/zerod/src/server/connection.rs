@@ -1002,6 +1002,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         if let Some((mut raw, device)) = raw.and_then(|raw| crate::federation::target(&zerod, &raw).map(|device| (raw, device))) {
             // Whether an agent asked is this zerod's word, from the socket it came on, never the line's own.
             crate::federation::mark_agent(&mut raw, request.task);
+            // The user's own words to a linked machine's task (`id@machine`) whose browser is here: the browser they
+            // stopped it in, here, may act for it again.
+            if request.op == "send"
+                && !request.task
+                && users_own(&zerod, bound.get(), &request, linked, &mut app, token)
+                && let Some(session) = raw["session"].as_str()
+            {
+                zerod.browsers.resume(session)
+            }
             let cap = level.unwrap_or_else(|| match *app.get_or_insert_with(|| (zerod.peers)(token)) {
                 true => crate::devices::Level::Owner,
                 false => crate::devices::Level::Work,
@@ -1031,17 +1040,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // forwarding) lets a browser they stopped it in act for it again. The strip's Stop, Take over and Hand back are
         // the user's alone: an agent lifts no Stop.
         if request.op == "send" || request.op == "browserControl" {
-            let users_device = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key));
-            let user = match users_device {
-                // A linked machine's Stop, Take over or Hand back is its user's (no agent makes browserControl), unless
-                // its zerod marked it an agent's; its forwarded words lift no Stop here.
-                Some(device) => match device.kind {
-                    crate::devices::Kind::Browser | crate::devices::Kind::Phone => true,
-                    crate::devices::Kind::Mac => request.op == "browserControl" && request.agent_asked != Some(true),
-                    _ => false,
-                },
-                None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),
-            };
+            let user = users_own(&zerod, bound.get(), &request, linked, &mut app, token);
             if request.op == "browserControl" && !user {
                 let error = "Only the user stops, takes over or hands back a task's browser: in Zero, or on their page or phone";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
@@ -1331,4 +1330,21 @@ fn typed_key(zerod: &Zerod, signin: Option<&Value>) -> bool {
     let api_key = |kind: crate::signins::Kind| kind == crate::signins::Kind::ApiKey;
     serde_json::from_value(signin["kind"].clone()).is_ok_and(api_key)
         && (id.is_empty() || zerod.daemon.signins.get(id).is_some_and(|kept| api_key(kept.kind)))
+}
+
+/// Whether `request` (a send, a browserControl) is the user's own: Zero.app, or their page or phone. A linked machine's
+/// Stop, Take over or Hand back is its user's (no agent makes browserControl), unless its zerod marked it an agent's; its
+/// forwarded words lift no Stop here.
+fn users_own(
+    zerod: &Zerod, bound: Option<&String>, request: &Request, linked: bool, app: &mut Option<bool>, token: Option<[u32; 8]>,
+) -> bool {
+    let users_device = bound.and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key));
+    match users_device {
+        Some(device) => match device.kind {
+            crate::devices::Kind::Browser | crate::devices::Kind::Phone => true,
+            crate::devices::Kind::Mac => request.op == "browserControl" && request.agent_asked != Some(true),
+            _ => false,
+        },
+        None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),
+    }
 }

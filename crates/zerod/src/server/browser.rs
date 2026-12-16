@@ -174,7 +174,9 @@ fn default_of(rows: &[Value]) -> Option<String> {
 async fn elsewhere(zerod: &Zerod, session: &str, lead: Option<&str>) -> Option<String> {
     if let Some(id) = zerod.browsers.picked(session, lead).filter(|id| id.contains('@')) {
         // Its lead's: its own from now on, as a pick here is kept by the call that uses it.
-        zerod.browsers.choose_elsewhere(session, &id);
+        if zerod.browsers.picked(session, None).as_deref() != Some(id.as_str()) {
+            zerod.browsers.choose_elsewhere(session, &id);
+        }
         return Some(id);
     }
     if zerod.browsers.has_own(session, lead) || crate::federation::online(zerod).is_empty() {
@@ -272,8 +274,10 @@ pub(crate) async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Re
     let lead = own("lead").map(|lead| format!("{lead}@{short}")).unwrap_or_else(|| session.clone());
     let ticket = args["ticket"].as_str().and_then(crate::devices::plain_name);
     let mut task = json!({"session": session, "group": session, "window": lead, "name": label, "state": "working", "ticket": ticket});
-    if let Some(want) = args["browser"].as_str() {
-        // Not connected: the call below finds none, and the task waits for it (`connected_again`).
+    // A browser this machine lists, by its id alone (never a name that opens one, as "firefox" would). Not connected:
+    // the call below finds none, and the task waits for it (`connected_again`).
+    let listed = zerod.browsers.list(Some(&session));
+    if let Some(want) = args["browser"].as_str().filter(|want| listed.as_array().into_iter().flatten().any(|row| row["id"] == *want)) {
         let _ = zerod.browsers.call(Some(&session), task.clone(), "browser_select", json!({"browser": want})).await;
     }
     let tool =

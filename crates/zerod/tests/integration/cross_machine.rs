@@ -924,6 +924,19 @@ async fn a_task_with_no_browser_of_its_own_works_in_one_on_a_linked_machine() {
         }
     })
     .await;
+    // The same from the browser's machine: the user's own words there, to the task there by its id from here.
+    let stopped = chrome.own(json!({"op": "browserStop", "session": session})).await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    call(&b.socket, json!({"op": "send", "session": session, "text": "and on", "macs": true})).await.unwrap();
+    within(async {
+        loop {
+            let heard = chrome.next().await;
+            if heard["event"] == "browserControl" && heard["action"] == "resume" {
+                return;
+            }
+        }
+    })
+    .await;
     let held =
         chrome.own(json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Cart", "url": "https://shop.example/cart"})).await;
     assert_eq!(held["ok"], true, "{held}");
