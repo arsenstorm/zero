@@ -885,7 +885,10 @@ async fn claude_codes_plugins_are_installed_on_the_other_machine_by_claude_code(
     let home = b.home.to_string_lossy();
     assert!(calls().contains(&format!("{home}|plugin marketplace add me/tools")), "{}", calls());
     assert!(calls().contains(&format!("{home}|plugin install lint@tools --scope user --json")), "{}", calls());
-    assert!(!calls().contains("-y") && !calls().contains("--yes"), "the user confirms commands themselves: {}", calls());
+    // Its arguments, not the home's path before them (a test's temporary folder may be `zt-<pid>-y…`).
+    let calls_now = calls();
+    let mut args = calls_now.lines().filter_map(|line| line.split_once('|')).flat_map(|(_, args)| args.split_whitespace());
+    assert!(!args.any(|a| a == "-y" || a == "--yes"), "the user confirms commands themselves: {calls_now}");
     assert!(!calls().contains("mine@tools"), "a project's plugin stays the project's");
     assert!(!calls().contains("both@tools"), "B has it");
     assert!(!calls().contains("nowhere"), "a folder B doesn't have");
