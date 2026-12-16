@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { narrow } from "../lib/media";
 import type { Machine } from "../lib/network";
-import type { Sort } from "../lib/order";
+import { perMachine, type Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import {
   Dialog,
@@ -56,7 +56,7 @@ export function TasksMenu({
   setMachine,
   className,
 }: {
-  // This machine's leads shown: the ones paused or resumed.
+  // The leads shown, any machine's: the ones paused or resumed.
   rows: BoardRow[];
   sort: Sort;
   setSort: (sort: Sort) => void;
@@ -80,8 +80,13 @@ export function TasksMenu({
     .map((r) => r.session);
   const settled = Object.entries(left).filter(([, l]) => l.settled);
   const things = settled.reduce((n, [, l]) => n + l.things.length, 0);
+  // One call per machine: zerod forwards a list only when all of it is one machine's.
   const act = (op: string, sessions: string[]) => () =>
-    zero.call(op, { sessions }).catch((e) => setFailed(errorText(e)));
+    Promise.all(
+      perMachine(rows.filter((r) => sessions.includes(r.session))).map((list) =>
+        zero.call(op, { sessions: list })
+      )
+    ).catch((e) => setFailed(errorText(e)));
   const showLeft = useCallback(() => setShowing(true), []);
   const hideLeft = useCallback(() => setShowing(false), []);
   // One item: over the page, as the Mac's; a phone has no room for it, and opens the page.

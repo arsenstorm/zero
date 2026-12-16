@@ -8,6 +8,8 @@ import {
   holdOf,
   makeWay,
   onMachine,
+  pairable,
+  perMachine,
   taskOrder,
   type View,
   walked,
@@ -299,4 +301,33 @@ test("a drag lands past each lead whose middle it crossed, and those between mak
     0, -30, -30, 0,
   ]);
   expect([0, 1, 2, 3].map((i) => makeWay(i, 3, 1, 30))).toEqual([0, 30, 30, 0]);
+});
+
+test("a list of tasks goes to zerod one machine's at a time", () => {
+  expect(
+    perMachine([
+      { session: "a" },
+      { session: "b", device: "far" },
+      { session: "c", device: null },
+      { session: "d", device: "far" },
+      { session: "e", device: "other" },
+    ])
+  ).toEqual([["a", "c"], ["b", "d"], ["e"]]);
+  expect(perMachine([])).toEqual([]);
+});
+
+test("a task is introduced to one of its machine's or this one's, never to a third machine's", () => {
+  const listed = [
+    { session: "here" },
+    { session: "far1", device: "far" },
+    { session: "far2", device: "far" },
+    { session: "other", device: "other" },
+  ];
+  const introducible = (one: { session: string; device?: string }) =>
+    pairable(listed, one).map((r) => r.session);
+  expect(introducible({ session: "here" })).toEqual(["far1", "far2", "other"]);
+  expect(introducible({ session: "far1", device: "far" })).toEqual([
+    "here",
+    "far2",
+  ]);
 });

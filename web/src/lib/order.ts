@@ -115,6 +115,25 @@ export function heldAt<T extends { session: string }>(
 }
 // The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.
 let held: Held = null;
+interface OnMachine {
+  device?: string | null;
+  session: string;
+}
+/** Sessions by machine, as zerod forwards a list only when all of it is one machine's: in the order first met. */
+export function perMachine(rows: OnMachine[]): string[][] {
+  const groups = new Map<string, string[]>();
+  for (const { session, device } of rows) {
+    groups.set(device ?? "", [...(groups.get(device ?? "") ?? []), session]);
+  }
+  return [...groups.values()];
+}
+/** The tasks `row` can be introduced to: zerod pairs two of one machine, or one here with another machine's. */
+export const pairable = <T extends OnMachine>(rows: T[], row: OnMachine) =>
+  rows.filter(
+    (r) =>
+      r.session !== row.session &&
+      (!(row.device && r.device) || r.device === row.device)
+  );
 /** Whether a lead runs on the machine the list is narrowed to: "here" this one, else another's key; null, any. */
 export const onMachine = (row: BoardRow, machine: string | null) =>
   !machine || (machine === "here" ? !row.device : row.device === machine);

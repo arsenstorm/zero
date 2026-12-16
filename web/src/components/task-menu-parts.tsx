@@ -32,6 +32,7 @@ import {
   openTargets,
   targetsNow,
 } from "../lib/open-in";
+import { pairable } from "../lib/order";
 
 import {
   type BoardRow,
@@ -52,6 +53,7 @@ import { leftIcons } from "./left-running";
 import { NameDialog } from "./name-dialog";
 import { StateIcon } from "./state-icon";
 import type { Ask, Asking, Fail } from "./task-menu";
+import { useTheirProjects } from "./their-projects";
 import {
   Dialog,
   DialogClose,
@@ -111,6 +113,22 @@ const settable: BoardState[] = ["done", "waiting", "blocked"];
 // ponytail: the home read from the path's shape (/Users/x or /home/x); zerod checks it again on setCwd.
 const ownFolder = (cwd?: string) => !!cwd && USERS_HOME_ZERO.test(cwd);
 
+// Out of its own ~/Zero folder into a project of its machine: another machine's, as its zerod lists them (offered once
+// it lists some). Null when not offered; `list` undefined while this machine's are read.
+function useMoveTo(movable: boolean, device: string | null | undefined) {
+  const ours = useZero((s) => s.projects);
+  const theirs = useTheirProjects(movable ? (device ?? null) : null);
+  useEffect(() => {
+    if (movable && !(device || ours)) {
+      zero.projectFolders().catch(() => undefined);
+    }
+  }, [movable, device, ours]);
+  if (!movable || (device && !theirs?.length)) {
+    return null;
+  }
+  return { list: device ? (theirs ?? undefined) : ours };
+}
+
 // The items, mounted only while a menu is open: a sidebar of rows reads nothing until one is.
 export function TaskItems({
   id,
@@ -153,14 +171,10 @@ export function TaskItems({
   const others = rows.some((r) => r.session !== id);
   // Linked Macs it could move to, with its workers (zerod's moving.rs): a lead of this machine's.
   const macs = useLinkedMacs(!(worker || row?.device));
-  // Out of its own ~/Zero folder into a project of zerod's machine (a joined Mac's projects are its own).
-  const movable = !(worker || row?.device) && ownFolder(conversation?.cwd);
-  const projects = useZero((s) => s.projects);
-  useEffect(() => {
-    if (movable && !projects) {
-      zero.projectFolders().catch(() => undefined);
-    }
-  }, [movable, projects]);
+  const projects = useMoveTo(
+    !worker && ownFolder(conversation?.cwd),
+    row?.device
+  );
 
   // The branch its folder is on now, read as the menu opens (the Copy menu is a step further in): offered once zerod
   // names one, never for a folder off a repository or a zerod without the op.
@@ -362,12 +376,13 @@ export function TaskItems({
         </DropdownMenuSub>
       )}
       <LeadItems act={act} leads={leads} worker={worker} />
-      {movable ? (
+      {projects ? (
         <ProjectItems
-          cwd={conversation?.cwd}
+          // Made a project of this machine's: never another machine's folder.
+          cwd={row?.device ? undefined : conversation?.cwd}
           fail={fail}
           moveTo={moveTo}
-          projects={projects}
+          projects={projects.list}
         />
       ) : null}
       {macs.length > 0 && (
@@ -592,11 +607,15 @@ function ProjectItems({
         {(projects ?? []).map((p) => (
           <ProjectItem key={p.path} moveTo={moveTo} project={p} />
         ))}
-        {!!projects?.length && <DropdownMenuSeparator />}
-        <DropdownMenuItem onClick={makeProject}>
-          <Icon name="folder-plus" />
-          New project from this folder
-        </DropdownMenuItem>
+        {cwd === undefined ? null : (
+          <>
+            {!!projects?.length && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={makeProject}>
+              <Icon name="folder-plus" />
+              New project from this folder
+            </DropdownMenuItem>
+          </>
+        )}
       </SubMenu>
     </DropdownMenuSub>
   );
@@ -1296,7 +1315,9 @@ function PairDialog({
   onClose: () => void;
   pick: (other: string) => Promise<unknown>;
 }) {
-  const others = useZero((s) => s.rows).filter((r) => r.session !== id);
+  const rows = useZero((s) => s.rows);
+  const self = rows.find((r) => r.session === id);
+  const others = pairable(rows, self ?? { session: id });
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

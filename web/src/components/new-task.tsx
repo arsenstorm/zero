@@ -14,13 +14,14 @@ import { useBrowsersRead } from "../lib/on-browsers";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { AccountCard } from "./account-card";
 import { Composer } from "./composer";
-import { ProjectPick, useTheirProjects } from "./folders";
+import { ProjectPick } from "./folders";
 import { Logo } from "./logo";
 import { ModelSelector } from "./model-selector";
 import { NoAccount } from "./no-account";
 import { SavedForLater } from "./notice";
 import { PhoneBar } from "./phone-bar";
 import { PermissionsPick } from "./run-as";
+import { useTheirProjects } from "./their-projects";
 import { Icon, type IconName } from "./ui/icon";
 import { chip } from "./ui/look";
 import {
