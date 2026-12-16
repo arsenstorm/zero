@@ -544,6 +544,10 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
                 if d.kind == Kind::Mac && let Some(mac) = &d.mac {
                     row["mac"] = json!(mac)
                 }
+                // And its relay: with its key and id, a page paired here reaches it while this machine is away.
+                if d.kind == Kind::Mac && let Some(relay) = d.relay.as_ref().filter(|r| !r.is_empty()) {
+                    row["relay"] = json!(relay)
+                }
                 for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
                     row[field] = value.clone()
                 }

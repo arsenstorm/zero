@@ -526,7 +526,7 @@ async fn a_browser_over_the_relay_saves_and_deletes_an_mcp_server_as_on_the_mach
 /// Over the relay a browser lists the standalone's browsers and phones, but adds none and removes none but itself, until
 /// joining by approval lands (standalone::isolated::a_device_is_added_in_the_standalones_page_on_its_own_machine_only has the
 /// page on this machine). Never another Mac: not listed. A device is given its name, kind, level and state, nothing
-/// it told this Mac (a push token, a relay).
+/// it told this Mac (a push token; a relay, but for a linked Mac's, which a page reaches it by while this one is away).
 #[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_machines_page() {
@@ -566,11 +566,13 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
     // A Mac's row alone says its tunnel Mac id: the account's machines are matched to it (Settings › Machines).
     let mac_row = rows.iter().find(|r| r["kind"] == "mac").unwrap();
     assert_eq!(mac_row["mac"], "m-other", "{listed}");
+    // And its relay: with its key, a page paired here reaches it when this machine is away.
+    assert_eq!(mac_row["relay"], "wss://relay.example", "{listed}");
     for row in rows {
         let mut fields: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
         fields.sort();
         let allowed = ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "terminal", "via", "you"];
-        assert!(fields.iter().all(|f| allowed.contains(f) || (*f == "mac" && row["kind"] == "mac")), "{row}");
+        assert!(fields.iter().all(|f| allowed.contains(f) || (["mac", "relay"].contains(f) && row["kind"] == "mac")), "{row}");
         assert_eq!(row["level"], if row["kind"] == "browser" { "work" } else { "owner" }, "{row}");
     }
     let you: Vec<&Value> = rows.iter().filter(|r| r["you"] == true).collect();
