@@ -102,12 +102,13 @@ export function NewTask({ home }: { home?: boolean }) {
   const full = bare && !on;
   // Which browser its agent uses: zerod's list (read again when zerod says it changed, as Settings › Browsers does), offered once two or
   // more are connected and zerod takes a pick (its rows say `connected` since start has `browser`). Its value the
-  // default (`used`) until another is picked; only another is sent.
+  // default (`used`) until another is picked; only another is sent. `macs`: linked machines' browsers too, each as
+  // `id@short` (an older zerod ignores it).
   const [browsers, setBrowsers] = useState<
     { id: string; name: string; used: boolean; connected?: boolean }[]
   >([]);
   useBrowsersRead(() => {
-    zero.call("browsers").then(
+    zero.call("browsers", { macs: true }).then(
       (b) => setBrowsers(b as typeof browsers),
       () => undefined
     );
