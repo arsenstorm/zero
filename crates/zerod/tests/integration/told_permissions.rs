@@ -29,7 +29,7 @@ fn each_mode_says_what_the_agent_may_run_itself_and_where_the_rest_goes() {
     let auto = permissions_note(Permissions::Auto, false, LINUX);
     assert!(auto.contains("Auto") && auto.contains("judges unsafe") && !auto.contains("no sandbox"), "{auto}");
     let held = permissions_note(Permissions::Auto, true, true);
-    assert!(held.contains("judges unsafe") && held.contains("systemd --user") && held.contains("your lead"), "{held}");
+    assert!(held.contains("writes only where") && held.contains("systemd --user") && held.contains("your lead"), "{held}");
 
     for permissions in [Permissions::Auto, Permissions::Unrestricted, Permissions::Full] {
         for (sandboxed, linux) in [(false, false), (false, true), (true, false), (true, true)] {

@@ -317,10 +317,8 @@ async fn permissions_change_between_turns_and_the_next_turn_starts_the_agent_wit
     daemon.resume(&id).await.ok();
     assert!(started.lock().unwrap().last().unwrap().contains("--permission-mode bypassPermissions"), "{:?}", started.lock().unwrap());
     // And the agent is told the new mode: its appended prompt is made again as it starts.
-    let linux = cfg!(target_os = "linux");
     let last = started.lock().unwrap().last().unwrap().clone();
-    assert!(last.contains(&zerod::adapter::permissions_note(Permissions::Unrestricted, false, linux)), "{last}");
-    assert!(!last.contains(&zerod::adapter::permissions_note(Permissions::Auto, false, linux)), "{last}");
+    assert!(last.contains("permissions here are Unrestricted") && !last.contains("permissions here are Auto"), "{last}");
 
     // The same again is nothing; kept across a restart; and back.
     daemon.set_permissions(&id, Permissions::Unrestricted).await.unwrap();

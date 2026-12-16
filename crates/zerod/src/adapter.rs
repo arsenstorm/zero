@@ -227,6 +227,11 @@ pub fn permissions_note(permissions: Permissions, sandboxed: bool, linux: bool) 
              included (the user's services and session): `zero run` is only for what needs the user's own machine \
              or credentials."
         ),
+        // Under the profile an Auto Codex task asks nothing (codex::policy): only the sandbox is told.
+        (Permissions::Auto, true) => format!(
+            "Your permissions here are Auto, inside a sandbox that writes only where your work is and hides the user's \
+             session ({session}): a command that needs more goes to your lead, or to the user with `zero run`."
+        ),
         (_, true) => format!(
             "{mode}, inside a sandbox that hides the user's session ({session}): a command that needs it goes to your \
              lead, or to the user with `zero run`."
