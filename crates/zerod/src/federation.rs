@@ -99,6 +99,8 @@ pub const FORWARD: &[&str] = &[
     // The Move dialog's: the target machine's folders, and the folders the task's machine suggests it takes.
     "browseFolders",
     "moveFolders",
+    // Move itself, on a task there: made by the machine it runs on, to this one or a third (moving.rs).
+    "move",
     // A task's folder read (devices::FILES): there only if that Mac grants them to this one, which the standalone alone
     // does; Zero itself refuses them to every device. Its watch is this Mac's link's there, its changes heard here
     // (`watch_files`).
@@ -901,7 +903,14 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         // Wanted from now on (its items kept, its changes applied); the answer is stored as it's heard (`heard`).
         with(zerod, |macs| macs.get_mut(device).map(|m| m.wanted.insert(id.clone())));
     }
-    let mut answer = ask(zerod, device, request).await?;
+    // Move here: this machine by its key, as the task's machine knows it (the page has no key of its own to give).
+    if op == "move" && request.pointer("/args/to") == Some(&json!("here")) {
+        let own = zerod.integrations.tunnel.keys().and_then(|keys| keys.key()).ok_or("This machine's tunnel has no key")?;
+        request["args"]["to"] = json!(crate::images::base64(&own.public()));
+    }
+    // A move copies its folders before it answers (moving::op): as long as a local one may take.
+    let wait = if op == "move" { Duration::from_secs(60 * 60) } else { Duration::from_secs(30) };
+    let mut answer = ask_within(zerod, device, request, wait).await?;
     // A task moved away from there: where it went, as that Mac says it.
     if answer.get("movedTo").is_some() {
         return Ok(answer);
@@ -913,6 +922,12 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         suffix_conversation(zerod, &mut answer, device, &key);
     } else if op == "workers" {
         answer.as_array_mut().into_iter().flatten().for_each(|worker| suffix_conversation(zerod, worker, device, &key));
+    } else if op == "move" {
+        // Where it went: this machine's own task, or that of the machine it went to.
+        let to = short_of(&crate::images::unbase64(answer["device"].as_str().unwrap_or("")).unwrap_or_default());
+        if to != own_short(zerod) {
+            suffix(&mut answer["session"], &to);
+        }
     } else if answer.get("session").is_some() {
         suffix(&mut answer["session"], device);
     }

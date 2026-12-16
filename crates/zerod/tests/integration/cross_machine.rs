@@ -726,6 +726,23 @@ async fn a_lead_closes_its_worker_on_another_machine_by_its_id_or_name() {
     until(|| b.zerod.daemon.get(&second).is_none()).await;
 }
 
+/// An agent's move of a task on another machine, named by its machine: refused there, as a move carries the task's
+/// folders and MCP values and is the user's (a task asking makes a card for them).
+#[tokio::test]
+async fn an_agent_moves_no_task_of_another_machine() {
+    let (a, b, _links) = within(linked_pair("cross-agent-move")).await;
+    let agent = within(named(&a, "Agent")).await;
+    let kept = within(named(&b, "Kept")).await;
+    let (socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = agent.clone();
+    let asked = json!({"op": "move", "device": b.device(), "args": {"task": kept, "to": "here"}});
+    let refused = within(call(&socket, asked)).await.expect_err("refused");
+    // B's word in the standalone, where a linked Mac's page moves its tasks; Zero's grants otherwise.
+    assert!(refused.contains("is the user's") || refused.contains("isn't open to this device"), "{refused}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(b.zerod.daemon.get(&kept).is_some(), "still on B");
+}
+
 /// A lead's pause, unpause or archive with no worker on another machine changes nothing there (no ids would be every
 /// task), nor echoes back.
 #[tokio::test]

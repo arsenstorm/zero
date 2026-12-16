@@ -380,6 +380,9 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
             && crate::own::isolated()
             && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op) || FILES.contains(&op)))
         || (kind == Kind::Mac && beyond_work && crate::own::isolated() && FILES.contains(&op) && crate::federation::FORWARD.contains(&op))
+        // Move on a task of its, from that Mac's page as a browser at Work makes it here (OWN_OPS): never an agent's
+        // (sessions.rs), as it carries the task's folders and MCP values.
+        || (kind == Kind::Mac && beyond_work && crate::own::isolated() && op == "move")
 }
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),

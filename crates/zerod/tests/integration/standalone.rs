@@ -4280,6 +4280,9 @@ pub(crate) mod isolated {
                 said => assert!(answer["error"].as_str().is_some_and(|e| e.contains(said)), "{op} on B: {answer}"),
             }
         }
+        // Move, made by B (whatever it says of its task now), never refused as beyond a linked Mac's level.
+        let moved = page_a.call("move", json!({"session": theirs, "args": {"to": "nosuch"}})).await;
+        assert!(moved["error"].as_str().is_some_and(|e| !e.contains("isn't open") && !e.contains("isn't made on")), "move on B: {moved}");
         // The details' live list of changed files: watched on B, each change heard on A's page by its suffixed id.
         let repo = crate::common::temp_dir("web-mac-b-repo");
         std::process::Command::new("git").args(["init", "-q"]).current_dir(&repo).status().unwrap();

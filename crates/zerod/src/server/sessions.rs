@@ -18,6 +18,9 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
         }
         // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
         "move" => {
+            if request.agent_asked == Some(true) {
+                return Err("A move from another machine is the user's: ask them there (zero ask)".into());
+            }
             let args = request.args.clone().unwrap_or_default();
             let task = args["task"].as_str().map(String::from).map_or_else(|| request.session(), Ok)?;
             match request.task {

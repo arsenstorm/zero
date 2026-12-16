@@ -634,3 +634,69 @@ async fn a_task_with_no_sign_in_starts_as_an_account_of_this_machine() {
     crate::common::until(&session, |c| c.signin.is_some()).await;
     assert_eq!(b.zerod.daemon.get(there).unwrap().signin.as_deref(), Some(account.id.as_str()));
 }
+
+/// Move on a task of another machine, from this one's page: made there, to this machine ("here", as the page has no
+/// key of this machine's), and the answer names the task as this machine has it now, so the page opens it here. The
+/// standalone's alone, as a page's move is (OWN_OPS): Zero itself makes it for its own app only.
+#[tokio::test]
+async fn a_task_on_another_machine_moves_here_from_this_ones_page() {
+    let (a, b, _link) = trusted_pair("move-here").await;
+    let _back = plug(&b, &a);
+    linked(&b, &a).await;
+    let project = b.home.join("work/defense");
+    repo(&project);
+    let id = task_in(&b, &project).await;
+    let theirs = format!("{id}@{}", b.short());
+    let landing = a.home.join("landing");
+
+    let asked = call(&a.socket, moving(&theirs, "here", &landing)).await;
+    if !zerod::own::isolated() {
+        assert!(asked.unwrap_err().contains("isn't open to this device"));
+        assert!(b.zerod.daemon.get(&id).is_some(), "still on B");
+        return;
+    }
+    let moved = asked.expect("moved from A");
+
+    let here = moved["session"].as_str().expect("its id here");
+    assert!(!here.contains('@'), "a task of this machine: {moved}");
+    let there = a.zerod.daemon.get(here).expect("A has it");
+    assert_eq!(there.cwd, landing.join("defense").to_str().unwrap());
+    assert!(b.zerod.daemon.get(&id).is_none(), "put away on B");
+}
+
+/// The same to a third machine: the answer names the task as that machine has it, by its suffixed id.
+#[tokio::test]
+async fn a_task_on_another_machine_moves_on_to_a_third_from_this_ones_page() {
+    if !zerod::own::isolated() {
+        return;
+    }
+    let (a, b, c) = (mac("move-third-a").await, mac("move-third-b").await, mac("move-third-c").await);
+    let mut links = vec![];
+    for (here, there) in [(&a, &b), (&b, &c)] {
+        pair(here, there);
+        for (one, other) in [(here, there), (there, here)] {
+            one.zerod
+                .integrations
+                .change_device(&other.device(), |d| {
+                    d.mac = Some("plugged".into());
+                    Ok(())
+                })
+                .unwrap();
+        }
+    }
+    for (here, there) in [(&a, &b), (&b, &c), (&c, &b)] {
+        links.push(plug(here, there));
+        linked(here, there).await;
+    }
+    let project = b.home.join("work/defense");
+    repo(&project);
+    let id = task_in(&b, &project).await;
+    let landing = c.home.join("landing");
+
+    let moved = call(&a.socket, moving(&format!("{id}@{}", b.short()), &c.device(), &landing)).await.expect("moved from A");
+
+    let (there, at) = moved["session"].as_str().and_then(|s| s.split_once('@')).expect("its id on C");
+    assert_eq!(at, c.short(), "{moved}");
+    assert!(c.zerod.daemon.get(there).is_some(), "C has it");
+    assert!(b.zerod.daemon.get(&id).is_none(), "put away on B");
+}
