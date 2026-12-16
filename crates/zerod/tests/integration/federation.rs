@@ -1088,3 +1088,17 @@ async fn bs_task_is_brought_back_from_its_terminal_from_a() {
     let said = format!("{answer:?}");
     assert!(!said.contains("isn't made on another") && !said.contains("Only on the Mac"), "{said}");
 }
+
+/// Saved for later from A, it's on Later (shared), and Resume there brings it back on B, its item done.
+#[tokio::test]
+async fn bs_task_saved_for_later_on_a_comes_back_from_as_later() {
+    let (a, b, _plug, id, theirs) = steered("federation-later").await;
+    let item = call(&a.socket, json!({"op": "saveForLater", "session": theirs})).await.unwrap();
+    let item = item["id"].as_str().unwrap().to_string();
+    assert!(b.zerod.daemon.is_saved(&id), "saved on B");
+    // On A's Later as on B's (shared.rs), here made so at once.
+    a.zerod.later.adopt(&item, b.zerod.later.shared_form(&item).as_ref());
+    let back = call(&a.socket, json!({"op": "resumeLater", "args": {"item": item}})).await.unwrap();
+    assert_eq!(back["session"], theirs, "{back}");
+    assert!(!b.zerod.daemon.is_saved(&id) && !b.zerod.daemon.is_paused(&id), "back on B");
+}

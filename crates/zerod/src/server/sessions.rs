@@ -91,6 +91,13 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             let args = request.args.clone().unwrap_or(json!({}));
             let item = zerod.later.view(args["item"].as_str().ok_or("Which item?")?, None)?;
             let session = item.resume.ok_or("That item isn't a task saved for later")?;
+            // Later is every machine's (shared.rs): a task of another machine's is brought back there, item and all.
+            if daemon.get(&session).is_none()
+                && let Some(device) = crate::federation::holding(zerod, &session)
+            {
+                let there = json!({"op": "resumeLater", "args": {"item": item.id}});
+                return crate::federation::forward(zerod, &device, there, crate::devices::Level::Work).await;
+            }
             daemon.bring_back(&session).await;
             zerod.later.edit(&item.id, crate::later::Edit { done: Some(true), ..Default::default() })?;
             crate::shared::later_written(zerod, &item.id);

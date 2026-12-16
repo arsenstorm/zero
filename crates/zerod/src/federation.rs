@@ -932,6 +932,11 @@ fn offline(zerod: &Zerod, mirror: &Mirror, conversation: &mut Value) {
     }
 }
 
+/// The linked machine whose task `id` is (its own id, as that machine knows it).
+pub fn holding(zerod: &Zerod, id: &str) -> Option<String> {
+    with(zerod, |macs| macs.iter().find(|(_, mirror)| mirror.sessions.contains_key(id)).map(|(device, _)| device.clone()))
+}
+
 /// Every mirror's sessions as summaries, for `list`.
 pub fn list(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
