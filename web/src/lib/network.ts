@@ -336,6 +336,18 @@ function offline(d: Device, now: number) {
     : "Offline";
 }
 
+/**
+ * Where Move to machine may take a task: this zerod's linked Macs; for another machine's task (`device`), this machine
+ * (zerod's `to: "here"`) and every linked one but its own.
+ */
+export const moveTargets = (list: StartOn[], device?: string | null) =>
+  device
+    ? [
+        { key: "here", name: "This machine", off: null },
+        ...list.filter((m) => m.key !== device),
+      ]
+    : list;
+
 /** The machine kept from the last New task, while it is listed and on; else none (this machine). */
 export const keptMachine = (kept: string | null, list: StartOn[]) =>
   list.find((m) => m.key === kept && !m.off)?.key ?? null;

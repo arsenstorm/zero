@@ -2,10 +2,12 @@ import type { IconName } from "../components/ui/icon";
 import { zero } from "./zero";
 
 // "Open in": the apps on zerod's machine a task's folder opens in (zerod's openTargets and openIn, c2a09bef), as the
-// Mac's menu (OpenIn.swift). zerod lists them in the Mac's order; the page keeps which one was used last.
+// Mac's menu (OpenIn.swift). zerod lists them in the Mac's order; the page keeps which one was used last. Another
+// machine's task opens here over SSH (5810e198), with "copy": its `command` to the clipboard, no op.
 export interface OpenTarget {
+  command?: string;
   id: string;
-  kind: "finder" | "editor" | "xcode" | "terminal";
+  kind: "finder" | "editor" | "xcode" | "terminal" | "copy";
   name: string;
 }
 
@@ -14,21 +16,26 @@ export const openIcon: Record<OpenTarget["kind"], IconName> = {
   editor: "code",
   xcode: "code",
   terminal: "terminal",
+  copy: "copy",
 };
 
-/** The Mac's order: the one used last first, else the first editor; the rest as zerod lists them. */
+/** The Mac's order: the one used last first, else the first editor; the rest as zerod lists them; a copy always last. */
 export function openOrder(
-  targets: OpenTarget[],
+  all: OpenTarget[],
   last: string | null
 ): OpenTarget[] {
+  const targets = all.filter((t) => t.kind !== "copy");
+  const copies = all.filter((t) => t.kind === "copy");
   const used = targets.findIndex((t) => t.id === last);
   const at =
     used >= 0
       ? used
       : targets.findIndex((t) => t.kind === "editor" || t.kind === "xcode");
-  return at > 0
-    ? [targets[at], ...targets.slice(0, at), ...targets.slice(at + 1)]
-    : targets;
+  const ordered =
+    at > 0
+      ? [targets[at], ...targets.slice(0, at), ...targets.slice(at + 1)]
+      : targets;
+  return [...ordered, ...copies];
 }
 
 const lastKey = "zero.openIn";
@@ -44,16 +51,19 @@ export function openIn(session: string, target: OpenTarget) {
 // row that comes or goes after. A zerod without the op, one that refuses, or nothing to open in: none, and nothing said.
 // ponytail: read once per task and page; an editor installed since shows after a reload (the Mac's: after a restart).
 const read = new Map<string, Promise<OpenTarget[]>>();
-// Each task's targets once zerod answered, and the last list any task had (a machine's apps are much the same for
-// every folder): a menu draws at once from these, never waiting on the answer.
+// Each task's targets once zerod answered, and the last list any task of each machine had (a machine's apps are much
+// the same for every folder; another machine's are its SSH ones): a menu draws at once from these, never waiting.
 const known = new Map<string, OpenTarget[]>();
-let lastKnown: OpenTarget[] = [];
-/** The task's targets as known now: its own once read, else the last list read for any task. */
-export const targetsNow = (session: string) => known.get(session) ?? lastKnown;
+const lastKnown = new Map<string, OpenTarget[]>();
+/** The task's targets as known now: its own once read, else the last list read for a task of its machine. */
+export const targetsNow = (session: string, machine?: string | null) =>
+  known.get(session) ?? lastKnown.get(machine ?? "") ?? [];
 export const none: Promise<OpenTarget[]> = Promise.resolve([]);
+// Another machine's task waits longer: its first answer reads that machine's address over the link.
 export function openTargets(
   session: string,
-  wait = 300
+  wait = 300,
+  machine?: string | null
 ): Promise<OpenTarget[]> {
   const kept = read.get(session);
   if (kept) {
@@ -74,7 +84,7 @@ export function openTargets(
       const targets = Array.isArray(list) ? (list as OpenTarget[]) : [];
       known.set(session, targets);
       if (targets.length) {
-        lastKnown = targets;
+        lastKnown.set(machine ?? "", targets);
       }
       return targets;
     },

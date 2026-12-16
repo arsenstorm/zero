@@ -65,3 +65,36 @@ test("a menu draws at once: a task's own targets once read, else the last list a
     zero.call = was;
   }
 });
+
+const ssh: OpenTarget = {
+  id: "copy",
+  name: "Copy SSH command",
+  kind: "copy",
+  command: "ssh -t -- me@box 'cd /p && exec \"$SHELL\" -l'",
+};
+
+test("Copy SSH command is always last, never first as the one used last", () => {
+  expect(names(openOrder([ssh, finder, zed], null))).toBe(
+    "Zed,Finder,Copy SSH command"
+  );
+  expect(names(openOrder([finder, ssh, zed], "copy"))).toBe(
+    "Zed,Finder,Copy SSH command"
+  );
+});
+
+test("another machine's tasks fall back on that machine's last list, not this one's", async () => {
+  const was = zero.call;
+  zero.call = ((_op: string, f: { session?: string } = {}) =>
+    Promise.resolve(
+      f.session?.endsWith("@b") ? [ssh] : [finder]
+    )) as typeof zero.call;
+  try {
+    await openTargets("here-one");
+    await openTargets("t@b", 300, "b");
+    expect(names(targetsNow("here-two"))).toBe("Finder");
+    expect(names(targetsNow("u@b", "b"))).toBe("Copy SSH command");
+    expect(targetsNow("v@c", "c")).toEqual([]);
+  } finally {
+    zero.call = was;
+  }
+});

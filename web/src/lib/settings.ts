@@ -316,6 +316,8 @@ export interface Device {
   // A Mac's tunnel id, as the Zero account names its machines (Machine.mac).
   mac?: string | null;
   name: string;
+  // A Mac's SSH host set here (deviceSsh), over the one it says: how its tasks open here over SSH.
+  ssh?: string | null;
   state: "online" | "offline";
   // A browser that may open a terminal on this Mac, with its passkey (lib/terminal.ts).
   terminal?: boolean;

@@ -12,6 +12,7 @@ import {
   macNames,
   mirrored,
   movedId,
+  moveTargets,
   notLinked,
   notSeenLately,
   startMachines,
@@ -370,4 +371,14 @@ test("a moved task's id now: another Mac's by its key, or back here by its own",
   expect(movedId(tasks, { session: "n1", device: "keyC" })).toBe("n1@cd");
   expect(movedId(tasks, { session: "home", device: "here" })).toBe("home");
   expect(movedId(tasks, { session: "n2", device: "keyA" })).toBeUndefined();
+});
+
+test("another machine's task moves here or to a third machine, never to its own", () => {
+  const list = [
+    { key: "a1", name: "Mac mini", off: null },
+    { key: "e5", name: "Studio", off: "Offline" },
+  ];
+  expect(moveTargets(list)).toEqual(list);
+  expect(moveTargets(list, "a1").map((m) => m.key)).toEqual(["here", "e5"]);
+  expect(moveTargets(list, "a1")[0].name).toBe("This machine");
 });

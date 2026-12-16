@@ -3516,6 +3516,7 @@ const integrations: Integrations = {
 // Settings › Devices: the browsers and phones paired (each browser paired here, and two seeded), as devices.rs lists
 // them; never a Mac. `relayed`: whether this zerod is on a relay, so pairBrowser gives a link (the checks switch it).
 let relayed = true;
+const SSH_HOST = /^(?:[\w.-]+@)?[\w][\w.-]*$/u;
 const seededDevices = [
   {
     key: "phone-1",
@@ -4277,6 +4278,20 @@ export const ops: Record<
     } else {
       throw new Error("No device with that key");
     }
+    everyone({ event: "devices" });
+    return null;
+  },
+  // As zerod's (5810e198): a Mac's SSH host kept here, `user@host` or `host`, never an option; empty clears it.
+  deviceSsh: (_ws, r) => {
+    const name = String(r.name ?? "").trim();
+    if (name && !SSH_HOST.test(name)) {
+      throw new Error(`${name} isn't a host to reach over SSH`);
+    }
+    const seeded = seededDevices.find((d) => d.key === String(r.key ?? ""));
+    if (!seeded) {
+      throw new Error("No device with that key");
+    }
+    Object.assign(seeded, { ssh: name || null });
     everyone({ event: "devices" });
     return null;
   },

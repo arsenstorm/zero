@@ -698,12 +698,17 @@ export function InlineName({
   save,
   done,
   max = 64,
+  placeholder,
+  clears = false,
 }: {
   value: string;
   label: string;
   save: (name: string) => void;
   done: () => void;
   max?: number;
+  placeholder?: string;
+  // An empty field saves too (it clears the value).
+  clears?: boolean;
 }) {
   const [name, setName] = useState(value);
   const input = useRef<HTMLInputElement | null>(null);
@@ -719,12 +724,12 @@ export function InlineName({
         return;
       }
       ended.current = true;
-      if (keep && name.trim() && name.trim() !== value) {
+      if (keep && (clears || name.trim()) && name.trim() !== value) {
         save(name.trim());
       }
       done();
     },
-    [name, value, save, done]
+    [name, value, save, done, clears]
   );
   const blur = useCallback(() => finish(true), [finish]);
   const type = useCallback(
@@ -752,6 +757,7 @@ export function InlineName({
       onBlur={blur}
       onChange={type}
       onKeyDown={key}
+      placeholder={placeholder}
       ref={input}
       value={name}
     />

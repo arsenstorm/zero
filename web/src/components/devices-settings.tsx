@@ -218,7 +218,8 @@ function Members({ machines }: { machines: boolean }) {
   const [knew, setKnew] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
-  const [renaming, setRenaming] = useState<Device | null>(null);
+  // A name or a Mac's SSH host, edited in its row.
+  const [renaming, setRenaming] = useState<Editing | null>(null);
   // Those not seen for 30 days: one row, opened to list them, and one Remove all (asked once).
   const [oldOpen, setOldOpen] = useState(false);
   const [removingOld, setRemovingOld] = useState<Device[] | null>(null);
@@ -243,9 +244,19 @@ function Members({ machines }: { machines: boolean }) {
     return setAdding(true);
   }, []);
   const stopRenaming = useCallback(() => setRenaming(null), []);
-  const saveName = useCallback((d: Device, name: string) => {
-    outcome(zero.renameDevice(d.key, name), "rename it", setError);
+  const saveName = useCallback((d: Device, name: string, what: Edit) => {
+    outcome(
+      what === "ssh"
+        ? zero.deviceSsh(d.key, name)
+        : zero.renameDevice(d.key, name),
+      what === "ssh" ? "keep its SSH host" : "rename it",
+      setError
+    );
   }, []);
+  const rename = useCallback(
+    (device: Device, what: Edit) => setRenaming({ device, what }),
+    []
+  );
   const add = useCallback(() => setAdding(true), []);
   const toggleOld = useCallback(() => setOldOpen((open) => !open), []);
   const removeOld = useCallback(() => setRemovingOld(old), [old]);
@@ -293,8 +304,12 @@ function Members({ machines }: { machines: boolean }) {
       done={stopRenaming}
       key={row.id}
       remove={setRemoving}
-      rename={setRenaming}
-      renaming={renaming?.key === row.device?.key && !!row.device}
+      rename={rename}
+      renaming={
+        row.device && renaming?.device.key === row.device.key
+          ? renaming.what
+          : null
+      }
       row={row}
       save={saveName}
     />
@@ -447,16 +462,16 @@ function DeviceLine({
 }: {
   row: DeviceRow;
   check: (pairing: MacPairing) => void;
-  renaming: boolean;
-  rename: (d: Device) => void;
-  save: (d: Device, name: string) => void;
+  renaming: Edit | null;
+  rename: (d: Device, what: Edit) => void;
+  save: (d: Device, name: string, what: Edit) => void;
   done: () => void;
   remove: (d: Device) => void;
 }) {
   const { device, pairing } = row;
   const saveIt = useCallback(
-    (name: string) => device && save(device, name),
-    [save, device]
+    (name: string) => device && renaming && save(device, name, renaming),
+    [save, device, renaming]
   );
   const checkIt = useCallback(
     () => pairing && check(pairing),
@@ -472,7 +487,7 @@ function DeviceLine({
         name={kindIcons[row.kind]}
       />
       <div className={rowText}>
-        {renaming && device ? (
+        {renaming === "name" && device ? (
           <InlineName
             done={done}
             label={device.you ? "This browser's name" : `${row.name}'s name`}
@@ -484,9 +499,21 @@ function DeviceLine({
             {row.name}
           </span>
         )}
-        <span className="text-muted truncate text-[13px] md:text-xs">
-          {row.detail ?? (row.device ? detail(row.device) : "")}
-        </span>
+        {renaming === "ssh" && device ? (
+          <InlineName
+            clears
+            done={done}
+            label={`${row.name}'s SSH host`}
+            max={255}
+            placeholder="user@host, as that machine says"
+            save={saveIt}
+            value={device.ssh ?? ""}
+          />
+        ) : (
+          <span className="text-muted truncate text-[13px] md:text-xs">
+            {row.detail ?? (row.device ? detail(row.device) : "")}
+          </span>
+        )}
       </div>
       {pairing ? (
         <button className={control} onClick={checkIt} type="button">
@@ -521,14 +548,21 @@ function DeviceItems({
   remove,
 }: {
   d: Device;
-  rename: (d: Device) => void;
+  rename: (d: Device, what: Edit) => void;
   remove: (d: Device) => void;
 }) {
-  const renameIt = useCallback(() => rename(d), [rename, d]);
+  const renameIt = useCallback(() => rename(d, "name"), [rename, d]);
+  // A Mac's SSH host: set here, it wins over the one that Mac says (its tasks' Open in and terminal over SSH).
+  const sshIt = useCallback(() => rename(d, "ssh"), [rename, d]);
   const removeIt = useCallback(() => remove(d), [remove, d]);
   return (
     <>
-      {d.kind !== "mac" && (
+      {d.kind === "mac" ? (
+        <DropdownMenuItem onClick={sshIt}>
+          <Icon name="terminal" />
+          SSH host…
+        </DropdownMenuItem>
+      ) : (
         <DropdownMenuItem onClick={renameIt}>
           <Icon name="pen" />
           Rename
@@ -542,8 +576,20 @@ function DeviceItems({
   );
 }
 
-// What a row says under its name: this browser, or whether it's connected now (and when it last was).
+type Edit = "name" | "ssh";
+interface Editing {
+  device: Device;
+  what: Edit;
+}
+
+// What a row says under its name: this browser, or whether it's connected now (and when it last was); a Mac's SSH
+// host when one is set here.
 function detail(d: Device) {
+  const said = connection(d);
+  return d.ssh ? `${said} · SSH ${d.ssh}` : said;
+}
+
+function connection(d: Device) {
   if (d.you) {
     return "This browser";
   }

@@ -19,6 +19,7 @@ import {
   type Mirrored,
   machineName,
   machines,
+  moveTargets,
   openMoved,
   startMachines,
   useMacNames,
@@ -75,22 +76,28 @@ import { button, primary, textAction } from "./ui/look";
 import { WorkspaceGlyph } from "./workspace-mark";
 
 // "Open in" drawn at once from what's known (lib/open-in.ts targetsNow), the task's own list taking its place when
-// zerod answers: the menu never waits on it. None for another Mac's task.
-function useTargets(id: string, elsewhere: boolean) {
+// zerod answers: the menu never waits on it. Another machine's task opens here over SSH: its first answer takes up to
+// 3 s, said pending meanwhile (`asking`).
+function useTargets(id: string, machine?: string | null) {
   const [targets, setTargets] = useState<OpenTarget[]>(() =>
-    elsewhere ? [] : targetsNow(id)
+    targetsNow(id, machine)
   );
+  const [asking, setAsking] = useState(!!machine && targets.length === 0);
   useEffect(() => {
-    if (elsewhere) {
-      return;
-    }
     let live = true;
-    openTargets(id).then((list) => live && list.length && setTargets(list));
+    openTargets(id, machine ? 3000 : 300, machine).then((list) => {
+      if (live) {
+        setAsking(false);
+        if (list.length) {
+          setTargets(list);
+        }
+      }
+    });
     return () => {
       live = false;
     };
-  }, [id, elsewhere]);
-  return targets;
+  }, [id, machine]);
+  return { targets, asking };
 }
 
 const USERS_HOME_ZERO = /^\/(?<home>Users|home)\/[^/]+\/Zero\/[^/]+$/u;
@@ -169,8 +176,8 @@ export function TaskItems({
           (r.workspace ?? "zero") === (row?.workspace ?? "zero")
       );
   const others = rows.some((r) => r.session !== id);
-  // Linked Macs it could move to, with its workers (zerod's moving.rs): a lead of this machine's.
-  const macs = useLinkedMacs(!(worker || row?.device));
+  // Machines it could move to, with its workers (zerod's moving.rs): a lead's; another machine's lead also here.
+  const macs = useLinkedMacs(!worker, row?.device);
   const projects = useMoveTo(
     !worker && ownFolder(conversation?.cwd),
     row?.device
@@ -183,11 +190,12 @@ export function TaskItems({
     zero.branchNow(id).then(setBranch);
   }, [id]);
 
-  // "Open in": the apps on zerod's machine its folder opens in, never for another Mac's task (as Continue in Terminal).
-  // A window opens there: through the relay, it says so. Read before the items draw (lib/open-in.ts).
+  // "Open in": the apps on zerod's machine its folder opens in; another machine's task's over SSH (as Continue in
+  // Terminal). A window opens there: through the relay, it says so. Read before the items draw (lib/open-in.ts).
   const away = useZero((s) => s.relayed) ?? false;
 
-  const places = openOrder(useTargets(id, !!row?.device), lastOpenIn());
+  const open = useTargets(id, row?.device);
+  const places = openOrder(open.targets, lastOpenIn());
   const path = conversation?.cwd ?? own?.cwd;
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
@@ -464,6 +472,7 @@ export function TaskItems({
       </DropdownMenuSub>
       <ShareItem text={title} url={link} />
       <OpenInItems
+        asking={open.asking}
         away={away}
         fail={fail}
         id={id}
@@ -688,7 +697,9 @@ function OpenInItems({
   path,
   fail,
   away,
+  asking,
 }: {
+  asking: boolean;
   away: boolean;
   id: string;
   places: OpenTarget[];
@@ -697,7 +708,12 @@ function OpenInItems({
 }) {
   const copyPath = useCallback(() => path && copy(path), [path]);
   if (places.length === 0) {
-    return null;
+    return asking ? (
+      <DropdownMenuItem disabled>
+        <Icon name="folder" />
+        Open in…
+      </DropdownMenuItem>
+    ) : null;
   }
   return (
     <DropdownMenuSub>
@@ -729,11 +745,14 @@ function OpenInItem({
   target: OpenTarget;
   fail: Fail;
 }) {
+  // Copy SSH command: its command to the clipboard, no op.
   const open = useCallback(
     () =>
-      openIn(id, t).catch((e) =>
-        fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
-      ),
+      t.kind === "copy"
+        ? copy(t.command ?? "")
+        : openIn(id, t).catch((e) =>
+            fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
+          ),
     [id, t, fail]
   );
   return (
@@ -1013,6 +1032,7 @@ export function TaskDialogs({
             ""
           }
           finalFocus={back}
+          from={zero.state.rows.find((r) => r.session === id)?.device}
           id={id}
           name={name}
           onClose={closeAsk}
@@ -1057,29 +1077,33 @@ function MachineItem({
   );
 }
 
-// The linked Macs a task may move to: this zerod's, by name; one offline says since when (read once, if not yet).
-function useLinkedMacs(wanted: boolean) {
+// The machines a task may move to (lib/network.ts moveTargets), by name; one offline says since when (read once, if not
+// yet).
+function useLinkedMacs(wanted: boolean, device?: string | null) {
   const devices = useZero((s) => s.devices);
   useEffect(() => {
     if (wanted && !zero.state.devices) {
       zero.loadDevices().catch(() => undefined);
     }
   }, [wanted]);
-  return wanted ? startMachines(devices ?? []) : [];
+  return wanted ? moveTargets(startMachines(devices ?? []), device) : [];
 }
 
 // A task and its workers to another Mac, nothing typed: the folders that go, ticked (zerod's suggestion: the
 // repositories it worked in, with their sizes; else its own folder), more added by browsing this machine, and where
 // they land, browsed on that one (else the same place under its home folder). zerod's refusals are shown as they come.
+// Another machine's task (`from`): its folders are browsed there, and "here" is this machine.
 function MoveToMachine({
   id,
   name,
   cwd,
   to,
+  from,
   workers,
   finalFocus,
   onClose,
 }: {
+  from?: string | null;
   id: string;
   name: string;
   cwd: string;
@@ -1125,6 +1149,8 @@ function MoveToMachine({
     []
   );
   const ticked = (folders ?? []).filter((f) => f.on).map((f) => f.path);
+  // This machine: zerod's "here", browsed and opened as this machine's.
+  const onto = to.key === "here" ? undefined : to.key;
   const go = useCallback(async () => {
     setBusy(true);
     setError(null);
@@ -1136,7 +1162,7 @@ function MoveToMachine({
       })) as { session?: string } | null;
       onClose();
       if (open && moved?.session) {
-        openMoved({ session: moved.session, device: to.key }, (there) =>
+        openMoved({ session: moved.session, device: onto ?? null }, (there) =>
           router.navigate({ to: "/t/$id", params: { id: there } })
         );
       }
@@ -1144,7 +1170,7 @@ function MoveToMachine({
       setError(errorText(e));
       setBusy(false);
     }
-  }, [router, id, ticked, path, to.key, onClose]);
+  }, [router, id, ticked, path, to.key, onto, onClose]);
   const openChange = useCallback(
     (open: boolean) => !(open || busy) && onClose(),
     [busy, onClose]
@@ -1237,7 +1263,7 @@ function MoveToMachine({
               ? `The folders land in it on ${to.name}.`
               : "It's copied over with the others."
           }
-          device={browsing === "path" ? to.key : undefined}
+          device={browsing === "path" ? onto : (from ?? undefined)}
           finalFocus={back}
           onOpenChange={browse}
           open={!!browsing}

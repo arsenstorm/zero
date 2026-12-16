@@ -1163,6 +1163,11 @@ const guessed: Record<string, Guesser<never>> = {
       d.key === f.key ? { ...d, name: f.name } : d
     ),
   }),
+  deviceSsh: (f: { key: string; name: string }) => (state) => ({
+    devices: state.devices?.map((d) =>
+      d.key === f.key ? { ...d, ssh: f.name || null } : d
+    ),
+  }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f: PadCall) => {
     if (f.tool === "create") {
@@ -3897,6 +3902,9 @@ class Zero {
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) =>
     this.call("renameDevice", { key, name });
+  // A Mac's SSH host for its tasks opened here; empty clears it.
+  deviceSsh = (key: string, name: string) =>
+    this.call("deviceSsh", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
   // A link for Chrome's Zero extension, made only on the page on zerod's own machine: it finds zerod at
   // this page's port (`local`), on loopback.
