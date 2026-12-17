@@ -316,7 +316,11 @@ export interface LinearState {
   type: string;
 }
 export interface LinearWrite {
+  // What zerod names beyond a comment and a move (absent: those): a field change, a reply, a comment edit, a link.
+  action?: "update" | "reply" | "edit" | "link" | null;
   comment?: string | null;
+  // Each field it changes, in words, its ids named by zerod: null for none.
+  fields?: { name: string; from: string | null; to: string | null }[] | null;
   issue: { id: string; title: string; url: string };
   state?: { from: LinearState; to: LinearState } | null;
 }

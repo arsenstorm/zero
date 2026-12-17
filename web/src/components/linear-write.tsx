@@ -140,7 +140,51 @@ export function LinearChange({ write }: { write: LinearWrite }) {
           <StatePill state={state.to} />
         </p>
       ) : null}
+      {write.fields?.length ? <Fields fields={write.fields} /> : null}
       {comment ? <Comment text={comment} /> : null}
+    </>
+  );
+}
+
+type Field = NonNullable<LinearWrite["fields"]>[number];
+const long = (text: string | null) =>
+  !!text && (text.includes("\n") || text.length > 120);
+
+// What a change sets, as zerod names it: short fields as rows, from → to (to alone for a new one); long text, as a
+// description, in a well as it will show.
+function Fields({ fields }: { fields: Field[] }) {
+  const rows = fields.filter((f) => !(long(f.to) || long(f.from)));
+  return (
+    <>
+      {rows.length ? (
+        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[13px]">
+          {rows.map((f) => (
+            <div className="contents" key={f.name}>
+              <dt className="text-muted">{f.name}</dt>
+              <dd className="wrap-anywhere">
+                {f.from === null || long(f.from) ? null : (
+                  <>
+                    <span className="text-muted">{f.from}</span>
+                    <span aria-hidden className="text-muted">
+                      {" → "}
+                    </span>
+                    <span className="sr-only"> to </span>
+                  </>
+                )}
+                {f.to ?? "None"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {fields
+        .filter((f) => long(f.to))
+        .map((f) => (
+          <div className="flex shrink-0 flex-col gap-1" key={f.name}>
+            <p className="text-muted text-[13px]">{f.name}</p>
+            <Comment name={f.name} text={f.to ?? ""} />
+          </div>
+        ))}
     </>
   );
 }

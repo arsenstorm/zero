@@ -565,6 +565,33 @@ for (const [id, linear, query, variables] of [
       b: "Deployed. The nightly export ran with all rows.",
     },
   ],
+  // A field change zerod names (action, fields).
+  [
+    "lnupd",
+    {
+      issue: linearIssue,
+      action: "update",
+      fields: [
+        {
+          name: "Title",
+          from: "CSV export drops rows",
+          to: "Export drops rows after midnight",
+        },
+        { name: "Assignee", from: null, to: "Sam Rivera" },
+        { name: "Priority", from: "Medium", to: "High" },
+        {
+          name: "Description",
+          from: "Rows go missing.",
+          to: "## Cause\n\nThe export reads `since` in local time.\n\n## Fix\n\nRead it in UTC.",
+        },
+      ],
+    },
+    "mutation($i: String!, $input: IssueUpdateInput!) { issueUpdate(id: $i, input: $input) { success } }",
+    {
+      i: "6c1f0d2e-9b8a-4c3d-a1e2-f3b4c5d6e7f8",
+      input: { title: "Export drops rows after midnight" },
+    },
+  ],
   // One zerod can't say in words: the card reads the call back.
   [
     "lnraw",

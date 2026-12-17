@@ -1,11 +1,39 @@
 import type { Ask, LinearWrite } from "./zero";
 
-// What a Linear write does, in plain words: the issue's id in them once.
-export function linearTitle({ issue, comment, state }: LinearWrite) {
-  if (comment && state) {
-    return `Comment on ${issue.id} and move it?`;
+// A link's host, for its title: none for what isn't a URL.
+const hostOf = (url?: string | null) => {
+  try {
+    return url ? new URL(url).host : "";
+  } catch {
+    return "";
   }
-  return state ? `Move ${issue.id}?` : `Comment on ${issue.id}?`;
+};
+
+// What a Linear write does, in plain words: the issue's id in them once.
+export function linearTitle({
+  issue: { id },
+  comment,
+  state,
+  action,
+  fields,
+}: LinearWrite) {
+  if (action === "update") {
+    return `Change ${id}?`;
+  }
+  if (action === "reply") {
+    return `Reply on ${id}?`;
+  }
+  if (action === "edit") {
+    return `Edit a comment on ${id}?`;
+  }
+  if (action === "link") {
+    const host = hostOf(fields?.find((f) => f.name === "Link")?.to);
+    return host ? `Link ${id} to ${host}?` : `Link ${id}?`;
+  }
+  if (comment && state) {
+    return `Comment on ${id} and move it?`;
+  }
+  return state ? `Move ${id}?` : `Comment on ${id}?`;
 }
 
 // An ask's title as its card says it: a Linear write's in plain words, else the ask's own.
