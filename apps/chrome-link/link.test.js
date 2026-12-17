@@ -3,9 +3,12 @@
 // this is the link's states, not its cryptography. Run: bun test apps/chrome-link
 
 import { afterEach, expect, jest, mock, test } from "bun:test";
+// The real exports kept beside the stand-ins: Bun's mock can reach the other test files of the run (pairing.test.js).
+import * as real from "./pairing.js";
 
 let kept;
 mock.module("./pairing.js", () => ({
+  ...real,
   pairing: {
     get: async () => kept,
     put: async (value) => {
