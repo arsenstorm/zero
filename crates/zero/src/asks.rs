@@ -191,13 +191,12 @@ pub fn run() -> ! {
     ask.insert("cwd".into(), json!(folder));
     set(&mut ask, "script", script(shell, &folder));
     set(&mut ask, "about", about());
-    // Kept as the CLI always sent it; zerod asks each run whatever it says (Inbox::create_as).
-    if let Some(prefix) = flag("allow") {
-        let rest = shell.strip_prefix(prefix.as_str()).map_or("", |r| r.trim_matches(is_space));
-        if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_alphanumeric() || "._/~-+@:,=".contains(c)) {
-            fail("zero: --allow needs the command to be that prefix and one plain file path after it");
-        }
-        ask.insert("allow".into(), json!(prefix));
+    // zerod grants nothing for it (Inbox::create_as): said, so an agent told to use it writes what does work.
+    if flag("allow").is_some() {
+        fail(
+            "zero run --allow is gone: the user's run rules decide. Write one plain command (--cwd for its folder, a file as an \
+             argument; no cd, &&, <, | or ~) and it runs without a card when the user has a rule for its first words",
+        );
     }
     create(ask, outcome)
 }

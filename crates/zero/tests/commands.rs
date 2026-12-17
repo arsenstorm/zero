@@ -526,15 +526,18 @@ fn run_asks_to_run_a_command_and_exits_with_its_code() {
         {"op": "done", "ask": done_ask(json!({"kind": "run", "state": "answered", "exitCode": 4}))}]}),
     );
     std::fs::write(zero.dir.join("cwd/check.sh"), "echo hi\n").unwrap();
-    let ran = zero.run(&["run", "sh check.sh", "--why", "to see it", "--allow", "sh"], &AGENT, "");
-    let fields = json!({"command": "sh check.sh", "cwd": "<dir>/cwd", "script": "echo hi\n", "allow": "sh", "options": ["Run", "Reject", "Something else…"]});
+    let ran = zero.run(&["run", "sh check.sh", "--why", "to see it"], &AGENT, "");
+    let fields =
+        json!({"command": "sh check.sh", "cwd": "<dir>/cwd", "script": "echo hi\n", "options": ["Run", "Reject", "Something else…"]});
     let expected = ask("run", "Run a command", "to see it", 0, session("01a2000000000001"), fields);
     assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": true}))]);
     assert_eq!((ran.stdout.as_str(), ran.code), ("hi\n", Some(4)));
     let ran = zero.run(&["run", "ls"], &AGENT, "");
     assert_eq!(ran.stderr, "zero run needs --why: say what you need the output for, so the user knows what they are running\n");
-    let ran = zero.run(&["run", "cat a b", "--why", "x", "--allow", "cat"], &AGENT, "");
-    assert_eq!(ran.stderr, "zero: --allow needs the command to be that prefix and one plain file path after it\n");
+    // --allow is gone, and an agent told to use it learns what works instead.
+    let ran = zero.run(&["run", "cat a", "--why", "x", "--allow", "cat"], &AGENT, "");
+    assert!(ran.stderr.starts_with("zero run --allow is gone: the user's run rules decide."), "{}", ran.stderr);
+    assert_eq!(ran.code, Some(1));
 }
 
 #[test]
