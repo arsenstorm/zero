@@ -5,6 +5,7 @@ import {
   canKeep,
   closeWords,
   committed,
+  Held,
   keep,
   keepsPlain,
   linkedPairings,
@@ -508,4 +509,68 @@ test("a machine reached as a fallback that forgets this browser drops only its o
   await pairings.use("b");
   await pairings.remove();
   expect(macs(await pairings.all())).toEqual(["a"]);
+});
+
+test("two tabs on one link: one tab's subscribe, leave or unwatch never undoes the other's", () => {
+  const held = new Held();
+  const [a, b] = [{}, {}];
+  // Tab A subscribes, opens task x and watches its files: each goes to zerod.
+  expect(held.pass(a, { op: "subscribe" })).toBe(true);
+  expect(held.pass(a, { op: "recent", session: "x" })).toBe(true);
+  expect(held.pass(a, { op: "watchFiles", session: "x" })).toBe(true);
+  // Tab B loads: its subscribe would start zerod's afresh, forgetting A's open task (connection.rs): answered here.
+  expect(held.pass(b, { op: "subscribe" })).toBe(false);
+  expect(held.pass(b, { op: "recent", session: "x" })).toBe(true);
+  expect(held.pass(b, { op: "watchFiles", session: "x" })).toBe(false);
+  // B leaves x: A still has it open, so zerod keeps following it.
+  expect(held.pass(b, { op: "leave", session: "x" })).toBe(false);
+  expect(held.pass(b, { op: "unwatchFiles", session: "x" })).toBe(false);
+  // A, the last, lets go: zerod told.
+  expect(held.pass(a, { op: "leave", session: "x" })).toBe(true);
+  expect(held.pass(a, { op: "unwatchFiles", session: "x" })).toBe(true);
+  // Any other op goes as it is.
+  expect(held.pass(b, { op: "send", session: "x" })).toBe(true);
+});
+
+test("a tab gone lets go of what only it held", () => {
+  const held = new Held();
+  const [a, b] = [{}, {}];
+  held.pass(a, { op: "recent", session: "x" });
+  held.pass(b, { op: "recent", session: "x" });
+  held.pass(a, { op: "recent", session: "y" });
+  held.pass(a, { op: "watchFiles", session: "y" });
+  expect(held.gone(a)).toEqual([
+    { op: "leave", session: "y" },
+    { op: "unwatchFiles", session: "y" },
+  ]);
+  expect(held.pass(b, { op: "leave", session: "x" })).toBe(true);
+});
+
+test("a late tab is given what zerod told the link once: board, uses, left, and the inbox as it is now", () => {
+  const held = new Held();
+  const [a, b] = [{}, {}];
+  held.pass(a, { op: "subscribe" });
+  expect(held.pass(a, { op: "inbox" })).toBe(true);
+  const hear = (m: Record<string, unknown>) => held.heard(m, JSON.stringify(m));
+  hear({ event: "board", rows: [1] });
+  hear({ event: "uses", tasks: { x: 1 } });
+  hear({ event: "asks", asks: [{ id: "q1" }, { id: "q2" }], offline: [] });
+  hear({ event: "ask", ask: { id: "q3" } });
+  hear({ event: "ask", ask: { id: "q1", text: "again" } });
+  hear({ event: "removed", ask: "q2" });
+  hear({ event: "agents", offline: ["m"], reachable: [] });
+  expect(held.pass(b, { op: "subscribe" })).toBe(false);
+  expect(held.replay("subscribe").map((t) => JSON.parse(t).event)).toEqual([
+    "board",
+    "uses",
+  ]);
+  expect(held.pass(b, { op: "inbox" })).toBe(false);
+  expect(held.replay("inbox").map((t) => JSON.parse(t))).toEqual([
+    {
+      event: "asks",
+      asks: [{ id: "q1", text: "again" }, { id: "q3" }],
+      offline: ["m"],
+      reachable: [],
+    },
+  ]);
 });

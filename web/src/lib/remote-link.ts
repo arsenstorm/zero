@@ -585,6 +585,118 @@ export async function session(): Promise<Exports> {
     .exports as unknown as Exports;
 }
 
+// The inbox's asks after one of zerod's changes to them (zero.ts's own, for the asks a later tab is given).
+// ponytail: an ask's output streamed since the snapshot isn't kept; a later tab has it once the ask comes again.
+function changedAsks(
+  kept: { asks: { id?: unknown }[]; [field: string]: unknown },
+  message: Record<string, unknown>
+) {
+  const { event } = message;
+  if (event === "ask") {
+    const ask = message.ask as { id?: unknown };
+    const there = kept.asks.some((a) => a.id === ask.id);
+    return {
+      ...kept,
+      asks: there
+        ? kept.asks.map((a) => (a.id === ask.id ? ask : a))
+        : [...kept.asks, ask],
+    };
+  }
+  if (event === "removed") {
+    return { ...kept, asks: kept.asks.filter((a) => a.id !== message.ask) };
+  }
+  if (event === "agents") {
+    return {
+      ...kept,
+      offline: message.offline,
+      reachable: message.reachable,
+    };
+  }
+  return kept;
+}
+
+/** What zerod keeps per connection, held by every tab on the one link (connection.rs): its subscription, the tasks it
+ *  follows whole (`recent` until `leave`) and the tasks whose files it watches. zerod hears a tab's subscribe only for
+ *  the first (another starts zerod's afresh, forgetting what the others opened), and a leave or an unwatch only from
+ *  the last tab that held it. `pass`: whether a request goes to zerod; false, it's answered here. */
+export class Held {
+  private readonly started = new Set<unknown>();
+  private readonly by = new Map<string, Set<unknown>>();
+  // What zerod sends a connection once, as its subscribe and inbox start, given to a later tab instead: the last of
+  // each whole-state event, and the inbox's asks kept as each change tells them.
+  private readonly last = new Map<string, string>();
+  private asks: { asks: { id?: unknown }[]; [field: string]: unknown } | null =
+    null;
+
+  pass(port: unknown, request: { op?: unknown; session?: unknown }) {
+    const { op, session: task } = request;
+    if (op === "subscribe" || op === "inbox") {
+      const first = !this.started.has(op);
+      this.started.add(op);
+      return first;
+    }
+    if (typeof task !== "string") {
+      return true;
+    }
+    if (op === "recent" || op === "watchFiles") {
+      const key = `${op === "recent" ? "open" : "files"} ${task}`;
+      const holders = this.by.get(key) ?? new Set();
+      this.by.set(key, holders.add(port));
+      return op === "recent" || holders.size === 1;
+    }
+    if (op === "leave" || op === "unwatchFiles") {
+      return this.letGo(`${op === "leave" ? "open" : "files"} ${task}`, port);
+    }
+    return true;
+  }
+
+  /** An event zerod sent the link (`text` as it came). */
+  heard(message: Record<string, unknown>, text: string) {
+    const { event } = message;
+    if (event === "board" || event === "uses" || event === "left") {
+      this.last.set(event, text);
+    } else if (event === "asks") {
+      this.asks = {
+        ...message,
+        asks: (message.asks as { id?: unknown }[] | undefined) ?? [],
+      };
+    } else if (this.asks) {
+      this.asks = changedAsks(this.asks, message);
+    }
+  }
+
+  /** The lines a later tab's subscribe or inbox is given, as zerod gave the first. */
+  replay(op: unknown): string[] {
+    if (op === "inbox") {
+      return this.asks ? [JSON.stringify(this.asks)] : [];
+    }
+    return ["board", "uses", "left"].flatMap((e) => this.last.get(e) ?? []);
+  }
+
+  /** A tab gone: what only it held, to tell zerod. */
+  gone(port: unknown) {
+    return [...this.by.keys()].flatMap((key) => {
+      const [what, task] = key.split(" ");
+      return this.letGo(key, port)
+        ? [{ op: what === "open" ? "leave" : "unwatchFiles", session: task }]
+        : [];
+    });
+  }
+
+  // Whether the port was the last to hold it.
+  private letGo(key: string, port: unknown) {
+    const holders = this.by.get(key);
+    if (!holders?.delete(port)) {
+      return !holders;
+    }
+    if (holders.size) {
+      return false;
+    }
+    this.by.delete(key);
+    return true;
+  }
+}
+
 class Link {
   up?: boolean;
   private socket: WebSocket | null = null;
@@ -803,16 +915,11 @@ class Link {
         asked.port
       );
     }
-    if (message.event === "board") {
-      this.board = text;
-    }
     if (typeof message.event === "string") {
+      this.held.heard(message, text);
       this.tell({ type: "line", text });
     }
   }
-  // zerod sends a link's board once, as its first subscriber subscribes (connection.rs feed): a tab subscribing later on
-  // the same link is given the last one here, as its load waits for it.
-  private board: string | null = null;
 
   private say(request: Record<string, unknown>) {
     const all = this.out(
@@ -842,13 +949,33 @@ class Link {
     if (!this.up) {
       return;
     }
-    if (request.op === "subscribe" && this.board) {
-      port.postMessage({ type: "line", text: this.board } satisfies FromLink);
+    if (!this.held.pass(port, request)) {
+      for (const line of this.held.replay(request.op)) {
+        port.postMessage({ type: "line", text: line } satisfies FromLink);
+      }
+      port.postMessage({
+        type: "line",
+        text: JSON.stringify({ id: request.id, ok: true, result: null }),
+      } satisfies FromLink);
+      return;
     }
     this.next += 1;
     const id = this.next;
     this.asked.set(id, { port, id: request.id });
     this.say({ ...request, id });
+  }
+
+  private readonly held = new Held();
+
+  // A tab gone: zerod lets go of what only it held. Nobody waits on the answers.
+  release(port: MessagePort) {
+    if (!this.up) {
+      return;
+    }
+    for (const request of this.held.gone(port)) {
+      this.next += 1;
+      this.say({ ...request, id: this.next });
+    }
   }
 
   // Dropped by a tab (its why, for zerod's log), or let go with the last tab: down for every tab, each opens anew.
@@ -978,6 +1105,7 @@ export interface Linking {
   ask: (port: MessagePort, text: string) => void;
   drop: (why?: string, code?: number) => void;
   open: () => void;
+  release?: (port: MessagePort) => void;
   readonly up?: boolean;
 }
 type MakeLink = (
@@ -1058,6 +1186,7 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
     port.onmessage = ({ data: message }: MessageEvent<ToLink>) => {
       if (message.type === "close") {
         ports.delete(port);
+        link?.release?.(port);
         // The last tab gone (closed, reloaded, updated): its link let go at once, not held on the relay for nobody.
         if (!ports.size && link) {
           const was = link;
