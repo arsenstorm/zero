@@ -290,11 +290,17 @@ struct Held {
     key: PathBuf,
     changed: Option<std::time::SystemTime>,
     socket: PathBuf,
+    /// What tasks are given: a link to `socket` that outlives a restart, or `socket` where it couldn't be made.
+    handed: PathBuf,
     child: std::process::Child,
 }
 
 /// The socket of an ssh-agent holding `key`, started (or restarted when the key changed) as zerod's child. It ends
 /// with zerod: its command reads zerod's pipe, and ssh-agent exits when its command does.
+///
+/// Handed out as `zero-sign-<pid>.sock`, a link to the agent's own socket: a restart execs the new build in this
+/// process (process::replace_self), so a task carried over still names it, and the new build's agent is linked there.
+/// Never the agent's own path: the one before unlinks its socket as it ends, seconds after the exec.
 fn hold(key: &Path) -> Option<PathBuf> {
     use std::process::{Command, Stdio};
     static HELD: Mutex<Option<Held>> = Mutex::new(None);
@@ -306,7 +312,7 @@ fn hold(key: &Path) -> Option<PathBuf> {
         && h.changed == changed
         && h.socket.exists()
     {
-        return Some(h.socket.clone());
+        return Some(h.handed.clone());
     }
     if let Some(mut old) = held.take() {
         let _ = old.child.kill();
@@ -319,7 +325,9 @@ fn hold(key: &Path) -> Option<PathBuf> {
         Some(folder) if folder.ends_with("agents") => folder.to_path_buf(),
         _ => std::env::temp_dir(),
     };
-    let socket = folder.join(format!("zero-sign-{}-{n}.sock", std::process::id()));
+    // Unique across this process's builds too (`n` starts again after an exec): the one before's may not be gone yet.
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let socket = folder.join(format!("zero-sign-{}-{n}-{since}.sock", std::process::id()));
     let _ = std::fs::remove_file(&socket);
     let child = Command::new("ssh-agent")
         .arg("-a")
@@ -336,7 +344,7 @@ fn hold(key: &Path) -> Option<PathBuf> {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let mut held_now = Held { key: key.to_path_buf(), changed, socket: socket.clone(), child };
+    let mut held_now = Held { key: key.to_path_buf(), changed, socket: socket.clone(), handed: socket.clone(), child };
     let added = Command::new("ssh-add").arg("-q").arg(key).env("SSH_AUTH_SOCK", &socket).stdin(Stdio::null()).output();
     if !added.is_ok_and(|a| a.status.success()) {
         // Not kept: the next call tries again rather than handing out an agent with no key.
@@ -344,8 +352,29 @@ fn hold(key: &Path) -> Option<PathBuf> {
         let _ = held_now.child.wait();
         return None;
     }
+    // Repointed in one step (a rename), never missing for a commit under way; relative, so it holds in a task's view.
+    #[cfg(unix)]
+    {
+        let link = folder.join(format!("zero-sign-{}.sock", std::process::id()));
+        let staged = link.with_extension("sock.new");
+        let _ = std::fs::remove_file(&staged);
+        let name = socket.file_name().unwrap_or_default();
+        if std::os::unix::fs::symlink(name, &staged).and_then(|_| std::fs::rename(&staged, &link)).is_ok() {
+            held_now.handed = link;
+        }
+    }
+    let handed = held_now.handed.clone();
     *held = Some(held_now);
-    Some(socket)
+    Some(handed)
+}
+
+/// The agents' ssh-agent brought up as zerod starts, when they sign through it: a task carried over a restart signs
+/// through it before any new task's environment would have started it.
+pub fn hold_now() {
+    let Some((settings, key)) = CURRENT.lock().unwrap().clone() else { return };
+    if crate::seatbelt::on() && settings.enabled && !settings.email.trim().is_empty() && key.exists() {
+        hold(&key);
+    }
 }
 
 /// `vars` with commits signed through zerod's ssh-agent: the signing key named by its public half, git's signer the

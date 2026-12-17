@@ -303,6 +303,7 @@ fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::in
     let settings = zerod::server::Settings::load(&args.home);
     settings.apply(&inbox);
     settings.apply_git(&args.home);
+    zerod::git::hold_now();
     zerod::bridge::Bridge::start(daemon.clone(), inbox.clone());
     zerod::mcp_auth::start(daemon.clone(), inbox.clone());
     zerod::recap::start(daemon.clone(), inbox.clone());

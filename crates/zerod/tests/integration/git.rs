@@ -514,3 +514,83 @@ fn zerod_starts_git_through_one_function_only() {
         .collect();
     assert!(others.is_empty(), "these start git themselves: use git::on_task_tree: {others:?}");
 }
+
+/// A restart execs a new build in zerod's process (process::replace_self): the ssh-agent it held ends, and its socket
+/// with it. A task carried over keeps its environment, so the agent is back at the very same path (same pid) before
+/// the new zerod serves: the task's first commit after the restart is signed, with no new task started first.
+#[test]
+fn a_task_started_before_a_restart_signs_a_commit_after_it() {
+    use std::io::{BufRead, Write};
+    if !zerod::seatbelt::on() {
+        return eprintln!("skipped: agents sign through zerod's ssh-agent only under the standalone's profile");
+    }
+    let dir = temp_dir("sign-restart");
+    let home = dir.join("data");
+    std::fs::create_dir_all(&home).unwrap();
+    let key = zerod::git::key_path(&home);
+    let made = std::process::Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key).output().unwrap();
+    assert!(made.status.success());
+    std::fs::write(home.join("settings.json"), r#"{"git":{"enabled":true,"name":"Agent","email":"agent@example.com"}}"#).unwrap();
+    let socket = dir.join("zerod.sock");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+        .args(["--home", home.to_str().unwrap(), "--socket", socket.to_str().unwrap()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (said, lines) = std::sync::mpsc::channel();
+    let stderr = child.stderr.take().unwrap();
+    std::thread::spawn(move || std::io::BufReader::new(stderr).lines().map_while(Result::ok).for_each(|line| _ = said.send(line)));
+    let started = |what: &str| {
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !lines
+            .recv_timeout(by.saturating_duration_since(std::time::Instant::now()))
+            .unwrap_or_else(|_| panic!("{what}"))
+            .contains("listening on")
+        {}
+        // Serving: settings applied, the agent brought up (main.rs `zerod_for`).
+        while std::os::unix::net::UnixStream::connect(&socket).is_err() {
+            assert!(std::time::Instant::now() < by, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    started("zerod never served");
+    // Where the task's environment points (git.rs `hold`): on Linux beside the agents' socket, which an Auto task's
+    // view shows (its /tmp is its own); else the temporary folder.
+    let folder = if cfg!(target_os = "linux") { dir.join("agents") } else { std::env::temp_dir() };
+    let sign = folder.join(format!("zero-sign-{}.sock", child.id()));
+    assert!(sign.exists(), "no agent held at start: a carried task's first commit would find none");
+    let public = zerod::git::public_key(&home).unwrap();
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(["-c", "gpg.format=ssh", "-c", &format!("user.signingKey=key::{public}"), "-c", "commit.gpgSign=true"])
+            .args(["-c", "user.name=Agent", "-c", "user.email=agent@example.com"])
+            .args(args)
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            // Run inside a Zero task, the tests' own git would sign as that task does (git.rs `variables`).
+            .env_remove("GIT_CONFIG_COUNT")
+            .env("SSH_AUTH_SOCK", &sign)
+            .output()
+            .unwrap()
+    };
+    assert!(git(&["init", "-q"]).status.success());
+    let before = git(&["commit", "-q", "--allow-empty", "-m", "before"]);
+    assert!(before.status.success(), "{}", String::from_utf8_lossy(&before.stderr));
+    let agent_before = std::fs::canonicalize(&sign).unwrap();
+    std::os::unix::net::UnixStream::connect(&socket).unwrap().write_all(b"{\"id\":1,\"op\":\"restart\"}\n").unwrap();
+    started("zerod never came back after its restart");
+    // The agent before ends seconds after the exec, taking its socket's path with it (ssh-agent's own cleanup).
+    let by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while agent_before.exists() {
+        assert!(std::time::Instant::now() < by, "the agent before never ended");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let after = git(&["commit", "-q", "--allow-empty", "-m", "after"]);
+    assert!(after.status.success(), "the carried task couldn't sign: {}", String::from_utf8_lossy(&after.stderr));
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
