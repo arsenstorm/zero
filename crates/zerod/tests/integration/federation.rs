@@ -63,6 +63,17 @@ pub(crate) async fn mac_with(name: &str, before: impl FnOnce(&Path)) -> Mac {
     let home = temp_dir(name);
     before(&home);
     let (socket, zerod) = zerod_at(&home).await;
+    keyed(name, home, socket, zerod)
+}
+
+/// A Mac whose tasks run `runtime`.
+pub(crate) async fn mac_running(name: &str, runtime: zerod::daemon::Runtime) -> Mac {
+    let home = temp_dir(name);
+    let (socket, zerod) = crate::tunnel::served(&home, crate::tunnel::zerod_with(&home, runtime)).await;
+    keyed(name, home, socket, zerod)
+}
+
+fn keyed(name: &str, home: PathBuf, socket: PathBuf, zerod: zerod::server::Zerod) -> Mac {
     let key = Key::random();
     let keys = zerod::tunnel::Keys { key: base64(&key.bytes()), token: "t".into(), mac: name.into(), relay: String::new() };
     zerod.integrations.adopt_tunnel(keys, vec![]).unwrap();
@@ -465,6 +476,74 @@ async fn a_message_sent_on_a_reaches_bs_task_and_its_change_comes_back() {
     let seq = came["seq"].as_u64().or(came["conversation"]["seq"].as_u64()).unwrap();
     assert!(seq > from, "after what it opened: {changes:?}");
     assert!(json!(b.zerod.daemon.get(&id).unwrap().items).to_string().contains("Ship it from A"), "on B");
+}
+
+/// A and B linked, a task on B whose Claude Code takes Send now (`interrupt_send_now_v1`), its first turn under way:
+/// its id on B and on A, and what B's zerod writes to its Claude.
+async fn steering_live(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>, String, String, crate::common::Seen) {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let kept = seen.clone();
+    let runtime: zerod::daemon::Runtime = std::sync::Arc::new(move |_, _, _| {
+        let init = json!({"type": "system", "subtype": "init", "session_id": "941002e2-b830-41a3-9b48-a9a2a5b8b6ca",
+            "model": "claude-haiku-5-5", "capabilities": ["interrupt_receipt_v1", "interrupt_send_now_v1"]});
+        let (transport, said) = crate::common::play(vec![json!({"out": {"type": "user"}}), json!({"in": init})]);
+        *kept.lock().unwrap() = Some(said);
+        Ok(transport)
+    });
+    let (a, b) = (mac(&format!("{name}-a")).await, mac_running(&format!("{name}-b"), runtime).await);
+    pair(&a, &b);
+    let plugged = plug(&a, &b);
+    let options = zerod::daemon::Options { cwd: Some(b.home.to_str().unwrap().into()), ..Default::default() };
+    let id = b.zerod.daemon.start(Provider::Claude, "Run sleep 600", options).unwrap();
+    let session = b.zerod.daemon.session(&id).unwrap();
+    crate::common::until(&session, |c| c.model.as_deref() == Some("claude-haiku-5-5") && c.turn.is_some()).await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let seen = seen.lock().unwrap().clone().unwrap();
+    (a, b, plugged, id, theirs, seen)
+}
+
+/// The page's steer on `session` through `socket`: a message queued mid-turn, taken back and sent. What Claude Code was
+/// asked to send now, for the uuid its words went with.
+async fn steer(socket: &Path, session: &str, seen: &crate::common::Seen) -> (Value, Value) {
+    let queued = call(socket, json!({"op": "queue", "session": session, "text": "Also say BANANA"})).await.unwrap();
+    call(socket, json!({"op": "unqueue", "session": session, "item": queued["id"]})).await.unwrap();
+    assert!(seen.first("control_request:interrupt").is_none(), "queued, it waits for the turn: nothing is stopped");
+    call(socket, json!({"op": "send", "session": session, "text": "Also say BANANA", "item": queued["id"]})).await.unwrap();
+    let words = seen.said("user", 2).await[1].clone();
+    assert_eq!(words["message"]["content"], "Also say BANANA");
+    (words, seen.said("control_request:interrupt", 1).await[0].clone())
+}
+
+#[tokio::test]
+async fn words_steered_into_a_running_claude_turn_are_sent_now() {
+    let (_a, b, _plug, id, _, seen) = steering_live("federation-steer").await;
+    let (words, now) = steer(&b.socket, &id, &seen).await;
+    assert_eq!(now["request"], json!({"subtype": "interrupt", "send_now": true, "message_uuid": words["uuid"]}));
+}
+
+#[tokio::test]
+async fn an_agents_own_words_mid_turn_wait_for_its_step_and_stop_nothing() {
+    // `zero send` to its own task: sent now, it would stop the command it is running.
+    let (_a, b, _plug, id, _, seen) = steering_live("federation-steer-agent").await;
+    let socket = b.home.join("agents.sock");
+    tokio::spawn(zerod::server::serve_agents(b.zerod.clone(), socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let inside = id.clone();
+    b.zerod.daemon.set_inside(std::sync::Arc::new(move |_, session| session == inside));
+    call(&socket, json!({"op": "send", "session": id, "text": "note to self"})).await.unwrap();
+    assert_eq!(seen.said("user", 2).await[1]["message"]["content"], "note to self");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(seen.first("control_request:interrupt").is_none(), "{:?}", seen.methods());
+}
+
+#[tokio::test]
+async fn words_steered_from_a_into_bs_running_claude_turn_are_sent_now_on_b() {
+    let (a, _b, _plug, _, theirs, seen) = steering_live("federation-steer-away").await;
+    let (words, now) = steer(&a.socket, &theirs, &seen).await;
+    assert_eq!(now["request"], json!({"subtype": "interrupt", "send_now": true, "message_uuid": words["uuid"]}));
 }
 
 #[tokio::test]

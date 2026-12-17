@@ -47,6 +47,12 @@ pub struct Claude {
     background: std::collections::HashSet<String>,
     /// Zero asked Claude to stop the turn: the error result that follows is the stop, not a failure.
     interrupting: bool,
+    /// This Claude Code takes Send now (`interrupt_send_now_v1` on its init); before it, a send_now is a plain Stop.
+    sends_now: bool,
+    /// The uuid of the last message written to it: the one Send now names.
+    written: Option<String>,
+    /// Claude stopped the turn for words sent now: its result isn't the turn's end, as the turn for them follows.
+    superseded: bool,
     /// Claude's background tasks still running (a subagent, a shell), by task id: what Stop stops besides the turn.
     tasks: std::collections::HashSet<String>,
     /// Tasks started in the foreground, by task id → their tool: one Claude Code moves to the background later
@@ -251,6 +257,7 @@ impl Adapter for Claude {
                         status: ItemStatus::Done,
                     },
                 }];
+                self.written = message["uuid"].as_str().map(Into::into);
                 if self.queued == 0 {
                     self.turns += 1;
                     changes.push(Change::Status { status: Status::Working, turn: Some(format!("turn-{}", self.turns)), error: None });
@@ -258,8 +265,9 @@ impl Adapter for Claude {
                 self.queued += 1;
                 changes
             }
+            // Send now stops the turn only to have the words read, not as the user's Stop.
             Some("control_request") if message["request"]["subtype"] == "interrupt" => {
-                self.interrupting = true;
+                self.interrupting |= message["request"]["send_now"] != true;
                 vec![]
             }
             Some("control_response") => {
@@ -302,6 +310,7 @@ impl Adapter for Claude {
                 effects.notice(conversation, &format!("Blocked: {reason}"), true);
             }
             Some("system") if message["subtype"] == "init" => {
+                self.sends_now = message["capabilities"].as_array().is_some_and(|c| c.iter().any(|c| c == "interrupt_send_now_v1"));
                 if let Some(thread) = message["session_id"].as_str() {
                     effects.changes.push(Change::Thread {
                         thread: thread.into(),
@@ -417,6 +426,8 @@ impl Adapter for Claude {
                 }
             }
             Some("result") => self.result(conversation, message, &mut effects),
+            // Its answer to Send now: "stopped", the turn was stopped for the words, and its result follows.
+            Some("control_response") if message["response"]["response"]["send_now"] == "stopped" => self.superseded = true,
             Some("rate_limit_event") => effects.changes.push(Change::Usage { usage: usage(&message["rate_limit_info"]) }),
             // Status lines, thinking-token counts, rate limits: kept in the transcript, not shown.
             _ => {}
@@ -470,6 +481,12 @@ impl Adapter for Claude {
         tasks.into_iter().map(|task| json!({"type": "control_request", "request_id": format!("stop-{task}"), "request": {"subtype": "stop_task", "task_id": task}})).collect()
     }
 
+    fn send_now(&self) -> Option<Value> {
+        let uuid = self.written.as_ref().filter(|_| self.sends_now)?;
+        let request = json!({"subtype": "interrupt", "send_now": true, "message_uuid": uuid});
+        Some(json!({"type": "control_request", "request_id": format!("send-now-{uuid}"), "request": request}))
+    }
+
     fn written(&self, line: &Value) -> Option<String> {
         line["uuid"].as_str().filter(|_| line["type"] == "user").map(String::from)
     }
@@ -481,6 +498,8 @@ impl Adapter for Claude {
     fn ended(&mut self) {
         self.requests.clear();
         self.queued = 0;
+        self.sends_now = false;
+        self.superseded = false;
         self.said = None;
         self.background.clear();
         self.tasks.clear();
@@ -683,11 +702,15 @@ impl Claude {
     }
 
     /// The end of a turn: its last words become its answer, and the session is idle. Messages sent during the turn
-    /// went into it (Claude Code hands them to the running turn), so none is still to come.
+    /// went into it (Claude Code hands them to the running turn), so none is still to come; unless Send now stopped
+    /// it for them, when the turn goes on as theirs.
     fn result(&mut self, conversation: &Conversation, message: &Value, effects: &mut Effects) {
         // No turn run, only a background task's end noted (a resumed session's command its pause or restart stopped):
         // the turn sent to it, if any, hasn't started yet.
         if message["origin"]["kind"] == "task-notification" && message["num_turns"] == 0 && message["subtype"] == "success" {
+            return;
+        }
+        if std::mem::take(&mut self.superseded) {
             return;
         }
         self.queued = 0;

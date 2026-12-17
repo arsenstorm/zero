@@ -89,6 +89,16 @@ impl Session {
         sent
     }
 
+    /// Has the provider take the message just written into the turn under way at once, where it has a way to
+    /// (Adapter::send_now): Claude Code otherwise holds it until the turn's next step, behind a long command.
+    pub fn send_now(&self) -> Result<(), String> {
+        let mut inner = self.lock();
+        match inner.core().send_now() {
+            Some(line) => inner.send(line),
+            None => Ok(()),
+        }
+    }
+
     pub async fn interrupt(&self) -> Result<(), String> {
         match self.provider() {
             Provider::Codex => {

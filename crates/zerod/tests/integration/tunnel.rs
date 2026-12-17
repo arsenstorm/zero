@@ -60,7 +60,7 @@ pub(crate) async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
     served(home, zerod_in(home)).await
 }
 
-async fn served(home: &Path, zerod: zerod::server::Zerod) -> (PathBuf, zerod::server::Zerod) {
+pub(crate) async fn served(home: &Path, zerod: zerod::server::Zerod) -> (PathBuf, zerod::server::Zerod) {
     let socket = home.join("zerod.sock");
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
     for _ in 0..200 {

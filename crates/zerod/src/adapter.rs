@@ -32,6 +32,13 @@ pub trait Adapter: Send {
         vec![]
     }
 
+    /// The line that has the provider take the user's message it was just written into the turn under way at once,
+    /// not at the turn's next step (Claude Code's Send now). None where the provider has none: Codex steers as it's
+    /// written, OpenCode takes one message at a time.
+    fn send_now(&self) -> Option<Value> {
+        None
+    }
+
     /// The id Zero put on a message it wrote, for the provider to name when its model has the message (Core::sent).
     fn written(&self, _line: &Value) -> Option<String> {
         None

@@ -143,6 +143,75 @@ fn a_message_sent_mid_turn_goes_into_that_turn_and_its_result_ends_it() {
 }
 
 #[test]
+fn words_sent_now_mid_turn_are_sent_now_and_the_turn_they_stop_runs_on_as_theirs() {
+    // Claude Code takes a message sent mid-turn only at the turn's next step: behind a long command, it waits for its
+    // end (2.1.346). Its Send now has the turn take it at once, stopping what it waits on if it must; the turn that
+    // follows, for the message, is the same turn in Zero. Frames as 2.1.346 wrote them on Haiku.
+    let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
+    let user = |text: &str, uuid: &str| json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": text}});
+    let init = json!({"type": "system", "subtype": "init", "session_id": "941002e2-b830-41a3-9b48-a9a2a5b8b6ca",
+        "capabilities": ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "interrupt_send_now_v1"]});
+    core.sent(&user("Run sleep 25, then say DONE", "u1"));
+    core.receive(&init);
+    core.receive(&json!({"type": "assistant", "message": {"id": "m1", "content": [{"type": "tool_use", "id": "toolu_1",
+        "name": "Bash", "input": {"command": "sleep 25"}}]}}));
+    core.sent(&user("Also say BANANA", "u2"));
+    let now = core.send_now().expect("a CLI that takes Send now is asked to");
+    assert_eq!(now["type"], "control_request");
+    assert_eq!(now["request"], json!({"subtype": "interrupt", "send_now": true, "message_uuid": "u2"}));
+    core.sent(&now);
+    core.receive(&json!({"type": "control_response", "response": {"subtype": "success", "request_id": now["request_id"],
+        "response": {"still_queued": ["u2"], "send_now": "stopped"}}}));
+    core.receive(&json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+        "tool_use_id": "toolu_1", "is_error": true, "content": "The user doesn't want to proceed with this tool use."}]}}));
+    core.receive(&json!({"type": "user", "message": {"role": "user", "content": [{"type": "text",
+        "text": "[Request interrupted by user for tool use]"}]}}));
+    core.receive(&json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+        "terminal_reason": "aborted_tools", "num_turns": 1}));
+    assert_eq!(core.conversation().status, Status::Working, "the stopped turn is the message's: it runs on");
+    assert_eq!(core.conversation().turn.as_deref(), Some("turn-1"));
+    assert_eq!(core.conversation().error, None);
+    assert!(
+        !core.conversation().items.iter().any(|i| matches!(&i.kind, ItemKind::Notice { text, .. } if text == "Interrupted"
+            || text == "error_during_execution")),
+        "not a Stop, not a failure: {:?}",
+        core.conversation().items
+    );
+    core.receive(&init);
+    core.receive(&json!({"type": "assistant", "message": {"id": "m2", "content": [{"type": "text", "text": "BANANA"}]}}));
+    core.receive(&json!({"type": "result", "subtype": "success", "is_error": false, "result": "BANANA", "num_turns": 1}));
+    assert_eq!(core.conversation().status, Status::Idle);
+    assert!(matches!(&core.conversation().items.last().unwrap().kind, ItemKind::Agent { text, final_answer: true } if text == "BANANA"));
+    // Its own Stop is still a Stop.
+    core.sent(&user("again", "u3"));
+    core.sent(&json!({"type": "control_request", "request_id": "r9", "request": {"subtype": "interrupt"}}));
+    core.receive(&json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 1}));
+    assert_eq!(core.conversation().status, Status::Idle);
+}
+
+#[test]
+fn a_stop_with_words_sent_now_behind_it_is_still_a_stop() {
+    let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
+    core.sent(&json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "go"}}));
+    core.sent(&json!({"type": "control_request", "request_id": "r1", "request": {"subtype": "interrupt"}}));
+    core.sent(&json!({"type": "control_request", "request_id": "send-now-u1",
+        "request": {"subtype": "interrupt", "send_now": true, "message_uuid": "u1"}}));
+    core.receive(&json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 1}));
+    assert_eq!(core.conversation().error, None, "the user's Stop, not a failure");
+    assert!(matches!(&core.conversation().items.last().unwrap().kind, ItemKind::Notice { text, error: false } if text == "Interrupted"));
+}
+
+#[test]
+fn a_claude_code_without_send_now_is_never_asked_to_as_it_would_stop_the_turn() {
+    // Before interrupt_send_now_v1 a send_now request is a plain interrupt: the user's words would stop the turn.
+    let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
+    core.sent(&json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "go"}}));
+    core.receive(&json!({"type": "system", "subtype": "init", "session_id": "s", "capabilities": ["interrupt_receipt_v1"]}));
+    core.sent(&json!({"type": "user", "uuid": "u2", "message": {"role": "user", "content": "and this"}}));
+    assert_eq!(core.send_now(), None);
+}
+
+#[test]
 fn the_restarts_carry_on_is_a_turn_but_not_a_message_of_yours() {
     let mut core = Core::new(Conversation::new("s1", Provider::Claude, "/work/project"));
     core.sent(&json!({"type": "user", "message": {"role": "user", "content": zerod::daemon::CARRY_ON}}));

@@ -121,8 +121,19 @@ impl Daemon {
         });
     }
 
-    /// The user's words to a session, with images (their files), resuming it first if it is offline.
+    /// Words to a session, with images (their files), resuming it first if it is offline. Mid-turn, the turn takes
+    /// them at its next step.
     pub async fn send(&self, id: &str, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
+        self.send_as(id, message, choice, false).await
+    }
+
+    /// The user's own words: mid-turn, for the turn under way now, as Claude Code's Send now has them (it may stop
+    /// the command the turn waits on). Never an agent's, which would stop its own command or its worker's.
+    pub async fn send_now(&self, id: &str, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
+        self.send_as(id, message, choice, true).await
+    }
+
+    async fn send_as(&self, id: &str, message: Message<'_>, choice: ModelChoice<'_>, now: bool) -> Result<(), String> {
         let session = self.session(id)?;
         if let Some(conversation) = self.get(id)
             && conversation.terminal.is_some()
@@ -164,7 +175,7 @@ impl Daemon {
             session.shown(&message, &sent);
             session.change(Change::Status { status: Status::Starting, turn: None, error: None });
         }
-        let delivered = self.write_to(id, &session, message, choice).await;
+        let delivered = self.write_to(id, &session, message, choice, now).await;
         if shown && delivered.is_err() {
             session.lost(&sent);
             if !session.is_attached() {
@@ -174,7 +185,7 @@ impl Daemon {
         delivered
     }
 
-    async fn write_to(&self, id: &str, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
+    async fn write_to(&self, id: &str, session: &Session, message: Message<'_>, choice: ModelChoice<'_>, now: bool) -> Result<(), String> {
         // A local server changed since the task was given it starts again before the message (Codex's process stops
         // between turns, and the message starts it again).
         let busy_codex = session.summary().provider == Provider::Codex && session.summary().turn.is_some();
@@ -194,7 +205,13 @@ impl Daemon {
         {
             self.restart(session, message, choice).await?;
         } else if session.is_attached() {
+            // Mid-turn, the user's words are for the turn under way, now: Claude Code would hold them until its next
+            // step, behind a long command.
+            let steering = now && session.summary().turn.is_some();
             session.send(message, choice).await?;
+            if steering && let Err(error) = session.send_now() {
+                eprintln!("zerod: {id} wasn't asked to take the user's words now: {error}")
+            }
         } else {
             self.resume(id).await?;
             // Claude Code takes its message unanswered: one that dies as it starts (it couldn't read its folder) took it

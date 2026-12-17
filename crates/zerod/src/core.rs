@@ -208,6 +208,11 @@ impl Core {
         self.adapter.stops()
     }
 
+    /// The line that has the provider take the message just written now (Adapter::send_now).
+    pub fn send_now(&self) -> Option<Value> {
+        self.adapter.send_now()
+    }
+
     pub fn answer(&self, approval: &str, choice: &str) -> Result<Value, String> {
         let open = self.conversation.approvals.iter().find(|a| a.id == approval).ok_or_else(|| format!("No open approval {approval}"))?;
         if !open.choices.iter().any(|c| c.id == choice) {

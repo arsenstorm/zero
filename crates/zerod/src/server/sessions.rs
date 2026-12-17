@@ -180,7 +180,13 @@ pub(super) async fn messages(zerod: &Zerod, request: Request) -> Result<Value, S
             let text = zerod.inbox.with_open_asks(&id, text);
             // `item`: the app's id for it, which zerod's item for the message keeps.
             let sent = request.item.as_ref().and_then(Value::as_str);
-            daemon.send(&id, Message { text: &text, images: &images, context: None, sent }, request.choice()).await.map(|_| Value::Null)
+            let message = Message { text: &text, images: &images, context: None, sent };
+            // An agent's (`zero send` to its own task, here or on the Mac that forwarded it) waits for its turn's step.
+            let sent = match request.task || request.agent_asked == Some(true) {
+                true => daemon.send(&id, message, request.choice()).await,
+                false => daemon.send_now(&id, message, request.choice()).await,
+            };
+            sent.map(|_| Value::Null)
         }
         // For after the current turn: queued, one turn each; between turns it goes now.
         "queue" => {
