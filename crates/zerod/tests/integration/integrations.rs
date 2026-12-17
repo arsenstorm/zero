@@ -1245,3 +1245,29 @@ async fn a_new_issue_names_its_team_parent_and_every_id_it_gives() {
     let ask = linear_card("linear-create-unknown", vec![], doc, Value::Null).await;
     assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
 }
+
+#[tokio::test]
+async fn a_move_given_as_its_whole_input_is_still_a_move() {
+    let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE, "state": {"name": "Todo"}},
+        "workflowState": {"name": "Done"}}});
+    let doc = "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }";
+    let ask = linear_card("linear-move-input", vec![http(read, 200, "")], doc, json!({"id": "ENG-1", "input": {"stateId": "d"}})).await;
+    assert_eq!(ask.title, "Move ENG-1 to Done?");
+    let linear = ask.linear.unwrap();
+    assert!(linear.get("action").is_none() && linear.get("fields").is_none(), "{linear}");
+}
+
+#[tokio::test]
+async fn a_comment_with_a_field_change_is_an_update_with_its_comment() {
+    let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE, "assignee": {"name": "Ada"}},
+        "user": {"name": "Grace"}}});
+    let doc = "mutation { commentCreate(input: {issueId: \"ENG-1\", body: \"Over to Grace.\"}) { success } \
+               issueUpdate(id: \"ENG-1\", input: {assigneeId: \"u\"}) { success } }";
+    let ask = linear_card("linear-comment-update", vec![http(read, 200, "")], doc, Value::Null).await;
+    assert_eq!(ask.title, "Comment on ENG-1 and change it?");
+    assert!(ask.body.contains("Assignee: Ada → Grace") && ask.body.contains("posts this comment and makes this change"), "{}", ask.body);
+    let linear = ask.linear.unwrap();
+    assert_eq!(linear["action"], "update");
+    assert_eq!(linear["comment"], "Over to Grace.");
+    assert_eq!(linear["fields"], json!([{"name": "Assignee", "from": "Ada", "to": "Grace"}]));
+}
