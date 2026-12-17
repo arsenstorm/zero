@@ -31,6 +31,14 @@ test("a Linear write says what it does", () => {
   expect(linearTitle({ issue, action: "link", fields: [] })).toBe(
     "Link ENG-12?"
   );
+  // A new issue has none yet: named by its team's key when it has one.
+  const team = [{ name: "Team", from: null, to: "BET · Better Stack" }];
+  expect(linearTitle({ issue: null, action: "create", fields: team })).toBe(
+    "Create an issue in BET?"
+  );
+  expect(linearTitle({ issue: null, action: "create", fields: [] })).toBe(
+    "Create an issue?"
+  );
 });
 
 test("Linear's folded sections: the title alone, folded; open, the title in bold over its words", () => {

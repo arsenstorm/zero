@@ -104,6 +104,9 @@ function StatePill({ state }: { state: LinearState }) {
 // The card's title: what the write does, its issue's id a link.
 export function LinearTitle({ write }: { write: LinearWrite }) {
   const title = linearTitle(write);
+  if (!write.issue) {
+    return <>{title}</>;
+  }
   const { id, url } = write.issue;
   const at = title.indexOf(id);
   return (
@@ -122,13 +125,15 @@ export function LinearChange({ write }: { write: LinearWrite }) {
   const { issue, state, comment } = write;
   return (
     <>
-      {/* Its id is the title's link already: here its name alone. */}
-      <p
-        className="text-muted shrink-0 truncate text-[13px]"
-        title={issue.title}
-      >
-        {issue.title}
-      </p>
+      {/* Its id is the title's link already: here its name alone (none for a new issue). */}
+      {issue ? (
+        <p
+          className="text-muted shrink-0 truncate text-[13px]"
+          title={issue.title}
+        >
+          {issue.title}
+        </p>
+      ) : null}
       {state ? (
         <p className="flex min-w-0 items-center gap-1.5">
           <StatePill state={state.from} />

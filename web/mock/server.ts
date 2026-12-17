@@ -592,6 +592,24 @@ for (const [id, linear, query, variables] of [
       input: { title: "Export drops rows after midnight" },
     },
   ],
+  // A new issue, its ids named by zerod.
+  [
+    "lncreate",
+    {
+      issue: null,
+      action: "create",
+      fields: [
+        { name: "Team", from: null, to: "WEB · Acme Web" },
+        { name: "Parent", from: null, to: "WEB-231 CSV export drops rows" },
+        { name: "Assignee", from: null, to: "Sam Rivera" },
+        { name: "State", from: null, to: "Triage" },
+        { name: "Priority", from: null, to: "High" },
+        { name: "Title", from: null, to: "Export drops rows after midnight" },
+      ],
+    },
+    "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success } }",
+    { input: { title: "Export drops rows after midnight" } },
+  ],
   // One zerod can't say in words: the card reads the call back.
   [
     "lnraw",

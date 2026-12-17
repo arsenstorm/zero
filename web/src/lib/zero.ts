@@ -316,12 +316,14 @@ export interface LinearState {
   type: string;
 }
 export interface LinearWrite {
-  // What zerod names beyond a comment and a move (absent: those): a field change, a reply, a comment edit, a link.
-  action?: "update" | "reply" | "edit" | "link" | null;
+  // What zerod names beyond a comment and a move (absent: those): a field change, a reply, a comment edit, a link, a
+  // new issue.
+  action?: "update" | "reply" | "edit" | "link" | "create" | null;
   comment?: string | null;
   // Each field it changes, in words, its ids named by zerod: null for none.
   fields?: { name: string; from: string | null; to: string | null }[] | null;
-  issue: { id: string; title: string; url: string };
+  // None for a new issue (action "create").
+  issue: { id: string; title: string; url: string } | null;
   state?: { from: LinearState; to: LinearState } | null;
 }
 

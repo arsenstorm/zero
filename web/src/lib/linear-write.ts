@@ -11,12 +11,18 @@ const hostOf = (url?: string | null) => {
 
 // What a Linear write does, in plain words: the issue's id in them once.
 export function linearTitle({
-  issue: { id },
+  issue,
   comment,
   state,
   action,
   fields,
 }: LinearWrite) {
+  // A new issue has none yet: its team's key, from the Team row ("BET · Better Stack"), says where it goes.
+  if (action === "create" || !issue) {
+    const team = fields?.find((f) => f.name === "Team")?.to?.split(" · ")[0];
+    return team ? `Create an issue in ${team}?` : "Create an issue?";
+  }
+  const { id } = issue;
   if (action === "update") {
     return `Change ${id}?`;
   }
