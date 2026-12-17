@@ -1370,6 +1370,8 @@ fn mutation_fields(document: &str) -> Option<Vec<(&str, &str)>> {
 pub enum LinearChange {
     /// `issueUpdate`: its issue and its input as given.
     Update { issue: String, input: serde_json::Map<String, Value> },
+    /// `issueCreate`: its input as given.
+    Create { input: serde_json::Map<String, Value> },
     /// `commentCreate`: on an issue, or a reply to `parent` (its issue the parent's when not given).
     Comment { issue: Option<String>, parent: Option<String>, body: String },
     /// `commentUpdate`: a comment's new words.
@@ -1395,6 +1397,10 @@ pub fn linear_changes(document: &str, variables: &Value) -> Option<Vec<LinearCha
                 "issueUpdate" => {
                     let Value::Object(input) = args.remove("input")? else { return None };
                     LinearChange::Update { issue: text(args.remove("id"))?, input }
+                }
+                "issueCreate" => {
+                    let Value::Object(input) = args.remove("input")? else { return None };
+                    LinearChange::Create { input }
                 }
                 "commentCreate" => {
                     let Value::Object(mut input) = args.remove("input")? else { return None };

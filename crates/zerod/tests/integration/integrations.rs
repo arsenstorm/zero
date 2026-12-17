@@ -1078,6 +1078,11 @@ fn linear_calls_are_read_as_changes_their_variables_filled_in() {
     assert_eq!(read(doc, &none), Some(vec![C::Comment { issue: Some("U-1".into()), parent: None, body: "Hi".into() }]));
     let doc = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Hi\", createAsUser: \"Bot\"}) { success } }";
     assert_eq!(read(doc, &none), None, "posted as someone else: the call as it is");
+    let doc = "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier } } }";
+    assert_eq!(
+        read(doc, &json!({"input": {"teamId": "t", "title": "New"}})),
+        Some(vec![C::Create { input: input(json!({"teamId": "t", "title": "New"})) }])
+    );
     let doc = "mutation { commentUpdate(id: \"c1\", input: {body: \"Fixed\"}) { success } }";
     assert_eq!(read(doc, &none), Some(vec![C::CommentEdit { comment: "c1".into(), body: "Fixed".into() }]));
     let doc = "mutation { attachmentLinkURL(issueId: \"U-1\", url: \"https://github.com/a/b/pull/1\", title: \"PR\") { success } }";
@@ -1128,6 +1133,7 @@ async fn an_issue_update_names_each_field_it_changes() {
     assert!(ask.folded, "every change said in words");
     assert!(ask.body.contains("Assignee: Ada → Grace") && ask.body.contains("Todo → In Progress"), "{}", ask.body);
     let linear = ask.linear.unwrap();
+    assert_eq!(linear["action"], "update");
     assert_eq!(linear["state"]["to"]["name"], "In Progress");
     assert_eq!(
         linear["fields"],
@@ -1149,6 +1155,7 @@ async fn an_unassignment_and_a_new_description_are_said_too() {
     let ask = linear_card("linear-unassign", vec![http(read, 200, "")], doc, Value::Null).await;
     assert_eq!(ask.title, "Change ENG-1?");
     assert_eq!(ask.preview.as_deref(), Some("New\n\nwords"));
+    assert_eq!(ask.linear.as_ref().unwrap()["action"], "update");
     assert_eq!(
         ask.linear.unwrap()["fields"],
         json!([{"name": "Description", "from": "Old", "to": "New\n\nwords"}, {"name": "Assignee", "from": "Ada", "to": null}])
@@ -1179,6 +1186,7 @@ async fn a_reply_names_the_comment_it_answers_and_its_issue() {
     assert!(ask.body.contains("Can you check the logs?"), "{}", ask.body);
     let linear = ask.linear.unwrap();
     assert_eq!(linear["comment"], "Checked: clean.");
+    assert_eq!(linear["action"], "reply");
     assert_eq!(linear["fields"], json!([{"name": "Reply to", "from": null, "to": "Can you check the logs?"}]));
 }
 
@@ -1189,7 +1197,9 @@ async fn a_comment_edit_shows_the_words_before_and_after() {
     let ask = linear_card("linear-edit", vec![http(read, 200, "")], doc, Value::Null).await;
     assert_eq!(ask.title, "Edit a comment on ENG-1?");
     assert_eq!(ask.preview.as_deref(), Some("Typo here"));
-    assert_eq!(ask.linear.unwrap()["fields"], json!([{"name": "Comment", "from": "Typo hre", "to": "Typo here"}]));
+    let linear = ask.linear.unwrap();
+    assert_eq!(linear["action"], "edit");
+    assert_eq!(linear["fields"], json!([{"name": "Comment", "from": "Typo hre", "to": "Typo here"}]));
 }
 
 #[tokio::test]
@@ -1197,7 +1207,41 @@ async fn a_link_names_its_issue_and_address() {
     let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE}}});
     let doc = "mutation { attachmentLinkURL(issueId: \"ENG-1\", url: \"https://github.com/a/b/pull/7\") { success } }";
     let ask = linear_card("linear-link", vec![http(read, 200, "")], doc, Value::Null).await;
-    assert_eq!(ask.title, "Link github.com to ENG-1?");
+    assert_eq!(ask.title, "Link ENG-1 to github.com?");
     assert!(ask.folded && ask.body.contains("https://github.com/a/b/pull/7"), "{}", ask.body);
-    assert_eq!(ask.linear.unwrap()["fields"], json!([{"name": "Link", "from": null, "to": "https://github.com/a/b/pull/7"}]));
+    let linear = ask.linear.unwrap();
+    assert_eq!(linear["action"], "link");
+    assert_eq!(linear["fields"], json!([{"name": "Link", "from": null, "to": "https://github.com/a/b/pull/7"}]));
+}
+
+#[tokio::test]
+async fn a_new_issue_names_its_team_parent_and_every_id_it_gives() {
+    let read = json!({"data": {
+        "team": {"key": "BET", "name": "Better Stack"}, "parentIssue": {"identifier": "ENG-1", "title": "Fix it"},
+        "workflowState": {"name": "Todo", "type": "unstarted", "color": "#aaa"}, "user": {"name": "Grace"},
+        "issueLabels": {"nodes": [{"id": "l1", "name": "Bug"}]}}});
+    let doc = "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { issue { identifier url } } }";
+    let input = json!({"teamId": "t", "parentId": "p", "stateId": "s", "assigneeId": "u", "labelIds": ["l1"], "priority": 3,
+        "title": "Flaky login", "description": "Steps"});
+    let ask = linear_card("linear-create", vec![http(read, 200, "")], doc, json!({"input": input})).await;
+    assert_eq!(ask.title, "Create an issue in BET?");
+    assert!(ask.folded && ask.body.contains("Team: BET · Better Stack") && ask.body.contains("Title: Flaky login"), "{}", ask.body);
+    assert_eq!(ask.preview.as_deref(), Some("Steps"));
+    assert_eq!(
+        ask.linear,
+        Some(json!({"action": "create", "issue": null, "fields": [
+            {"name": "Team", "from": null, "to": "BET · Better Stack"},
+            {"name": "Parent", "from": null, "to": "ENG-1 Fix it"},
+            {"name": "State", "from": null, "to": "Todo"},
+            {"name": "Title", "from": null, "to": "Flaky login"},
+            {"name": "Description", "from": null, "to": "Steps"},
+            {"name": "Assignee", "from": null, "to": "Grace"},
+            {"name": "Labels", "from": null, "to": "Bug"},
+            {"name": "Priority", "from": null, "to": "Medium"},
+        ]}))
+    );
+    // A field Zero doesn't know: the call as it is.
+    let doc = "mutation { issueCreate(input: {teamId: \"t\", title: \"x\", templateId: \"tp\"}) { success } }";
+    let ask = linear_card("linear-create-unknown", vec![], doc, Value::Null).await;
+    assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
 }
