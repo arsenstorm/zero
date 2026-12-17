@@ -469,11 +469,11 @@ interface State {
   mcpServers?: McpServer[];
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
-  // The page's last move to another machine: the shorts its task ids are relative to, before and after.
-  moved?: { from: string; to: string };
   // Items after the window held (a far jump, or the newest let go while reading up): above 0, the page doesn't hold
   // the conversation's end.
   newer: Record<string, number>;
+  // The short of the machine the page is on, its task ids relative to it (__root's useMoved, lib/relabel.ts).
+  on?: string;
   // Whether zerod is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
   onRelay?: boolean;
   // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
@@ -1763,7 +1763,7 @@ class Zero {
   }
   // The machines tried since the last one answered, and that one (its Mac id, and its name as hello gave it).
   private tried: string[] = [];
-  private lastUp: { mac: string; name?: string; key: string } | null = null;
+  private lastUp: { mac: string; name?: string } | null = null;
   /** Another kept machine put in use: whether to dial it at once (false: every one tried this round, or none other). */
   private async failover() {
     const [using, all] = await Promise.all([
@@ -1797,16 +1797,13 @@ class Zero {
     }
     this.tried = [];
     if (this.lastUp && this.lastUp.mac !== using.mac) {
-      const { mac, name: was, key } = this.lastUp;
-      this.set({
-        awayFrom: { mac, name: was },
-        // Ids are this machine's now: __root's useMoved rewrites what the page keeps by them (lib/relabel.ts).
-        moved: { from: shortOf(key), to: shortOf(using.macKey) },
-      });
+      const { mac, name: was } = this.lastUp;
+      this.set({ awayFrom: { mac, name: was } });
     } else if (this.truth.awayFrom?.mac === using.mac) {
       this.set({ awayFrom: undefined });
     }
-    this.lastUp = { mac: using.mac, name, key: using.macKey };
+    this.lastUp = { mac: using.mac, name };
+    this.set({ on: shortOf(using.macKey) });
     await this.loadDevices().catch(() => undefined);
   }
   private waitToTry() {

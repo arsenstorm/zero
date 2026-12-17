@@ -45,7 +45,7 @@ import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
 import { pageMoved, rereadView } from "../lib/order";
 import { Places } from "../lib/places";
-import { relabel } from "../lib/relabel";
+import { cameOn } from "../lib/relabel";
 import { useStacked } from "../lib/stack";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
@@ -210,21 +210,29 @@ function useAttachLinked() {
   }, [ready]);
 }
 
-// The page moved to another linked machine (failover): what it keeps by task id rewritten to that machine's ids
-// (lib/relabel.ts), the opened rows read again, and the page open taken to its task's new address.
+// The page in on a machine, maybe another linked one than before (failover, or a reload after it): what it keeps by
+// task id rewritten to that machine's ids (lib/relabel.ts), the opened rows read again, and the page open taken to its
+// task's address there.
 function useMoved() {
-  const moved = useZero((s) => s.moved);
+  const on = useZero((s) => s.on);
   const router = useRouter();
   useEffect(() => {
-    if (!moved) {
+    if (!on) {
       return;
     }
-    const path = relabel(localStorage, moved.from, moved.to, location.pathname);
-    rereadView();
+    const { path, relabeled } = cameOn(
+      localStorage,
+      sessionStorage,
+      on,
+      location.pathname
+    );
+    if (relabeled) {
+      rereadView();
+    }
     if (path !== location.pathname) {
       router.history.replace(path + location.search + location.hash);
     }
-  }, [moved, router]);
+  }, [on, router]);
 }
 
 function App() {

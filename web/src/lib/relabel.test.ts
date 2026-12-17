@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { moveId, relabel, shortOf } from "./relabel";
+import { cameOn, moveId, relabel, shortOf } from "./relabel";
 
 test("a machine's short is its key's first 4 bytes in hex, as federation's", () => {
   const key = btoa(String.fromCharCode(0x72, 0x89, 0x7a, 0x6a, 1, 2, 3));
@@ -67,4 +67,28 @@ test("the open route, kept places, opened rows, drafts and scroll places follow 
   expect(relabel(store({}), "aaaa", "bbbb", "/t/t2%40bbbb/files")).toBe(
     "/t/t2/files"
   );
+});
+
+const at = (...args: Parameters<typeof cameOn>) => cameOn(...args).path;
+
+test("a reload after a machine change still moves the tab's address and the kept ids to the machine it's on", () => {
+  const kept = store({ "zero.opened": JSON.stringify(["t1"]) });
+  const tab = store({});
+  // On aaaa, then moved to bbbb: the store's ids and this tab's address follow.
+  expect(at(kept, tab, "aaaa", "/t/t1")).toBe("/t/t1");
+  expect(at(kept, tab, "bbbb", "/t/t1")).toBe("/t/t1@aaaa");
+  expect(JSON.parse(kept.kept.get("zero.opened") ?? "")).toEqual(["t1@aaaa"]);
+  // Reloaded (the page's memory gone, the tab's kept), and back on aaaa: the ids lose the short again.
+  expect(at(kept, tab, "aaaa", "/t/t1@aaaa")).toBe("/t/t1");
+  expect(JSON.parse(kept.kept.get("zero.opened") ?? "")).toEqual(["t1"]);
+  // Another tab sharing the store, still at bbbb's ids: its address moves, the store isn't moved twice.
+  expect(at(kept, store({ "zero.tabOn": "bbbb" }), "aaaa", "/t/t2")).toBe(
+    "/t/t2@bbbb"
+  );
+  expect(JSON.parse(kept.kept.get("zero.opened") ?? "")).toEqual(["t1"]);
+  // Nothing known of before (an address kept from the bug): the machine's own short is never a suffix.
+  expect(at(store({}), store({}), "aaaa", "/t/t3%40aaaa")).toBe("/t/t3");
+  const stale = store({ "zero.opened": JSON.stringify(["t4@aaaa", "t5"]) });
+  cameOn(stale, store({}), "aaaa", "/board");
+  expect(JSON.parse(stale.kept.get("zero.opened") ?? "")).toEqual(["t4", "t5"]);
 });

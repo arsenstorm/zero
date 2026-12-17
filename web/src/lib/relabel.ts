@@ -19,11 +19,11 @@ export const shortOf = (key: string) =>
     .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
     .join("");
 
-/** A task id as the new machine names it. */
-export function moveId(id: string, from: string, to: string) {
+/** A task id as the new machine names it. `from` null: not known, so only `to`'s own short goes. */
+export function moveId(id: string, from: string | null, to: string) {
   const at = id.lastIndexOf("@");
   if (at < 0) {
-    return `${id}@${from}`;
+    return from ? `${id}@${from}` : id;
   }
   return id.slice(at + 1) === to ? id.slice(0, at) : id;
 }
@@ -38,7 +38,12 @@ const json = (store: Store, key: string) => {
 
 /** Every kept task id moved from machine `from` to `to` (their shorts): places, opened rows, drafts, scroll places.
  *  Gives the path the page should show for `path`. */
-export function relabel(store: Store, from: string, to: string, path: string) {
+export function relabel(
+  store: Store,
+  from: string | null,
+  to: string,
+  path: string
+) {
   const move = (id: string) => moveId(id, from, to);
   const places = json(store, "zero.places");
   if (places && typeof places === "object") {
@@ -85,4 +90,36 @@ export function relabel(store: Store, from: string, to: string, path: string) {
   }
   const task = taskIn(path);
   return task ? path.replace(TASK_PAGE, `/t/${move(task)}`) : path;
+}
+
+// The machine the store's ids are relative to (shared by every tab), and the one this tab's address is (kept across
+// its reloads, as the page's memory isn't).
+const IDS_ON = "zero.idsOn";
+const TAB_ON = "zero.tabOn";
+
+/** The page is on machine `here` (its short): the store's ids moved from the machine they were kept on, once for every
+ *  tab sharing it, and this tab's `path` from the machine it was on. Gives the path the tab should show, and whether
+ *  the ids changed under this tab (what it read of the store is read again). */
+export function cameOn(
+  store: Store,
+  tab: Pick<Storage, "getItem" | "setItem">,
+  here: string,
+  path: string
+) {
+  const kept = store.getItem(IDS_ON);
+  const relabeled = kept !== here;
+  if (relabeled) {
+    relabel(store, kept, here, "");
+  }
+  store.setItem(IDS_ON, here);
+  const was = tab.getItem(TAB_ON);
+  tab.setItem(TAB_ON, here);
+  const task = taskIn(path);
+  const from = was === here ? null : was;
+  return {
+    path: task
+      ? path.replace(TASK_PAGE, `/t/${moveId(task, from, here)}`)
+      : path,
+    relabeled,
+  };
 }
