@@ -128,7 +128,7 @@ test("an away Mac: its leads from the list, offline, since its last seen; its wo
       parent: "x@k2",
     }),
   ];
-  const [studio] = machines([], tasks, [device("k2", "Studio")]);
+  const [studio] = machines([], tasks, [device("k2", "Studio")], { k2: [] });
   expect(studio).toMatchObject({
     name: "Studio",
     away: true,
@@ -152,11 +152,12 @@ test("away is the Mac's, never a task offline on its own Mac; a Mac linked but n
   expect(mini.away).toBe(false);
 });
 
-test("a Mac over its day's budget says until when; before it names its workspaces, its tasks in Zero's", () => {
-  const [mini] = machines(
-    [row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")],
-    [task("a@k1", "docs", "k1", { limitedUntil: 500 })]
-  );
+test("a Mac over its day's budget says until when; its tasks wait for its workspaces, then go by name or in Zero's", () => {
+  const rows = [row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")];
+  const tasks = [task("a@k1", "docs", "k1", { limitedUntil: 500 })];
+  // Its workspaces not read yet (a page loading): none drawn, never drawn in Zero's for a moment first.
+  expect(machines(rows, tasks)[0].leads).toEqual([]);
+  const [mini] = machines(rows, tasks, [], { k1: [] });
   expect(mini).toMatchObject({
     name: "The other machine",
     away: false,

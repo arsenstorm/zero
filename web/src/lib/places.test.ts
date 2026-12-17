@@ -50,6 +50,8 @@ test("a task's workspace: its lead's; another machine's by its workspace's name;
   expect(spaceOf("far@mac", lists)).toBe("alpha");
   expect(spaceOf("near@mac", lists)).toBe("zero");
   expect(spaceOf("archived", lists)).toBeNull();
+  // Its machine's workspaces not read yet: none known, so the page shown keeps its own.
+  expect(spaceOf("far@mac", { ...lists, macSpaces: {} })).toBeNull();
 });
 
 test("another workspace: its kept task, else New task; never the task open", () => {

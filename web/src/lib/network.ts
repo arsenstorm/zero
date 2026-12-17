@@ -175,7 +175,8 @@ export function machines(
         away: gone,
         since: gone ? since : null,
         limitedUntil: gone ? null : limitedUntil,
-        leads: leads.map((l) => ({
+        // Not drawn before its workspaces are read: drawn in Zero's meanwhile, a task jumped workspaces on load.
+        leads: (spaces[key] ? leads : []).map((l) => ({
           ...l,
           workspace: homeOf(l.workspace, spaces[key], here),
         })),

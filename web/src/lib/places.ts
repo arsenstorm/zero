@@ -32,19 +32,20 @@ interface Lists {
 }
 
 // A task's workspace: its lead's row's; another machine's, the one it is listed in here (lib/network.ts homeOf). None
-// for one not on the board (archived, saved for later, not read yet, or its machine away).
+// for one not on the board (archived, saved for later, not read yet, or its machine away), or whose machine's
+// workspaces aren't read yet.
 export function spaceOf(
   id: string,
   { tasks, rows, workspaces = [], macSpaces = {} }: Lists
 ): string | null {
   const lead = placeOf(tasks, id)?.lead ?? id;
   const row = rows.find((r) => r.session === lead);
-  if (!row) {
-    return null;
+  if (!row?.device) {
+    return row ? (row.workspace ?? "zero") : null;
   }
-  return row.device
-    ? homeOf(row.workspace, macSpaces[row.device], workspaces)
-    : (row.workspace ?? "zero");
+  // Its machine's workspaces not read yet: none known (Zero's for a moment would move the page shown).
+  const theirs = macSpaces[row.device];
+  return theirs ? homeOf(row.workspace, theirs, workspaces) : null;
 }
 
 const task = taskIn;

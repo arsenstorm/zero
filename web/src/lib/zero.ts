@@ -3296,7 +3296,9 @@ class Zero {
   private network() {
     const order = [
       ...new Set(
-        this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k)
+        [...this.truth.tasks, ...this.truth.rows]
+          .map((t) => t.device)
+          .filter((k): k is string => !!k)
       ),
     ];
     if (!order.length) {
@@ -3309,8 +3311,8 @@ class Zero {
       this.machineSpaces(key);
     }
   }
-  // Another machine's workspaces (`macSpaces`), read once a page (those kept from the last are drawn until then). An
-  // away one refuses: read again when next asked.
+  // Another machine's workspaces (`macSpaces`), read once a page (those kept from the last are drawn until then); its
+  // tasks are drawn once they're known (network.ts machines).
   private readonly spacesRead = new Set<string>();
   machineSpaces(key: string) {
     if (this.spacesRead.has(key)) {
@@ -3325,7 +3327,13 @@ class Zero {
             [key]: (got as Workspace[] | undefined) ?? [],
           },
         }),
-      () => this.spacesRead.delete(key)
+      () => {
+        // Refused (away): read again when next asked, its tasks meanwhile by those kept, else in Zero's.
+        this.spacesRead.delete(key);
+        if (!this.truth.macSpaces?.[key]) {
+          this.set({ macSpaces: { ...this.truth.macSpaces, [key]: [] } });
+        }
+      }
     );
   }
   private relist() {
