@@ -200,6 +200,16 @@ pub fn ready(zerod: &Zerod) {
     zerod.integrations.share_into(zerod.daemon.shared.clone());
     zerod.daemon.workspaces.import(here(zerod).as_deref());
     import_folder(&zerod.daemon.shared, LOOP, zerod.loops.root());
+    let missing = missing_files(&zerod.daemon.shared, LOOP, zerod.loops.root());
+    if project_folder(
+        &zerod.daemon.shared,
+        LOOP,
+        &missing.iter().map(String::as_str).collect::<Vec<_>>(),
+        zerod.loops.root(),
+        crate::loops::named,
+    ) {
+        let _ = zerod.notices.send("loops");
+    }
     project_settings(zerod, &missing_settings(zerod));
     share_settings(zerod, false);
     for id in zerod.pads.ids() {
@@ -483,6 +493,13 @@ fn import_folder(shared: &Shared, prefix: &str, dir: &Path) {
             let _ = shared.write(&key, Some(Value::String(text)));
         }
     }
+}
+
+/// The live keys under `prefix` with no `<name>.md` in `dir`: taken by an older build that never wrote them, and never
+/// changed since, so no take writes them. One deleted by hand comes back: the state has it.
+fn missing_files(shared: &Shared, prefix: &str, dir: &Path) -> Vec<String> {
+    let names = shared.under(prefix).into_iter().filter_map(|(key, _, _)| key.strip_prefix(prefix).map(String::from));
+    names.filter(|name| !dir.join(format!("{name}.md")).exists()).collect()
 }
 
 /// The files `names` made what the shared state says: each written elsewhere written here, each deleted elsewhere

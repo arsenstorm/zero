@@ -624,6 +624,24 @@ async fn shared_git_settings_an_older_build_took_reach_its_settings_and_survive_
     assert_eq!(zerod::server::Settings::load(&b.home).ttl, Some(90), "B's own TTL is kept");
 }
 
+/// A loop a machine took into its state with an older build, which never wrote its file, reaches that file as its next
+/// link comes up; a loop saved there first never deletes it for every machine.
+#[tokio::test]
+async fn a_loop_an_older_build_took_reaches_its_file_and_survives_its_other_changes() {
+    let entry = json!({"value": "Kept everywhere", "wall": 1, "count": 0, "by": "a-machine"});
+    let state = json!({"me": "b-machine", "entries": {"loop/kept": entry}});
+    let b = mac_with("shared-oldloop-b", |home| std::fs::write(home.join("shared.json"), state.to_string()).unwrap()).await;
+    call(&b.socket, json!({"op": "saveLoop", "name": "other", "body": "B's"})).await.unwrap();
+    assert!(b.zerod.daemon.shared.get("loop/kept").is_some(), "B's save of another loop deleted it");
+    let a = mac("shared-oldloop-a").await;
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    until("both have both loops", || {
+        [&a, &b].iter().all(|m| loop_text(m, "kept").as_deref() == Some("Kept everywhere") && loop_text(m, "other").is_some())
+    })
+    .await;
+}
+
 /// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.
 #[tokio::test]
 async fn a_write_switch_set_before_sharing_reaches_a_machine_left_at_the_default() {
