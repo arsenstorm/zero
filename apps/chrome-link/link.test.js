@@ -3,7 +3,8 @@
 // this is the link's states, not its cryptography. Run: bun test apps/chrome-link
 
 import { afterEach, expect, jest, mock, test } from "bun:test";
-// The real exports kept beside the stand-ins: Bun's mock can reach the other test files of the run (pairing.test.js).
+// Only the stored pairing is stood in for, the rest is the real module: Bun's mock can reach the run's other test
+// files (pairing.test.js).
 import * as real from "./pairing.js";
 
 let kept;
@@ -18,13 +19,6 @@ mock.module("./pairing.js", () => ({
       kept = undefined;
     },
   },
-  addresses: (k) =>
-    [
-      k.local ? `ws://127.0.0.1:${k.local}/link` : null,
-      k.tailnet ? `wss://${k.tailnet}/link` : null,
-      k.relay ? `${k.relay}/phone/${k.mac}` : null,
-    ].filter(Boolean),
-  tailnetHost: (v) => (/\.ts\.net$/.test(v || "") ? v : null),
 }));
 const { linkPort, newKey } = await import("./link.js");
 
