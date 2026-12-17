@@ -115,6 +115,13 @@ export function heldAt<T extends { session: string }>(
 }
 // The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.
 let held: Held = null;
+// Whether the page went anywhere since it loaded (__root): only a task opened then is held. The one open as it loads
+// had no click, and its rows come in over a moment (another machine's after this one's), so its first place isn't
+// its place.
+let wentOn = false;
+export const pageMoved = () => {
+  wentOn = true;
+};
 interface OnMachine {
   device?: string | null;
   session: string;
@@ -154,11 +161,13 @@ export function leadsHere(
       (r) => (r.workspace ?? "zero") === workspace && onMachine(r, machine)
     )
     .sort(byOrder(sort, order));
-  held = holdOf(
-    held,
-    here.map((r) => r.session),
-    lead
-  );
+  held = wentOn
+    ? holdOf(
+        held,
+        here.map((r) => r.session),
+        lead
+      )
+    : null;
   return heldAt(here, held);
 }
 

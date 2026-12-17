@@ -8,6 +8,7 @@ import {
   holdOf,
   makeWay,
   onMachine,
+  pageMoved,
   pairable,
   perMachine,
   taskOrder,
@@ -232,7 +233,26 @@ test("the open task's row holds the place it had when it opened", () => {
   ]);
 });
 
+test("the task open as the page loads isn't held: its row takes its place as the rows come in", () => {
+  // Reloaded on "late": only it is in at first (another machine's rows come later), so its first place isn't its place.
+  const order = (listed: BoardRow[]) =>
+    taskOrder({
+      rows: listed,
+      tasks: [],
+      workspace: "zero",
+      view: view(),
+      lead: "late",
+    });
+  expect(order([row("late", "read", 1)])).toEqual(["late"]);
+  expect(order([row("late", "read", 1), row("new", "needsYou", 5)])).toEqual([
+    "new",
+    "late",
+  ]);
+});
+
 test("the steps list the held row where the sidebar shows it", () => {
+  // Opened by a click (a navigation in the page), not by the load.
+  pageMoved();
   const two = [row("first", "answered", 2), row("second", "answered", 1)];
   expect(
     taskOrder({

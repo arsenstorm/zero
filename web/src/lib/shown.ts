@@ -9,6 +9,8 @@ const MOST = 1_000_000;
 export interface Shown<Row, Task, Space, Talk> {
   conversations: Record<string, Talk>;
   earlier: Record<string, number>;
+  // Other machines' workspaces, by machine: their tasks go in this machine's workspace of the same name (homeOf).
+  macSpaces?: Record<string, Space[]>;
   rows: Row[];
   tasks: Task[];
   workspaces: Space[];

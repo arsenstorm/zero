@@ -1579,6 +1579,7 @@ class Zero {
     newer: {},
     asks: [],
     workspaces: shownBefore?.workspaces ?? [],
+    macSpaces: shownBefore?.macSpaces,
     sending: [],
     queuing: [],
     steering: [],
@@ -2807,7 +2808,7 @@ class Zero {
     if (!this.readOnce) {
       return;
     }
-    const { rows, tasks, workspaces } = this.truth;
+    const { rows, tasks, workspaces, macSpaces } = this.truth;
     const conversations: Record<string, Conversation> = {};
     const earlier: Record<string, number> = {};
     for (const id of this.opens.keys()) {
@@ -2818,7 +2819,7 @@ class Zero {
         earlier[id] = (this.truth.earlier[id] ?? 0) + cut;
       }
     }
-    keepShown({ rows, tasks, workspaces, conversations, earlier });
+    keepShown({ rows, tasks, workspaces, macSpaces, conversations, earlier });
   }
 
   private forgetConversation(session: string) {
@@ -3311,11 +3312,14 @@ class Zero {
       this.machineSpaces(key);
     }
   }
-  // Another machine's workspaces (`macSpaces`), read once. An away one refuses: read again when next asked.
+  // Another machine's workspaces (`macSpaces`), read once a page (those kept from the last are drawn until then). An
+  // away one refuses: read again when next asked.
+  private readonly spacesRead = new Set<string>();
   machineSpaces(key: string) {
-    if (this.truth.macSpaces?.[key]) {
+    if (this.spacesRead.has(key)) {
       return;
     }
+    this.spacesRead.add(key);
     this.call("workspaces", { device: key }).then(
       (got) =>
         this.set({
@@ -3324,7 +3328,7 @@ class Zero {
             [key]: (got as Workspace[] | undefined) ?? [],
           },
         }),
-      () => undefined
+      () => this.spacesRead.delete(key)
     );
   }
   private relist() {
