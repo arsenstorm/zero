@@ -368,6 +368,7 @@ fn the_start_repository_is_kept_and_git_is_pinned_to_it() {
 
 /// `cd <folder> && <command>` is read as `<command>` in that folder, for a folder given whole (absolute, or `~/…` as
 /// the shell expands it), plain and there; anything else stays as given. The rest is judged as any command is.
+#[cfg(unix)]
 #[test]
 fn a_leading_cd_into_a_full_path_is_read_as_the_folder() {
     use zerod::run_rules::cd_into;
@@ -400,6 +401,7 @@ fn a_leading_cd_into_a_full_path_is_read_as_the_folder() {
 }
 
 /// Made as the folder's command before it's judged (Inbox::admit), so the rules, the card and the run all see it.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_run_that_starts_cd_into_a_folder_is_judged_shown_and_run_there() {
     use std::sync::Arc;
