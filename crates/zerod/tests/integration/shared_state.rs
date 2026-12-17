@@ -599,6 +599,31 @@ async fn agents_commits_are_signed_over_the_link_by_the_machine_with_the_key() {
     assert_eq!(count, "2");
 }
 
+/// The agents' Git settings a machine took into its state with an older build, which didn't write them into its
+/// settings.json, reach that file as its next link comes up; a change of another setting there first never deletes
+/// them for every machine (compute, 2026-12-17: its tasks committed unsigned as the user).
+#[tokio::test]
+async fn shared_git_settings_an_older_build_took_reach_its_settings_and_survive_its_other_changes() {
+    let git = json!({"enabled": true, "name": "Agent", "email": "agent@example.com", "agentsAuthor": true});
+    let state = json!({"me": "b-machine", "entries": {"setting/git": {"value": git, "wall": 1, "count": 0, "by": "a-machine"}}});
+    let b = mac_with("shared-gitset-b", |home| {
+        std::fs::write(home.join("shared.json"), state.to_string()).unwrap();
+        std::fs::write(home.join("settings.json"), r#"{"ttl": 60}"#).unwrap();
+    })
+    .await;
+    // Another setting changed on B before any link.
+    call(&b.socket, json!({"op": "configure", "ttl": 90})).await.unwrap();
+    assert!(b.zerod.daemon.shared.get("setting/git").is_some(), "B's change of the TTL deleted the Git settings");
+    let a = mac("shared-gitset-a").await;
+    pair(&a, &b);
+    let _link = plug(&a, &b);
+    let has = |m: &Mac| {
+        zerod::server::Settings::load(&m.home).git.is_some_and(|g| g.enabled && g.agents_author && g.email == "agent@example.com")
+    };
+    until("both have the Git settings", || has(&a) && has(&b)).await;
+    assert_eq!(zerod::server::Settings::load(&b.home).ttl, Some(90), "B's own TTL is kept");
+}
+
 /// A write switch turned on before zerod shared them (no stamp yet) reaches a machine that never touched its own.
 #[tokio::test]
 async fn a_write_switch_set_before_sharing_reaches_a_machine_left_at_the_default() {

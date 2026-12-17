@@ -200,6 +200,7 @@ pub fn ready(zerod: &Zerod) {
     zerod.integrations.share_into(zerod.daemon.shared.clone());
     zerod.daemon.workspaces.import(here(zerod).as_deref());
     import_folder(&zerod.daemon.shared, LOOP, zerod.loops.root());
+    project_settings(zerod, &missing_settings(zerod));
     share_settings(zerod, false);
     for id in zerod.pads.ids() {
         if !zerod.daemon.shared.knows(&format!("{PAD}{id}")) {
@@ -406,19 +407,26 @@ pub fn apply_signer(shared: &Shared, integrations: &crate::integrations::Integra
 }
 
 /// This machine's settings written into the shared state: all of them after a change here (`configure`), or only
-/// those it never had (`ready`: the first sync's union).
+/// those it never had (`ready`: the first sync's union). One it lacks is never a delete: `configure` can't unset one,
+/// so lacking it means its file is behind the state, and a delete would take it from every machine.
 pub fn share_settings(zerod: &Zerod, changed: bool) {
     share_signer(zerod);
     let settings = json!(crate::server::Settings::load(zerod.daemon.home()));
     for name in SETTINGS {
         let key = format!("{SETTING}{name}");
         let value = settings.get(*name).filter(|v| !v.is_null()).cloned();
-        if (changed && (value.is_some() || zerod.daemon.shared.knows(&key)))
-            || (!changed && value.is_some() && !zerod.daemon.shared.knows(&key))
-        {
+        if value.is_some() && (changed || !zerod.daemon.shared.knows(&key)) {
             let _ = zerod.daemon.shared.write(&key, value);
         }
     }
+}
+
+/// The settings the state has that this machine's settings.json lacks: taken by an older build that didn't write
+/// them there (`git` before 2026-12-12), and never changed since, so no take writes them.
+fn missing_settings(zerod: &Zerod) -> Vec<&'static str> {
+    let settings = json!(crate::server::Settings::load(zerod.daemon.home()));
+    let lacks = |name: &&str| settings.get(*name).is_none_or(Value::is_null);
+    SETTINGS.iter().copied().filter(lacks).filter(|name| zerod.daemon.shared.get(&format!("{SETTING}{name}")).is_some()).collect()
 }
 
 /// The settings `names` changed elsewhere made so in settings.json, this machine's own kept, and applied.
