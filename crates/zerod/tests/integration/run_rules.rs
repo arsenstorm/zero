@@ -365,3 +365,78 @@ fn the_start_repository_is_kept_and_git_is_pinned_to_it() {
     assert!(!made_repo(repo.join("app").to_str().unwrap(), repo.to_str().unwrap(), Some(&started)), "its start repository");
     assert!(made_repo(repo.join("app").to_str().unwrap(), repo.to_str().unwrap(), None), "unknown start: not its own");
 }
+
+/// `cd <folder> && <command>` is read as `<command>` in that folder, for a folder given whole (absolute, or `~/…` as
+/// the shell expands it), plain and there; anything else stays as given. The rest is judged as any command is.
+#[test]
+fn a_leading_cd_into_a_full_path_is_read_as_the_folder() {
+    use zerod::run_rules::cd_into;
+    let home = crate::common::temp_dir("rules-cd-into");
+    std::fs::create_dir_all(home.join("x")).unwrap();
+    let x = home.join("x").to_string_lossy().into_owned();
+    let into = |command: &str| cd_into(command, &home);
+    assert_eq!(into("cd ~/x && bench claim y"), Some((x.clone(), "bench claim y".into())));
+    assert_eq!(into(&format!("cd {x} && bench claim y")), Some((x.clone(), "bench claim y".into())));
+    assert_eq!(into(&format!("cd {x} && a | b")), Some((x.clone(), "a | b".into())), "the rest judged as any command");
+    let kept = [
+        "cd x && bench".to_string(),
+        "cd ./x && bench".into(),
+        "cd ~ && bench".into(),
+        "cd ~x && bench".into(),
+        "cd ~/missing && bench".into(),
+        "cd $HOME/x && bench".into(),
+        "cd '~/x' && bench".into(),
+        format!("cd '{x}' && bench"),
+        format!("cd -P {x} && bench"),
+        format!("cd {x}&&bench"),
+        format!("cd {x} && "),
+        format!("cd {x}; bench"),
+        format!("cd {x}/* && bench"),
+        format!("cd {x}/../x && bench"),
+    ];
+    for command in kept {
+        assert_eq!(into(&command), None, "{command}");
+    }
+}
+
+/// Made as the folder's command before it's judged (Inbox::admit), so the rules, the card and the run all see it.
+#[tokio::test]
+async fn a_run_that_starts_cd_into_a_folder_is_judged_shown_and_run_there() {
+    use std::sync::Arc;
+    use zerod::ask::AskState;
+    let home = crate::common::temp_dir("rules-cd-run");
+    std::fs::create_dir_all(home.join("x")).unwrap();
+    let folder = home.join("x").to_string_lossy().into_owned();
+    let zerod = crate::tunnel::zerod_in(&home);
+    let cwd = zerod::daemon::Options { cwd: Some(home.to_string_lossy().into_owned()), ..Default::default() };
+    let task = zerod.daemon.start(zerod::model::Provider::Claude, "work", cwd).unwrap();
+    crate::common::attached(&zerod.daemon, &task).await;
+    zerod::server::review_runs(&zerod.daemon, &zerod.inbox, &zerod.integrations);
+    zerod.integrations.set_run_rules(RunRules { ask: vec![], run: vec![rule("pwd", None)] }).unwrap();
+    let socket = home.join("agents.sock");
+    tokio::spawn(zerod::server::serve_agents(zerod::server::Zerod { peers: Arc::new(|_| false), ..zerod.clone() }, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let inside = task.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let run = |command: &str| {
+        let asked = serde_json::json!({"op": "agentAsk", "args": {"tool": "run", "command": command, "why": "To see it."}});
+        let (socket, inbox) = (socket.clone(), zerod.inbox.clone());
+        async move { inbox.ask(crate::tunnel::call(&socket, asked).await.unwrap()["id"].as_str().unwrap()).unwrap() }
+    };
+    // By the user's rule, with no card, in that folder.
+    let ran = run(&format!("cd {folder} && pwd")).await;
+    assert_ne!(ran.state, AskState::Waiting, "no card");
+    assert_eq!((ran.command.as_deref(), ran.cwd.as_deref()), (Some("pwd"), Some(folder.as_str())));
+    crate::common::eventually("its output", || zerod.inbox.ask(&ran.id).is_some_and(|a| a.output.contains("/x"))).await;
+    // Not plain after the folder: a card, showing what would run and where.
+    let card = run(&format!("cd {folder} && pwd | sh")).await;
+    assert_eq!(card.state, AskState::Waiting);
+    assert_eq!((card.command.as_deref(), card.cwd.as_deref()), (Some("pwd | sh"), Some(folder.as_str())));
+    // A relative folder (CDPATH's) or one that isn't there: as given, a card.
+    for command in ["cd x && pwd".to_string(), format!("cd {folder}/missing && pwd")] {
+        let card = run(&command).await;
+        assert_eq!((card.state, card.command.as_deref()), (AskState::Waiting, Some(command.as_str())));
+    }
+}

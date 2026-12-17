@@ -306,6 +306,20 @@ pub fn plain(command: &str) -> Option<Vec<String>> {
     (!first.contains('=') && !words.iter().any(|w| w.starts_with('='))).then_some(words)
 }
 
+/// A run that starts `cd <folder> && `, as the shell runs it: the folder and the rest, for a folder given whole
+/// (absolute, or `~/…` in `home` as the shell expands it; a relative one goes through CDPATH), plain, without `..`
+/// (the shell's is before links, a run's after) and there. Any other, none: the command stays as given. The rest is
+/// judged as any command is.
+pub fn cd_into(command: &str, home: &std::path::Path) -> Option<(String, String)> {
+    let (dir, rest) = command.strip_prefix("cd ")?.split_once(" && ")?;
+    let under = dir.strip_prefix('~').unwrap_or(dir);
+    if !under.starts_with('/') || plain(under)? != [under] || under.split('/').any(|part| part == "..") || rest.trim().is_empty() {
+        return None;
+    }
+    let folder = if dir.starts_with('~') { home.join(&under[1..]) } else { dir.into() };
+    folder.is_dir().then(|| (folder.to_string_lossy().into_owned(), rest.trim().to_string()))
+}
+
 /// A run's folder when it is the task's own, as it really is: absolute, there, and inside it once links are followed
 /// (a link the task made to elsewhere is elsewhere). A run judged there runs in this path.
 pub fn inside(cwd: &str, task: &str) -> Option<String> {

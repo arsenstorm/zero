@@ -505,6 +505,12 @@ impl Inbox {
             Self::consequences(ask)?;
         }
         if ask.kind == AskKind::Run {
+            // `cd <folder> && <command>` is made as `<command>` in that folder, so the rules, the card and the run all
+            // see what runs where (run_rules::cd_into). The shell's `~` is zerod's HOME, which runs are given.
+            let home = crate::projects::user_home();
+            if let Some((folder, command)) = ask.command.as_deref().and_then(|command| crate::run_rules::cd_into(command, &home)) {
+                (ask.cwd, ask.command) = (Some(folder), Some(command));
+            }
             Self::shown_whole(ask.command.as_deref().unwrap_or(""), "command", COMMAND, true)?;
             // Its folder is in zerod's own line on the card: a path, never words or lines of its own there.
             Self::shown_whole(ask.cwd.as_deref().unwrap_or(""), "folder", FOLDER, false)?;
