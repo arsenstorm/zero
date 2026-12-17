@@ -1,4 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  type Change,
+  changeRows,
+  changeWords,
+  str,
+  type Value,
+} from "../lib/linear-call";
 import { hasFolds, linearFolds, linearTitle } from "../lib/linear-write";
 import type { LinearState, LinearWrite } from "../lib/zero";
 import { Prose } from "./prose";
@@ -139,7 +146,7 @@ export function LinearChange({ write }: { write: LinearWrite }) {
 }
 
 // The comment in a quiet well, its first six lines until "Show all".
-function Comment({ text }: { text: string }) {
+function Comment({ text, name = "Comment" }: { text: string; name?: string }) {
   const [all, setAll] = useState(false);
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
@@ -157,7 +164,7 @@ function Comment({ text }: { text: string }) {
   const toggle = useCallback(() => setAll((a) => !a), []);
   return (
     <figure
-      aria-label="Comment"
+      aria-label={name}
       className="bg-well flex shrink-0 flex-col gap-1.5 rounded-xl px-3 py-2.5"
     >
       <div
@@ -177,5 +184,69 @@ function Comment({ text }: { text: string }) {
         </button>
       ) : null}
     </figure>
+  );
+}
+
+const WRITTEN = new Set(["body", "description", "content"]);
+const written = ({ key, value }: { key: string; value: Value }) =>
+  typeof value === "string" &&
+  (WRITTEN.has(key) || value.includes("\n") || value.length > 120);
+// "stateId" as "State id", "labelIds" as "Label ids".
+const label = (key: string) => {
+  const words = key
+    .replace(/(?<lower>[a-z])(?<upper>[A-Z])/gu, "$1 $2")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+const shown = (value: Value): string => {
+  if (Array.isArray(value)) {
+    return value.map(shown).join(", ") || "none";
+  }
+  return value === null ? "none" : String(value);
+};
+
+// Linear's priorities by number, as it names them.
+const PRIORITY = ["No priority", "Urgent", "High", "Medium", "Low"];
+const priority = (value: Value) =>
+  (typeof value === "number" && PRIORITY[value]) || shown(value);
+
+// A call zerod couldn't name, read back (lib/linear-call.ts): each change in words, its fields as rows, written text as
+// it will show in Linear.
+export function LinearCall({ changes }: { changes: Change[] }) {
+  return (
+    <>
+      {changes.map((change) => {
+        const rows = changeRows(change);
+        const plain = rows.filter((r) => !written(r));
+        return (
+          <section
+            className="flex shrink-0 flex-col gap-1.5"
+            key={`${change.field} ${JSON.stringify(change.args)}`}
+          >
+            <p className="text-[13px] font-medium">{changeWords(change)}</p>
+            {plain.length ? (
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[13px]">
+                {plain.map((r) => (
+                  <div className="contents" key={r.key}>
+                    <dt className="text-muted">{label(r.key)}</dt>
+                    <dd className="wrap-anywhere">
+                      {r.key === "priority"
+                        ? priority(r.value)
+                        : shown(r.value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {rows.filter(written).map((r) => (
+              <div className="flex shrink-0 flex-col gap-1" key={r.key}>
+                <p className="text-muted text-[13px]">{label(r.key)}</p>
+                <Comment name={label(r.key)} text={str(r.value)} />
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </>
   );
 }

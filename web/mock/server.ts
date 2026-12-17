@@ -565,6 +565,23 @@ for (const [id, linear, query, variables] of [
       b: "Deployed. The nightly export ran with all rows.",
     },
   ],
+  // One zerod can't say in words: the card reads the call back.
+  [
+    "lnraw",
+    null,
+    'mutation($id: String!, $input: IssueUpdateInput!, $b: String!) { issueUpdate(id: $id, input: $input) { success } commentCreate(input: { issueId: $id, parentId: "c-9", body: $b }) { success } }',
+    {
+      id: "WEB-212",
+      input: {
+        title: "Export drops rows after midnight",
+        description:
+          "## Cause\n\nThe export reads `since` in local time, so rows written between 00:00 and 01:00 UTC are left out.\n\n## Fix\n\nRead it in UTC.",
+        priority: 2,
+        labelIds: ["bug", "export"],
+      },
+      b: "Fixed in #431: the export now reads `since` in UTC.",
+    },
+  ],
 ] as const) {
   asks.push({
     id,

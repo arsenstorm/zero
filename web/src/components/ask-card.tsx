@@ -17,6 +17,7 @@ import { haptic } from "../lib/app-shell";
 import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
+import { linearCall } from "../lib/linear-call";
 import { coarsePointer, narrow, reducedMotion } from "../lib/media";
 import { firstWords } from "../lib/run-rules";
 import { FILES, withFiles } from "../lib/tokens";
@@ -39,7 +40,7 @@ import {
   takeFiles,
   useFileDrop,
 } from "./attachments";
-import { LinearChange, LinearTitle } from "./linear-write";
+import { LinearCall, LinearChange, LinearTitle } from "./linear-write";
 import { Linked, RefsFor, Ticked } from "./prose";
 import { Icon } from "./ui/icon";
 import { button, field, primary, wordLink } from "./ui/look";
@@ -739,6 +740,16 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
       <>
         <LinearChange write={ask.linear} />
         {ask.command ? <Call text={ask.command} /> : null}
+      </>
+    );
+  }
+  // A Linear call zerod couldn't say in words: read back here, the call itself folded under it.
+  const changes = ask.command ? linearCall(ask.command) : null;
+  if (changes && ask.command) {
+    return (
+      <>
+        <LinearCall changes={changes} />
+        <Call text={ask.command} />
       </>
     );
   }
