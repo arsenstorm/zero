@@ -5,9 +5,11 @@ import {
   canKeep,
   closeWords,
   committed,
+  type Exports,
   Held,
   keep,
   keepsPlain,
+  lend,
   linkedPairings,
   moved,
   newKey,
@@ -573,4 +575,16 @@ test("a late tab is given what zerod told the link once: board, uses, left, and 
       reachable: [],
     },
   ]);
+});
+
+test("bytes lent to the wasm for a call are given back, so a long link's memory stays flat", async () => {
+  const x = (
+    await WebAssembly.instantiate(readFileSync("noise/out/zero_noise.wasm"), {})
+  ).instance.exports as unknown as Exports;
+  const frame = new Uint8Array(100_000).fill(7);
+  for (let i = 0; i < 2000; i += 1) {
+    // No session: each open fails, as zerod's frames would leak the same.
+    expect(lend(x, [frame], (f) => x.noise_open(...f))).toBe(-1);
+  }
+  expect(x.memory.buffer.byteLength).toBeLessThan(16 * 1024 * 1024);
 });

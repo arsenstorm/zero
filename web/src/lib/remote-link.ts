@@ -578,6 +578,28 @@ export interface Exports {
   noise_second: (at: number, len: number) => number;
   noise_start: (publicKey: number, ephemeral: number, pinned: number) => number;
   noise_third: (se: number, at: number, len: number) => number;
+  release: (at: number, len: number) => void;
+}
+
+/** `data` written into the wasm for one export `call` (each as its address and length), and given back once it
+ *  returns: a link lives for days, and every frame kept would grow the wasm's memory without end. */
+export function lend(
+  x: Exports,
+  data: Uint8Array[],
+  call: (...lent: (readonly [number, number])[]) => number
+) {
+  const lent = data.map((written) => {
+    const at = x.alloc(Math.max(written.length, 1));
+    new Uint8Array(x.memory.buffer, at, written.length).set(written);
+    return [at, written.length] as const;
+  });
+  try {
+    return call(...lent);
+  } finally {
+    for (const [at, len] of lent) {
+      x.release(at, Math.max(len, 1));
+    }
+  }
 }
 
 export async function session(): Promise<Exports> {
@@ -719,13 +741,6 @@ class Link {
     return must(this.x, "The Noise session");
   }
 
-  private put(data: Uint8Array) {
-    const x = this.noise;
-    const at = x.alloc(Math.max(data.length, 1));
-    new Uint8Array(x.memory.buffer, at, data.length).set(data);
-    return [at, data.length] as const;
-  }
-
   private out(len: number) {
     if (len < 0) {
       return null;
@@ -779,11 +794,18 @@ class Link {
       })
     );
     socket.onopen = () => {
-      const [publicKey] = this.put(bytes(kept.publicKey));
-      const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));
-      const [pinned] = this.put(bytes(kept.macKey));
+      const x = this.noise;
       const first = this.out(
-        this.noise.noise_start(publicKey, ephemeral, pinned)
+        lend(
+          x,
+          [
+            bytes(kept.publicKey),
+            crypto.getRandomValues(new Uint8Array(32)),
+            bytes(kept.macKey),
+          ],
+          (publicKey, ephemeral, pinned) =>
+            x.noise_start(publicKey[0], ephemeral[0], pinned[0])
+        )
       );
       if (!first) {
         return shut(
@@ -803,9 +825,10 @@ class Link {
         return this.relaySaid(event.data);
       }
       const frame = new Uint8Array(event.data as ArrayBuffer);
+      const x = this.noise;
       if (step === 0) {
         step = 1;
-        const re = this.out(this.noise.noise_second(...this.put(frame)));
+        const re = this.out(lend(x, [frame], (f) => x.noise_second(...f)));
         if (!re) {
           return this.down(
             "That isn't the Zero this browser paired with",
@@ -827,7 +850,7 @@ class Link {
           )
         );
         const third = this.out(
-          this.noise.noise_third(this.put(se)[0], ...this.put(hello))
+          lend(x, [se, hello], (s, h) => x.noise_third(s[0], ...h))
         );
         if (!third) {
           return shut(
@@ -844,7 +867,7 @@ class Link {
       if (!frame.length) {
         return;
       }
-      const n = this.noise.noise_open(...this.put(frame));
+      const n = lend(x, [frame], (f) => x.noise_open(...f));
       if (n === -2) {
         return;
       }
@@ -922,9 +945,10 @@ class Link {
   }
 
   private say(request: Record<string, unknown>) {
+    const x = this.noise;
     const all = this.out(
-      this.noise.noise_seal(
-        ...this.put(new TextEncoder().encode(JSON.stringify(request)))
+      lend(x, [new TextEncoder().encode(JSON.stringify(request))], (r) =>
+        x.noise_seal(...r)
       )
     );
     if (!all) {
