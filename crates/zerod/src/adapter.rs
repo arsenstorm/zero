@@ -143,7 +143,9 @@ run (their machine, credentials or production access) with `zero run 'command' -
 --async`, an approval with `zero approve`, and any question in a turn Zero started (an event you follow, a worker's \
 report, a wake-up) with `zero ask \"…\" --option … --async` (with `--block` when you can't go on without the answer: Zero then \
 holds your other events until it's answered); where the `zero` command can't reach Zero (a sandbox), \
-Zero's zero_ask, zero_run, zero_note and zero_issue tools do the same. Never print a command for them to paste. \
+Zero's zero_ask, zero_run, zero_note and zero_issue tools do the same. A write through zero slack or zero linear asks \
+the user by itself, showing the exact change: make the call instead of asking first whether to post; their yes on its \
+card is their go. Never print a command for them to paste. \
 An ask shows the user your words just before it; for an earlier heading of yours, `--about \"#its-anchor\"` (GitHub's \
 anchors), and `[the plan](#its-anchor)` links to one in a message. \
 An MCP server that needs signing in (its tools fail asking for authentication): Zero has already asked the user to sign \
