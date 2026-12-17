@@ -8,9 +8,9 @@ import {
   unsealed,
 } from "./account";
 
-const machine = (mac: string): Machine => ({
+const machine = (mac: string, noise = "n"): Machine => ({
   signing: `s-${mac}`,
-  noise: "n",
+  noise,
   relay: "wss://relay.example",
   mac,
 });
@@ -204,8 +204,14 @@ test("every linked Mac zerod lists and the account hasn't got is attached, by it
     row("browser", "c3", "kc"),
     row("mac", null, "kd"),
   ];
-  expect(unattached(rows, [machine("a1")])).toEqual(["kb"]);
-  expect(unattached(rows, [machine("a1"), machine("b2")])).toEqual([]);
+  expect(unattached(rows, [machine("a1", "ka")])).toEqual(["kb"]);
+  expect(unattached(rows, [machine("a1", "ka"), machine("b2", "kb")])).toEqual(
+    []
+  );
+  // Listed by its Mac id under a key it no longer has (its zerod made again): attached again, as it is now.
+  expect(unattached(rows, [machine("a1", "ka"), machine("b2", "old")])).toEqual(
+    ["kb"]
+  );
 });
 
 test("a page load attaches the linked Macs only to the account this Mac is in, signed in", () => {

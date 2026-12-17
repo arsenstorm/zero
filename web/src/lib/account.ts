@@ -309,16 +309,22 @@ export async function attachThisMac(
   return { first, network: statement.signing };
 }
 
-/** The linked Macs zerod lists that the account hasn't got: their devices-row keys. */
+/** The linked Macs zerod lists that the account hasn't got as they are now: their devices-row keys (their Noise keys).
+ *  By key, not Mac id: one listed under a key it no longer has (its zerod made again) signs with a new key too, which
+ *  the account doesn't know (lease.rs NOT_IN_ACCOUNT). One with no Mac id has no relay to attach by. */
 export const unattached = (
   rows: Pick<Device, "kind" | "mac" | "key">[],
   listed: Machine[]
 ) =>
   rows
     .filter(
-      (r) => r.kind === "mac" && r.mac && !listed.some((m) => m.mac === r.mac)
+      (r) => r.kind === "mac" && r.mac && !listed.some((m) => m.noise === r.key)
     )
     .map((r) => r.key);
+
+// Why a page load attached no linked Mac, or which one failed: in the console, so the next miss says where it stopped.
+const notAttached = (why: string, ...more: unknown[]) =>
+  console.info("zero: linked Macs not attached:", why, ...more);
 
 /** Every linked Mac attached too, once this one is: one account for the whole mesh, so any machine lets a browser in.
  *  Never fails: a Mac not attached now is attached the next time. */
@@ -328,14 +334,25 @@ export async function attachLinked(email: string) {
       zero.call("devices") as Promise<Device[] | undefined>,
       machines(),
     ]);
+    const keys = unattached(rows ?? [], listed);
+    if (!keys.length) {
+      const macs = (rows ?? []).filter((r) => r.kind === "mac");
+      notAttached("none left to attach", {
+        linked: macs.map((r) => ({ name: r.name, mac: r.mac ?? null })),
+        listed: listed.map((m) => m.mac),
+      });
+    }
     // Each with its own challenge; one refused (another account's) leaves the others.
     await Promise.all(
-      unattached(rows ?? [], listed).map((key) =>
-        attachThisMac(email, key).catch(() => undefined)
+      keys.map((key) =>
+        attachThisMac(email, key).catch((error: Error) =>
+          notAttached("one refused", key, error.message)
+        )
       )
     );
-  } catch {
+  } catch (error) {
     // The list unread: attached on the next visit.
+    notAttached("the lists unread", (error as Error).message);
   }
 }
 
@@ -350,15 +367,27 @@ export const meshAccount = (signedIn?: string | null, kept?: string | null) =>
 export async function attachOnLoad() {
   try {
     if (!(await accountServed())) {
-      return;
+      return notAttached("no account server beside this page");
     }
     const [who, kept] = await Promise.all([session(), keptHere()]);
     const email = meshAccount(who?.user.email, kept?.email);
     if (email) {
-      await attachLinked(email);
+      return await attachLinked(email);
     }
-  } catch {
+    if (!who) {
+      return notAttached("not signed in");
+    }
+    if (!kept) {
+      return notAttached("this Mac didn't say its account (accountKept)");
+    }
+    notAttached(
+      kept.email
+        ? "this Mac is in another account than the one signed in"
+        : "this Mac is in no account"
+    );
+  } catch (error) {
     // No session or no answer: the next load tries again.
+    notAttached("no answer", (error as Error).message);
   }
 }
 
