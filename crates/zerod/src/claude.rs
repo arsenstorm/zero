@@ -710,8 +710,9 @@ impl Claude {
         if message["origin"]["kind"] == "task-notification" && message["num_turns"] == 0 && message["subtype"] == "success" {
             return;
         }
+        // What it stopped reads Failed in Claude's words ("doesn't want to proceed"): why, beside it.
         if std::mem::take(&mut self.superseded) {
-            return;
+            return effects.notice(conversation, "Stopped to take your message", false);
         }
         self.queued = 0;
         let mut error = None;

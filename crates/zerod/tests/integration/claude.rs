@@ -177,6 +177,18 @@ fn words_sent_now_mid_turn_are_sent_now_and_the_turn_they_stop_runs_on_as_theirs
         "not a Stop, not a failure: {:?}",
         core.conversation().items
     );
+    // The command it stopped reads Failed: why is said beside it, once.
+    let items = &core.conversation().items;
+    let stopped = items.iter().position(|i| i.id == "toolu_1").unwrap();
+    assert_eq!(items[stopped].status, ItemStatus::Failed);
+    let notices: Vec<_> = items[stopped..]
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::Notice { text, error } => Some((text.as_str(), *error)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notices, [("Stopped to take your message", false)]);
     core.receive(&init);
     core.receive(&json!({"type": "assistant", "message": {"id": "m2", "content": [{"type": "text", "text": "BANANA"}]}}));
     core.receive(&json!({"type": "result", "subtype": "success", "is_error": false, "result": "BANANA", "num_turns": 1}));
