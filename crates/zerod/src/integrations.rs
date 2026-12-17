@@ -1365,79 +1365,157 @@ fn mutation_fields(document: &str) -> Option<Vec<(&str, &str)>> {
     }
 }
 
-/// The arguments of a document's one top-level `field`, when that's all it is.
-fn lone_mutation<'a>(document: &'a str, field: &str) -> Option<&'a str> {
-    match mutation_fields(document)?.as_slice() {
-        [(name, args)] if *name == field => Some(args),
-        _ => None,
+/// A Linear change Zero can say in words: one top-level field of a mutation, its arguments read.
+#[derive(Debug, PartialEq)]
+pub enum LinearChange {
+    /// `issueUpdate`: its issue and its input as given.
+    Update { issue: String, input: serde_json::Map<String, Value> },
+    /// `commentCreate`: on an issue, or a reply to `parent` (its issue the parent's when not given).
+    Comment { issue: Option<String>, parent: Option<String>, body: String },
+    /// `commentUpdate`: a comment's new words.
+    CommentEdit { comment: String, body: String },
+    /// `attachmentLinkURL`: a link put on an issue.
+    Link { issue: String, url: String, title: Option<String> },
+}
+
+/// Each top-level field of a document that is one `mutation`, read as a change Zero can say, its variables filled in.
+/// None when any of it is something else, or has an argument Zero doesn't know.
+pub fn linear_changes(document: &str, variables: &Value) -> Option<Vec<LinearChange>> {
+    let text = |v: Option<Value>| v?.as_str().map(String::from);
+    // A text that may be left out, but read when given.
+    let optional = |v: Option<Value>| match v {
+        None => Some(None),
+        given => text(given).map(Some),
+    };
+    mutation_fields(document)?
+        .into_iter()
+        .map(|(field, args)| {
+            let mut args = graphql_args(args, variables)?;
+            let change = match field {
+                "issueUpdate" => {
+                    let Value::Object(input) = args.remove("input")? else { return None };
+                    LinearChange::Update { issue: text(args.remove("id"))?, input }
+                }
+                "commentCreate" => {
+                    let Value::Object(mut input) = args.remove("input")? else { return None };
+                    let (issue, parent) = (optional(input.remove("issueId"))?, optional(input.remove("parentId"))?);
+                    let body = text(input.remove("body"))?;
+                    // A client's own id for it, or the task not subscribing to its issue: nothing the user sees.
+                    input.remove("id");
+                    input.remove("doNotSubscribeToIssue");
+                    if !input.is_empty() || (issue.is_none() && parent.is_none()) {
+                        return None;
+                    }
+                    LinearChange::Comment { issue, parent, body }
+                }
+                "commentUpdate" => {
+                    let Value::Object(mut input) = args.remove("input")? else { return None };
+                    let body = text(input.remove("body"))?;
+                    if !input.is_empty() {
+                        return None;
+                    }
+                    LinearChange::CommentEdit { comment: text(args.remove("id"))?, body }
+                }
+                "attachmentLinkURL" => {
+                    let title = optional(args.remove("title"))?;
+                    args.remove("id");
+                    LinearChange::Link { issue: text(args.remove("issueId"))?, url: text(args.remove("url"))?, title }
+                }
+                _ => return None,
+            };
+            args.is_empty().then_some(change)
+        })
+        .collect()
+}
+
+/// A field's GraphQL arguments as JSON: strings (JSON's escapes), numbers, booleans, null, lists, objects, an enum as
+/// its name, and `$variable`s given in `variables`. None for a block string, a comment, a name given twice, or a
+/// variable not given.
+fn graphql_args(args: &str, variables: &Value) -> Option<serde_json::Map<String, Value>> {
+    let mut reader = GraphqlArgs { rest: args, variables };
+    reader.fields(None)
+}
+
+struct GraphqlArgs<'a> {
+    rest: &'a str,
+    variables: &'a Value,
+}
+
+impl<'a> GraphqlArgs<'a> {
+    fn skip(&mut self) {
+        self.rest = self.rest.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
     }
-}
 
-/// A GraphQL string's value: a quoted one (JSON's escapes), or a `$variable` given in `variables`. No block string.
-fn graphql_string(raw: &str, variables: &Value) -> Option<String> {
-    match raw.strip_prefix('$') {
-        Some(name) => variables.get(name)?.as_str().map(String::from),
-        None if raw.starts_with("\"\"\"") => None,
-        None => serde_json::from_str::<String>(raw).ok(),
+    fn eat(&mut self, c: char) -> bool {
+        self.skip();
+        self.rest.strip_prefix(c).map(|rest| self.rest = rest).is_some()
     }
-}
 
-/// The issue and state of a document that only moves one issue to another state (`issueUpdate` with `stateId` alone,
-/// no alias, nothing else in it), its variables filled in: what an approval can say in words. Anything more, none.
-pub fn linear_state_move(document: &str, variables: &Value) -> Option<(String, String)> {
-    state_move(lone_mutation(document, "issueUpdate")?, variables)
-}
-
-/// An `issueUpdate`'s issue and state, from its arguments, when it moves the state alone.
-fn state_move(args: &str, variables: &Value) -> Option<(String, String)> {
-    static MOVE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        let value = r#"("(?:[^"\\]|\\.)*"|\$\w+)"#;
-        let state = format!(r"input\s*:\s*\{{\s*stateId\s*:\s*{value}\s*\}}");
-        regex::Regex::new(&format!(r"^\s*(?:id\s*:\s*{value}\s*,?\s*{state}|{state}\s*,?\s*id\s*:\s*{value})\s*$")).unwrap()
-    });
-    let found = MOVE.captures(args)?;
-    let value = |i: usize| graphql_string(found.get(i)?.as_str(), variables);
-    if found.get(1).is_some() { Some((value(1)?, value(2)?)) } else { Some((value(4)?, value(3)?)) }
-}
-
-/// The issue and words of a document that only comments on one issue (`commentCreate` with `issueId` and `body`
-/// alone: no reply, nothing else in it), its variables filled in. Anything more, none.
-pub fn linear_comment(document: &str, variables: &Value) -> Option<(String, String)> {
-    comment(lone_mutation(document, "commentCreate")?, variables)
-}
-
-/// The issue, state and words of a document that comments on one issue and moves that same issue's state, and does
-/// nothing else (the two in either order, each as it would be alone). Anything more, none.
-pub fn linear_comment_and_move(document: &str, variables: &Value) -> Option<(String, String, String)> {
-    let fields = mutation_fields(document)?;
-    let args = |name: &str| fields.iter().find(|(field, _)| *field == name).map(|(_, args)| *args);
-    if fields.len() != 2 {
-        return None;
+    fn word(&mut self, more: &str) -> Option<&'a str> {
+        self.skip();
+        let end = self.rest.find(|c: char| !(c.is_alphanumeric() || c == '_' || more.contains(c))).unwrap_or(self.rest.len());
+        let (word, rest) = self.rest.split_at(end);
+        self.rest = rest;
+        (!word.is_empty()).then_some(word)
     }
-    let (issue, state) = state_move(args("issueUpdate")?, variables)?;
-    let (commented, body) = comment(args("commentCreate")?, variables)?;
-    (issue == commented).then_some((issue, state, body))
-}
 
-/// A `commentCreate`'s issue and words, from its arguments, when it is a comment alone.
-fn comment(args: &str, variables: &Value) -> Option<(String, String)> {
-    static COMMENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        let value = r#"("(?:[^"\\]|\\.)*"|\$\w+)"#;
-        regex::Regex::new(&format!(
-            r"^\s*input\s*:\s*(?:(\$\w+)|\{{\s*(?:issueId\s*:\s*{value}\s*,?\s*body\s*:\s*{value}|body\s*:\s*{value}\s*,?\s*issueId\s*:\s*{value})\s*\}})\s*$"
-        ))
-        .unwrap()
-    });
-    let found = COMMENT.captures(args)?;
-    if let Some(name) = found.get(1) {
-        let input = variables.get(name.as_str().strip_prefix('$')?)?.as_object()?;
-        if input.keys().any(|k| k != "issueId" && k != "body") {
+    /// `name: value` pairs to `close`, or to the end.
+    fn fields(&mut self, close: Option<char>) -> Option<serde_json::Map<String, Value>> {
+        let mut map = serde_json::Map::new();
+        loop {
+            match close {
+                Some(c) if self.eat(c) => return Some(map),
+                None if self.rest.trim().is_empty() => return Some(map),
+                _ => {}
+            }
+            let name = self.word("")?.to_string();
+            if !self.eat(':') {
+                return None;
+            }
+            let value = self.value()?;
+            if map.insert(name, value).is_some() {
+                return None;
+            }
+        }
+    }
+
+    fn value(&mut self) -> Option<Value> {
+        if self.eat('{') {
+            return self.fields(Some('}')).map(Value::Object);
+        }
+        if self.eat('[') {
+            let mut list = vec![];
+            while !self.eat(']') {
+                list.push(self.value()?);
+            }
+            return Some(Value::Array(list));
+        }
+        if self.eat('$') {
+            let name = self.word("")?;
+            return self.variables.get(name).cloned();
+        }
+        if self.rest.starts_with("\"\"\"") {
             return None;
         }
-        return Some((input.get("issueId")?.as_str()?.into(), input.get("body")?.as_str()?.into()));
+        if self.rest.starts_with('"') {
+            let mut escaped = false;
+            let (end, _) = self.rest.char_indices().skip(1).find(|&(_, c)| {
+                let close = c == '"' && !escaped;
+                escaped = c == '\\' && !escaped;
+                close
+            })?;
+            let text = serde_json::from_str(&self.rest[..=end]).ok()?;
+            self.rest = &self.rest[end + 1..];
+            return Some(Value::String(text));
+        }
+        Some(match self.word("-.+")? {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            "null" => Value::Null,
+            number if number.starts_with(|c: char| c.is_ascii_digit() || c == '-') => serde_json::from_str(number).ok()?,
+            name => Value::String(name.into()),
+        })
     }
-    let value = |i: usize| graphql_string(found.get(i)?.as_str(), variables);
-    if found.get(2).is_some() { Some((value(2)?, value(3)?)) } else { Some((value(5)?, value(4)?)) }
 }
 
 /// An answer from an API, with what its headers say of its rate limits.

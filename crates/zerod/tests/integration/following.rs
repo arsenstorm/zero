@@ -1244,6 +1244,22 @@ async fn a_comment_zero_wrote_for_a_task_comes_back_as_its_own() {
     assert!(!following.own("s1", &Event { body: "Something else".into(), ..event.clone() }));
 }
 
+/// Fields Zero changed on an issue for a task come back as its own, each as the issue's follow says it.
+#[test]
+fn fields_zero_changed_come_back_as_the_tasks_own() {
+    let event = |kind: &str, summary: &str| Event {
+        topic: "linear/ENG-1".into(),
+        kind: kind.into(),
+        summary: summary.into(),
+        ..Default::default()
+    };
+    assert!(own::matches(&own::linear_field("ENG-1", "assignee", Some("Grace")), &event("assignee", "assignee: Ada → Grace")));
+    assert!(own::matches(&own::linear_field("eng-1", "assignee", Some("none")), &event("assignee", "assignee: Ada → none")));
+    assert!(own::matches(&own::linear_field("ENG-1", "priority", Some("High")), &event("priority", "priority: No priority → High")));
+    assert!(own::matches(&own::linear_field("ENG-1", "labels", None), &event("labels", "label added: Docs")));
+    assert!(!own::matches(&own::linear_field("ENG-1", "assignee", Some("Grace")), &event("assignee", "assignee: Ada → Sam")));
+}
+
 /// A bot editing its own comment (a preview's "Building" turning "Ready") wakes no one, mid-turn or between turns:
 /// the edit is held, through a restart, and goes with the task's next real event. A task that follows nothing any
 /// more has no next event: it hears the edit then.

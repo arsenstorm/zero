@@ -500,31 +500,6 @@ async fn a_comment_and_a_move_in_one_call_are_one_card_in_words() {
     assert_eq!(fetcher.asked.lock().unwrap().len(), 3, "the lookup, the check, then the call");
 }
 
-#[test]
-fn a_comment_and_a_move_of_one_issue_are_said_in_words_together() {
-    use zerod::integrations::linear_comment_and_move as both;
-    let none = Value::Null;
-    let at = |i: &str, s: &str, b: &str| Some((i.to_string(), s.to_string(), b.to_string()));
-    let doc = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }";
-    assert_eq!(both(doc, &none), at("U-1", "s1", "Done"));
-    let flipped = "mutation { issueUpdate(input: {stateId: \"s1\"}, id: \"U-1\") { success } commentCreate(input: {body: \"Done\", issueId: \"U-1\"}) { comment { id } } }";
-    assert_eq!(both(flipped, &none), at("U-1", "s1", "Done"));
-    let other = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-2\", input: {stateId: \"s1\"}) { success } }";
-    assert_eq!(both(other, &none), None, "two issues");
-    let more = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } issueDelete(id: \"U-1\") { success } }";
-    assert_eq!(both(more, &none), None, "more than the two");
-    let wider = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\", assigneeId: \"a\"}) { success } }";
-    assert_eq!(both(wider, &none), None, "more than the state");
-    // Aliased, as agents write them, in either order.
-    let aliased = "mutation { comment: commentCreate(input: { issueId: \"U-1\", body: \"Done\" }) { success } \
-                   move: issueUpdate(id: \"U-1\", input: { stateId: \"s1\" }) { success } }";
-    assert_eq!(both(aliased, &none), at("U-1", "s1", "Done"));
-    let aliased = "mutation { move : issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } c: commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } }";
-    assert_eq!(both(aliased, &none), at("U-1", "s1", "Done"));
-    // Each alone is still its own.
-    assert_eq!(both("mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } }", &none), None);
-}
-
 #[tokio::test]
 async fn a_linear_change_zero_cant_name_is_shown_as_the_call() {
     let (_fetcher, inbox, socket) = connected(
@@ -542,52 +517,14 @@ async fn a_linear_change_zero_cant_name_is_shown_as_the_call() {
     let two = "mutation { issueUpdate(id: \"ENG-1\", input: {stateId: \"done\"}) { success } issueDelete(id: \"ENG-2\") { success } }";
     let ask = inbox.ask(&asked(&call(&socket, change(two)).await.unwrap_err())).unwrap();
     assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
-}
-
-#[test]
-fn only_a_lone_state_move_is_said_in_words() {
-    use zerod::integrations::linear_state_move as moves;
-    let none = Value::Null;
-    let at = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
-    assert_eq!(
-        moves("mutation { issueUpdate(id: \"U-1\", input: { stateId: \"s1\" }) { issue { identifier state { name } } } }", &none),
-        at("U-1", "s1")
-    );
-    assert_eq!(
-        moves(
-            "mutation Move($id: String!, $s: String!) { issueUpdate(input: {stateId: $s}, id: $id) { success } }",
-            &json!({"id": "U-1", "s": "s1"})
-        ),
-        at("U-1", "s1")
-    );
-    assert_eq!(
-        moves("mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\", assigneeId: \"a\"}) { success } }", &none),
-        None,
-        "more than the state"
-    );
-    // An alias names the answer only: the move is the same.
-    assert_eq!(moves("mutation { done: issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }", &none), at("U-1", "s1"));
-    assert_eq!(
-        moves("mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } issueDelete(id: \"U-2\") { success } }", &none),
-        None
-    );
-    assert_eq!(
-        moves(
-            "mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }\nmutation B { issueDelete(id: \"U-2\") { success } }",
-            &none
-        ),
-        None
-    );
-    assert_eq!(
-        moves("mutation($s: String!) { issueUpdate(id: \"U-1\", input: {stateId: $s}) { success } }", &none),
-        None,
-        "a variable not given"
-    );
-    assert_eq!(
-        moves("mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } } # mutation { issueDelete }", &none),
-        None,
-        "anything after"
-    );
+    // Two updates in one mutation: the call as it is.
+    let twice = "mutation { a: issueUpdate(id: \"ENG-1\", input: {title: \"A\"}) { success } b: issueUpdate(id: \"ENG-1\", input: {title: \"B\"}) { success } }";
+    let ask = inbox.ask(&asked(&call(&socket, change(twice)).await.unwrap_err())).unwrap();
+    assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
+    // A comment on one issue and a move of another: the call as it is.
+    let apart = "mutation { commentCreate(input: {issueId: \"ENG-2\", body: \"Done\"}) { success } issueUpdate(id: \"ENG-1\", input: {stateId: \"done\"}) { success } }";
+    let ask = inbox.ask(&asked(&call(&socket, change(apart)).await.unwrap_err())).unwrap();
+    assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
 }
 
 #[test]
@@ -936,36 +873,6 @@ async fn zero_signs_in_to_an_mcp_server_and_keeps_its_token_for_that_url_alone()
     assert_eq!(integrations.mcp_access("docs", url), None, "refused: forgotten, so the next start says it needs signing in");
 }
 
-#[test]
-fn only_a_lone_comment_is_shown_as_its_words() {
-    use zerod::integrations::linear_comment as comment;
-    let none = Value::Null;
-    let at = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
-    let doc = "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }";
-    assert_eq!(
-        comment(doc, &json!({"input": {"body": "**Fixed** by #1\n\n- one", "issueId": "u1"}})),
-        at("u1", "**Fixed** by #1\n\n- one")
-    );
-    assert_eq!(comment(doc, &json!({"input": {"body": "x", "issueId": "u1", "parentId": "c1"}})), None, "a reply: more than a comment");
-    assert_eq!(comment(doc, &none), None, "no input given");
-    assert_eq!(
-        comment("mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done \\\"now\\\"\\n- a\"}) { success } }", &none),
-        at("U-1", "Done \"now\"\n- a")
-    );
-    assert_eq!(
-        comment(
-            "mutation { commentCreate(input: {body: \"a\", issueId: \"U-1\"}) { success } issueDelete(id: \"U-2\") { success } }",
-            &none
-        ),
-        None
-    );
-    assert_eq!(
-        comment("mutation { commentCreate(input: {body: \"\"\"a\"\"\", issueId: \"U-1\"}) { success } }", &none),
-        None,
-        "a block string"
-    );
-}
-
 #[tokio::test]
 async fn a_linear_comment_is_approved_as_its_words_and_isnt_news_to_its_task() {
     let (fetcher, inbox, socket) = connected(
@@ -1139,4 +1046,158 @@ fn run_rules_are_kept_in_the_vault_and_unknown_while_it_is_damaged() {
     assert!(integrations.set_run_rules(many).is_err());
     std::fs::write(home.join("secrets.json"), "{not json").unwrap();
     assert_eq!(Integrations::open(&home, canned(vec![])).run_rules(), None);
+}
+
+#[test]
+fn linear_calls_are_read_as_changes_their_variables_filled_in() {
+    use zerod::integrations::{LinearChange as C, linear_changes as read};
+    let none = Value::Null;
+    let input = |v: Value| v.as_object().unwrap().clone();
+    // A state move given as a whole `$input`, as agents often write it.
+    let doc = "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }";
+    assert_eq!(
+        read(doc, &json!({"id": "U-1", "input": {"stateId": "s1"}})),
+        Some(vec![C::Update { issue: "U-1".into(), input: input(json!({"stateId": "s1"})) }])
+    );
+    // Literal values of every kind, an alias, in any order.
+    let doc = "mutation { up: issueUpdate(input: {title: \"New \\\"one\\\"\", priority: 2, labelIds: [\"l1\", \"l2\"], assigneeId: null}, id: \"U-1\") { success } }";
+    assert_eq!(
+        read(doc, &none),
+        Some(vec![C::Update {
+            issue: "U-1".into(),
+            input: input(json!({"title": "New \"one\"", "priority": 2, "labelIds": ["l1", "l2"], "assigneeId": null}))
+        }])
+    );
+    // A reply, with or without its issue.
+    let doc = "mutation($b: String!) { commentCreate(input: {parentId: \"c0\", body: $b}) { success } }";
+    assert_eq!(
+        read(doc, &json!({"b": "Thanks"})),
+        Some(vec![C::Comment { issue: None, parent: Some("c0".into()), body: "Thanks".into() }])
+    );
+    let doc = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Hi\", doNotSubscribeToIssue: true}) { success } }";
+    assert_eq!(read(doc, &none), Some(vec![C::Comment { issue: Some("U-1".into()), parent: None, body: "Hi".into() }]));
+    let doc = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Hi\", createAsUser: \"Bot\"}) { success } }";
+    assert_eq!(read(doc, &none), None, "posted as someone else: the call as it is");
+    let doc = "mutation { commentUpdate(id: \"c1\", input: {body: \"Fixed\"}) { success } }";
+    assert_eq!(read(doc, &none), Some(vec![C::CommentEdit { comment: "c1".into(), body: "Fixed".into() }]));
+    let doc = "mutation { attachmentLinkURL(issueId: \"U-1\", url: \"https://github.com/a/b/pull/1\", title: \"PR\") { success } }";
+    assert_eq!(
+        read(doc, &none),
+        Some(vec![C::Link { issue: "U-1".into(), url: "https://github.com/a/b/pull/1".into(), title: Some("PR".into()) }])
+    );
+    let doc = "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }";
+    assert_eq!(read(doc, &none), None, "no input given");
+    let doc = "mutation { commentCreate(input: {body: \"Done \\\"now\\\"\\n- a\", issueId: \"U-1\"}) { success } }";
+    assert_eq!(read(doc, &none), Some(vec![C::Comment { issue: Some("U-1".into()), parent: None, body: "Done \"now\"\n- a".into() }]));
+    // Anything Zero doesn't know, a variable not given, or more after: none.
+    assert_eq!(read("mutation { issueDelete(id: \"U-1\") { success } }", &none), None);
+    let two =
+        "mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }\nmutation B { issueDelete(id: \"U-2\") { success } }";
+    assert_eq!(read(two, &none), None, "two operations");
+    assert_eq!(read("mutation($s: String!) { issueUpdate(id: \"U-1\", input: {stateId: $s}) { success } }", &none), None);
+    assert_eq!(read("mutation { issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } } # mutation { issueDelete }", &none), None);
+    assert_eq!(read("mutation { issueUpdate(id: \"U-1\", id: \"U-2\", input: {stateId: \"s1\"}) { success } }", &none), None);
+    assert_eq!(read("mutation { issueUpdate(id: \"U-1\", input: {description: \"\"\"x\"\"\"}) { success } }", &none), None);
+}
+
+/// A Linear write asked for: its card.
+async fn linear_card(name: &str, answers: Vec<Result<String, String>>, query: &str, variables: Value) -> zerod::ask::Ask {
+    let (_fetcher, inbox, socket) = connected(name, answers).await;
+    call(&socket, json!({"op": "configure", "linearChanges": true, "takeBack": 0})).await.unwrap();
+    let args = json!({"query": query, "variables": variables});
+    let id = asked(&call(&socket, json!({"op": "linear", "session": "0123456789abcdef", "args": args})).await.unwrap_err());
+    inbox.ask(&id).unwrap()
+}
+
+const ISSUE: &str = "https://linear.app/acme/issue/ENG-1";
+
+#[tokio::test]
+async fn an_issue_update_names_each_field_it_changes() {
+    let read = json!({"data": {
+        "issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE, "priority": 0, "description": "Old",
+            "state": {"name": "Todo", "type": "unstarted", "color": "#aaa"},
+            "assignee": {"name": "Ada"}, "project": null, "labels": {"nodes": [{"name": "Bug"}]}},
+        "workflowState": {"name": "In Progress", "type": "started", "color": "#f2c94c"},
+        "user": {"name": "Grace"}, "project": {"name": "Q1"},
+        "issueLabels": {"nodes": [{"id": "l2", "name": "Docs"}, {"id": "l1", "name": "Bug"}]}}});
+    let doc = "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }";
+    let input =
+        json!({"stateId": "s", "assigneeId": "u", "labelIds": ["l1", "l2"], "priority": 2, "projectId": "p", "title": "Fix it now"});
+    let ask = linear_card("linear-fields", vec![http(read, 200, "")], doc, json!({"id": "ENG-1", "input": input})).await;
+    assert_eq!(ask.title, "Change ENG-1 and move it to In Progress?");
+    assert!(ask.folded, "every change said in words");
+    assert!(ask.body.contains("Assignee: Ada → Grace") && ask.body.contains("Todo → In Progress"), "{}", ask.body);
+    let linear = ask.linear.unwrap();
+    assert_eq!(linear["state"]["to"]["name"], "In Progress");
+    assert_eq!(
+        linear["fields"],
+        json!([
+            {"name": "Title", "from": "Fix it", "to": "Fix it now"},
+            {"name": "Assignee", "from": "Ada", "to": "Grace"},
+            {"name": "Labels", "from": "Bug", "to": "Bug, Docs"},
+            {"name": "Priority", "from": "No priority", "to": "High"},
+            {"name": "Project", "from": null, "to": "Q1"},
+        ])
+    );
+}
+
+#[tokio::test]
+async fn an_unassignment_and_a_new_description_are_said_too() {
+    let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE, "description": "Old",
+        "state": {"name": "Todo"}, "assignee": {"name": "Ada"}}}});
+    let doc = "mutation { issueUpdate(id: \"ENG-1\", input: {assigneeId: null, description: \"New\\n\\nwords\"}) { success } }";
+    let ask = linear_card("linear-unassign", vec![http(read, 200, "")], doc, Value::Null).await;
+    assert_eq!(ask.title, "Change ENG-1?");
+    assert_eq!(ask.preview.as_deref(), Some("New\n\nwords"));
+    assert_eq!(
+        ask.linear.unwrap()["fields"],
+        json!([{"name": "Description", "from": "Old", "to": "New\n\nwords"}, {"name": "Assignee", "from": "Ada", "to": null}])
+    );
+}
+
+#[tokio::test]
+async fn an_update_of_a_field_zero_doesnt_know_is_the_call_as_it_is() {
+    let doc = "mutation { issueUpdate(id: \"ENG-1\", input: {sortOrder: 3}) { success } }";
+    let ask = linear_card("linear-unknown-field", vec![], doc, Value::Null).await;
+    assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
+    // A priority Linear has no word for: the call as it is, not a word it doesn't send.
+    let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "priority": 0, "state": {"name": "Todo"}}}});
+    let doc = "mutation { issueUpdate(id: \"ENG-1\", input: {priority: 2.5}) { success } }";
+    let ask = linear_card("linear-odd-priority", vec![http(read, 200, "")], doc, Value::Null).await;
+    assert_eq!((ask.title.as_str(), ask.folded), ("Change Linear?", false));
+}
+
+#[tokio::test]
+async fn a_reply_names_the_comment_it_answers_and_its_issue() {
+    let read =
+        json!({"data": {"parent": {"body": "Can you check the logs?", "issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE}}}});
+    let doc = "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }";
+    let ask =
+        linear_card("linear-reply", vec![http(read, 200, "")], doc, json!({"input": {"parentId": "c0", "body": "Checked: clean."}})).await;
+    assert_eq!(ask.title, "Reply on ENG-1?");
+    assert_eq!(ask.preview.as_deref(), Some("Checked: clean."));
+    assert!(ask.body.contains("Can you check the logs?"), "{}", ask.body);
+    let linear = ask.linear.unwrap();
+    assert_eq!(linear["comment"], "Checked: clean.");
+    assert_eq!(linear["fields"], json!([{"name": "Reply to", "from": null, "to": "Can you check the logs?"}]));
+}
+
+#[tokio::test]
+async fn a_comment_edit_shows_the_words_before_and_after() {
+    let read = json!({"data": {"comment": {"body": "Typo hre", "issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE}}}});
+    let doc = "mutation { commentUpdate(id: \"c1\", input: {body: \"Typo here\"}) { success } }";
+    let ask = linear_card("linear-edit", vec![http(read, 200, "")], doc, Value::Null).await;
+    assert_eq!(ask.title, "Edit a comment on ENG-1?");
+    assert_eq!(ask.preview.as_deref(), Some("Typo here"));
+    assert_eq!(ask.linear.unwrap()["fields"], json!([{"name": "Comment", "from": "Typo hre", "to": "Typo here"}]));
+}
+
+#[tokio::test]
+async fn a_link_names_its_issue_and_address() {
+    let read = json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "url": ISSUE}}});
+    let doc = "mutation { attachmentLinkURL(issueId: \"ENG-1\", url: \"https://github.com/a/b/pull/7\") { success } }";
+    let ask = linear_card("linear-link", vec![http(read, 200, "")], doc, Value::Null).await;
+    assert_eq!(ask.title, "Link github.com to ENG-1?");
+    assert!(ask.folded && ask.body.contains("https://github.com/a/b/pull/7"), "{}", ask.body);
+    assert_eq!(ask.linear.unwrap()["fields"], json!([{"name": "Link", "from": null, "to": "https://github.com/a/b/pull/7"}]));
 }

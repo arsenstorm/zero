@@ -89,7 +89,7 @@ async fn linear(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         };
         let allowed = zerod.integrations.writes().linear_changes;
         let why = "It's a mutation".to_string();
-        // A state move or a comment, said in words when Zero can name its issue (one read); else the call as it is.
+        // A change said in words when Zero can name its issue and all it gives (one read); else the call as it is.
         let said = if allowed && args["approval"].is_null() { said(zerod, query, &args["variables"]).await } else { None };
         let setting = "Settings › Linear › Let agents make changes";
         let write = match said {
@@ -136,73 +136,299 @@ struct Said {
     title: String,
     body: String,
     preview: Option<String>,
-    /// What a card draws of it (Ask::linear): the issue, and the comment and move it makes.
+    /// What a card draws of it (Ask::linear): the issue, and the comment, move and fields it changes.
     linear: Value,
     touches: Vec<crate::following::own::Touch>,
     /// A move's issue and the state the approval showed it in: made only while it's still there.
     from: Option<(String, String)>,
 }
 
-/// A lone state move or comment, its issue (and state) named by Linear. None for anything else, or when Linear doesn't
-/// name them.
+/// A Linear change in words, its issue and every id it gives named by Linear (one read): an issue's update and a comment
+/// on it, either or both, a comment's edit, or a link. None for anything Zero can't say whole, or Linear doesn't name.
 async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
+    use crate::integrations::LinearChange;
+    let changes = crate::integrations::linear_changes(query, variables)?;
+    match changes.as_slice() {
+        [LinearChange::CommentEdit { comment, body }] => return edited(zerod, comment, body).await,
+        [LinearChange::Link { issue, url, title }] => return linked(zerod, issue, url, title.as_deref()).await,
+        _ => {}
+    }
+    let update = changes.iter().find_map(|c| match c {
+        LinearChange::Update { issue, input } => Some((issue, input)),
+        _ => None,
+    });
+    let comment = changes.iter().find_map(|c| match c {
+        LinearChange::Comment { issue, parent, body } => Some((issue.as_ref(), parent.as_ref(), body)),
+        _ => None,
+    });
+    if changes.len() != usize::from(update.is_some()) + usize::from(comment.is_some()) {
+        return None;
+    }
+    changed(zerod, update, comment).await
+}
+
+/// The issue's fields an update may change and still be said in words.
+const SAID_FIELDS: [&str; 11] = [
+    "stateId",
+    "title",
+    "description",
+    "assigneeId",
+    "labelIds",
+    "addedLabelIds",
+    "removedLabelIds",
+    "priority",
+    "projectId",
+    "dueDate",
+    "estimate",
+];
+
+/// Linear's priorities by number, as it names them.
+const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
+
+/// What an issue is read as, to say a change of it.
+const ISSUE: &str = "identifier title url description priority dueDate estimate state { name type color } assignee { name } \
+                     project { name } labels { nodes { name } }";
+
+/// An issue's update and a comment on it (or a reply), either or both, in words.
+async fn changed(
+    zerod: &Zerod, update: Option<(&String, &serde_json::Map<String, Value>)>, comment: Option<(Option<&String>, Option<&String>, &String)>,
+) -> Option<Said> {
     use crate::following::own;
-    if let Some((issue, state, comment)) = crate::integrations::linear_comment_and_move(query, variables) {
-        let (mut said, id, to) = moved(zerod, &issue, &state).await?;
-        said.title = format!("Comment on {id} and move it to {to}?");
-        said.body = said.body.replace("The task makes this change", "The task posts this comment and makes this change");
-        said.touches.push(own::linear_comment(&id, &comment));
-        said.linear["comment"] = json!(comment);
-        said.preview = Some(comment);
-        return Some(said);
+    let given = update.map(|u| u.0).or(comment.and_then(|c| c.0));
+    if let (Some((a, _)), Some((Some(b), ..))) = (update, comment)
+        && a != b
+    {
+        return None;
     }
-    if let Some((issue, state)) = crate::integrations::linear_state_move(query, variables) {
-        return moved(zerod, &issue, &state).await.map(|(said, ..)| said);
+    let parent = comment.and_then(|c| c.1);
+    let empty = serde_json::Map::new();
+    let input = update.map_or(&empty, |u| u.1);
+    if input.keys().any(|k| !SAID_FIELDS.contains(&k.as_str())) {
+        return None;
     }
-    let (issue, body) = crate::integrations::linear_comment(query, variables)?;
+    let ids = |key: &str| -> Option<Vec<String>> {
+        input.get(key).map_or(Some(vec![]), |v| v.as_array()?.iter().map(|id| id.as_str().map(String::from)).collect())
+    };
+    let (set, added, removed) = (ids("labelIds")?, ids("addedLabelIds")?, ids("removedLabelIds")?);
+    // One read: the issue as it is (or the replied-to comment's), and each id the change gives, named.
+    let (mut params, mut reads, mut asked) = (vec![], vec![], json!({}));
+    let mut read = |name: &str, kind: &str, part: String, value: Value| {
+        params.push(format!("${name}: {kind}"));
+        reads.push(part);
+        asked[name] = value;
+    };
+    if let Some(issue) = given {
+        read("i", "String!", format!("issue(id: $i) {{ {ISSUE} }}"), json!(issue));
+    }
+    if let Some(parent) = parent {
+        read("p", "String!", format!("parent: comment(id: $p) {{ body issue {{ {ISSUE} }} }}"), json!(parent));
+    }
+    let id_of = |key: &str| input.get(key).and_then(Value::as_str);
+    if let Some(state) = id_of("stateId") {
+        read("s", "String!", "workflowState(id: $s) { name type color }".into(), json!(state));
+    }
+    if let Some(user) = id_of("assigneeId") {
+        read("a", "String!", "user(id: $a) { name }".into(), json!(user));
+    }
+    if let Some(project) = id_of("projectId") {
+        read("r", "String!", "project(id: $r) { name }".into(), json!(project));
+    }
+    let labels: Vec<&String> = set.iter().chain(&added).chain(&removed).collect();
+    if !labels.is_empty() {
+        read("l", "[ID!]", "issueLabels(filter: {id: {in: $l}}) { nodes { id name } }".into(), json!(labels));
+    }
+    let query = format!("query({}) {{ {} }}", params.join(", "), reads.join(" "));
+    let answer = zerod.integrations.linear_for_agent(&query, Some(&asked)).await.ok()?;
+    let data = &answer["data"];
+    let named = if given.is_some() { &data["issue"] } else { &data["parent"]["issue"] };
+    let id = named["identifier"].as_str()?;
+    if parent.is_some() && data["parent"]["issue"]["identifier"].as_str() != Some(id) {
+        return None;
+    }
+
+    // Each field it changes, from and to, as Linear names them (null: none).
+    let mut fields: Vec<(&str, Value, Value)> = vec![];
+    let shown = |v: &Value| match v {
+        Value::String(s) if s.is_empty() => Value::Null,
+        Value::Null | Value::String(_) => v.clone(),
+        other => json!(other.to_string()),
+    };
+    let to_name = |key: &str, named: &Value| -> Option<Value> {
+        match input.get(key)? {
+            Value::Null => Some(Value::Null),
+            _ => named["name"].as_str().map(|n| json!(n)),
+        }
+    };
+    for (key, name) in [("title", "Title"), ("description", "Description")] {
+        if let Some(to) = input.get(key) {
+            fields.push((name, shown(&named[key]), shown(to)));
+        }
+    }
+    if input.contains_key("assigneeId") {
+        fields.push(("Assignee", named["assignee"]["name"].clone(), to_name("assigneeId", &data["user"])?));
+    }
+    if !labels.is_empty() || input.contains_key("labelIds") {
+        let name = |id: &String| -> Option<String> {
+            let nodes = data["issueLabels"]["nodes"].as_array()?;
+            nodes.iter().find(|n| n["id"] == id.as_str())?["name"].as_str().map(String::from)
+        };
+        let before: Vec<String> =
+            named["labels"]["nodes"].as_array().into_iter().flatten().filter_map(|n| n["name"].as_str().map(String::from)).collect();
+        let after: Vec<String> = if input.contains_key("labelIds") {
+            set.iter().map(name).collect::<Option<_>>()?
+        } else {
+            let (added, removed): (Vec<String>, Vec<String>) =
+                (added.iter().map(name).collect::<Option<_>>()?, removed.iter().map(name).collect::<Option<_>>()?);
+            let kept = before.iter().filter(|l| !removed.contains(l)).cloned();
+            kept.chain(added.into_iter().filter(|l| !before.contains(l))).collect()
+        };
+        let mut after = after;
+        after.sort_by_key(|l| before.iter().position(|b| b == l).unwrap_or(usize::MAX));
+        let list = |l: &[String]| if l.is_empty() { Value::Null } else { json!(l.join(", ")) };
+        fields.push(("Labels", list(&before), list(&after)));
+    }
+    if let Some(to) = input.get("priority") {
+        let word = |v: &Value| v.as_f64().filter(|p| p.fract() == 0.0 && (0.0..=4.0).contains(p)).map(|p| json!(PRIORITIES[p as usize]));
+        fields.push(("Priority", word(&named["priority"]).unwrap_or(Value::Null), word(to)?));
+    }
+    if input.contains_key("projectId") {
+        fields.push(("Project", named["project"]["name"].clone(), to_name("projectId", &data["project"])?));
+    }
+    for (key, name) in [("dueDate", "Due date"), ("estimate", "Estimate")] {
+        if let Some(to) = input.get(key) {
+            fields.push((name, shown(&named[key]), shown(to)));
+        }
+    }
+    let state = match id_of("stateId") {
+        Some(_) => Some((&named["state"], &data["workflowState"], data["workflowState"]["name"].as_str()?)),
+        None if input.contains_key("stateId") => return None,
+        None => None,
+    };
+    let changes = fields.len() + usize::from(state.is_some());
+
+    let mut linear = card(named);
+    let mut touches = vec![];
+    let title = named["title"].as_str()?;
+    let mut body = format!("{id} {title}");
+    if let Some((from, to, name)) = state {
+        let shape = |s: &Value| json!({"name": s["name"], "type": s["type"], "color": s["color"]});
+        linear["state"] = json!({"from": shape(from), "to": shape(to)});
+        body += &format!(": {} → {name}", from["name"].as_str()?);
+        touches.push(own::linear_state(id, name));
+    }
+    body += ".";
+    for (name, from, to) in &fields {
+        let words = |v: &Value| v.as_str().unwrap_or("none").to_string();
+        let long = |v: &Value| v.as_str().is_some_and(|s| s.contains('\n') || s.chars().count() > 120);
+        body +=
+            &if long(from) || long(to) { format!(" {name}: new text.") } else { format!(" {name}: {} → {}.", words(from), words(to)) };
+        // As the issue's follow names the field, and what its event ends with (labels and text say no "→").
+        let (kind, to) = match *name {
+            "Title" => ("title", Some(words(to))),
+            "Description" => ("description", None),
+            "Assignee" => ("assignee", Some(words(to))),
+            "Labels" => ("labels", None),
+            "Priority" => ("priority", Some(words(to))),
+            "Project" => ("project", Some(words(to))),
+            "Due date" => ("due", Some(words(to))),
+            _ => ("estimate", Some(words(to))),
+        };
+        touches.push(own::linear_field(id, kind, to.as_deref()));
+    }
+    if let Some(parent) = parent.and(data["parent"]["body"].as_str()) {
+        fields.insert(0, ("Reply to", Value::Null, json!(parent)));
+        body += &format!(" A reply to: “{}”.", parent.chars().take(200).collect::<String>());
+    }
+    let mut does = vec![];
+    if let Some((_, parent, text)) = comment {
+        does.push(if parent.is_some() { "posts this reply" } else { "posts this comment" });
+        linear["comment"] = json!(text);
+        touches.push(own::linear_comment(id, text));
+    }
+    match changes {
+        0 => {}
+        1 => does.push("makes this change"),
+        _ => does.push("makes these changes"),
+    }
+    body += &format!(" The task {} through Zero's connection once you approve it.", does.join(" and "));
+    if !fields.is_empty() {
+        linear["fields"] = fields.iter().map(|(name, from, to)| json!({"name": name, "from": from, "to": to})).collect();
+    }
+    let to = state.map(|s| s.2);
+    let change = match (fields.iter().any(|f| f.0 != "Reply to"), to) {
+        (false, Some(to)) => format!("move it to {to}"),
+        (true, Some(to)) => format!("change it and move it to {to}"),
+        (true, None) => "change it".into(),
+        (false, None) => String::new(),
+    };
+    let title = match comment {
+        Some((_, parent, _)) => {
+            let verb = if parent.is_some() { "Reply on" } else { "Comment on" };
+            if change.is_empty() { format!("{verb} {id}?") } else { format!("{verb} {id} and {change}?") }
+        }
+        None if change.is_empty() => return None,
+        None => match to {
+            Some(to) if change.starts_with("move") => format!("Move {id} to {to}?"),
+            _ => format!("Change {id}{}?", change.strip_prefix("change it").unwrap_or_default()),
+        },
+    };
+    Some(Said {
+        title,
+        body,
+        preview: comment.map(|c| c.2.clone()).or_else(|| input.get("description").and_then(Value::as_str).map(String::from)),
+        linear,
+        touches,
+        from: state.and_then(|(from, ..)| Some((id.to_string(), from["name"].as_str()?.to_string()))),
+    })
+}
+
+/// A comment's edit in words: its issue, and its words before and after.
+async fn edited(zerod: &Zerod, comment: &str, body: &str) -> Option<Said> {
+    let query = "query($c: String!) { comment(id: $c) { body issue { identifier title url } } }";
+    let read = zerod.integrations.linear_for_agent(query, Some(&json!({"c": comment}))).await.ok()?;
+    let was = &read["data"]["comment"];
+    let id = was["issue"]["identifier"].as_str()?;
+    let mut linear = card(&was["issue"]);
+    linear["fields"] = json!([{"name": "Comment", "from": was["body"], "to": body}]);
+    Some(Said {
+        title: format!("Edit a comment on {id}?"),
+        body: format!(
+            "{id} {}. The task replaces a comment's words with these through Zero's connection once you approve it.",
+            was["issue"]["title"].as_str()?
+        ),
+        preview: Some(body.to_string()),
+        linear,
+        touches: vec![crate::following::own::linear_comment(id, body)],
+        from: None,
+    })
+}
+
+/// A link put on an issue, in words: the issue and the address (and its title, when given).
+async fn linked(zerod: &Zerod, issue: &str, url: &str, title: Option<&str>) -> Option<Said> {
     let read = zerod
         .integrations
         .linear_for_agent("query($i: String!) { issue(id: $i) { identifier title url } }", Some(&json!({"i": issue})))
         .await
         .ok()?;
-    let id = read["data"]["issue"]["identifier"].as_str()?;
-    let mut linear = card(&read["data"]["issue"]);
-    linear["comment"] = json!(body);
-    Some(Said {
-        title: format!("Comment on {id}?"),
-        body: format!(
-            "{id} {}. The task posts this comment through Zero's connection once you approve it.",
-            read["data"]["issue"]["title"].as_str()?
-        ),
-        touches: vec![own::linear_comment(id, &body)],
-        preview: Some(body),
-        linear,
-        from: None,
-    })
-}
-
-/// A state move in words: its issue named, from and to, as Linear has them now; with its identifier and the state's name.
-async fn moved(zerod: &Zerod, issue: &str, state: &str) -> Option<(Said, String, String)> {
-    let query = "query($i: String!, $s: String!) { issue(id: $i) { identifier title url state { name type color } } \
-                 workflowState(id: $s) { name type color } }";
-    let read = zerod.integrations.linear_for_agent(query, Some(&json!({"i": issue, "s": state}))).await.ok()?;
-    let (named, to) = (&read["data"]["issue"], read["data"]["workflowState"]["name"].as_str()?);
-    let (id, from) = (named["identifier"].as_str()?, named["state"]["name"].as_str()?);
+    let named = &read["data"]["issue"];
+    let id = named["identifier"].as_str()?;
+    let host = url.split_once("://")?.1.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
     let mut linear = card(named);
-    let state = |s: &Value| json!({"name": s["name"], "type": s["type"], "color": s["color"]});
-    linear["state"] = json!({"from": state(&named["state"]), "to": state(&read["data"]["workflowState"])});
-    let said = Said {
-        title: format!("Move {id} to {to}?"),
-        body: format!(
-            "{id} {}: {from} → {to}. The task makes this change through Zero's connection once you approve it.",
-            named["title"].as_str()?
-        ),
+    let mut fields = vec![json!({"name": "Link", "from": null, "to": url})];
+    let mut body = format!("{id} {}. The task links {url}", named["title"].as_str()?);
+    if let Some(title) = title {
+        fields.push(json!({"name": "Link title", "from": null, "to": title}));
+        body += &format!(" as “{title}”");
+    }
+    linear["fields"] = json!(fields);
+    Some(Said {
+        title: format!("Link {host} to {id}?"),
+        body: body + " to it through Zero's connection once you approve it.",
         preview: None,
         linear,
-        touches: vec![crate::following::own::linear_state(id, to)],
-        from: Some((issue.to_string(), from.to_string())),
-    };
-    Some((said, id.to_string(), to.to_string()))
+        touches: vec![],
+        from: None,
+    })
 }
 
 /// A card's issue (Ask::linear): its identifier, title and address, as Linear names them.

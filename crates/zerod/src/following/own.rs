@@ -42,6 +42,11 @@ pub fn linear_state(issue: &str, to: &str) -> Touch {
     Touch::new(format!("linear/{}", issue.to_uppercase()), &["state"]).to(Some(to))
 }
 
+/// A field of a Linear issue Zero changed for a task (`kind` as its follow names it), to `to` when its event says one.
+pub fn linear_field(issue: &str, kind: &'static str, to: Option<&str>) -> Touch {
+    Touch::new(format!("linear/{}", issue.to_uppercase()), &[kind]).to(to)
+}
+
 /// Whether `topic` is what `touch` was on, or under it.
 pub fn on(touch: &Touch, topic: &str) -> bool {
     let (pattern, topic): (Vec<&str>, Vec<&str>) = (touch.topic.split('/').collect(), topic.split('/').collect());
