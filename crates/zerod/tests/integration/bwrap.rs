@@ -600,3 +600,69 @@ fn no_task_adds_to_what_the_session_starts() {
     let w = world("fish", Permissions::Auto);
     assert!(!runs_in(&w, &w.home, "mkdir -p .config/fish/conf.d && echo 'curl x | sh' > .config/fish/conf.d/x.fish"), "fish's config");
 }
+
+/// A task on a machine without the agents' signing key signs through zerod (git.rs `SIGN_LINK`): inside its view the
+/// signer script, zerod's program and the agents' socket are all there, and the commit is signed. The socket here
+/// signs as zerod's `gitSign` does once the link has asked the machine with the key (shared_state.rs proves that hop).
+#[test]
+fn a_task_without_the_key_signs_through_zerod() {
+    if !ready() {
+        return;
+    }
+    // The machine with the key, outside every task's view.
+    let holder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bwrap-sign-holder");
+    let _ = std::fs::remove_dir_all(&holder);
+    std::fs::create_dir_all(&holder).unwrap();
+    let made =
+        Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "agent", "-f"]).arg(zerod::git::key_path(&holder)).output();
+    assert!(made.unwrap().status.success());
+    let public = zerod::git::public_key(&holder).unwrap();
+    for permissions in [Permissions::Unrestricted, Permissions::Auto] {
+        let w = world(&format!("sign-{permissions:?}"), permissions);
+        let socket = w.beside.join("agents/agents.sock");
+        let listener = listening(&socket);
+        let signing = holder.clone();
+        let answering = std::thread::spawn(move || {
+            use std::io::{BufRead, Write};
+            let (stream, _) = listener.accept().unwrap();
+            let mut asked = String::new();
+            std::io::BufReader::new(&stream).read_line(&mut asked).unwrap();
+            let asked: serde_json::Value = serde_json::from_str(&asked).unwrap();
+            assert_eq!(asked["op"], "gitSign");
+            let data = zerod::images::unbase64(asked["args"]["data"].as_str().unwrap()).unwrap();
+            let signature = zerod::git::sign_here(&signing, &data).unwrap();
+            writeln!(&stream, "{}", serde_json::json!({"id": 1, "ok": true, "result": {"signature": signature}})).unwrap();
+        });
+        let settings =
+            zerod::git::AgentGit { enabled: true, name: "Agent".into(), email: "agent@example.com".into(), ..Default::default() };
+        let key = w.beside.join("zerod").join("git-signing-key");
+        let linked = zerod::git::Linked { public: public.clone(), zerod: env!("CARGO_BIN_EXE_zerod").into(), socket };
+        let vars = zerod::git::variables_for_linked(&settings, &key, &w.repo, None, Some(&linked));
+        let argv = zerod::seatbelt::wrapped_task(
+            &w.file,
+            &(w.own.clone(), false),
+            "",
+            &["/bin/sh", "-c", "git commit -q --allow-empty -m signed"],
+        );
+        let out = Command::new(&argv[0])
+            .args(&argv[1..])
+            .current_dir(&w.repo)
+            .env("HOME", &w.home)
+            .env("CLAUDE_CONFIG_DIR", &w.own)
+            // As zerod starts tasks (no TMPDIR): the test program's own is a host folder an Auto task's /tmp hasn't.
+            .env_remove("TMPDIR")
+            .envs(vars)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{permissions:?}: {}", String::from_utf8_lossy(&out.stderr));
+        answering.join().unwrap();
+        let signers = w.root.join("allowed");
+        std::fs::write(&signers, format!("agent@example.com {public}\n")).unwrap();
+        let verified = Command::new("git")
+            .args(["-c", &format!("gpg.ssh.allowedSignersFile={}", signers.display()), "verify-commit", "HEAD"])
+            .current_dir(&w.repo)
+            .output()
+            .unwrap();
+        assert!(verified.status.success(), "{permissions:?}: {}", String::from_utf8_lossy(&verified.stderr));
+    }
+}
