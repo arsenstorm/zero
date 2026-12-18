@@ -206,6 +206,8 @@ struct Live {
     cant_hold: std::collections::HashSet<String>,
     /// What each login's row says of its lease (lease.rs `NOT_IN_ACCOUNT`).
     notes: std::collections::HashMap<String, &'static str>,
+    /// Logins whose holder's CLI refused to renew them (`renewal_refused`): said on their rows before any other note.
+    refused: std::collections::HashSet<String>,
     /// Logins whose folder lost its refresh token here, their CLIs not yet started again (daemon `restart_lost`).
     lost: std::collections::HashSet<String>,
     /// macOS is going to sleep (`before_sleep`): no round asks the witness, no folder gets its whole login, until back
@@ -765,7 +767,7 @@ impl SignIns {
                 // tokens end and they ask the witness for it.
                 let soon = if s.cli == Provider::Codex { CODEX_ENDING } else { crate::lease::ENDING };
                 // Not one its CLI refused to renew: read again at its own pace, not at every exchange.
-                let refused = self.lease_note(&s.id).as_deref() == Some(crate::lease::RENEWAL_REFUSED);
+                let refused = self.renewal_is_refused(&s.id);
                 if self.holds(&s.id) && !refused && ends_of(s.cli, &login).is_some_and(|at| at < crate::now_ms() + soon) {
                     self.read_now.notify_one()
                 }
@@ -1309,11 +1311,7 @@ impl SignIns {
             // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too.
             let me = self.me.lock().unwrap().clone();
             if self.lease(&signin.id).is_some_and(|l| l.holder.is_some() && l.holder == lease.holder && l.holder != me) {
-                let refused = entry["refused"] == true;
-                let noted = self.lease_note(&signin.id).as_deref() == Some(crate::lease::RENEWAL_REFUSED);
-                if refused != noted {
-                    changed |= self.note_lease(&signin.id, refused.then_some(crate::lease::RENEWAL_REFUSED));
-                }
+                changed |= self.set_refused(&signin.id, entry["refused"] == true);
             }
             if self.copy_token(&signin.id) != before {
                 self.signed_out.lock().unwrap().remove(&signin.id);
@@ -1369,14 +1367,29 @@ impl SignIns {
             return false;
         }
         self.signed_out(id);
-        self.note_lease(id, Some(crate::lease::RENEWAL_REFUSED))
+        self.set_refused(id, true)
     }
 
     /// A usage read of `id` here worked: a refused renewal's note goes, here and with the login.
     pub fn renewal_worked(&self, id: &str) {
-        if self.lease_note(id).as_deref() == Some(crate::lease::RENEWAL_REFUSED) {
-            self.note_lease(id, None);
+        self.set_refused(id, false);
+    }
+
+    /// Whether `id`'s holder's CLI refused to renew it, as this machine knows. Whether that changed: logged then.
+    fn set_refused(&self, id: &str, refused: bool) -> bool {
+        let mut live = self.live.lock().unwrap();
+        let changed = if refused { live.refused.insert(id.into()) } else { live.refused.remove(id) };
+        drop(live);
+        if changed {
+            let label = self.get(id).map(|s| s.label).unwrap_or_default();
+            let said = if refused { crate::lease::RENEWAL_REFUSED } else { "its sign-in renews again" };
+            eprintln!("zerod: {label}'s lease: {said}");
         }
+        changed
+    }
+
+    fn renewal_is_refused(&self, id: &str) -> bool {
+        self.live.lock().unwrap().refused.contains(id)
     }
 
     /// A task's 401 on `id` here: the lease's next round asks the witness to take it, now.
@@ -1675,18 +1688,20 @@ impl SignIns {
         }
         drop(live);
         let label = self.get(id).map(|s| s.label).unwrap_or_default();
-        let cleared = if before == Some(crate::lease::RENEWAL_REFUSED) { "its sign-in renews again" } else { "the witness answers again" };
-        eprintln!("zerod: {label}'s lease: {}", note.unwrap_or(cleared));
+        eprintln!("zerod: {label}'s lease: {}", note.unwrap_or("the witness answers again"));
         true
     }
 
     pub fn lease_note(&self, id: &str) -> Option<String> {
-        self.live.lock().unwrap().notes.get(id).map(|n| n.to_string())
+        self.lease_notes().get(id).map(|n| n.to_string())
     }
 
-    /// Each login's lease note, for the sign-ins' rows.
+    /// Each login's lease note, for the sign-ins' rows: a refused renewal's before the witness's.
     pub fn lease_notes(&self) -> std::collections::HashMap<String, &'static str> {
-        self.live.lock().unwrap().notes.clone()
+        let live = self.live.lock().unwrap();
+        let mut notes = live.notes.clone();
+        notes.extend(live.refused.iter().map(|id| (id.clone(), crate::lease::RENEWAL_REFUSED)));
+        notes
     }
 
     /// The logins whose folder lost its refresh token since the last call: their CLIs to start again.

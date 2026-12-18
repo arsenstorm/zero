@@ -161,7 +161,8 @@ async fn a_read_that_renews_asks_codex_to_refresh_before_reading_the_limits() {
     assert_eq!(heard[2]["params"], json!({"refreshToken": true}));
 }
 
-/// A renewal Codex refuses says so in a line of its own, not as a usage read that failed.
+/// A renewal Codex answers with an error says so in a line of its own. (Codex 0.177 mostly logs a failed refresh and
+/// answers; the limits' 401 after it is then the refusal, signins.rs `renewal_refused`.)
 #[tokio::test]
 async fn a_renewal_codex_refuses_says_the_sign_in_couldnt_be_renewed() {
     let (zero, server) = tokio::io::duplex(1 << 16);

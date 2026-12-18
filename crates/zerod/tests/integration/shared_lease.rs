@@ -613,6 +613,16 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert!(quiet.await.is_err(), "a refused renewal isn't read again at every exchange");
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED), "said on the other machine's row too");
+    // The lease's rounds go on, the witness answering both: the note stays where it is.
+    for _ in 0..5 {
+        minutes(1).await;
+        round(&a, &witness).await;
+        give(&a, &b);
+        b.signins.want_take(&id);
+        round(&b, &witness).await;
+    }
+    assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED), "kept through the witness's answers");
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED), "kept there too");
     a.signins.renewal_worked(&id);
     assert_eq!(a.signins.lease_note(&id), None);
     give(&a, &b);
