@@ -34,6 +34,8 @@ pub const SILENT: Duration = Duration::from_secs(5 * 60);
 pub const BEFORE_SLEEP: Duration = Duration::from_secs(5);
 /// What a sign-in's row says while the witness answers 403 (`Answer::NotInAccount`).
 pub const NOT_IN_ACCOUNT: &str = "This machine isn't in your Zero account, so it can't take this sign-in over.";
+/// What a sign-in's row says, on every linked machine, while its holder's CLI refuses to renew it (`renewal_refused`).
+pub const RENEWAL_REFUSED: &str = "Its sign-in couldn't be renewed: sign in to it again in Settings → Accounts.";
 /// A machine asks for the lease when its access token ends within this (ms).
 pub const ENDING: i64 = 10 * 60_000;
 

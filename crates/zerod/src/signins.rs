@@ -764,12 +764,17 @@ impl SignIns {
                 // Held here and running out: its CLI is asked for its usage now, which renews it before the others'
                 // tokens end and they ask the witness for it.
                 let soon = if s.cli == Provider::Codex { CODEX_ENDING } else { crate::lease::ENDING };
-                if self.holds(&s.id) && ends_of(s.cli, &login).is_some_and(|at| at < crate::now_ms() + soon) {
+                // Not one its CLI refused to renew: read again at its own pace, not at every exchange.
+                let refused = self.lease_note(&s.id).as_deref() == Some(crate::lease::RENEWAL_REFUSED);
+                if self.holds(&s.id) && !refused && ends_of(s.cli, &login).is_some_and(|at| at < crate::now_ms() + soon) {
                     self.read_now.notify_one()
                 }
                 let lease = self.lease(&s.id).unwrap_or_default();
                 let field = if s.cli == Provider::Codex { "codex" } else { "login" };
                 let mut entry = serde_json::json!({"signin": s, "generation": have, "lease": lease, "changed": changed.get(&s.id)});
+                if refused && self.holds(&s.id) {
+                    entry["refused"] = true.into();
+                }
                 entry[field] = login;
                 Some(entry)
             })
@@ -1301,6 +1306,15 @@ impl SignIns {
         if let Some((generation, lease)) = leased {
             let before = self.copy_token(&signin.id);
             changed |= self.take_leased(&signin.id, signin.cli, &whole, generation, &lease);
+            // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too.
+            let me = self.me.lock().unwrap().clone();
+            if self.lease(&signin.id).is_some_and(|l| l.holder.is_some() && l.holder == lease.holder && l.holder != me) {
+                let refused = entry["refused"] == true;
+                let noted = self.lease_note(&signin.id).as_deref() == Some(crate::lease::RENEWAL_REFUSED);
+                if refused != noted {
+                    changed |= self.note_lease(&signin.id, refused.then_some(crate::lease::RENEWAL_REFUSED));
+                }
+            }
             if self.copy_token(&signin.id) != before {
                 self.signed_out.lock().unwrap().remove(&signin.id);
             }
@@ -1344,6 +1358,25 @@ impl SignIns {
         let Some(login) = self.codex_login(id).filter(|l| refresh_of(signin.cli, l).is_some()) else { return false };
         let may = self.holds(id) || self.lease(id).is_none_or(|l| l.holder.is_none());
         may && ends_of(signin.cli, &login).is_some_and(|at| at < crate::now_ms() + CODEX_ENDING)
+    }
+
+    /// A usage read of `id` here failed with `error`: where it was this machine's to renew (`renew_due`) and its CLI
+    /// refused (the renewal, or a 401 after it), its row says so (`lease::RENEWAL_REFUSED`, given on with the login),
+    /// it isn't chosen for tasks here, and its reads go back to their own pace. Whether that's new.
+    pub fn renewal_refused(&self, id: &str, error: &str) -> bool {
+        let refused = error.starts_with(crate::codex_login::RENEWAL_REFUSED) || error.contains("401");
+        if !refused || !self.renew_due(id) {
+            return false;
+        }
+        self.signed_out(id);
+        self.note_lease(id, Some(crate::lease::RENEWAL_REFUSED))
+    }
+
+    /// A usage read of `id` here worked: a refused renewal's note goes, here and with the login.
+    pub fn renewal_worked(&self, id: &str) {
+        if self.lease_note(id).as_deref() == Some(crate::lease::RENEWAL_REFUSED) {
+            self.note_lease(id, None);
+        }
     }
 
     /// A task's 401 on `id` here: the lease's next round asks the witness to take it, now.
@@ -1642,7 +1675,8 @@ impl SignIns {
         }
         drop(live);
         let label = self.get(id).map(|s| s.label).unwrap_or_default();
-        eprintln!("zerod: {label}'s lease: {}", note.unwrap_or("the witness answers again"));
+        let cleared = if before == Some(crate::lease::RENEWAL_REFUSED) { "its sign-in renews again" } else { "the witness answers again" };
+        eprintln!("zerod: {label}'s lease: {}", note.unwrap_or(cleared));
         true
     }
 

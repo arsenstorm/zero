@@ -64,6 +64,9 @@ where
     read(&mut lines, &mut writer).await
 }
 
+/// How a read that renews starts its error when Codex refused the renewal.
+pub const RENEWAL_REFUSED: &str = "Codex couldn't renew its sign-in";
+
 /// How much of its plan's windows the home's account has used, as Codex reads it: no task needed. Codex saying the
 /// account may not go on (`ordinaryUsageAllowed`) is a limit whatever the figures; no window at all, a plan without.
 /// `renew`: Codex renews the sign-in first (`account/read` with `refreshToken`), as it otherwise does only when a task
@@ -77,9 +80,7 @@ where
     greet(&mut lines, &mut writer).await?;
     if renew {
         write(&mut writer, json!({"id": 3, "method": "account/read", "params": {"refreshToken": true}})).await?;
-        answer(&mut lines, 3)
-            .await
-            .map_err(|e| format!("Codex couldn't renew its sign-in: {}", e.trim_start_matches("Codex refused: ")))?;
+        answer(&mut lines, 3).await.map_err(|e| format!("{RENEWAL_REFUSED}: {}", e.trim_start_matches("Codex refused: ")))?;
     }
     write(&mut writer, json!({"id": 4, "method": "account/rateLimits/read"})).await?;
     let read = answer(&mut lines, 4).await?;

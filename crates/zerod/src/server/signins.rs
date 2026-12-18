@@ -171,6 +171,8 @@ async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
 pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Sender<&'static str>) {
     // By account: when it's next due, its failed reads running, when it was last tried.
     let mut due: std::collections::HashMap<String, (i64, u32, i64)> = Default::default();
+    // By account: the error its last failed read logged, so the same one isn't logged at every read.
+    let mut said: std::collections::HashMap<String, String> = Default::default();
     loop {
         let now = crate::now();
         let mut reads = tokio::task::JoinSet::new();
@@ -189,6 +191,8 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
             let failures = due.get(&id).map_or(0, |d| d.1);
             let next = match read {
                 Some(Ok(usage)) => {
+                    said.remove(&id);
+                    daemon.signins.renewal_worked(&id);
                     daemon.signins.replace_usage(&id, &usage);
                     // Its CLI renews its login as it reads: a held Claude login's item is read again, and given on.
                     daemon.signins.read_again(&id);
@@ -198,7 +202,13 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
                     (crate::signins::next_read(now, Some(&usage), 0), 0)
                 }
                 Some(Err(error)) => {
-                    eprintln!("zerod: couldn't read {id}'s usage: {error}");
+                    if daemon.signins.renewal_refused(&id, &error) {
+                        let _ = notices.send("signins");
+                    }
+                    if said.get(&id) != Some(&error) {
+                        eprintln!("zerod: couldn't read {id}'s usage: {error}");
+                        said.insert(id.clone(), error);
+                    }
                     (crate::signins::next_read(now, None, failures + 1), failures + 1)
                 }
                 // Nothing to read (a key, a Claude Code token): its usage comes from its tasks.

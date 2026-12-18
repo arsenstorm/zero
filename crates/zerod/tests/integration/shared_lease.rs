@@ -588,6 +588,37 @@ async fn a_codex_login_never_leased_is_renewed_where_it_is() {
     assert!(a.signins.renew_due(&id));
 }
 
+/// A holder whose Codex refuses to renew the login (its refresh token spent or revoked) says so once, on the account's
+/// row here and on every machine it gives the login to, and stops reading its usage every minute for it; a renewal
+/// that works again takes the note away everywhere.
+#[tokio::test(start_paused = true)]
+async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
+    let (a, b, witness) = (machine("lease-codex-dead-a"), machine("lease-codex-dead-b"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert!(
+        !b.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"),
+        "not the holder: not its to say"
+    );
+    assert!(!a.signins.renewal_refused(&id, "its CLI didn't answer in time"), "no answer isn't a refusal");
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    assert!(!a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"), "said once");
+    assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    // The exchanges before the refusal asked for reads: that ask taken first.
+    let _ = tokio::time::timeout(Duration::from_millis(10), a.signins.read_now.notified()).await;
+    let quiet = tokio::time::timeout(Duration::from_millis(200), a.signins.read_now.notified());
+    a.signins.shared();
+    assert!(quiet.await.is_err(), "a refused renewal isn't read again at every exchange");
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED), "said on the other machine's row too");
+    a.signins.renewal_worked(&id);
+    assert_eq!(a.signins.lease_note(&id), None);
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id), None, "gone everywhere once it renews");
+}
+
 /// A refresh the Keychain wouldn't keep (locked, refused) is never stripped from the folder for an older login: the
 /// newest is what the machine keeps and gives on, until a write takes.
 #[tokio::test(start_paused = true)]
