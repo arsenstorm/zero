@@ -167,7 +167,9 @@ impl Daemon {
             let id = conversation.id.clone();
             daemon.switching.lock().unwrap().remove(&id);
             if !renewed {
-                daemon.switch_away(&conversation);
+                if !daemon.switch_away(&conversation) {
+                    daemon.couldnt_sign_in(&id);
+                }
                 return;
             }
             daemon.switching.lock().unwrap().insert(id.clone());
@@ -188,6 +190,25 @@ impl Daemon {
     }
 
     /// The task carried on as another account: this one signed out, or refused its model. False when there's none.
+    /// A task whose sign-in failed, no new token come and no other account to carry on as: its row says to sign in
+    /// again (no longer that it carries on), and its lead hears it failed, as its turn's end held back while it waited.
+    fn couldnt_sign_in(&self, id: &str) {
+        let Ok(session) = self.session(id) else { return };
+        let conversation = session.summary();
+        if conversation.attention() != Attention::Failed {
+            return;
+        }
+        self.say_again(&session, &conversation, None, false);
+        let said = report(&conversation, Attention::Failed);
+        if let Some(lead) = conversation.parent.as_ref() {
+            self.tell(lead, crate::model::from_line(id, &said));
+        } else if conversation.reports_to.is_some()
+            && let Some(report) = self.reports_elsewhere.get()
+        {
+            report(&conversation, &said, false)
+        }
+    }
+
     fn switch_away(&self, conversation: &Conversation) -> bool {
         if self.switching.lock().unwrap().contains(&conversation.id) {
             return true;
@@ -987,7 +1008,15 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
                 _ => format!("finished: {answer}"),
             }
         }
-        Attention::Failed => format!("failed: {}", worker.failure.as_ref().map(|f| f.message.as_str()).unwrap_or("no reason given")),
+        Attention::Failed => match worker.failure.as_ref() {
+            Some(failure) if failure.kind == crate::model::FailureKind::SignIn => format!(
+                "failed: {} couldn't sign in: {}. Sign in to its account again in Settings → Accounts.",
+                worker.provider.title(),
+                failure.message.trim_end_matches('.')
+            ),
+            Some(failure) => format!("failed: {}", failure.message),
+            None => "failed: no reason given".into(),
+        },
         Attention::Stuck => format!("looks stuck: {}", worker.stalled.as_deref().unwrap_or("no progress")),
         Attention::Limited => match worker.usage.as_ref().and_then(|u| u.resets_at) {
             Some(at) => format!("hit a usage limit (it resets at {})", crate::ask::Time(at).iso()),

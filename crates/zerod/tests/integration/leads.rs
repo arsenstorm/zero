@@ -765,6 +765,65 @@ async fn a_task_on_a_copy_whose_token_ran_out_carries_on_as_the_same_account_onc
     assert_eq!(w.daemon.get(&next.unwrap()).unwrap().signin.as_deref(), Some("held-elsewhere"), "not marked signed out");
 }
 
+/// Seen 2026-12-18: a worker on a login held elsewhere (its holder never renewed it), no new token coming and no other
+/// account free, sat with "carries it on as another account" and its lead never heard. Past the wait for a new token,
+/// its row says to sign in again and its lead hears it failed, and why.
+#[tokio::test(start_paused = true)]
+async fn a_worker_on_a_copy_no_new_token_reaches_tells_its_lead_it_couldnt_sign_in() {
+    let w = world("signin-copy-dead");
+    let dot = w.home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    w.daemon.signins.set_claude_dir(dot);
+    let keychain: Arc<Mutex<std::collections::HashMap<String, String>>> = Arc::default();
+    let (read, write) = (keychain.clone(), keychain.clone());
+    w.daemon.signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
+    w.daemon.signins.set_store(Arc::new(move |service, account, value| {
+        let key = format!("{service}|{account}");
+        match value {
+            Some(value) => write.lock().unwrap().insert(key, value.into()),
+            None => write.lock().unwrap().remove(&key),
+        };
+        Ok(())
+    }));
+    let given = json!({"logins": [{"signin": {"id": "held-elsewhere", "cli": "claude", "kind": "claudeHome", "label": "me@example.com"},
+                                   "login": {"accessToken": "at-1", "expiresAt": zerod::now() * 1000 + 3_600_000}, "changed": 1}],
+                       "has": ["held-elsewhere"]});
+    assert!(w.daemon.signins.take_shared("holder", &given));
+    // The lead on an account of its own, a Team one no task is carried on to: none for the worker to go on as.
+    let own = claude_account(&w, "team@example.com");
+    w.daemon.signins.set_at_limit(&own.id, Some(false)).unwrap();
+    let cwd = Some(w.project.to_str().unwrap().into());
+    let lead =
+        w.daemon.start(Provider::Claude, "lead the work", Options { cwd, signin: Some(own.id.clone()), ..Default::default() }).unwrap();
+    let led = lead_runtime(&w).await;
+    led.said("user", 1).await;
+    led.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Idle).await;
+    let on_copy = Options { signin: Some("held-elsewhere".into()), ..named("Fix", None) };
+    let worker = w.daemon.spawn(&lead, Provider::Claude, "fix it", on_copy).unwrap();
+    assert_eq!(w.daemon.get(&worker).unwrap().signin.as_deref(), Some("held-elsewhere"));
+    let fixing = nth_runtime(&w, 1).await;
+    fixing.said("user", 1).await;
+    fixing.say(json!({"type": "result", "subtype": "success", "is_error": true,
+                      "result": "Failed to authenticate. API Error: 401 OAuth access token is invalid."}));
+    let mut told = vec![];
+    for _ in 0..1200 {
+        told = led.all().into_iter().filter(|m| m["type"] == "user").collect();
+        if told.len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let text = told.get(1).and_then(|m| m["message"]["content"].as_str()).unwrap_or_else(|| panic!("the lead never heard: {told:?}"));
+    assert!(text.contains("Worker Fix failed: Claude Code couldn't sign in"), "{text}");
+    assert!(text.contains("Sign in to its account again in Settings → Accounts"), "{text}");
+    let failure = w.daemon.get(&worker).unwrap().failure.unwrap();
+    assert_eq!(
+        failure.again.as_deref(),
+        Some("Sign in to its account again in Zero's Settings, then send a message. Zero holds its events until then.")
+    );
+}
+
 /// The notices a task's conversation has of a switch to another account: their words, and whether one is an error.
 fn switched(w: &World, task: &str) -> Vec<(String, bool)> {
     (w.daemon.get(task).unwrap().items.iter())
