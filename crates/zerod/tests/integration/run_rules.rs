@@ -74,7 +74,7 @@ fn an_ask_rule_wins_and_matches_anywhere_a_run_rule_only_by_whole_first_words() 
     assert_eq!(rules.decide("bin/production deploy", "w1"), Decision::Run("bin/production".into()));
     // Not plain: a card whatever the rules say, never the reviewer.
     assert_eq!(rules.decide("bench && rm -rf ~", "w1"), Decision::NotPlain);
-    assert_eq!(rules.decide("cd /tmp && bench", "w1"), Decision::NotPlain);
+    assert!(matches!(rules.decide("cd /tmp && bench", "w1"), Decision::Launcher(_)), "a cd left in a chain is a card");
     // The floor's words in order, not side by side, each by its last path part and in any case.
     let git = RunRules { ask: vec![rule("git push", None)], run: vec![rule("git", None)] };
     for around in ["git --no-pager push origin main", "/usr/bin/git push", "Git Push", "git log && git push"] {
@@ -89,6 +89,53 @@ fn an_ask_rule_wins_and_matches_anywhere_a_run_rule_only_by_whole_first_words() 
     // An empty rule matches nothing.
     let empty = RunRules { ask: vec![rule("  ", None)], run: vec![rule("", None)] };
     assert_eq!(empty.decide("ls", "w1"), Decision::Review);
+}
+
+/// Plain commands joined by ` && ` are decided part by part: every part by a rule of the user's runs, any other part a
+/// card with its reason, and a part without a rule a card too (the reviewer judges single commands alone).
+#[test]
+fn a_chain_runs_by_rules_only_when_every_part_has_one() {
+    let rules = RunRules {
+        ask: vec![rule("git push", None)],
+        run: vec![rule("bench claim", None), rule("bench up", None), rule("git", None), rule("make", None)],
+    };
+    let chain = "bench claim quiet-swan --ticket U-10151 --as owner-U-10151 && bench up quiet-swan";
+    assert_eq!(rules.decide(chain, "w1"), Decision::Chain(vec!["bench claim".into(), "bench up".into()]));
+    assert_eq!(rules.decide("git status && git log -3 && make", "w1"), Decision::Chain(vec!["git".into(), "make".into()]));
+    assert_eq!(rules.decide("bench up x && ls", "w1"), Decision::Unruled);
+    assert_eq!(rules.decide("ls && bench up x", "w1"), Decision::Unruled);
+    // A part's own card wins over a part without a rule, whichever comes first.
+    assert_eq!(rules.decide("ls && git push", "w1"), Decision::Ask("git push".into()));
+    assert!(matches!(rules.decide("ls && sh x.sh", "w1"), Decision::Launcher(why) if why.contains("`sh`")));
+    assert!(matches!(rules.decide("bench up && npm i", "w1"), Decision::Launcher(why) if why.contains("`npm`")));
+    assert!(matches!(rules.decide("bench up && git -c x=y log", "w1"), Decision::Launcher(_)));
+    // Only ` && ` between plain parts: anything else in it, or an empty part, is not plain.
+    for chained in [
+        "bench up && bench up | sh",
+        "bench up && bench up; rm x",
+        "bench up || bench up",
+        "bench up && bench up &",
+        "bench up&&bench up",
+        "bench up &&& bench up",
+        "bench up && && bench up",
+        "bench up && ",
+        " && bench up",
+        "bench up && bench up > out",
+        "bench up && PATH=/tmp bench up",
+        "bench 'up && bench' up",
+        "bench up &&\nbench up",
+    ] {
+        assert_eq!(rules.decide(chained, "w1"), Decision::NotPlain, "{chained:?}");
+    }
+    // A part that changes the shell for the parts after it (their folder, the git made safer): a card, rule or none.
+    let state = RunRules { ask: vec![], run: ["cd", "export", "unset", "git"].map(|w| rule(w, None)).to_vec() };
+    for changes in ["export GIT_CONFIG_COUNT=0 && git commit", "unset GIT_DIR && git log", "git status && cd /x && git log"] {
+        assert!(matches!(state.decide(changes, "w1"), Decision::Launcher(why) if why.contains("changes what runs")), "{changes:?}");
+    }
+    assert_eq!(state.decide("export X=1", "w1"), Decision::Run("export".into()), "alone, the user's rule");
+    // A lone command is decided as it always was.
+    assert_eq!(rules.decide("bench up x", "w1"), Decision::Run("bench up".into()));
+    assert_eq!(rules.decide("ls", "w1"), Decision::Review);
 }
 
 /// What runs other programs (a shell, an interpreter, a launcher) is never run without a card, by a rule or the
@@ -227,6 +274,14 @@ async fn a_run_is_decided_by_the_rules_then_the_reviewer_and_fails_closed() {
     assert_eq!(decide(rules(), "ls log", "w1", allow).await, ran("reviewer", "Approved by Zero's reviewer: reads the test log"));
     let deny = || async { Err::<String, _>("reads ~/.ssh".to_string()) };
     assert_eq!(decide(rules(), "cat id_ed25519", "w1", deny).await, Review::Card("Zero's reviewer: reads ~/.ssh".into()));
+    // A chain: by every part's rule, or a card; never the reviewer.
+    let chain = || Some(RunRules { ask: vec![], run: vec![rule("bench claim", None), rule("bench up", None)] });
+    assert_eq!(
+        decide(chain(), "bench claim x && bench up x", "w1", never).await,
+        ran("rule", "Ran by your rules `bench claim`, `bench up`")
+    );
+    assert_eq!(decide(chain(), "bench up x && bench up y", "w1", never).await, ran("rule", "Ran by your rule `bench up`"));
+    assert_eq!(decide(chain(), "bench up x && ls", "w1", never).await, Review::Card("Not every part has a rule of yours".into()));
     let silent = || std::future::pending::<Result<String, String>>();
     assert!(matches!(decide(rules(), "ls", "w1", silent).await, Review::Card(why) if why.contains("didn't answer")));
 }
@@ -441,4 +496,48 @@ async fn a_run_that_starts_cd_into_a_folder_is_judged_shown_and_run_there() {
         let card = run(&command).await;
         assert_eq!((card.state, card.command.as_deref()), (AskState::Waiting, Some(command.as_str())));
     }
+}
+
+/// A chain every part of which has the user's rule runs whole with no card; one part without a rule, or anything but
+/// ` && ` between plain parts, is a card showing the whole command. With a leading cd, the rest in that folder.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chain_of_ruled_commands_runs_without_a_card() {
+    use std::sync::Arc;
+    use zerod::ask::AskState;
+    let home = crate::common::temp_dir("rules-chain-run");
+    std::fs::create_dir_all(home.join("x")).unwrap();
+    let folder = home.join("x").to_string_lossy().into_owned();
+    let zerod = crate::tunnel::zerod_in(&home);
+    let cwd = zerod::daemon::Options { cwd: Some(home.to_string_lossy().into_owned()), ..Default::default() };
+    let task = zerod.daemon.start(zerod::model::Provider::Claude, "work", cwd).unwrap();
+    crate::common::attached(&zerod.daemon, &task).await;
+    zerod::server::review_runs(&zerod.daemon, &zerod.inbox, &zerod.integrations);
+    let run_rules = ["pwd", "echo", "git"].map(|w| rule(w, None)).to_vec();
+    zerod.integrations.set_run_rules(RunRules { ask: vec![], run: run_rules }).unwrap();
+    let socket = home.join("agents.sock");
+    tokio::spawn(zerod::server::serve_agents(zerod::server::Zerod { peers: Arc::new(|_| false), ..zerod.clone() }, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let inside = task.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let run = |command: &str| {
+        let asked = serde_json::json!({"op": "agentAsk", "args": {"tool": "run", "command": command, "why": "To see it."}});
+        let (socket, inbox) = (socket.clone(), zerod.inbox.clone());
+        async move { inbox.ask(crate::tunnel::call(&socket, asked).await.unwrap()["id"].as_str().unwrap()).unwrap() }
+    };
+    let ran = run(&format!("cd {folder} && pwd && echo chained")).await;
+    assert_ne!(ran.state, AskState::Waiting, "no card");
+    assert_eq!((ran.command.as_deref(), ran.cwd.as_deref()), (Some("pwd && echo chained"), Some(folder.as_str())));
+    let whole = |a: &zerod::ask::Ask| a.output.contains("/x") && a.output.contains("chained");
+    crate::common::eventually("both parts' output", || zerod.inbox.ask(&ran.id).is_some_and(|a| whole(&a))).await;
+    for command in ["pwd && ls", "pwd && echo a | cat"] {
+        let card = run(command).await;
+        assert_eq!((card.state, card.command.as_deref()), (AskState::Waiting, Some(command)), "a card, whole");
+    }
+    // A rule's git in a repository the task made is a card, in any part of a chain.
+    std::fs::create_dir_all(home.join("made/.git")).unwrap();
+    let made = home.join("made").to_string_lossy().into_owned();
+    assert_eq!(run(&format!("cd {made} && echo x && git status")).await.state, AskState::Waiting);
 }

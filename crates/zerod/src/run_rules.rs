@@ -1,6 +1,7 @@
 //! Auto-approve for runs (build-dev/web/proposal-auto-approve.md): a `zero run` that would make a card is decided by
 //! the user's rules, then Zero's reviewer. Only a plain command is ever run without a card: one simple command the
-//! shell can't turn into more. The user's "always ask" rules are the floor no rule or reviewer passes.
+//! shell can't turn into more, or several joined by ` && ` that the user's rules all allow. The user's "always ask"
+//! rules are the floor no rule or reviewer passes.
 
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,10 @@ pub enum Decision {
     Ask(String),
     /// A run rule, by its words: runs now.
     Run(String),
+    /// Plain commands joined by ` && `, each by a run rule (these, each once): runs now.
+    Chain(Vec<String>),
+    /// Plain commands joined by ` && `, one without a rule: a card (the reviewer judges single commands alone).
+    Unruled,
     /// A program that runs others (a shell, an interpreter, a launcher), and why: a card.
     Launcher(String),
     /// No rule: Zero's reviewer decides.
@@ -55,8 +60,10 @@ impl RunRules {
         Ok(RunRules { ask: tidy(self.ask, "ask")?, run: tidy(self.run, "run")? })
     }
 
+    /// A lone plain command, or plain commands joined by ` && ` (agents chain them all the time), decided part by part:
+    /// any part's card is the chain's, and it runs only when every part has a run rule.
     pub fn decide(&self, command: &str, workspace: &str) -> Decision {
-        let Some(words) = plain(command) else { return Decision::NotPlain };
+        let Some(parts) = command.split(" && ").map(plain).collect::<Option<Vec<_>>>() else { return Decision::NotPlain };
         let here = |rules: &'_ [Rule]| -> Vec<String> {
             rules
                 .iter()
@@ -66,9 +73,9 @@ impl RunRules {
                 .collect()
         };
         // An ask rule matches too much rather than too little: its words in order anywhere among the command's (quoted
-        // ones split too), each by its last path part, in any case. A strong default, not a floor: a program reached
-        // another way (an alias, a script, a link) is the reviewer's to judge.
-        let loose: Vec<String> = words.iter().flat_map(|w| w.split_whitespace().map(part)).collect();
+        // ones split too, every part's), each by its last path part, in any case. A strong default, not a floor: a
+        // program reached another way (an alias, a script, a link) is the reviewer's to judge.
+        let loose: Vec<String> = parts.iter().flatten().flat_map(|w| w.split_whitespace().map(part)).collect();
         let in_order = |rule: &String| {
             let mut rest = loose.iter();
             rule.split(' ').map(part).all(|word| rest.any(|w| *w == word))
@@ -76,16 +83,32 @@ impl RunRules {
         if let Some(rule) = here(&self.ask).into_iter().find(in_order) {
             return Decision::Ask(rule);
         }
-        if let Some(why) = launches(&words) {
-            return Decision::Launcher(why);
+        let (mut ran, mut unruled) = (vec![], false);
+        for words in &parts {
+            if let Some(why) = launches(words) {
+                return Decision::Launcher(why);
+            }
+            if parts.len() > 1 && SHELL_STATE.contains(&part(&words[0]).as_str()) {
+                return Decision::Launcher(format!("`{}` changes what runs after it: Zero asks you about these", words[0]));
+            }
+            let first = |rule: &String| {
+                let rule: Vec<&str> = rule.split(' ').collect();
+                words.len() >= rule.len() && words.iter().zip(&rule).all(|(a, b)| a == b)
+            };
+            match here(&self.run).into_iter().find(first) {
+                Some(rule) if !ran.contains(&rule) => ran.push(rule),
+                Some(_) => {}
+                None => match builds(words) {
+                    Some(why) => return Decision::Launcher(why),
+                    None => unruled = true,
+                },
+            }
         }
-        let first = |rule: &String| {
-            let rule: Vec<&str> = rule.split(' ').collect();
-            words.len() >= rule.len() && words.iter().zip(&rule).all(|(a, b)| a == b)
-        };
-        match here(&self.run).into_iter().find(first) {
-            Some(rule) => Decision::Run(rule),
-            None => builds(&words).map_or(Decision::Review, Decision::Launcher),
+        match (parts.len(), unruled) {
+            (1, true) => Decision::Review,
+            (1, false) => Decision::Run(ran.remove(0)),
+            (_, true) => Decision::Unruled,
+            (_, false) => Decision::Chain(ran),
         }
     }
 }
@@ -191,6 +214,13 @@ const LAUNCHERS: &[&str] = &[
     "op",
     "doppler",
     "aws-vault",
+];
+
+/// Builtins that change the shell for what runs after them in a chain (its folder, its environment and so the git
+/// zerod made safer): alone, harmless; in a chain, a card whatever the rules say.
+const SHELL_STATE: &[&str] = &[
+    "cd", "pushd", "popd", "export", "unset", "set", "setopt", "unsetopt", "alias", "typeset", "declare", "local", "readonly", "umask",
+    "trap", "hash", "shift", "ulimit", "enable", "disable", "autoload", "zmodload", "emulate",
 ];
 
 /// Build tools and package managers: they run the task's own code (its Makefile, scripts, packages). The reviewer
@@ -537,7 +567,13 @@ where
         Decision::NotPlain => Review::Card("Not one plain command: Zero asks you about every one of these".into()),
         Decision::Ask(words) => Review::Card(format!("Your rule asks about `{words}`")),
         Decision::Launcher(why) => Review::Card(why),
+        Decision::Unruled => Review::Card("Not every part has a rule of yours".into()),
         Decision::Run(words) => Review::Ran { by: "rule".into(), line: format!("Ran by your rule `{words}`"), folder: None, git: None },
+        Decision::Chain(rules) => {
+            let named = rules.iter().map(|r| format!("`{r}`")).collect::<Vec<_>>().join(", ");
+            let line = format!("Ran by your rule{} {named}", if rules.len() > 1 { "s" } else { "" });
+            Review::Ran { by: "rule".into(), line, folder: None, git: None }
+        }
         Decision::Review => match tokio::time::timeout(REVIEW_TIMEOUT, reviewer()).await {
             Ok(Ok(reason)) => {
                 Review::Ran { by: "reviewer".into(), line: format!("Approved by Zero's reviewer: {reason}"), folder: None, git: None }

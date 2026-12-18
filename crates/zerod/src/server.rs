@@ -646,8 +646,11 @@ async fn review_run(
     crate::run_rules::verdict(exit, &printed, &token)
 }
 
+/// Whether git starts the command, or any of its parts joined by ` && `.
 fn first_is_git(command: &str) -> bool {
-    command.split_whitespace().next().is_some_and(|w| w.rsplit('/').next().is_some_and(|p| p.eq_ignore_ascii_case("git")))
+    command
+        .split(" && ")
+        .any(|part| part.split_whitespace().next().is_some_and(|w| w.rsplit('/').next().is_some_and(|p| p.eq_ignore_ascii_case("git"))))
 }
 
 /// What a reviewer is told the task was asked, and by whom: a worker's words are its lead's brief as much as the user's.
