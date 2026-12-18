@@ -1395,12 +1395,15 @@ impl SignIns {
 
     /// The whole login kept for `id` (refresh token and all), its generation, and the folder's fingerprint as last seen.
     fn whole(&self, id: &str) -> Option<(serde_json::Value, u64, String)> {
+        // One the store wouldn't take is newer than the store's: kept in memory, read first.
+        let held = self.live.lock().unwrap().kept.get(id).cloned();
         // No lock held over the read: a slow Keychain (the Mac going to sleep) holds up no one else.
         let (stored, read) = (self.store.lock().unwrap().is_some(), self.secrets.lock().unwrap().clone());
-        let text = match stored {
-            true => read(KEYCHAIN, &whole_account(id)),
-            false => self.live.lock().unwrap().kept.get(id).cloned(),
-        }?;
+        let text = match held {
+            Some(text) => text,
+            None if stored => read(KEYCHAIN, &whole_account(id))?,
+            None => return None,
+        };
         let kept: serde_json::Value = serde_json::from_str(&text).ok()?;
         Some((kept["login"].clone(), kept["generation"].as_u64()?, kept["seen"].as_str().unwrap_or_default().into()))
     }
@@ -1412,9 +1415,13 @@ impl SignIns {
             Some(store) => store(KEYCHAIN, &whole_account(id), Some(&text)).is_ok(),
             None => false,
         };
-        if !kept {
-            // ponytail: in memory where this zerod keeps no values; a restart has it again from a linked machine.
-            self.live.lock().unwrap().kept.insert(id.into(), text);
+        // Where the store has none or won't take it (a locked Keychain), in memory, read before the store's older one.
+        // ponytail: a restart has it again from a linked machine.
+        let mut live = self.live.lock().unwrap();
+        if kept {
+            live.kept.remove(id);
+        } else {
+            live.kept.insert(id.into(), text);
         }
     }
 

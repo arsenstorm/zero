@@ -588,6 +588,42 @@ async fn a_codex_login_never_leased_is_renewed_where_it_is() {
     assert!(a.signins.renew_due(&id));
 }
 
+/// A refresh the Keychain wouldn't keep (locked, refused) is never stripped from the folder for an older login: the
+/// newest is what the machine keeps and gives on, until a write takes.
+#[tokio::test(start_paused = true)]
+async fn a_refresh_the_keychain_wont_keep_is_still_the_login_kept_and_given_on() {
+    let (a, witness) = (machine("lease-store-fails"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    let (read, refusing) = (a.values.clone(), Arc::new(std::sync::atomic::AtomicBool::new(true)));
+    let write = a.values.clone();
+    let refuses = refusing.clone();
+    a.signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
+    a.signins.set_store(Arc::new(move |service, account, value| {
+        if refuses.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("the Keychain is locked".into());
+        }
+        let mut values = write.lock().unwrap();
+        match value {
+            Some(value) => values.insert(format!("{service}|{account}"), value.into()),
+            None => values.remove(&format!("{service}|{account}")),
+        };
+        Ok(())
+    }));
+    refreshed(&a, &id, &login("at-2", "rt-2", 480));
+    a.signins.before_sleep();
+    assert!(!refreshes(&a, &id), "let go: the folder has its access token alone");
+    assert_eq!(folder(&a, &id)["accessToken"], "at-2", "the newest access token, not the one the Keychain had");
+    let given = a.signins.shared();
+    let entry = given["logins"].as_array().unwrap().iter().find(|l| l["signin"]["id"] == id).unwrap().clone();
+    assert_eq!(entry["login"]["refreshToken"], "rt-2", "the newest refresh token is kept, and given on whole");
+    refusing.store(false, std::sync::atomic::Ordering::Relaxed);
+    a.signins.back_from_away();
+    round(&a, &witness).await;
+    assert_eq!(folder(&a, &id)["refreshToken"], "rt-2", "held again: the newest whole login back in the folder");
+}
+
 /// The witness's signature, as the account server checks it (g5-vector.json, apps/account/test/vector.test.ts).
 #[test]
 fn a_lease_ask_is_signed_as_the_witness_checks_it() {
