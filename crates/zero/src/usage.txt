@@ -49,7 +49,8 @@ usage:
 sessions Zero runs (from inside one, the session you are in is the lead):
   zero spawn   "task" [--lead] [--brief FILE] [--loop NAME] [--provider codex|claude|opencode] [--model M] [--effort E]
                [--cwd DIR] [--label NAME] [--ticket REF] [--permissions auto|unrestricted] [--workspace ID] [--on MACHINE]
-               starts a worker of this session (its folder and permissions unless given others) and prints its id;
+               starts a worker of this session (its folder, permissions and provider unless given others: --provider
+               only when the user or the task names one) and prints its id;
                when it finishes, fails or gets stuck, this session is told. Outside a session: a new session here.
                --lead: a task of its own instead, beside this one (its folder, mode and model, in its workspace), not
                a worker: this session isn't told when it ends; zero send and wait still reach it. One per issue:
