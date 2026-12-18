@@ -277,6 +277,9 @@ pub struct SignIns {
     pub lost_now: tokio::sync::Notify,
 }
 
+/// How long before a Codex access token ends its holder renews it (Codex itself renews at eight of its ten days) (ms).
+const CODEX_ENDING: i64 = 2 * 86_400_000;
+
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
 pub const CODEX_AUTO: &str = "a";
 pub const CODEX_UNRESTRICTED: &str = "u";
@@ -760,7 +763,7 @@ impl SignIns {
                 let (login, have, _) = self.whole(&s.id)?;
                 // Held here and running out: its CLI is asked for its usage now, which renews it before the others'
                 // tokens end and they ask the witness for it.
-                let soon = if s.cli == Provider::Codex { 2 * 86_400_000 } else { crate::lease::ENDING };
+                let soon = if s.cli == Provider::Codex { CODEX_ENDING } else { crate::lease::ENDING };
                 if self.holds(&s.id) && ends_of(s.cli, &login).is_some_and(|at| at < crate::now_ms() + soon) {
                     self.read_now.notify_one()
                 }
@@ -1331,6 +1334,16 @@ impl SignIns {
     /// whose lease another machine holds. A 401 there is a token to wait for or a lease to take, not a sign-out.
     pub fn borrowed(&self, id: &str) -> bool {
         self.is_copy(id) || (self.whole(id).is_some() && !self.holds(id))
+    }
+
+    /// Whether `id`'s usage read here is to have Codex renew it: a ChatGPT login this machine may refresh (the lease's
+    /// holder, or one never leased) within `CODEX_ENDING` of its access token's end, or past it. Codex renews only as
+    /// a task calls the model: a holder running no task would otherwise let it lapse on every machine.
+    pub fn renew_due(&self, id: &str) -> bool {
+        let Some(signin) = self.get(id).filter(|s| s.cli == Provider::Codex && rotating(s)) else { return false };
+        let Some(login) = self.codex_login(id).filter(|l| refresh_of(signin.cli, l).is_some()) else { return false };
+        let may = self.holds(id) || self.lease(id).is_none_or(|l| l.holder.is_none());
+        may && ends_of(signin.cli, &login).is_some_and(|at| at < crate::now_ms() + CODEX_ENDING)
     }
 
     /// A task's 401 on `id` here: the lease's next round asks the witness to take it, now.

@@ -536,6 +536,58 @@ async fn a_codex_login_is_leased_the_same_way() {
     assert_eq!(a.signins.codex_login(&id).unwrap()["tokens"]["refresh_token"], "", "A let go");
 }
 
+/// A Codex ChatGPT login on `m`: its id.
+fn codex_made(m: &Machine) -> String {
+    let signin = SignIn {
+        id: String::new(),
+        cli: Provider::Codex,
+        kind: Kind::CodexHome,
+        label: "me@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    m.signins.save(signin).unwrap().id
+}
+
+/// Codex's auth.json, its access token a JWT ending `days` from now.
+fn codex_auth(refresh: &str, days: i64) -> Value {
+    let part = |v: Value| zerod::images::base64(v.to_string().as_bytes()).replace('+', "-").replace('/', "_").replace('=', "");
+    let access = format!("{}.{}.sig", part(json!({"alg": "none"})), part(json!({"exp": zerod::now() + days * 86_400})));
+    json!({"auth_mode": "chatgpt", "last_refresh": "2026-12-06T22:14:45Z",
+           "tokens": {"id_token": "id-1", "access_token": access, "refresh_token": refresh, "account_id": "acct-1"}})
+}
+
+/// Seen 2026-12-18: the lease went to a machine that ran no Codex task, whose usage reads never renewed, so the login's
+/// access token lapsed on every machine with its refresh token unspent. The holder's read renews near the end; no
+/// other machine's ever does.
+#[tokio::test(start_paused = true)]
+async fn only_the_holder_of_a_codex_login_renews_it_and_only_near_its_end() {
+    let (a, b, witness) = (machine("lease-codex-renew-a"), machine("lease-codex-renew-b"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", 9)).unwrap();
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id));
+    assert!(!a.signins.renew_due(&id), "nine days left: Codex renews it itself as tasks run");
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", 1)).unwrap();
+    assert!(a.signins.renew_due(&id), "a day left: the holder's next read renews it");
+    give(&a, &b);
+    round(&b, &witness).await;
+    assert!(!b.signins.renew_due(&id), "not the holder: it never renews");
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    assert!(a.signins.renew_due(&id), "lapsed: still the holder's to renew");
+}
+
+/// A login on a machine linked to no other has no lease: its own reads renew it.
+#[tokio::test(start_paused = true)]
+async fn a_codex_login_never_leased_is_renewed_where_it_is() {
+    let a = machine("lease-codex-renew-alone");
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", 1)).unwrap();
+    assert!(a.signins.renew_due(&id));
+}
+
 /// The witness's signature, as the account server checks it (g5-vector.json, apps/account/test/vector.test.ts).
 #[test]
 fn a_lease_ask_is_signed_as_the_witness_checks_it() {

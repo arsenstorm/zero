@@ -231,8 +231,9 @@ async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn) -> Option<Re
         },
         Kind::CodexHome => {
             let home = daemon.signins.folder(Provider::Codex, &signin.id).ok()?;
+            let renew = daemon.signins.renew_due(&signin.id);
             let (_child, input, output) = codex_in(&home, false).ok()?;
-            crate::codex_login::rate_limits(output, input).await
+            crate::codex_login::rate_limits(output, input, renew).await
         }
         Kind::ApiKey | Kind::Token => return None,
     })

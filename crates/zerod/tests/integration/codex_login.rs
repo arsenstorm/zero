@@ -37,7 +37,8 @@ fn codex(finish: Option<Value>) -> (tokio::io::DuplexStream, tokio::task::JoinHa
             {
                 write.write_all(format!("{finish}\n").as_bytes()).await.unwrap();
             }
-            if message["method"] == "account/read" || message["method"] == "account/rateLimits/read" {
+            let renewing = message["params"]["refreshToken"] == true;
+            if (message["method"] == "account/read" && !renewing) || message["method"] == "account/rateLimits/read" {
                 break;
             }
         }
@@ -96,7 +97,7 @@ async fn whose_home_it_is_is_read_back_without_signing_in() {
 async fn an_accounts_usage_is_read_without_a_task() {
     let (zero, server) = codex(None);
     let (read, write) = tokio::io::split(zero);
-    let usage = rate_limits(read, write).await.unwrap();
+    let usage = rate_limits(read, write, false).await.unwrap();
     let windows: Vec<_> = usage.windows.iter().map(|w| (w.name.as_str(), w.used, w.resets_at)).collect();
     assert_eq!(windows, [("5 hours", 0.12, Some(1793970000)), ("7 days", 0.64, Some(1794400000))]);
     assert!(!usage.limited);
@@ -133,13 +134,50 @@ async fn a_read_says_when_the_account_is_stopped_and_when_its_plan_has_no_limits
     let stopped = codex_limits(json!({"ordinaryUsageAllowed": false, "rateLimits": {
         "primary": {"usedPercent": 100, "windowDurationMins": 300, "resetsAt": 1793970000}, "rateLimitReachedType": "rate_limit_reached"}}));
     let (read, write) = tokio::io::split(stopped);
-    let usage = rate_limits(read, write).await.unwrap();
+    let usage = rate_limits(read, write, false).await.unwrap();
     assert!(usage.limited);
     assert_eq!(usage.resets_at, Some(1793970000));
     assert!(!usage.no_limits);
 
     let key = codex_limits(json!({"rateLimits": {"primary": null, "secondary": null}}));
     let (read, write) = tokio::io::split(key);
-    let usage = rate_limits(read, write).await.unwrap();
+    let usage = rate_limits(read, write, false).await.unwrap();
     assert!(usage.no_limits && !usage.limited && usage.windows.is_empty());
+}
+
+/// A holder's read near its token's end asks Codex to renew the sign-in first (`account/read` with `refreshToken`):
+/// Codex renews only as a task calls the model, so a holder running no task would let the login lapse for every
+/// machine. Codex does the renewal; Zero calls no provider.
+#[tokio::test]
+async fn a_read_that_renews_asks_codex_to_refresh_before_reading_the_limits() {
+    let (zero, server) = codex(None);
+    let (read, write) = tokio::io::split(zero);
+    rate_limits(read, write, true).await.unwrap();
+    let heard = server.await.unwrap();
+    assert_eq!(
+        heard.iter().filter_map(|m| m["method"].as_str()).collect::<Vec<_>>(),
+        ["initialize", "initialized", "account/read", "account/rateLimits/read"]
+    );
+    assert_eq!(heard[2]["params"], json!({"refreshToken": true}));
+}
+
+/// A renewal Codex refuses says so in a line of its own, not as a usage read that failed.
+#[tokio::test]
+async fn a_renewal_codex_refuses_says_the_sign_in_couldnt_be_renewed() {
+    let (zero, server) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        let (read, mut write) = tokio::io::split(server);
+        let mut lines = BufReader::new(read).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let message: Value = serde_json::from_str(&line).unwrap();
+            let reply = match message["method"].as_str() {
+                Some("initialize") => json!({"id": message["id"], "result": {"userAgent": "codex"}}),
+                Some("account/read") => json!({"id": message["id"], "error": {"code": -32603, "message": "Failed to refresh token: 400"}}),
+                _ => continue,
+            };
+            write.write_all(format!("{reply}\n").as_bytes()).await.unwrap();
+        }
+    });
+    let (read, write) = tokio::io::split(zero);
+    assert_eq!(rate_limits(read, write, true).await.unwrap_err(), "Codex couldn't renew its sign-in: Failed to refresh token: 400");
 }

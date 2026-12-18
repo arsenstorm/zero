@@ -66,13 +66,21 @@ where
 
 /// How much of its plan's windows the home's account has used, as Codex reads it: no task needed. Codex saying the
 /// account may not go on (`ordinaryUsageAllowed`) is a limit whatever the figures; no window at all, a plan without.
-pub async fn rate_limits<R, W>(reader: R, mut writer: W) -> Result<crate::model::Usage, String>
+/// `renew`: Codex renews the sign-in first (`account/read` with `refreshToken`), as it otherwise does only when a task
+/// calls the model (signins.rs `renew_due`).
+pub async fn rate_limits<R, W>(reader: R, mut writer: W, renew: bool) -> Result<crate::model::Usage, String>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     let mut lines = BufReader::new(reader).lines();
     greet(&mut lines, &mut writer).await?;
+    if renew {
+        write(&mut writer, json!({"id": 3, "method": "account/read", "params": {"refreshToken": true}})).await?;
+        answer(&mut lines, 3)
+            .await
+            .map_err(|e| format!("Codex couldn't renew its sign-in: {}", e.trim_start_matches("Codex refused: ")))?;
+    }
     write(&mut writer, json!({"id": 4, "method": "account/rateLimits/read"})).await?;
     let read = answer(&mut lines, 4).await?;
     let mut usage = crate::codex::usage(&read["rateLimits"]);
