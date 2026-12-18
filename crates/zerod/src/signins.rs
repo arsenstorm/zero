@@ -1719,11 +1719,16 @@ impl SignIns {
     /// heard. A folder not holding gets the newest access token alone. Whether anything changed.
     fn take_leased(&self, id: &str, cli: Provider, login: &serde_json::Value, generation: u64, theirs: &Lease) -> bool {
         let me = self.me.lock().unwrap().clone();
-        let mut changed = false;
+        // What this machine's CLI did first: its own refresh is a generation too.
+        let mut changed = self.harvest(id);
         let kept = self.whole(id);
         if refresh_of(cli, login).is_some() && kept.as_ref().is_none_or(|(_, have, _)| generation > *have) {
             let seen = kept.map(|k| k.2).unwrap_or_default();
             self.keep_whole(id, login, generation, &seen);
+            // Held here: a later login (signed in again on another machine) is the one its CLI refreshes from now on.
+            if self.holds(id) {
+                self.write_folder(id, login);
+            }
             changed = true;
         }
         let ours = self.lease(id).unwrap_or_default();

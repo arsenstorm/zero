@@ -629,6 +629,28 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert_eq!(b.signins.lease_note(&id), None, "gone everywhere once it renews");
 }
 
+/// The user signs the account in again on a machine that doesn't hold its lease (the holder's refresh token dead): the
+/// new login reaches the holder's folder, which refreshes it from then on, and this machine keeps its new access token.
+#[tokio::test(start_paused = true)]
+async fn a_sign_in_again_where_the_lease_isnt_reaches_the_holders_folder() {
+    let (a, b, witness) = (machine("lease-again-a"), machine("lease-again-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    round(&b, &witness).await;
+    assert!(!refreshes(&b, &id));
+    refreshed(&b, &id, &login("at-new", "rt-new", 480));
+    round(&b, &witness).await;
+    assert!(!refreshes(&b, &id), "not the holder: its folder lets go of the refresh token");
+    assert_eq!(folder(&b, &id)["accessToken"], "at-new", "its own new access token kept");
+    give(&b, &a);
+    assert!(a.signins.holds(&id));
+    assert_eq!(folder(&a, &id)["refreshToken"], "rt-new", "the holder's folder has the new login");
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert_eq!(folder(&b, &id)["accessToken"], "at-new");
+}
+
 /// A refresh the Keychain wouldn't keep (locked, refused) is never stripped from the folder for an older login: the
 /// newest is what the machine keeps and gives on, until a write takes.
 #[tokio::test(start_paused = true)]
