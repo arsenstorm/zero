@@ -656,7 +656,9 @@ async fn a_sign_in_again_where_the_lease_isnt_reaches_the_holders_folder() {
 #[tokio::test(start_paused = true)]
 async fn a_refresh_the_keychain_wont_keep_is_still_the_login_kept_and_given_on() {
     let (a, witness) = (machine("lease-store-fails"), Fake::default());
-    let id = made(&a, &login("at-1", "rt-1", 480));
+    // A Codex login: its folder is a file on every system, so only the store refuses.
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", 9)).unwrap();
     round(&a, &witness).await;
     assert!(a.signins.holds(&id));
     let (read, refusing) = (a.values.clone(), Arc::new(std::sync::atomic::AtomicBool::new(true)));
@@ -674,17 +676,19 @@ async fn a_refresh_the_keychain_wont_keep_is_still_the_login_kept_and_given_on()
         };
         Ok(())
     }));
-    refreshed(&a, &id, &login("at-2", "rt-2", 480));
+    let newer = codex_auth("crt-2", 8);
+    a.signins.set_codex_login(&id, &newer).unwrap();
+    let codex = |m: &Machine| m.signins.codex_login(&id).unwrap();
     a.signins.before_sleep();
-    assert!(!refreshes(&a, &id), "let go: the folder has its access token alone");
-    assert_eq!(folder(&a, &id)["accessToken"], "at-2", "the newest access token, not the one the Keychain had");
+    assert_eq!(codex(&a)["tokens"]["refresh_token"], "", "let go: the folder has its access token alone");
+    assert_eq!(codex(&a)["tokens"]["access_token"], newer["tokens"]["access_token"], "the newest access token, not the store's");
     let given = a.signins.shared();
     let entry = given["logins"].as_array().unwrap().iter().find(|l| l["signin"]["id"] == id).unwrap().clone();
-    assert_eq!(entry["login"]["refreshToken"], "rt-2", "the newest refresh token is kept, and given on whole");
+    assert_eq!(entry["codex"]["tokens"]["refresh_token"], "crt-2", "the newest refresh token is kept, and given on whole");
     refusing.store(false, std::sync::atomic::Ordering::Relaxed);
     a.signins.back_from_away();
     round(&a, &witness).await;
-    assert_eq!(folder(&a, &id)["refreshToken"], "rt-2", "held again: the newest whole login back in the folder");
+    assert_eq!(codex(&a)["tokens"]["refresh_token"], "crt-2", "held again: the newest whole login back in the folder");
 }
 
 /// The witness's signature, as the account server checks it (g5-vector.json, apps/account/test/vector.test.ts).
