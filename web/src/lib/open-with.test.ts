@@ -22,13 +22,22 @@ test("Linear's workspace pages open as linear:// and the rest of the address", (
   expect(appLink("https://linear.app/")).toBeNull();
 });
 
-test("a Slack link opens its channel in a connected workspace, by the ids Slack documents", () => {
+test("a Slack link opens its channel in a connected workspace, at its message and thread", () => {
   expect(
     appLink("https://acme.slack.com/archives/C0123ABC/p1712345678901234", slack)
   ).toEqual({
     service: "slack",
-    href: "slack://channel?team=T024BE7LD&id=C0123ABC",
+    href: "slack://channel?team=T024BE7LD&id=C0123ABC&message=1712345678.901234",
   });
+  // A reply's permalink names its thread too: opened in it, not at the channel's newest.
+  expect(
+    appLink(
+      "https://acme.slack.com/archives/C0123ABC/p1797582652640339?thread_ts=1797582652.640339&cid=C0123ABC",
+      slack
+    )?.href
+  ).toBe(
+    "slack://channel?team=T024BE7LD&id=C0123ABC&message=1797582652.640339&thread_ts=1797582652.640339"
+  );
   expect(appLink("https://acme.slack.com/archives/C0123ABC", slack)?.href).toBe(
     "slack://channel?team=T024BE7LD&id=C0123ABC"
   );

@@ -25,7 +25,9 @@ interface Known {
 const LINEAR_PAGE =
   /^\/[^/]+\/(?:issue|project|projects|view|team|initiative|document|inbox|my-issues)(?:\/|$)/u;
 const SLACK_HOST = /^(?<domain>[^.]+)\.slack\.com$/u;
-const SLACK_CHANNEL = /^\/archives\/(?<channel>[A-Z0-9]+)(?:\/|$)/u;
+const SLACK_CHANNEL =
+  /^\/archives\/(?<channel>[A-Z0-9]+)(?:\/p(?<seconds>\d{10})(?<micros>\d{6}))?(?:\/|$)/u;
+const SLACK_TS = /^\d{10}\.\d{6}$/u;
 const GITHUB_REPO = /^\/(?<owner>[\w.-]+)\/(?<repo>[\w.-]+?)(?:\.git)?\/?$/u;
 // github.com's own two-part paths that are no repository.
 const GITHUB_NOT_OWNERS = new Set([
@@ -59,18 +61,28 @@ export const services: Record<Service, Known> = {
         : null,
   },
   // docs.slack.dev/interactivity/deep-linking: slack://channel?team={TEAM_ID}&id={CHANNEL_ID}, the team's id required
-  // (a link names its workspace by domain: a connected one gives the id). No message form is documented: a message's
-  // permalink opens its channel.
+  // (a link names its workspace by domain: a connected one gives the id). A message's permalink (p + its ts without
+  // the dot) adds message={ts}, and a reply's its thread_ts: the client's own words for them, not in the docs, which
+  // a client without them passes over (opening the channel, as before).
   slack: {
     choice: "Slack app",
     item: "Open in Slack",
     to: (url, slack) => {
       const domain = SLACK_HOST.exec(url.host)?.groups?.domain;
-      const channel = SLACK_CHANNEL.exec(url.pathname)?.groups?.channel;
+      const found = SLACK_CHANNEL.exec(url.pathname)?.groups;
       const team = slack.find((w) => w.domain === domain)?.id;
-      return team && channel
-        ? `slack://channel?team=${encodeURIComponent(team)}&id=${encodeURIComponent(channel)}`
-        : null;
+      if (!(team && found?.channel)) {
+        return null;
+      }
+      const at = new URLSearchParams({ team, id: found.channel });
+      if (found.seconds) {
+        at.set("message", `${found.seconds}.${found.micros}`);
+      }
+      const thread = url.searchParams.get("thread_ts");
+      if (thread && SLACK_TS.test(thread)) {
+        at.set("thread_ts", thread);
+      }
+      return `slack://channel?${at}`;
     },
   },
   // GitHub Desktop's openRepo (desktop/desktop app/src/lib/parse-app-url.ts): x-github-client://openRepo/<repo URL>.
