@@ -73,6 +73,8 @@ pub type Noted = Box<dyn Fn(&str, String) -> String + Send + Sync>;
 
 /// The agents' processes one zerod hands the next across a restart (Daemon::hand_off, take_over).
 const HANDOFF: &str = "handoff.json";
+/// The models Claude Code said take no advisor, a JSON list kept across restarts (heard.rs drop_advisor).
+const NO_ADVISOR: &str = "no-advisor.json";
 /// Each task's reply the user has seen (its answer's item, and when), on any client: seen.json.
 const SEEN: &str = "seen.json";
 /// In an archived task's folder: when it went, and with whom (the lead it went with; none, it went on its own).
@@ -117,6 +119,8 @@ pub struct Daemon {
     /// Tasks of their own an agent started (`zero spawn --lead`), with that agent, until their first turn ends: nothing
     /// else of theirs is its news, but one that fails before then is.
     spawners: Mutex<HashMap<String, String>>,
+    /// The models Claude Code said take no advisor (`NO_ADVISOR`): their tasks start without one.
+    no_advisor: Mutex<std::collections::BTreeSet<String>>,
     /// Tasks sent back to end their turn properly: their next ending is taken as it is, so it can't go round.
     sent_back: Mutex<std::collections::HashSet<String>>,
     /// Turns in a row each task's CLI ended on a server or network error, that Zero carried on.
@@ -510,6 +514,9 @@ impl Daemon {
             held_up: Mutex::default(),
             updating: Mutex::default(),
             spawners: Mutex::default(),
+            no_advisor: Mutex::new(
+                std::fs::read(home.join(NO_ADVISOR)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(),
+            ),
             sent_back: Mutex::default(),
             carried_on: Mutex::default(),
             counted: Mutex::default(),

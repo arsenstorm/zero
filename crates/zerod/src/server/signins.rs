@@ -138,7 +138,7 @@ static CLAUDE_MODELS: std::sync::Mutex<Option<KeptModels>> = std::sync::Mutex::n
 
 async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
     if daemon.fake() {
-        return Ok(crate::fake_agent::claude_models());
+        return Ok(daemon.with_advisor(crate::fake_agent::claude_models()));
     }
     let signin = daemon.signins.default_for(Provider::Claude);
     let key = signin.as_ref().map_or(String::new(), |s| s.id.clone());
@@ -146,7 +146,7 @@ async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
     if let Some((at, list)) = &kept
         && crate::now() - at < 3600
     {
-        return Ok(json!(list));
+        return Ok(daemon.with_advisor(json!(list)));
     }
     let env = signin.as_ref().map(|s| daemon.signins.environment(s)).transpose()?;
     let env = crate::claude_login::models_environment(env, daemon.home());
@@ -157,10 +157,12 @@ async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
     match read {
         Ok(list) if !list.is_empty() => {
             CLAUDE_MODELS.lock().unwrap().get_or_insert_default().insert(key, (crate::now(), list.clone()));
-            Ok(json!(list))
+            Ok(daemon.with_advisor(json!(list)))
         }
         // A read that fails keeps what was known.
-        failed => kept.map(|(_, list)| json!(list)).ok_or_else(|| failed.err().unwrap_or("Claude Code listed no models".into())),
+        failed => kept
+            .map(|(_, list)| daemon.with_advisor(json!(list)))
+            .ok_or_else(|| failed.err().unwrap_or("Claude Code listed no models".into())),
     }
 }
 

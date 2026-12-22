@@ -28,20 +28,6 @@ pub(super) fn refuses_advisor(error: &str) -> bool {
     error.contains("does not support the advisor tool")
 }
 
-/// A task's advisor dropped, said once in its conversation, and the failure it caused cleared. False when it had none
-/// (dropped already).
-pub(super) fn drop_advisor(session: &crate::session::Session) -> bool {
-    let conversation = session.summary();
-    if conversation.advisor.is_none() {
-        return false;
-    }
-    session.change(Change::Advised { advisor: None });
-    let model = conversation.model.as_deref().unwrap_or("Its model");
-    session.change(notice(&session.summary(), format!("{model} has no advisor: Zero runs this task without one.")));
-    session.change(Change::Failed { failure: None });
-    true
-}
-
 /// That notice, as the change that puts it in `conversation`.
 fn notice(conversation: &Conversation, text: String) -> Change {
     let item = crate::model::Item {
@@ -208,13 +194,49 @@ impl Daemon {
         });
     }
 
+    /// Whether Claude Code said `model` takes no advisor.
+    pub(super) fn takes_no_advisor(&self, model: Option<&str>) -> bool {
+        model.is_some_and(|model| self.no_advisor.lock().unwrap().contains(model))
+    }
+
+    /// Claude's models as its CLI lists them, each one it said takes no advisor marked so (`advisor: false`).
+    pub fn with_advisor(&self, mut models: serde_json::Value) -> serde_json::Value {
+        for model in models.as_array_mut().into_iter().flatten() {
+            if self.takes_no_advisor(model["value"].as_str()) {
+                model["advisor"] = false.into();
+            }
+        }
+        models
+    }
+
+    /// A task's advisor dropped, said once in its conversation, and the failure it caused cleared; its model, as the task
+    /// names it and as the CLI's `error` does, kept as one that takes none. False when it had none (dropped already).
+    pub(super) fn drop_advisor(&self, session: &crate::session::Session, error: &str) -> bool {
+        let conversation = session.summary();
+        // ponytail: kept for good; forgotten by hand (no-advisor.json) if a later Claude Code gives the model one.
+        let named = [conversation.model.as_deref(), error.split('"').nth(1)];
+        let mut kept = self.no_advisor.lock().unwrap();
+        if named.iter().flatten().filter(|model| kept.insert(model.to_string())).count() > 0 {
+            let _ = std::fs::write(self.home.join(NO_ADVISOR), serde_json::to_vec(&*kept).unwrap_or_default());
+        }
+        drop(kept);
+        if conversation.advisor.is_none() {
+            return false;
+        }
+        session.change(Change::Advised { advisor: None });
+        let model = conversation.model.as_deref().unwrap_or("Its model");
+        session.change(notice(&session.summary(), format!("{model} has no advisor: Zero runs this task without one.")));
+        session.change(Change::Failed { failure: None });
+        true
+    }
+
     /// Its CLI refused to start with an advisor for its model (Claude Code: "does not support the advisor tool"): started
     /// again without one, and without the words that tell its agent it has one, said once on the task. Its CLI's words
     /// decide, not a list of models. False when that isn't why it failed.
     fn without_advisor(&self, conversation: &Conversation) -> bool {
-        let refused = conversation.failure.as_ref().is_some_and(|f| refuses_advisor(&f.message));
+        let Some(error) = conversation.failure.as_ref().map(|f| f.message.as_str()).filter(|m| refuses_advisor(m)) else { return false };
         let Ok(session) = self.session(&conversation.id) else { return false };
-        if !refused || session.summary().advisor.is_none() {
+        if session.summary().advisor.is_none() {
             return false;
         }
         // Its first turn never began: its message goes again to a new start, not shown twice.
@@ -227,7 +249,7 @@ impl Daemon {
         if let Some((item, ..)) = &message {
             session.change(Change::Rewound { before: item.clone() });
         }
-        drop_advisor(&session);
+        self.drop_advisor(&session, error);
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
             let Some(daemon) = me.upgrade() else { return };

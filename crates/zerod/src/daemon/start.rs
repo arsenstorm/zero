@@ -254,7 +254,8 @@ impl Daemon {
         conversation.parent = options.parent.clone();
         conversation.reports_to = options.reports_to.clone();
         conversation.workspace = options.workspace.clone();
-        conversation.advisor = options.advisor.clone();
+        // None on a model its CLI said takes none: started so at once, not refused first.
+        conversation.advisor = options.advisor.clone().filter(|_| !self.takes_no_advisor(options.model.as_deref()));
         // Chosen, else its lead's (a worker of the same CLI runs as its lead does), else the CLI's default.
         let lead = conversation
             .parent

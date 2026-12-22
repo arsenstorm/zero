@@ -318,10 +318,16 @@ impl Daemon {
             return Ok(());
         }
         self.follow_claude(&session);
+        // On a model its CLI said takes no advisor (a task from before it said so): without one from the start.
+        if self.takes_no_advisor(session.summary().model.as_deref()) {
+            self.drop_advisor(&session, "");
+        }
         let mut resumed = self.resume_once(id, &session).await;
-        // Its CLI won't start with an advisor for its model (a task from before its model had none, or moved to one
-        // since): once more without one.
-        if resumed.as_ref().is_err_and(|e| super::heard::refuses_advisor(e)) && super::heard::drop_advisor(&session) {
+        // Its CLI won't start with an advisor for its model (moved to one since): once more without one.
+        if let Err(error) = &resumed
+            && super::heard::refuses_advisor(error)
+            && self.drop_advisor(&session, error)
+        {
             resumed = self.resume_once(id, &session).await
         }
         resumed
@@ -463,6 +469,9 @@ impl Daemon {
         }
         if conversation.advisor.as_deref() == advisor {
             return Ok(());
+        }
+        if advisor.is_some() && self.takes_no_advisor(conversation.model.as_deref()) {
+            return Err(format!("{} has no advisor", conversation.model.as_deref().unwrap_or("Its model")));
         }
         if conversation.terminal.is_some() {
             return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));

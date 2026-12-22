@@ -20,6 +20,8 @@ type Starts = Arc<Mutex<Vec<(String, Option<Seen>)>>>;
 
 struct World {
     daemon: Arc<Daemon>,
+    home: std::path::PathBuf,
+    runtime: zerod::daemon::Runtime,
     project: std::path::PathBuf,
     starts: Starts,
 }
@@ -53,8 +55,8 @@ fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send +
         kept.lock().unwrap().push((argv, Some(seen)));
         Ok(transport)
     });
-    let daemon = Daemon::open(&home, runtime).unwrap();
-    World { daemon, project, starts }
+    let daemon = Daemon::open(&home, runtime.clone()).unwrap();
+    World { daemon, home, runtime, project, starts }
 }
 
 impl World {
@@ -210,4 +212,25 @@ async fn words_for_a_parked_task_whose_model_takes_no_advisor_start_it_without_o
     hears(&seen.expect("started again without the advisor"), "carry on").await;
     let now = w.until(&id, |c| c.advisor.is_none() && c.failure.is_none()).await;
     assert_eq!(notices(&now).iter().filter(|n| n.contains("has no advisor")).count(), 1, "{:?}", notices(&now));
+}
+
+/// Claude Code said a model takes no advisor: kept, by model, across restarts. A later task on it starts without one
+/// at once, no failed start first, and the models zerod lists say so (`advisor: false`) for the page to grey it out.
+#[tokio::test]
+async fn a_model_that_took_no_advisor_starts_its_later_tasks_without_one() {
+    let w = world("exits-advisor-kept", |_, argv| argv.contains("--advisor").then_some(NO_ADVISOR));
+    let options = || Options { model: Some("claude-opus-5-6".into()), advisor: Some("claude-fable-5-2".into()), ..w.options() };
+    let first = w.daemon.start(Provider::Claude, "fix the bug", options()).unwrap();
+    w.start(1).await;
+    w.until(&first, |c| c.advisor.is_none() && c.failure.is_none()).await;
+    let listed = w.daemon.with_advisor(json!([{"value": "claude-opus-5-6"}, {"value": "claude-opus-5-5"}]));
+    assert_eq!(listed, json!([{"value": "claude-opus-5-6", "advisor": false}, {"value": "claude-opus-5-5"}]));
+    let again = Daemon::open(&w.home, w.runtime.clone()).unwrap();
+    let second = again.start(Provider::Claude, "and this", options()).unwrap();
+    let (argv, seen) = w.start(2).await;
+    assert!(!argv.contains("--advisor"), "{argv}");
+    hears(&seen.expect("it started"), "and this").await;
+    assert_eq!(again.get(&second).unwrap().advisor, None);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(w.starts.lock().unwrap().len(), 3, "a failed start first");
 }
