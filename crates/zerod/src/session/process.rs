@@ -30,6 +30,20 @@ struct Kept {
 }
 
 const KEPT: &str = "agent.json";
+/// Its CLI's errors, in its folder (daemon.rs real_runtime).
+const STDERR: &str = "stderr.log";
+
+/// The last line of error its process wrote (to its stderr.log, since it attached), if it wrote any.
+fn last_error(inner: &Inner) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(inner.dir.as_ref()?.join(STDERR)).ok()?;
+    // ponytail: its last 64 KB at most; a CLI that says more as it dies has said its error near the end.
+    let from = inner.said_from.max(file.metadata().ok()?.len().saturating_sub(1 << 16));
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut said = vec![];
+    file.take(1 << 16).read_to_end(&mut said).ok()?;
+    String::from_utf8_lossy(&said).lines().map(str::trim).rfind(|line| !line.is_empty()).map(String::from)
+}
 const SZOMB: u32 = 5;
 /// A process that ended, not yet reaped by its parent.
 pub(crate) const ZOMBIE: u32 = SZOMB;
@@ -173,6 +187,7 @@ impl Session {
             inner.answered.clear();
             inner.heard = Instant::now();
             inner.spoke = false;
+            inner.said_from = inner.dir.as_ref().and_then(|dir| std::fs::metadata(dir.join(STDERR)).ok()).map_or(0, |m| m.len());
             inner.compact = crate::adapter::compact_window();
             inner.generation
         };
@@ -410,12 +425,20 @@ impl Session {
             }
             _ => inner.last_end = None,
         }
+        // Ended by itself without a word: it never got to its work (an option it refused, a folder it couldn't read).
+        // Its own last line of error is why, the task's failure, said before it goes offline so its end is a failure.
+        let said = (!asked && !inner.spoke).then(|| last_error(&inner)).flatten();
         let provider = inner.core().conversation().provider.title();
+        let stopped = said.as_ref().map_or_else(|| format!("{provider} stopped"), |line| format!("{provider} stopped: {line}"));
         for (_, waiter) in inner.waiting.drain() {
-            let _ = waiter.send(Err(format!("{provider} stopped")));
+            let _ = waiter.send(Err(stopped.clone()));
+        }
+        let mut changes = said.map(|line| inner.core().report(&line)).unwrap_or_default();
+        for change in &changes {
+            inner.record(json!({"change": change}));
         }
         inner.record(json!({"offline": true}));
-        let changes = inner.core().offline();
+        changes.extend(inner.core().offline());
         inner.broadcast(changes);
     }
 

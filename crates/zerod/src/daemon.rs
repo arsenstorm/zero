@@ -114,6 +114,9 @@ pub struct Daemon {
     first_turns: Mutex<HashMap<String, bool>>,
     /// While a restart waits: each turn it waits on, and the command it's letting finish.
     held_up: Mutex<HashMap<String, String>>,
+    /// Tasks of their own an agent started (`zero spawn --lead`), with that agent, until their first turn ends: nothing
+    /// else of theirs is its news, but one that fails before then is.
+    spawners: Mutex<HashMap<String, String>>,
     /// Tasks sent back to end their turn properly: their next ending is taken as it is, so it can't go round.
     sent_back: Mutex<std::collections::HashSet<String>>,
     /// Turns in a row each task's CLI ended on a server or network error, that Zero carried on.
@@ -506,6 +509,7 @@ impl Daemon {
             first_turns: Mutex::default(),
             held_up: Mutex::default(),
             updating: Mutex::default(),
+            spawners: Mutex::default(),
             sent_back: Mutex::default(),
             carried_on: Mutex::default(),
             counted: Mutex::default(),

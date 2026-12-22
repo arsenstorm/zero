@@ -50,7 +50,11 @@ impl Daemon {
         // The lead decides: its worker is in its workspace wherever the worker's folder is.
         options.workspace = options.workspace.or_else(|| Some(self.workspace_of(&parent)));
         options.parent = (!own).then(|| lead.to_string());
-        self.create(provider, prompt, options)
+        let id = self.create(provider, prompt, options)?;
+        if own {
+            self.spawners.lock().unwrap().insert(id.clone(), lead.into());
+        }
+        Ok(id)
     }
 
     fn create(&self, provider: Provider, prompt: &str, mut options: Options) -> Result<String, String> {
@@ -726,7 +730,9 @@ fn start_first_turn(session: Session, transport: Transport, prompt: &str, option
                     attach_snapshot(&session, commit)
                 }
             }
-            Err(error) => session.report(&error),
+            // Not over its CLI's own words for why it ended (Session::ended), which say more than that it isn't running.
+            Err(error) if session.summary().failure.is_none() => session.report(&error),
+            Err(_) => {}
         }
     });
 }

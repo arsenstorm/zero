@@ -23,6 +23,25 @@ fn switched(old: Option<&crate::signins::SignIn>, next: &crate::signins::SignIn,
     format!("Switched to {}{plan}: {} {why}.", next.label, old.map_or("its account", |old| old.label.as_str()))
 }
 
+/// Its CLI's words when it won't start with an advisor for the task's model (Claude Code's).
+pub(super) fn refuses_advisor(error: &str) -> bool {
+    error.contains("does not support the advisor tool")
+}
+
+/// A task's advisor dropped, said once in its conversation, and the failure it caused cleared. False when it had none
+/// (dropped already).
+pub(super) fn drop_advisor(session: &crate::session::Session) -> bool {
+    let conversation = session.summary();
+    if conversation.advisor.is_none() {
+        return false;
+    }
+    session.change(Change::Advised { advisor: None });
+    let model = conversation.model.as_deref().unwrap_or("Its model");
+    session.change(notice(&session.summary(), format!("{model} has no advisor: Zero runs this task without one.")));
+    session.change(Change::Failed { failure: None });
+    true
+}
+
 /// That notice, as the change that puts it in `conversation`.
 fn notice(conversation: &Conversation, text: String) -> Change {
     let item = crate::model::Item {
@@ -187,6 +206,47 @@ impl Daemon {
             let why = "Your account's sign-in was renewed on the machine that holds it: carry on with what you were doing.";
             daemon.tell(&id, crate::model::from_line("zero", why));
         });
+    }
+
+    /// Its CLI refused to start with an advisor for its model (Claude Code: "does not support the advisor tool"): started
+    /// again without one, and without the words that tell its agent it has one, said once on the task. Its CLI's words
+    /// decide, not a list of models. False when that isn't why it failed.
+    fn without_advisor(&self, conversation: &Conversation) -> bool {
+        let refused = conversation.failure.as_ref().is_some_and(|f| refuses_advisor(&f.message));
+        let Ok(session) = self.session(&conversation.id) else { return false };
+        if !refused || session.summary().advisor.is_none() {
+            return false;
+        }
+        // Its first turn never began: its message goes again to a new start, not shown twice.
+        let first = conversation.items.iter().all(|i| matches!(i.kind, ItemKind::User { .. } | ItemKind::Notice { .. }));
+        let message = conversation.items.iter().find_map(|i| match &i.kind {
+            ItemKind::User { text, images, .. } => Some((i.id.clone(), text.clone(), images.clone())),
+            _ => None,
+        });
+        let message = message.filter(|_| first);
+        if let Some((item, ..)) = &message {
+            session.change(Change::Rewound { before: item.clone() });
+        }
+        drop_advisor(&session);
+        let (me, id) = (self.me.clone(), conversation.id.clone());
+        tokio::spawn(async move {
+            let Some(daemon) = me.upgrade() else { return };
+            let Ok(session) = daemon.session(&id) else { return };
+            daemon.take_offline(&session).await;
+            let started = match &message {
+                Some((_, text, images)) => {
+                    let message = crate::session::Message { text, images, context: None, sent: None };
+                    daemon.restart(&session, message, crate::session::ModelChoice::default()).await
+                }
+                None => daemon.resume(&id).await.map(|_| {
+                    daemon.wake(&id);
+                }),
+            };
+            if let Err(error) = started {
+                session.report(&error)
+            }
+        });
+        true
     }
 
     /// The task carried on as another account: this one signed out, or refused its model. False when there's none.
@@ -411,6 +471,7 @@ impl Daemon {
                     | Attention::Idle
             );
         let came_to_an_end = before.is_some_and(under_way) && ended;
+        let spawner = came_to_an_end.then(|| self.spawners.lock().unwrap().remove(id)).flatten();
         self.stop_if_stuck(&conversation);
         let got_stuck = now == Attention::Stuck && before != Some(Attention::Stuck);
         if came_to_an_end || got_stuck {
@@ -492,21 +553,23 @@ impl Daemon {
                 })
             })
             .flatten();
-        let switched = match now {
-            Attention::Limited => {
-                self.switch_account(&conversation, answered) || {
-                    self.after_reset(&conversation);
-                    if let Some(offer) = self.offer.get() {
-                        offer(&conversation)
+        let advisor_dropped = now == Attention::Failed && before != Some(Attention::Failed) && self.without_advisor(&conversation);
+        let switched = advisor_dropped
+            || match now {
+                Attention::Limited => {
+                    self.switch_account(&conversation, answered) || {
+                        self.after_reset(&conversation);
+                        if let Some(offer) = self.offer.get() {
+                            offer(&conversation)
+                        }
+                        false
                     }
-                    false
                 }
-            }
-            Attention::Failed if before != Some(Attention::Failed) => self.switch_for_failure(&conversation),
-            Attention::Offline => self.switching.lock().unwrap().remove(id),
-            _ => false,
-        };
-        if came_to_an_end {
+                Attention::Failed if before != Some(Attention::Failed) => self.switch_for_failure(&conversation),
+                Attention::Offline => self.switching.lock().unwrap().remove(id),
+                _ => false,
+            };
+        if came_to_an_end && !advisor_dropped {
             self.say_again(&session, &conversation, carried, switched);
         }
         let reported_answer = switched && answered.is_some();
@@ -589,6 +652,11 @@ impl Daemon {
             } else if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));
             }
+        }
+        // A task of its own an agent started, failed before its first turn ended: that agent hears why, as a lead would.
+        if let Some(spawner) = spawner.filter(|_| now == Attention::Failed && !switched && !restarting) {
+            let said = report(&conversation, now).replacen("Worker ", "Task ", 1);
+            self.tell(&spawner, crate::model::from_line(id, &said));
         }
         if between_turns(&conversation) {
             // A change kept for this moment first (a model, permissions picked mid-turn), then what's queued, on it.

@@ -83,6 +83,8 @@ struct Inner {
     heard: Instant,
     /// Whether the process attached last has said anything: one that ends without a word never read what it was sent.
     spoke: bool,
+    /// How long its stderr.log was as that process attached: what's after is that process's (`ended`).
+    said_from: u64,
     running: HashMap<String, Instant>,
     /// What's watched of those commands, to tell a stuck one (stuck.rs).
     commands: process::Commands,
@@ -195,6 +197,7 @@ impl Session {
                 generation: 0,
                 heard: Instant::now(),
                 spoke: false,
+                said_from: 0,
                 running: HashMap::new(),
                 commands: Default::default(),
                 init: None,
@@ -306,6 +309,7 @@ impl Session {
             generation: 0,
             heard: Instant::now(),
             spoke: false,
+            said_from: 0,
             running: HashMap::new(),
             commands: Default::default(),
             init: None,
@@ -448,6 +452,11 @@ impl Session {
     /// True while a runtime process is connected.
     pub fn is_attached(&self) -> bool {
         self.lock().out.is_some()
+    }
+
+    /// What its process said so far isn't counted as a word on what it's sent next: a check that it runs was.
+    pub fn hush(&self) {
+        self.lock().spoke = false;
     }
 
     /// Waits for the process attached last to say something (true) or end without a word (false), up to `within`.

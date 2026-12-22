@@ -78,6 +78,8 @@ mod endings;
 #[cfg(unix)]
 mod events;
 #[cfg(unix)]
+mod exits_at_start;
+#[cfg(unix)]
 mod extension;
 #[cfg(unix)]
 mod federation;

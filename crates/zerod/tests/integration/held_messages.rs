@@ -412,8 +412,9 @@ async fn a_tasks_words_to_a_parked_task_that_cant_start_say_why_at_once() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     t.daemon.has_no_sandbox();
-    let said = t.daemon.notify_and_start(&t.fixer, &t.lead, "Carry on").await.unwrap();
-    assert!(said.as_deref().is_some_and(|why| why.starts_with("can't start: ") && why.contains("in its queue")), "{said:?}");
+    // An error, so `zero send` exits non-zero (2026-12-22: it exited 0, and the words went unheard).
+    let why = t.daemon.notify_and_start(&t.fixer, &t.lead, "Carry on").await.unwrap_err();
+    assert!(why.starts_with(&format!("{} can't start: ", t.fixer)) && why.contains("in its queue"), "{why}");
     // One that starts says nothing.
     let t2 = team("held-can-start").await;
     let fixing = t2.daemon.session(&t2.fixer).unwrap();

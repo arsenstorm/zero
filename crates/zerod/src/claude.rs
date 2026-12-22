@@ -919,8 +919,29 @@ pub async fn start(session: &Session, transport: Transport, prompt: &str, images
 pub async fn resume(session: &Session, transport: Transport) -> Result<(), String> {
     session.echoing();
     session.attach(transport);
-    give_mcp(session).await;
+    running(session).await?;
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    Ok(())
+}
+
+/// Given its MCP servers, whether the Claude Code just started still runs once it has answered (their request, else a
+/// look at them): one that ends first (an option it refuses) is an error, its own words in it (Session::ended), and
+/// nothing is written to it. Any answer will do, an error too: it was read.
+async fn running(session: &Session) -> Result<(), String> {
+    let servers = session.mcp();
+    let asked = if servers.is_empty() {
+        session.request(|id| json!({"type": "control_request", "request_id": id, "request": {"subtype": "mcp_status"}})).await.map(|_| ())
+    } else {
+        set_mcp(session, &servers).await
+    };
+    if let Err(error) = asked {
+        if !session.is_attached() {
+            return Err(error);
+        }
+        eprintln!("zerod: {}'s Claude Code wasn't given its MCP servers: {error}", session.id())
+    }
+    // Its answer is no word on what it's sent next (Session::speaks, ended).
+    session.hush();
     Ok(())
 }
 

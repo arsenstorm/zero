@@ -10,11 +10,7 @@ use zerod::model::*;
 
 /// An agent that stays connected and says nothing: a process behind the session.
 fn alive() -> Runtime {
-    Arc::new(|_, _, _| {
-        let (ours, theirs) = tokio::io::duplex(1 << 16);
-        std::mem::forget(theirs);
-        Ok(zerod::session::Transport::new(ours, tokio::io::sink()))
-    })
+    crate::endings::listening(Arc::default())
 }
 
 fn idle(daemon: &Daemon, id: &str) {
@@ -231,11 +227,10 @@ async fn restarting_the_agent_starts_a_fresh_process_on_the_same_conversation_at
     let home = temp_dir("restart-agent");
     let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = started.clone();
-    let runtime: Runtime = Arc::new(move |_, _, _| {
+    let alive = alive();
+    let runtime: Runtime = Arc::new(move |c, d, a| {
         count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let (ours, theirs) = tokio::io::duplex(1 << 16);
-        std::mem::forget(theirs);
-        Ok(zerod::session::Transport::new(ours, tokio::io::sink()))
+        alive(c, d, a)
     });
     let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
     let id = daemon

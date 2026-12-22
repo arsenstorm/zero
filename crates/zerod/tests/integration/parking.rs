@@ -142,11 +142,12 @@ async fn an_agent_that_asked_the_user_is_parked_too_unless_its_process_holds_the
 async fn two_resumes_at_once_start_one_agent() {
     let home = temp_dir("parking-race");
     let user = home.join("user");
-    let started = Arc::new(Mutex::new(vec![]));
-    let quiet = silent(started.clone());
+    let started = Arc::new(Mutex::new(0));
+    let (quiet, count) = (crate::endings::listening(Arc::default()), started.clone());
     // As an agent's process does, it takes a moment to start.
     let slow: Runtime = Arc::new(move |c, d, a| {
         std::thread::sleep(Duration::from_millis(100));
+        *count.lock().unwrap() += 1;
         quiet(c, d, a)
     });
     let daemon = Daemon::open(&home.join("zerod"), slow).unwrap();
@@ -163,7 +164,7 @@ async fn two_resumes_at_once_start_one_agent() {
         tokio::join!(tokio::spawn(async move { one.resume(&first).await }), tokio::spawn(async move { two.resume(&second).await }));
     a.unwrap().unwrap();
     b.unwrap().unwrap();
-    assert_eq!(started.lock().unwrap().len(), 1, "the second waits for the first, and finds it running");
+    assert_eq!(*started.lock().unwrap(), 1, "the second waits for the first, and finds it running");
 }
 
 #[tokio::test(start_paused = true)]
@@ -196,10 +197,12 @@ async fn words_that_came_mid_turn_resume_the_task_when_its_process_ends() {
         tokio::time::sleep(Duration::from_millis(50)).await
     }
     assert_eq!(started.lock().unwrap().len(), 1, "resumed for the words that waited");
-    let mut said = vec![0u8; 1 << 16];
-    let mut process = started.lock().unwrap().remove(0);
-    let n = tokio::io::AsyncReadExt::read(&mut process, &mut said).await.unwrap();
-    assert!(String::from_utf8_lossy(&said[..n]).contains("The deploy finished."), "and given them");
+    // After whatever else Zero asks it as it starts (whether it runs).
+    let mut process = tokio::io::BufReader::new(started.lock().unwrap().remove(0));
+    let mut said = String::new();
+    while !said.contains("The deploy finished.") {
+        assert!(tokio::io::AsyncBufReadExt::read_line(&mut process, &mut said).await.unwrap() > 0, "and given them: {said}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

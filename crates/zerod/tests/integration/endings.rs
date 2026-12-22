@@ -10,21 +10,26 @@ use zerod::daemon::{Daemon, Runtime};
 use zerod::model::*;
 
 /// An agent that stays connected and keeps what it's sent, to read back.
+/// Each control request answered with an empty success, as Claude Code answers them (one asks whether it runs).
 pub fn listening(sent: Arc<std::sync::Mutex<String>>) -> Runtime {
     Arc::new(move |_, _, _| {
-        let (ours, theirs) = tokio::io::duplex(1 << 16);
-        std::mem::forget(theirs);
-        let (writer, mut reader) = tokio::io::duplex(1 << 20);
+        let (ours, mut theirs) = tokio::io::duplex(1 << 16);
+        let (writer, reader) = tokio::io::duplex(1 << 20);
         let sent = sent.clone();
         tokio::spawn(async move {
-            use tokio::io::AsyncReadExt;
-            let mut buffer = vec![0u8; 1 << 16];
-            while let Ok(n) = reader.read(&mut buffer).await {
-                if n == 0 {
-                    break;
+            use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+            let mut lines = tokio::io::BufReader::new(reader).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                sent.lock().unwrap().push_str(&format!("{line}\n"));
+                let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                if message["type"] == "control_request" {
+                    let answer = serde_json::json!({"type": "control_response",
+                        "response": {"subtype": "success", "request_id": message["request_id"], "response": {}}});
+                    let _ = theirs.write_all(format!("{answer}\n").as_bytes()).await;
                 }
-                sent.lock().unwrap().push_str(&String::from_utf8_lossy(&buffer[..n]))
             }
+            // Kept open once Zero stops writing: it says nothing more, and isn't gone.
+            std::mem::forget(theirs);
         });
         Ok(zerod::session::Transport::new(ours, writer))
     })

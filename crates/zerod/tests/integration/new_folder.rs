@@ -7,13 +7,8 @@ use crate::common::temp_dir;
 use zerod::daemon::{Daemon, Options, Runtime};
 use zerod::model::Provider;
 
-fn silent(started: Arc<Mutex<Vec<tokio::io::DuplexStream>>>) -> Runtime {
-    Arc::new(move |_, _, _| {
-        let (zero_side, runtime_side) = tokio::io::duplex(1 << 16);
-        started.lock().unwrap().push(runtime_side);
-        let (read, write) = tokio::io::split(zero_side);
-        Ok(zerod::session::Transport::new(read, write))
-    })
+fn silent() -> Runtime {
+    crate::endings::listening(Arc::default())
 }
 
 fn daemon(name: &str, runtime: Runtime) -> (Arc<Daemon>, std::path::PathBuf) {
@@ -29,7 +24,7 @@ fn cwd_of(daemon: &Daemon, id: &str) -> String {
 
 #[tokio::test]
 async fn a_task_with_no_folder_gets_a_new_one_in_zero_named_from_its_first_words() {
-    let (daemon, home) = daemon("new-folder-named", silent(Arc::default()));
+    let (daemon, home) = daemon("new-folder-named", silent());
     let id = daemon.start(Provider::Claude, "Fix the login page, it times out on Safari", Options::default()).unwrap();
     let cwd = cwd_of(&daemon, &id);
     assert_eq!(cwd, home.join("Zero/fix-the-login-page-it").to_str().unwrap());
@@ -38,7 +33,7 @@ async fn a_task_with_no_folder_gets_a_new_one_in_zero_named_from_its_first_words
 
 #[tokio::test]
 async fn the_same_words_again_get_a_folder_of_their_own() {
-    let (daemon, home) = daemon("new-folder-twice", silent(Arc::default()));
+    let (daemon, home) = daemon("new-folder-twice", silent());
     let first = daemon.start(Provider::Claude, "test", Options::default()).unwrap();
     let second = daemon.start(Provider::Claude, "test", Options::default()).unwrap();
     assert_eq!(cwd_of(&daemon, &first), home.join("Zero/test").to_str().unwrap());
@@ -47,7 +42,7 @@ async fn the_same_words_again_get_a_folder_of_their_own() {
 
 #[tokio::test]
 async fn words_with_nothing_to_name_it_by_make_a_task_folder() {
-    let (daemon, home) = daemon("new-folder-unnamed", silent(Arc::default()));
+    let (daemon, home) = daemon("new-folder-unnamed", silent());
     let id = daemon.start(Provider::Claude, "!!! ???", Options::default()).unwrap();
     assert_eq!(cwd_of(&daemon, &id), home.join("Zero/task").to_str().unwrap());
 }
@@ -62,7 +57,7 @@ async fn a_new_folder_goes_again_if_its_agent_does_not_start() {
 
 #[tokio::test]
 async fn a_task_refused_makes_no_folder() {
-    let (daemon, home) = daemon("new-folder-refused", silent(Arc::default()));
+    let (daemon, home) = daemon("new-folder-refused", silent());
     assert!(daemon.start(Provider::Claude, "   ", Options::default()).is_err());
     assert!(!home.join("Zero").exists());
 }
@@ -84,7 +79,7 @@ async fn a_task_moved_to_a_project_takes_its_files_and_thread_and_leaves_no_fold
     use zerod::model::{Change, ItemKind};
     // The folder each start of its agent was in.
     let folders = Arc::new(Mutex::new(vec![]));
-    let (seen, quiet) = (folders.clone(), silent(Arc::default()));
+    let (seen, quiet) = (folders.clone(), silent());
     let runtime: Runtime = Arc::new(move |conversation, dir, argv| {
         seen.lock().unwrap().push(conversation.cwd.clone());
         quiet(conversation, dir, argv)
@@ -121,7 +116,7 @@ async fn a_task_moved_to_a_project_takes_its_files_and_thread_and_leaves_no_fold
 
 #[tokio::test]
 async fn a_task_mid_turn_is_not_moved() {
-    let (daemon, home) = daemon("move-mid-turn", silent(Arc::default()));
+    let (daemon, home) = daemon("move-mid-turn", silent());
     let project = home.join("code/site");
     std::fs::create_dir_all(&project).unwrap();
     let id = daemon.start(Provider::Claude, "test", Options::default()).unwrap();
@@ -132,7 +127,7 @@ async fn a_task_mid_turn_is_not_moved() {
 
 #[tokio::test]
 async fn nothing_moves_over_a_file_the_project_has_already() {
-    let (daemon, home) = daemon("move-no-overwrite", silent(Arc::default()));
+    let (daemon, home) = daemon("move-no-overwrite", silent());
     let project = home.join("code/site");
     std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("README.md"), "the project's").unwrap();
@@ -146,7 +141,7 @@ async fn nothing_moves_over_a_file_the_project_has_already() {
 
 #[tokio::test]
 async fn only_a_folder_zero_made_is_moved_out_of() {
-    let (daemon, home) = daemon("move-not-ours", silent(Arc::default()));
+    let (daemon, home) = daemon("move-not-ours", silent());
     let mine = home.join("code/mine");
     let project = home.join("code/site");
     std::fs::create_dir_all(&mine).unwrap();

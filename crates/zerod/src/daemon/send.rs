@@ -255,7 +255,8 @@ impl Daemon {
         let (me, id, text, images, sent) = (self.me.clone(), id.to_string(), text.to_string(), images.to_vec(), sent.to_string());
         tokio::spawn(async move {
             let Some(session) = me.upgrade().and_then(|d| d.session(&id).ok()) else { return };
-            if session.speaks(Duration::from_secs(60)).await {
+            // Or it said why it ended (its CLI's error, the task's failure now): the same start would end the same way.
+            if session.speaks(Duration::from_secs(60)).await || session.summary().failure.is_some() {
                 return;
             }
             let Some(daemon) = me.upgrade() else { return };
@@ -278,7 +279,7 @@ impl Daemon {
 
     /// A new thread for a conversation that has none: rewound to its first message, or (OpenCode, which can't be
     /// handed a conversation) rewound anywhere, the earlier conversation then going with the message as context.
-    async fn restart(&self, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
+    pub(super) async fn restart(&self, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
         let mut conversation = session.snapshot();
         let context =
             (conversation.provider == Provider::Opencode && !conversation.items.is_empty()).then(|| crate::handoff::context(&conversation));
@@ -317,6 +318,16 @@ impl Daemon {
             return Ok(());
         }
         self.follow_claude(&session);
+        let mut resumed = self.resume_once(id, &session).await;
+        // Its CLI won't start with an advisor for its model (a task from before its model had none, or moved to one
+        // since): once more without one.
+        if resumed.as_ref().is_err_and(|e| super::heard::refuses_advisor(e)) && super::heard::drop_advisor(&session) {
+            resumed = self.resume_once(id, &session).await
+        }
+        resumed
+    }
+
+    async fn resume_once(&self, id: &str, session: &Session) -> Result<(), String> {
         let mut conversation = session.snapshot();
         // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
         // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.
@@ -329,7 +340,7 @@ impl Daemon {
         let resumed = session.resume(transport).await;
         // A process that didn't get the thread lets go of it; it would otherwise hold it from whoever does.
         if resumed.is_err() {
-            self.take_offline(&session).await
+            self.take_offline(session).await
         }
         resumed
     }
@@ -583,9 +594,10 @@ impl Daemon {
         if session.is_attached() || session.summary().terminal.is_some() || self.is_paused(id) {
             return Ok(None);
         }
-        // The resume its words started, or this one after it fails: one at a time, and an agent already there is Ok.
+        // The resume its words started, or this one after it fails: one at a time, and an agent already there is Ok. One
+        // that can't start is an error, so `zero send` says so and exits non-zero: the words were not heard.
         match tokio::time::timeout(START_WAIT, self.resume(id)).await {
-            Ok(Err(why)) => Ok(Some(format!("can't start: {why}. Your words wait in its queue, for when it can"))),
+            Ok(Err(why)) => Err(format!("{id} can't start: {why}. Your words wait in its queue, for when it can")),
             _ => Ok(None),
         }
     }
