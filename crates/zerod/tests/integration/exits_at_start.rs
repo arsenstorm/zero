@@ -276,7 +276,72 @@ async fn words_for_a_task_whose_first_start_died_start_it_fresh() {
     assert_eq!(hears(&seen, "do the work").await, "do the work");
     seen.say(json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}));
     hears(&seen, "carry on").await;
-    let now = w.until(&id, |c| c.failure.is_none()).await;
+    let now = w
+        .until(&id, |c| {
+            c.failure.is_none() && c.items.iter().any(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains("carry on")))
+        })
+        .await;
     let prompts = now.items.iter().filter(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "do the work")).count();
     assert_eq!(prompts, 1, "{:#?}", now.items);
+}
+
+/// The incident's whole shape: a task its lead or spawner started, on a model that takes no advisor. Its way back
+/// (refused, then a `--resume` Claude Code can't make, then a fresh start) says nothing to them on the way; only that
+/// fresh start's own end, once, if it too dies.
+async fn started_by_another(own: bool, fresh_dies: bool) {
+    let w =
+        world(
+            &format!("exits-incident-{own}-{fresh_dies}"),
+            move |n, argv| if n == 3 && fresh_dies { Some(BROKE) } else { refuses_or_forgot(n, argv) },
+        );
+    let (lead, led) = w.idle_task(0, "lead the work").await;
+    let options = Options {
+        label: Some("T-1".into()),
+        model: Some("claude-opus-5-6".into()),
+        advisor: Some("claude-fable-5-2".into()),
+        ..w.options()
+    };
+    let task = match own {
+        true => w.daemon.spawn_as(&lead, Provider::Claude, "fix it", options, true),
+        false => w.daemon.spawn(&lead, Provider::Claude, "fix it", options),
+    }
+    .unwrap();
+    let (argv, seen) = w.start(3).await;
+    assert!(!argv.contains("--advisor") && !argv.contains("--resume"), "{argv}");
+    let told = || heard(&led).into_iter().filter(|m| m.contains("T-1")).collect::<Vec<_>>();
+    if fresh_dies {
+        hears(&led, BROKE).await;
+        w.until(&task, |c| c.attention() == Attention::Failed).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let told = told();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains(&format!("T-1 failed: {BROKE}")), "{told:?}");
+        return;
+    }
+    hears(&seen.unwrap(), "fix it").await;
+    let now = w.until(&task, |c| c.failure.is_none() && c.attention() != Attention::Offline).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(told(), Vec::<String>::new());
+    assert!(!notices(&now).iter().any(|n| n.contains("No conversation found")), "{:?}", notices(&now));
+    assert_eq!(now.error, None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_task_of_its_own_on_a_model_without_an_advisor_starts_and_its_spawner_hears_nothing() {
+    started_by_another(true, false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_task_of_its_own_whose_fresh_start_dies_too_tells_its_spawner_once() {
+    started_by_another(true, true).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_worker_on_a_model_without_an_advisor_starts_and_its_lead_hears_nothing() {
+    started_by_another(false, false).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_worker_whose_fresh_start_dies_too_tells_its_lead_once() {
+    started_by_another(false, true).await
 }
