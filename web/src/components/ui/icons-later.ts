@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowDownAZ,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -129,7 +128,6 @@ import selectAreaGlyph from "virtual:nucleo/select-area-glyph";
 import selectArea from "virtual:nucleo/select-area-outline";
 import slackGlyph from "virtual:nucleo/slack-glyph";
 import sliders from "virtual:nucleo/sliders-outline";
-import sortAlphaAscending from "virtual:nucleo/sort-alpha-ascending-outline";
 import squareCode from "virtual:nucleo/square-code-outline";
 import table from "virtual:nucleo/table-outline";
 import textBold from "virtual:nucleo/text-bold-outline";
@@ -192,7 +190,6 @@ export const icons = {
   check: [null, null, checkGlyph],
   "circle-check": [null, null, circleCheckGlyph],
   "circle-info": [Info, circleInfo, null],
-  "sort-alpha-ascending": [ArrowDownAZ, sortAlphaAscending, null],
   "circle-question": [CircleQuestionMark, circleQuestion, circleQuestionGlyph],
   "circle-user": [CircleUser, circleUser, null],
   "circle-xmark": [CircleX, circleXmark, circleXmarkGlyph],

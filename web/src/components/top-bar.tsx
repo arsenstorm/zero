@@ -118,7 +118,7 @@ function Name({ text, heading }: { text: string; heading?: boolean }) {
   return <Tag className="text-ink min-w-0 truncate">{text}</Tag>;
 }
 
-// ⌥↓ and ⌥↑ step to the task below and above in the sidebar's list, in the list's own order (its sort, what's folded
+// ⌥↓ and ⌥↑ step to the task below and above in the sidebar's list, in the list's own order (its order, what's folded
 // or opened). No switcher is drawn (the user, 2026-12-05: removed from the top bar); the keys stay.
 // The walk under way: the order taken as the open task opened, or at the last step, and that task (lib/order.ts).
 let walk: Walk = null;
@@ -139,7 +139,6 @@ export function useTaskSteps(id: string) {
     workspace,
     view,
     path: placeOf(tasks, id)?.path,
-    lead: placeOf(tasks, id)?.lead ?? id,
     order,
   });
   walk = begun(walk, live, id);

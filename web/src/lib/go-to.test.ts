@@ -14,7 +14,7 @@ const task = (id: string, parent?: string) => ({
   cwd: "/x",
   parent,
 });
-const view: View = { sort: "state", opened: new Set(), machine: "here" };
+const view: View = { opened: new Set(), machine: "here" };
 const leads = [
   row("idle", "idle"),
   row("needs", "needsYou"),
@@ -30,7 +30,7 @@ test("every task: the workspace shown, then the others; every machine; workers u
       workspace: "zero",
       workspaces: [
         { id: "acme", name: "Acme" },
-        { id: "zero", name: "Zero" },
+        { id: "zero", name: "Zero", tasks: ["needs", "theirs", "idle"] },
       ],
       view,
     })

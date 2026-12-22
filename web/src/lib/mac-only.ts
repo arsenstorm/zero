@@ -2,14 +2,7 @@ import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { ASK, needsYou } from "./alerts";
 import { openGoTo, openTarget, post } from "./app-shell";
 import { machines } from "./network";
-import {
-  byOrder,
-  onView,
-  type Sort,
-  taskOrder,
-  type View,
-  viewNow,
-} from "./order";
+import { byOrder, onView, taskOrder, type View, viewNow } from "./order";
 import { pick } from "./places";
 import { answered, replied } from "./shell-answers";
 import { leadOpens } from "./sidebar";
@@ -48,18 +41,18 @@ const leadsOf = ({ rows, tasks, workspaces, macSpaces }: Board) => [
 ];
 /**
  * The Dock menu's tasks: those waiting on the user (a worker's ask counted as its lead's), in the sidebar's order (the
- * workspace shown first, as sorted there, then the others' by the same sort), each by its row's name and what its row
+ * workspace shown first, as dragged there, then the others' newest first), each by its row's name and what its row
  * opens (a worker's page where its card waits, else the Inbox on that card; `ask-<id>` for the app's `open`).
  */
-export function dockNeeds(board: Board, sort: Sort) {
+export function dockNeeds(board: Board) {
   const { tasks, workspace, workspaces } = board;
   const leads = leadsOf(board);
   const here = (r: (typeof leads)[number]) =>
     (r.workspace ?? "zero") === workspace;
   const order = workspaces.find((w) => w.id === workspace)?.tasks;
   return [
-    ...leads.filter(here).sort(byOrder(sort, order)),
-    ...leads.filter((r) => !here(r)).sort(byOrder(sort)),
+    ...leads.filter(here).sort(byOrder(order)),
+    ...leads.filter((r) => !here(r)).sort(byOrder()),
   ]
     .filter(needsYou)
     .map((lead) => {
@@ -73,7 +66,7 @@ export function dockNeeds(board: Board, sort: Sort) {
 
 /**
  * ⌘1 to ⌘9's tasks: the sidebar's rows top to bottom as it lists them now (the keyboard walk's taskOrder: the
- * workspace shown, its sort and machine, workers where shown), each by what its row opens (a lead with a worker's card,
+ * workspace shown, its order and machine, workers where shown), each by what its row opens (a lead with a worker's card,
  * that card). `path`: the page open, whose lead shows its worker though folded.
  */
 export function digitTasks(board: Board, view: View, path: string) {
@@ -87,7 +80,6 @@ export function digitTasks(board: Board, view: View, path: string) {
     workspace,
     view,
     path: at?.path,
-    lead: at?.lead ?? open,
     order: workspaces.find((w) => w.id === workspace)?.tasks,
   }).map((id) => {
     const lead = leads.find((r) => r.session === id);
@@ -113,7 +105,7 @@ function tell(path: string) {
   if (zero.state.status !== "ready") {
     return;
   }
-  const tasks = dockNeeds(zero.state, viewNow().sort);
+  const tasks = dockNeeds(zero.state);
   const key = JSON.stringify(tasks);
   if (key !== toldNeeds) {
     toldNeeds = key;

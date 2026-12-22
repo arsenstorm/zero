@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { narrow } from "../lib/media";
 import type { Machine } from "../lib/network";
-import { perMachine, type Sort } from "../lib/order";
+import { perMachine } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import {
   Dialog,
@@ -49,8 +49,6 @@ const ArchivedDialog = lazy(() => import("./archived"));
 // `className`: its button's place and look, the heading's action's (Sidebar's SidebarGroupAction).
 export function TasksMenu({
   rows,
-  sort,
-  setSort,
   machine,
   machines,
   setMachine,
@@ -58,8 +56,6 @@ export function TasksMenu({
 }: {
   // The leads shown, any machine's: the ones paused or resumed.
   rows: BoardRow[];
-  sort: Sort;
-  setSort: (sort: Sort) => void;
   // "here", another machine's key, or null for every machine (lib/order.ts View).
   machine: string | null;
   machines: Machine[];
@@ -97,8 +93,6 @@ export function TasksMenu({
   const hideArchive = useCallback(() => setArchive(false), []);
   const failedChange = useCallback((o: boolean) => !o && setFailed(null), []);
   const itemProps = {
-    sort,
-    setSort,
     machine,
     machines,
     setMachine,
@@ -114,12 +108,12 @@ export function TasksMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="Sort, pause or unarchive tasks"
+          aria-label="Filter, pause or unarchive tasks"
           className={className}
           onFocus={ahead}
           onPointerEnter={ahead}
           ref={trigger}
-          title="Sort, pause or unarchive tasks"
+          title="Filter, pause or unarchive tasks"
         >
           <Icon className="size-[13px]" name="sliders" />
         </DropdownMenuTrigger>

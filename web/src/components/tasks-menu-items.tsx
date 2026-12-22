@@ -1,5 +1,4 @@
 import type { Machine } from "../lib/network";
-import type { Sort } from "../lib/order";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,18 +8,9 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 
-// As the Mac's: by state, by name, or as dragged (a lead's row dragged picks it too).
-const sorts = [
-  ["state", "State", "circle-check"],
-  ["name", "Name", "sort-alpha-ascending"],
-  ["manual", "Manual (drag to arrange)", "ordered-list"],
-] as const;
-
 // The Tasks menu's items (tasks-menu.tsx has the menu and its dialogs): out of the first load, as no menu is open on
 // the first screen.
 export function TasksItems({
-  sort,
-  setSort,
   machine,
   machines,
   setMachine,
@@ -31,8 +21,6 @@ export function TasksItems({
   showLeft,
   showArchive,
 }: {
-  sort: Sort;
-  setSort: (sort: Sort) => void;
   // "here", another machine's key, or null for every machine (lib/order.ts View).
   machine: string | null;
   machines: Machine[];
@@ -45,7 +33,6 @@ export function TasksItems({
   showLeft: () => void;
   showArchive: () => void;
 }) {
-  const pick = (to: Sort) => () => setSort(to);
   const narrow = (to: string | null) => () => setMachine(to);
   // Every machine, this one first; one picked that is no longer linked stays listed, so it can be put back.
   const choices: [string | null, string][] = [
@@ -56,20 +43,12 @@ export function TasksItems({
   if (machine && !choices.some(([key]) => key === machine)) {
     choices.push([machine, "The other machine"]);
   }
+  // A separator only between groups shown: with one machine and nothing to pause, the menu opens on Archived tasks.
+  const picking = choices.length > 3 || Boolean(machine);
+  const acting = running.length > 0 || paused.length > 0;
   return (
     <>
-      {sorts.map(([s, title, icon]) => (
-        <DropdownMenuItem
-          data-current={sort === s || undefined}
-          key={s}
-          onClick={pick(s)}
-        >
-          <Icon name={icon} />
-          {title}
-          {sort === s && <Icon className="ml-auto" name="check" />}
-        </DropdownMenuItem>
-      ))}
-      {choices.length > 3 || machine ? (
+      {picking ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Icon name="monitor" />
@@ -94,7 +73,7 @@ export function TasksItems({
           </DropdownMenuContent>
         </DropdownMenuSub>
       ) : null}
-      {(running.length > 0 || paused.length > 0) && <DropdownMenuSeparator />}
+      {picking && acting ? <DropdownMenuSeparator /> : null}
       {running.length > 0 && (
         <DropdownMenuItem onClick={act("pause", running)}>
           <Icon name="circle-pause" />
@@ -107,7 +86,7 @@ export function TasksItems({
           Resume paused tasks
         </DropdownMenuItem>
       )}
-      <DropdownMenuSeparator />
+      {picking || acting ? <DropdownMenuSeparator /> : null}
       {things > 0 && (
         <DropdownMenuItem onClick={showLeft}>
           <Icon name="server" />

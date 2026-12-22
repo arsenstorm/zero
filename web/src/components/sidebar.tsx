@@ -33,7 +33,6 @@ import {
   leadsHere,
   makeWay,
   setMachine,
-  setSort,
   toggleOpened,
   useView,
 } from "../lib/order";
@@ -193,10 +192,9 @@ export function Sidebar() {
   const current = useZero((s) => s.workspace);
   const read = useRead();
   const asks = useInboxCount();
-  // By state (the most urgent first, the newest within one), or by name, and on which machine: the Tasks menu's picks;
-  // what's opened. Shared with a task's top bar, which steps through the same list (lib/order.ts).
-  const { sort, opened, machine } = useView();
-  const byUrgency = byOrder(sort);
+  // On which machine, the Tasks menu's pick, and what's opened. Shared with a task's top bar, which steps through the
+  // same list (lib/order.ts).
+  const { opened, machine } = useView();
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({
     select: (s) => taskIn(s.location.pathname),
@@ -205,22 +203,15 @@ export function Sidebar() {
   const shownSpace = workspaces.find((w) => w.id === current);
   const order = shownSpace?.tasks;
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
-  // The workspace shown first, the open task's row held where it was when it opened (lib/order.ts); then the others'.
-  const shownLeads = leadsHere(
-    rows,
-    current,
-    sort,
-    at?.lead ?? open,
-    order,
-    machine
-  );
-  const sorted = [...shownLeads, ...rows.filter(elsewhere).sort(byUrgency)];
+  // The workspace shown first, as dragged (lib/order.ts); then the others', newest first.
+  const shownLeads = leadsHere(rows, current, order, machine);
+  const sorted = [...shownLeads, ...rows.filter(elsewhere).sort(byOrder())];
   // A drag arranges the leads shown; narrowed to one machine, among all the workspace's as sorted (lib/order.ts
   // arranged).
   const allHere = useRef<string[]>([]);
   allHere.current = rows
     .filter((row) => !elsewhere(row))
-    .sort(byOrder(sort, order))
+    .sort(byOrder(order))
     .map((r) => r.session);
   const drop = useCallback(
     (ids: string[]) => arrange(current, arranged(allHere.current, ids)),
@@ -491,8 +482,6 @@ export function Sidebar() {
             machines={others}
             rows={shownLeads.filter((row) => !row.device)}
             setMachine={setMachine}
-            setSort={setSort}
-            sort={sort}
           />
         </SidebarGroup>
         <Skeleton
@@ -710,7 +699,7 @@ const settle = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
 let dropped: { id: string; top: number } | null = null;
 
 // A press on a lead that moves 4 px drags it with its workers; the other leads make way by its height, and let go it
-// takes the slot it is over: the workspace's order is then as arranged, and the sort Manual (the Mac's `reorder`). The
+// takes the slot it is over: the workspace's order is then as arranged (the Mac's `reorder`). The
 // task still opens on the press, as the Mac's. A mouse or a pen only: a finger scrolls the list.
 function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
   const row = e.currentTarget.closest<HTMLElement>("li[data-lead]");

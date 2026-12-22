@@ -88,23 +88,14 @@ test("the Dock lists the tasks waiting on the user in the sidebar's order, each 
     workspace: "zero",
     workspaces: [{ id: "zero", name: "Zero", tasks: ["s6", "s3", "s5", "s1"] }],
   };
-  expect(dockNeeds(board, "manual")).toEqual([
+  expect(dockNeeds(board)).toEqual([
     { id: "ask-a6", title: "Task s6" },
     { id: "s3", title: "Task s3" },
     { id: "w5", title: "Task s5" },
     { id: "s1", title: "Task s1" },
     { id: "s4", title: "Task s4" },
   ]);
-  expect(dockNeeds(board, "name").map((t) => t.id)).toEqual([
-    "s1",
-    "s3",
-    "w5",
-    "ask-a6",
-    "s4",
-  ]);
-  expect(dockNeeds({ ...board, rows: [lead("s2", "idle")] }, "state")).toEqual(
-    []
-  );
+  expect(dockNeeds({ ...board, rows: [lead("s2", "idle")] })).toEqual([]);
 });
 
 test("⌘1 to ⌘9 open the sidebar's rows as listed now, each as its row opens; the counts are its length", () => {
@@ -132,7 +123,6 @@ test("⌘1 to ⌘9 open the sidebar's rows as listed now, each as its row opens;
     workspaces: [{ id: "zero", name: "Zero", tasks: ["s1", "s2", "s3"] }],
   };
   const view = {
-    sort: "manual" as const,
     opened: new Set<string>(),
     machine: null,
   };

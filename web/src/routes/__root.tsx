@@ -43,7 +43,7 @@ import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
-import { pageMoved, rereadView } from "../lib/order";
+import { rereadView } from "../lib/order";
 import { Places } from "../lib/places";
 import { cameOn } from "../lib/relabel";
 import { useStacked } from "../lib/stack";
@@ -323,11 +323,6 @@ function App() {
         timer = land();
       }
     });
-    // A task opened from here on is held in its row's place (lib/order.ts).
-    const going = router.subscribe(
-      "onBeforeNavigate",
-      (e) => e.fromLocation && pageMoved()
-    );
     const closed = new MutationObserver(
       (changes) => changes.some((c) => c.removedNodes.length) && land()
     );
@@ -335,7 +330,6 @@ function App() {
     return () => {
       clearTimeout(timer);
       came();
-      going();
       return closed.disconnect();
     };
   }, [router]);
