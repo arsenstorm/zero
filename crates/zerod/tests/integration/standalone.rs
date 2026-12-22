@@ -334,13 +334,16 @@ pub(crate) struct Socket {
     send: tokio::sync::mpsc::UnboundedSender<zerod::websocket::Message>,
     receive: tokio::sync::mpsc::UnboundedReceiver<zerod::websocket::Message>,
     next: u64,
+    /// The events a `call` read before its answer, for `until`: zerod sends an op's answer and the events it caused
+    /// as each is ready, in no set order (an ask can come before the answer to the `send` that raised it).
+    passed: std::collections::VecDeque<Value>,
 }
 
 impl Socket {
     async fn open(port: u16, headers: &[String]) -> Result<Socket, String> {
         let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (send, receive) = zerod::websocket::over(stream, &format!("zero.localhost:{port}"), "/ws", headers).await?;
-        Ok(Socket { send, receive, next: 0 })
+        Ok(Socket { send, receive, next: 0, passed: Default::default() })
     }
 
     fn say(&self, message: Value) {
@@ -375,7 +378,7 @@ impl Socket {
         socket.next().await
     }
 
-    /// A request and its answer, events before it passed by.
+    /// A request and its answer; the events before it are kept for `until`.
     pub(crate) async fn call(&mut self, op: &str, fields: Value) -> Value {
         self.next += 1;
         let mut request = json!({"id": self.next, "op": op});
@@ -386,11 +389,17 @@ impl Socket {
             if message["id"] == self.next || message.is_null() {
                 return message;
             }
+            self.passed.push_back(message);
         }
     }
 
-    /// Events until one matches.
+    /// Events until one matches, those a `call` passed first.
     pub(crate) async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        while let Some(message) = self.passed.pop_front() {
+            if wanted(&message) {
+                return message;
+            }
+        }
         loop {
             let message = self.next().await;
             assert!(!message.is_null(), "closed before it came");
@@ -399,6 +408,20 @@ impl Socket {
             }
         }
     }
+}
+
+/// zerod sends an op's answer and the events it caused as each is ready: an event that came first is still there for
+/// `until`. The running standalone's ask, raised before `send` was answered, was lost and its wait ran out.
+#[tokio::test(start_paused = true)]
+async fn an_event_before_its_ops_answer_is_kept_for_until() {
+    let (send, _said) = tokio::sync::mpsc::unbounded_channel();
+    let (wire, receive) = tokio::sync::mpsc::unbounded_channel();
+    let mut socket = Socket { send, receive, next: 0, passed: Default::default() };
+    let text = |message: Value| zerod::websocket::Message::Text(message.to_string());
+    wire.send(text(json!({"event": "ask"}))).unwrap();
+    wire.send(text(json!({"id": 1, "result": {}}))).unwrap();
+    assert_eq!(socket.call("send", json!({})).await["id"], 1);
+    assert_eq!(socket.until(|m| m["event"] == "ask").await, json!({"event": "ask"}));
 }
 
 /// A socket proved by `browser`'s key.
@@ -4610,7 +4633,7 @@ async fn a_tailnet_browser_pairs_only_by_a_code_made_for_it() {
         let mut headers = vec!["X-Forwarded-For: 100.64.0.7".to_string()];
         headers.extend(extra);
         let (send, receive) = zerod::websocket::over(stream, TAILNET, "/ws", &headers).await?;
-        Ok::<_, String>(Socket { send, receive, next: 0 })
+        Ok::<_, String>(Socket { send, receive, next: 0, passed: Default::default() })
     };
     assert!(open(vec!["Origin: https://evil.example".into()]).await.is_err());
     let mut socket = open(vec![origin.clone()]).await.unwrap();
