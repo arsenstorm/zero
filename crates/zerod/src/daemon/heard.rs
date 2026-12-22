@@ -252,7 +252,8 @@ impl Daemon {
                 Ok(()) => {
                     daemon.wake(&id);
                 }
-                Err(error) => daemon.session(&id).into_iter().for_each(|s| s.report(&error)),
+                // Its CLI's own words, said as it ended, stay its failure: the start's error only repeats them.
+                Err(error) => daemon.session(&id).into_iter().filter(|s| s.summary().failure.is_none()).for_each(|s| s.report(&error)),
             }
         });
         true

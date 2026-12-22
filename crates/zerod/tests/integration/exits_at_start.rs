@@ -313,6 +313,8 @@ async fn started_by_another(own: bool, fresh_dies: bool) {
         hears(&led, BROKE).await;
         w.until(&task, |c| c.attention() == Attention::Failed).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
+        // One text for its failure, whichever of Zero's paths saw the end first (CI, 618eab5f).
+        assert_eq!(w.daemon.get(&task).unwrap().failure.unwrap().message, BROKE);
         let told = told();
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].contains(&format!("T-1 failed: {BROKE}")), "{told:?}");
