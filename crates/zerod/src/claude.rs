@@ -945,6 +945,16 @@ async fn running(session: &Session) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the Claude Code just given its first message still runs once it has answered a look at its MCP servers:
+/// one that ended first never read it.
+pub async fn alive(session: &Session) -> Result<(), String> {
+    let asked = session.request(|id| json!({"type": "control_request", "request_id": id, "request": {"subtype": "mcp_status"}})).await;
+    match asked {
+        Err(error) if !session.is_attached() => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// A process just started given the session's MCP servers. Not given, its message still goes: the task works without
 /// them, and a process gone fails the message, said.
 async fn give_mcp(session: &Session) {

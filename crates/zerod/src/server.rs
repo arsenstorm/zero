@@ -1261,6 +1261,10 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             }
             settings["buildCacheTools"] = crate::build_cache::tools(crate::build_cache::installed);
             settings["terminalApp"] = json!(crate::daemon::terminal_app(daemon.home()));
+            // The user's models too say which Claude Code said take no advisor (`advisor: false`), for the picker.
+            if let Some(models) = settings.get_mut("models") {
+                *models = daemon.with_advisor(models.take())
+            }
             let writes = zerod.integrations.writes();
             settings["slackPosts"] = json!(writes.slack_posts);
             settings["linearChanges"] = json!(writes.linear_changes);

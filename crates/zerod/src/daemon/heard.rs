@@ -202,7 +202,7 @@ impl Daemon {
     /// Claude's models as its CLI lists them, each one it said takes no advisor marked so (`advisor: false`).
     pub fn with_advisor(&self, mut models: serde_json::Value) -> serde_json::Value {
         for model in models.as_array_mut().into_iter().flatten() {
-            if self.takes_no_advisor(model["value"].as_str()) {
+            if self.takes_no_advisor(model["value"].as_str().or(model["id"].as_str())) {
                 model["advisor"] = false.into();
             }
         }
@@ -236,36 +236,23 @@ impl Daemon {
     fn without_advisor(&self, conversation: &Conversation) -> bool {
         let Some(error) = conversation.failure.as_ref().map(|f| f.message.as_str()).filter(|m| refuses_advisor(m)) else { return false };
         let Ok(session) = self.session(&conversation.id) else { return false };
-        if session.summary().advisor.is_none() {
+        // A resume under way owns it: it starts once more without one itself (send.rs resume).
+        let resuming = self.resuming.lock().unwrap().get(&conversation.id).is_some_and(|one| one.try_lock().is_err());
+        if resuming {
+            return true;
+        }
+        if !self.drop_advisor(&session, error) {
             return false;
         }
-        // Its first turn never began: its message goes again to a new start, not shown twice.
-        let first = conversation.items.iter().all(|i| matches!(i.kind, ItemKind::User { .. } | ItemKind::Notice { .. }));
-        let message = conversation.items.iter().find_map(|i| match &i.kind {
-            ItemKind::User { text, images, .. } => Some((i.id.clone(), text.clone(), images.clone())),
-            _ => None,
-        });
-        let message = message.filter(|_| first);
-        if let Some((item, ..)) = &message {
-            session.change(Change::Rewound { before: item.clone() });
-        }
-        self.drop_advisor(&session, error);
+        // Its first start, then: started again, its first message with it (resume starts a never-begun task fresh).
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
             let Some(daemon) = me.upgrade() else { return };
-            let Ok(session) = daemon.session(&id) else { return };
-            daemon.take_offline(&session).await;
-            let started = match &message {
-                Some((_, text, images)) => {
-                    let message = crate::session::Message { text, images, context: None, sent: None };
-                    daemon.restart(&session, message, crate::session::ModelChoice::default()).await
-                }
-                None => daemon.resume(&id).await.map(|_| {
+            match daemon.resume(&id).await {
+                Ok(()) => {
                     daemon.wake(&id);
-                }),
-            };
-            if let Err(error) = started {
-                session.report(&error)
+                }
+                Err(error) => daemon.session(&id).into_iter().for_each(|s| s.report(&error)),
             }
         });
         true
@@ -676,9 +663,14 @@ impl Daemon {
             }
         }
         // A task of its own an agent started, failed before its first turn ended: that agent hears why, as a lead would.
-        if let Some(spawner) = spawner.filter(|_| now == Attention::Failed && !switched && !restarting) {
-            let said = report(&conversation, now).replacen("Worker ", "Task ", 1);
-            self.tell(&spawner, crate::model::from_line(id, &said));
+        // Started again (without its advisor, as another account): its spawner waits on that start's end.
+        match spawner {
+            Some(spawner) if switched => drop(self.spawners.lock().unwrap().insert(id.to_string(), spawner)),
+            Some(spawner) if now == Attention::Failed && !restarting => {
+                let said = report(&conversation, now).replacen("Worker ", "Task ", 1);
+                self.tell(&spawner, crate::model::from_line(id, &said));
+            }
+            _ => {}
         }
         if between_turns(&conversation) {
             // A change kept for this moment first (a model, permissions picked mid-turn), then what's queued, on it.

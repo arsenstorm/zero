@@ -14,6 +14,8 @@ use zerod::session::Transport;
 
 const NO_ADVISOR: &str = "Error: The model \"claude-opus-5-6\" does not support the advisor tool.";
 const BROKE: &str = "Error: the stand-in broke as it started";
+/// Claude Code's last line on a `--resume` of a conversation it doesn't have (2.1.346).
+const NOT_FOUND: &str = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"errors":["No conversation found with session ID: 11111111-2222-4333-8444-555555555555"],"startup_failure_reason":"resume_target_not_found"}"#;
 
 /// Each Claude start: its command line and, for one that lived, what it heard.
 type Starts = Arc<Mutex<Vec<(String, Option<Seen>)>>>;
@@ -27,7 +29,8 @@ struct World {
 }
 
 /// A daemon whose Claude starts each live, or (`dies` says with which line) write that line to the task's stderr.log
-/// a moment after they start and exit without a word, as Claude Code does on an option it refuses.
+/// a moment after they start and exit without a word, as Claude Code does on an option it refuses (a JSON line: say it
+/// on stdout and exit).
 fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send + Sync + 'static) -> World {
     let home = temp_dir(name);
     let project = home.join("project");
@@ -43,7 +46,14 @@ fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send +
             let (read, write) = tokio::io::split(zero_side);
             let log = dir.join("stderr.log");
             tokio::spawn(async move {
+                let mut runtime_side = runtime_side;
                 tokio::time::sleep(Duration::from_millis(50)).await;
+                // A JSON line is its last word on stdout, as Claude Code ends a `--resume` it can't make.
+                if line.starts_with('{') {
+                    use tokio::io::AsyncWriteExt;
+                    runtime_side.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+                    return;
+                }
                 use std::io::Write;
                 let mut file = std::fs::OpenOptions::new().create(true).append(true).open(log).unwrap();
                 writeln!(file, "{line}").unwrap();
@@ -98,6 +108,14 @@ impl World {
     }
 }
 
+/// Claude Code that refuses `--advisor`, and (its first start having died) has no conversation to resume.
+fn refuses_or_forgot(_: usize, argv: &str) -> Option<&'static str> {
+    if argv.contains("--advisor") {
+        return Some(NO_ADVISOR);
+    }
+    argv.contains("--resume").then_some(NOT_FOUND)
+}
+
 fn notices(conversation: &Conversation) -> Vec<String> {
     (conversation.items.iter())
         .filter_map(|i| match &i.kind {
@@ -126,11 +144,11 @@ async fn hears(seen: &Seen, words: &str) -> String {
 
 #[tokio::test]
 async fn a_claude_task_whose_model_takes_no_advisor_starts_again_without_one() {
-    let w = world("exits-advisor", |_, argv| argv.contains("--advisor").then_some(NO_ADVISOR));
+    let w = world("exits-advisor", refuses_or_forgot);
     let options = Options { model: Some("claude-opus-5-6".into()), advisor: Some("claude-fable-5-2".into()), ..w.options() };
     let id = w.daemon.start(Provider::Claude, "fix the bug", options).unwrap();
     assert!(w.start(0).await.0.contains("--advisor"));
-    let (argv, seen) = w.start(1).await;
+    let (argv, seen) = w.start(2).await;
     assert!(!argv.contains("--advisor"), "{argv}");
     assert!(!argv.contains("You have an advisor"), "its instructions still speak of one: {argv}");
     assert!(argv.contains("claude-opus-5-6"), "not on its model: {argv}");
@@ -141,7 +159,7 @@ async fn a_claude_task_whose_model_takes_no_advisor_starts_again_without_one() {
     let prompts = now.items.iter().filter(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "fix the bug")).count();
     assert_eq!(prompts, 1, "its prompt shows twice: {:#?}", now.items);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(w.starts.lock().unwrap().len(), 2, "started again more than once");
+    assert_eq!(w.starts.lock().unwrap().len(), 3, "started fresh more than once");
 }
 
 /// `zero spawn --lead` starts a task of its own: nothing reports its turns to its spawner, but one that never gets to
@@ -192,8 +210,8 @@ async fn words_for_a_parked_task_that_cant_start_say_why() {
 }
 
 /// A task from before Zero knew its model takes no advisor (2026-12-22's), parked: another task's words start it again
-/// without one, and it hears them.
-#[tokio::test]
+/// without one, and it hears them. On several threads, where Zero's two ways back could race.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn words_for_a_parked_task_whose_model_takes_no_advisor_start_it_without_one() {
     let refuses = Arc::new(Mutex::new(false));
     let refusing = refuses.clone();
@@ -218,19 +236,47 @@ async fn words_for_a_parked_task_whose_model_takes_no_advisor_start_it_without_o
 /// at once, no failed start first, and the models zerod lists say so (`advisor: false`) for the page to grey it out.
 #[tokio::test]
 async fn a_model_that_took_no_advisor_starts_its_later_tasks_without_one() {
-    let w = world("exits-advisor-kept", |_, argv| argv.contains("--advisor").then_some(NO_ADVISOR));
+    let w = world("exits-advisor-kept", refuses_or_forgot);
     let options = || Options { model: Some("claude-opus-5-6".into()), advisor: Some("claude-fable-5-2".into()), ..w.options() };
     let first = w.daemon.start(Provider::Claude, "fix the bug", options()).unwrap();
-    w.start(1).await;
+    w.start(2).await;
     w.until(&first, |c| c.advisor.is_none() && c.failure.is_none()).await;
     let listed = w.daemon.with_advisor(json!([{"value": "claude-opus-5-6"}, {"value": "claude-opus-5-5"}]));
     assert_eq!(listed, json!([{"value": "claude-opus-5-6", "advisor": false}, {"value": "claude-opus-5-5"}]));
+    // The user's own models (Settings › Models) by their id, as Opus 5.6 came.
+    let own = w.daemon.with_advisor(json!([{"cli": "claude", "id": "claude-opus-5-6", "name": "Opus 5.6"}]));
+    assert_eq!(own[0]["advisor"], false);
     let again = Daemon::open(&w.home, w.runtime.clone()).unwrap();
     let second = again.start(Provider::Claude, "and this", options()).unwrap();
-    let (argv, seen) = w.start(2).await;
+    let (argv, seen) = w.start(3).await;
     assert!(!argv.contains("--advisor"), "{argv}");
     hears(&seen.expect("it started"), "and this").await;
     assert_eq!(again.get(&second).unwrap().advisor, None);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(w.starts.lock().unwrap().len(), 3, "a failed start first");
+    assert_eq!(w.starts.lock().unwrap().len(), 4, "a failed start first");
+}
+
+/// The task of 2026-12-22 itself: its first start died before Claude Code kept anything of it, so there is no
+/// conversation to resume (`--resume` of it fails). Words for it start it fresh, its first message again, then theirs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn words_for_a_task_whose_first_start_died_start_it_fresh() {
+    let can_start = Arc::new(Mutex::new(false));
+    let can = can_start.clone();
+    let w = world("exits-never-begun", move |_, argv| match *can.lock().unwrap() {
+        false => Some(BROKE),
+        true => argv.contains("--resume").then_some(NOT_FOUND),
+    });
+    let id = w.daemon.start(Provider::Claude, "do the work", w.options()).unwrap();
+    w.until(&id, |c| c.attention() == Attention::Failed).await;
+    *can_start.lock().unwrap() = true;
+    assert_eq!(w.daemon.notify_and_start(&id, "zero", "carry on").await, Ok(None));
+    let (argv, seen) = w.starts.lock().unwrap().last().cloned().unwrap();
+    assert!(!argv.contains("--resume"), "resumed a conversation Claude Code never had: {argv}");
+    let seen = seen.unwrap();
+    assert_eq!(hears(&seen, "do the work").await, "do the work");
+    seen.say(json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}));
+    hears(&seen, "carry on").await;
+    let now = w.until(&id, |c| c.failure.is_none()).await;
+    let prompts = now.items.iter().filter(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "do the work")).count();
+    assert_eq!(prompts, 1, "{:#?}", now.items);
 }

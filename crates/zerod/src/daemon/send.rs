@@ -255,8 +255,7 @@ impl Daemon {
         let (me, id, text, images, sent) = (self.me.clone(), id.to_string(), text.to_string(), images.to_vec(), sent.to_string());
         tokio::spawn(async move {
             let Some(session) = me.upgrade().and_then(|d| d.session(&id).ok()) else { return };
-            // Or it said why it ended (its CLI's error, the task's failure now): the same start would end the same way.
-            if session.speaks(Duration::from_secs(60)).await || session.summary().failure.is_some() {
+            if session.speaks(Duration::from_secs(60)).await {
                 return;
             }
             let Some(daemon) = me.upgrade() else { return };
@@ -323,17 +322,39 @@ impl Daemon {
             self.drop_advisor(&session, "");
         }
         let mut resumed = self.resume_once(id, &session).await;
-        // Its CLI won't start with an advisor for its model (moved to one since): once more without one.
+        // Its CLI won't start with an advisor for its model (moved to one since): once more without one, whoever
+        // dropped it (heard.rs leaves a resume's to it).
         if let Err(error) = &resumed
             && super::heard::refuses_advisor(error)
-            && self.drop_advisor(&session, error)
         {
+            self.drop_advisor(&session, error);
             resumed = self.resume_once(id, &session).await
         }
         resumed
     }
 
     async fn resume_once(&self, id: &str, session: &Session) -> Result<(), String> {
+        let resumed = self.resume_thread(id, session).await;
+        let forgotten = resumed.is_err() && session.snapshot().error.as_deref().is_some_and(|e| e.starts_with(NOT_FOUND));
+        let Some((item, text, images, notices)) = forgotten.then(|| self.never_begun(session)).flatten() else { return resumed };
+        // Its first start ended before Claude Code kept anything of it: a fresh start with its first message, not a
+        // resume of a conversation Claude Code never had. The message shows once, Zero's notes since still there.
+        session.change(Change::Rewound { before: item });
+        for notice in notices {
+            session.change(Change::Item { item: notice })
+        }
+        let message = Message { text: &text, images: &images, context: None, sent: None };
+        let started = match self.restart(session, message, ModelChoice::default()).await {
+            Ok(()) => claude::alive(session).await,
+            failed => failed,
+        };
+        if started.is_err() {
+            self.take_offline(session).await
+        }
+        started
+    }
+
+    async fn resume_thread(&self, id: &str, session: &Session) -> Result<(), String> {
         let mut conversation = session.snapshot();
         // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
         // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.
@@ -349,6 +370,23 @@ impl Daemon {
             self.take_offline(session).await
         }
         resumed
+    }
+
+    /// A Claude task whose first turn never began (Zero has its first message alone, and Claude Code said it has no
+    /// such conversation): that message, by its item, and Zero's own notes since (not errors).
+    fn never_begun(&self, session: &Session) -> Option<(String, String, Vec<String>, Vec<crate::model::Item>)> {
+        let conversation = session.snapshot();
+        if conversation.provider != Provider::Claude
+            || !conversation.items.iter().all(|i| matches!(i.kind, ItemKind::User { .. } | ItemKind::Notice { .. }))
+        {
+            return None;
+        }
+        let at = conversation.items.iter().position(|i| matches!(i.kind, ItemKind::User { .. }))?;
+        let mut items = conversation.items.into_iter().skip(at);
+        let first = items.next()?;
+        let ItemKind::User { text, images, .. } = first.kind else { return None };
+        let notices = items.filter(|i| matches!(i.kind, ItemKind::Notice { error: false, .. })).collect();
+        Some((first.id, text, images, notices))
     }
 
     /// Moves a task to another provider between turns. Its conversation stays Zero's; the next message starts the new
@@ -1081,6 +1119,10 @@ impl Daemon {
 
 /// A task's change kept for its next turn, in its folder.
 const NEXT: &str = "next.json";
+
+/// How Claude Code's `--resume` of a conversation it doesn't have ends (`startup_failure_reason`
+/// `resume_target_not_found`, 2.1.346): the error of its turn.
+const NOT_FOUND: &str = "No conversation found with session ID";
 
 /// What holds a task's messages (Daemon::holding). The user's and its lead's words go, unless the user paused or
 /// stopped it, it's signed out or blocked on its own ask.
