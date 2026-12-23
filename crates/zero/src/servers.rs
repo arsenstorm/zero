@@ -91,8 +91,10 @@ fn setup() {
     let script = match (os.as_str(), remove) {
         ("macos", false) => format!(
             r#"set -e
+if [ -e /etc/resolver/test ] && ! grep -qx 'port {dns}' /etc/resolver/test; then
+  echo "zero: /etc/resolver/test is another tool's, so Zero leaves it: remove it first" >&2; exit 1
+fi
 mkdir -p /etc/resolver "/Library/Application Support/Zero"
-printf 'nameserver 127.0.0.1\nport {dns}\n' > /etc/resolver/test
 cat > "{MAC_PEM}" <<'ZERO'
 {pem}ZERO
 security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "{MAC_PEM}"
@@ -111,6 +113,7 @@ chown root:wheel {PLIST} {ANCHOR} "{MAC_PEM}"
 chmod 644 {PLIST} {ANCHOR} "{MAC_PEM}"
 launchctl bootout system {PLIST} 2>/dev/null || true
 launchctl bootstrap system {PLIST}
+printf 'nameserver 127.0.0.1\nport {dns}\n' > /etc/resolver/test
 "#
         ),
         ("macos", true) => format!(
@@ -119,14 +122,12 @@ launchctl bootstrap system {PLIST}
 /sbin/ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true
 security remove-trusted-cert -d "{MAC_PEM}" 2>/dev/null || true
 security delete-certificate -c "Zero Local CA ({machine})" /Library/Keychains/System.keychain 2>/dev/null || true
-rm -f /etc/resolver/test {ANCHOR} {PLIST} "{MAC_PEM}"
+grep -qx 'port {dns}' /etc/resolver/test && rm -f /etc/resolver/test || true
+rm -f {ANCHOR} {PLIST} "{MAC_PEM}"
 "#
         ),
         ("linux", false) => format!(
             r#"set -e
-mkdir -p /etc/systemd/resolved.conf.d
-printf '[Resolve]\nDNS=127.0.0.1:{dns}\nDomains=~test\n' > {RESOLVED}
-systemctl restart systemd-resolved
 cat > {LINUX_PEM} <<'ZERO'
 {pem}ZERO
 update-ca-certificates
@@ -144,6 +145,9 @@ WantedBy=multi-user.target
 ZERO
 systemctl daemon-reload
 systemctl enable --now zero-names.service
+mkdir -p /etc/systemd/resolved.conf.d
+printf '[Resolve]\nDNS=127.0.0.1:{dns}\nDomains=~test\n' > {RESOLVED}
+systemctl restart systemd-resolved
 "#,
             RULE = format!("OUTPUT -o lo -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports {tls}")
         ),

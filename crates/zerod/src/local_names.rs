@@ -342,6 +342,10 @@ enum Body {
 
 /// The request head `raw` for the connection named `name`, with its X-Forwarded-* Zero's own; or what's wrong.
 fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static str)> {
+    // A line ends CR LF and only so: a bare one would carry a header past the checks here to the server.
+    if raw.replace("\r\n", "").contains(['\r', '\n']) {
+        return Err((400, "A line that doesn't end CR LF"));
+    }
     let mut lines = raw.split("\r\n");
     let start = lines.next().filter(|line| line.split(' ').count() == 3).ok_or((400, "Not an HTTP request"))?;
     let mut text = format!("{start}\r\n");
@@ -350,6 +354,7 @@ fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static 
         let (key, value) = line.split_once(':').ok_or((400, "A header without a colon"))?;
         let (key, value) = (key.trim().to_ascii_lowercase(), value.trim());
         match key.as_str() {
+            "host" if host.is_some() => return Err((400, "Two Hosts")),
             "host" => host = Some(value.rsplit_once(':').map_or(value, |(h, _)| h).to_ascii_lowercase()),
             "content-length" if length.is_some() => return Err((400, "Two Content-Lengths")),
             "content-length" => length = Some(value.parse::<u64>().map_err(|_| (400, "A Content-Length that isn't a number"))?),

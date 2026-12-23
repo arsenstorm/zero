@@ -213,6 +213,15 @@ async fn an_unknown_name_gets_no_certificate_and_a_request_for_another_name_is_r
     let smuggled = format!("POST / HTTP/1.1\r\nHost: {}\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", n.api);
     both.write_all(smuggled.as_bytes()).await.unwrap();
     assert!(response(&mut both).await.0.contains(" 400 "), "Content-Length and chunked at once");
+
+    for (what, request) in [
+        ("two Hosts", format!("GET / HTTP/1.1\r\nHost: {0}\r\nHost: defense.betterstack.test\r\n\r\n", n.api)),
+        ("a bare line feed", format!("GET / HTTP/1.1\r\nHost: {0}\r\nX-A: 1\nHost: defense.betterstack.test\r\n\r\n", n.api)),
+    ] {
+        let mut odd = connect(&n, &n.api).await.unwrap();
+        odd.write_all(request.as_bytes()).await.unwrap();
+        assert!(response(&mut odd).await.0.contains(" 400 "), "{what}");
+    }
 }
 
 #[tokio::test]
@@ -258,12 +267,16 @@ async fn the_ca_signs_for_test_names_alone_and_is_kept() {
 async fn hosts_are_test_names_and_no_two_servers_share_one() {
     let n = named("names-hosts").await;
     let task = n.w.task();
-    for bad in ["example.com", "evil.zero.test", "*.test", "UPPER.test", "a..test"] {
+    for bad in ["example.com", "evil.zero.test", "zero.test", "*.zero.test", "*.test", "UPPER.test", "a..test"] {
         let refused = n.w.daemon.expose_server(&task, "other", n.upstream, vec![bad.into()], false);
         assert!(refused.is_err(), "{bad} taken");
     }
     let taken = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["defense.betterstack.test".into()], false);
     assert!(taken.is_err_and(|e| e.contains("api")), "another server's name");
+    let under = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["pr-1.preview.test".into()], false);
+    assert!(under.is_err_and(|e| e.contains("api")), "a name under another server's wildcard");
+    let over = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["*.betterstack.test".into()], false);
+    assert!(over.is_err_and(|e| e.contains("api")), "a wildcard over another server's name");
 }
 
 #[tokio::test]

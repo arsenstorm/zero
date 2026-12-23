@@ -1014,9 +1014,13 @@ fn server_setup_prints_its_root_steps_and_their_undoing() {
         assert!(linux.contains(step), "{step}: {linux}");
     }
     let undo = steps(&["--os", "macos", "--remove"]);
-    for step in ["/sbin/ifconfig lo0 -alias 127.0.0.2", "rm -f /etc/resolver/test", "launchctl bootout", "Zero Local CA (m1)"] {
+    let resolver = mac.find("> /etc/resolver/test").unwrap();
+    assert!(resolver > mac.find("launchctl bootstrap").unwrap(), "names resolve here last, once every other step is done");
+    assert!(mac.contains("grep -qx 'port 5354' /etc/resolver/test"), "a resolver file that isn't Zero's is left: {mac}");
+    for step in ["/sbin/ifconfig lo0 -alias 127.0.0.2", "launchctl bootout", "Zero Local CA (m1)"] {
         assert!(undo.contains(step), "{step}: {undo}");
     }
+    assert!(undo.contains("grep -qx 'port 5354' /etc/resolver/test && rm -f /etc/resolver/test"), "only Zero's: {undo}");
     assert!(steps(&["--os", "linux", "--remove"]).contains("rm -f /etc/systemd/resolved.conf.d/zero-names.conf"));
     assert_eq!(zero.run(&["server", "setup", "--dry-run", "--os", "plan9"], &AGENT, "").code, Some(1));
 }

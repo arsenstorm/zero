@@ -125,7 +125,8 @@ impl Servers {
         server.hosts.iter().try_for_each(|host| checked_host(host))?;
         let mut all = self.all.lock().unwrap();
         for host in &server.hosts {
-            if let Some(other) = all.iter().find(|s| s.hosts.contains(host)) {
+            let overlap = |h: &String| h == host || crate::local_names::matches(h, host) || crate::local_names::matches(host, h);
+            if let Some(other) = all.iter().find(|s| s.hosts.iter().any(overlap)) {
                 return Err(format!("{host} is {}'s name already: give yours another", other.name));
             }
         }
@@ -313,7 +314,8 @@ fn holder(port: u16) -> String {
 pub fn checked_host(host: &str) -> Result<(), String> {
     let bare = host.strip_prefix("*.").unwrap_or(host);
     let label = |l: &str| !l.is_empty() && l.len() <= 63 && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    match bare.ends_with(".test") && !bare.ends_with(".zero.test") && bare.split('.').all(label) {
+    let zeros = bare == "zero.test" || bare.ends_with(".zero.test");
+    match bare.ends_with(".test") && !zeros && bare.split('.').all(label) {
         true => Ok(()),
         false => Err(format!("{host} isn't a name Zero serves: give a .test name, such as app.test or *.app.test")),
     }
