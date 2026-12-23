@@ -1,13 +1,16 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { type CSSProperties, useCallback } from "react";
 import { canBack, canForward, step } from "../lib/steps";
 import { Icon } from "./ui/icon";
 
 // Zero for Mac's band (components/mac-band.tsx): back and forward, then the slot the page's title bar draws in.
 export default function MacBand({
   slot,
+  rail,
 }: {
   slot: (el: HTMLElement | null) => void;
+  // Whether the rail is drawn beside the sidebar (Settings has none).
+  rail: boolean;
 }) {
   return (
     // Laid out from the window's own measures (styles.css --band, --lights-end, --lights-mid): the buttons 11 px after
@@ -17,10 +20,11 @@ export default function MacBand({
         <Step by={-1} />
         <Step by={1} />
       </div>
-      {/* From the page's left edge (the rail's 48 px, the sidebar, the card's stroke), clear of the buttons. */}
+      {/* From the page's left edge (the rail's 52 px, the sidebar with its line), clear of the buttons. */}
       <div
-        className="absolute top-0 right-1 left-[max(calc(var(--lights-end)+77px),calc(49px+var(--sidebar-width)))] h-[calc(2*var(--lights-mid))] transition-[left] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] group-data-resizing/sidebar-wrapper:transition-none motion-reduce:transition-none"
+        className="absolute top-0 right-1 left-[max(calc(var(--lights-end)+77px),calc(var(--rail)+var(--sidebar-width)))] h-[calc(2*var(--lights-mid))] transition-[left] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] group-data-resizing/sidebar-wrapper:transition-none motion-reduce:transition-none"
         ref={slot}
+        style={{ "--rail": rail ? "52px" : "0px" } as CSSProperties}
       />
     </div>
   );

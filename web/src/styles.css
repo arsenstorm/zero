@@ -825,7 +825,8 @@ html[data-mac]:not([data-fullscreen]) [data-slot="sidebar-wrapper"] {
 }
 /* Behind the page, the window's sidebar material (an NSVisualEffectView): the band, the rail and the margins show it
    under ZeroApp's tint (WorkspaceView's Theme.railTint); the task list and the card stay opaque. The body paints the
-   tint once, as the page's canvas. */
+   tint once, as the page's canvas. In dark, no material: beside the black page it read as a lighter frame (the user,
+   2026-12-23), so the window is one black surface, its parts told by hairlines, as in a browser. */
 :root[data-mac] {
   /* The band's height, where the traffic lights end and their middle: the app sends the real ones (its `chrome`,
      lib/mac-only.ts); until then a compact toolbar's, as measured on the user's screen (2026-12-08). */
@@ -838,7 +839,7 @@ html[data-mac]:not([data-fullscreen]) [data-slot="sidebar-wrapper"] {
   background: transparent;
 }
 :root[data-mac][data-theme="dark"] {
-  --shell: rgb(18 18 18 / 0.55);
+  --shell: var(--page);
   --selection: rgb(92 92 92);
 }
 /* Only words in text show the hand; the chrome's links (rows, crumbs, the rail, menus) are controls and keep the

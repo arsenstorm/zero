@@ -398,7 +398,7 @@ function App() {
           </button>
           {band ? (
             <Suspense fallback={null}>
-              <MacBand slot={setSlot} />
+              <MacBand rail={!settings} slot={setSlot} />
             </Suspense>
           ) : null}
           {/* Settings' own sidebar takes the rail's place as well (the redesign's SettingsNav). */}
