@@ -96,7 +96,14 @@ export interface Row {
   mac: string;
   name: string;
   said?: string;
-  state: "linking" | "linked" | "refused" | "silent" | "offline" | "later";
+  state:
+    | "linking"
+    | "linked"
+    | "refused"
+    | "silent"
+    | "offline"
+    | "later"
+    | "unjoined";
 }
 
 /** A row that failed: Retry links it again, or it is kept for a later load. */
@@ -105,6 +112,8 @@ export const failed = (row: Row) =>
 
 /** An M that wasn't connected at Add: linked to N on a later page load, once both are. */
 export interface Later {
+  /** Not joined at Add (it wasn't connected): kept until this browser is in it (joined from the account page). */
+  join?: boolean;
   m: string;
   mName: string;
   n: string;
@@ -115,9 +124,9 @@ export const laterAdded = (list: Later[], one: Later) =>
   list.some((l) => same(l, one.n, one.m)) ? list : [...list, one];
 export const laterLinked = (list: Later[], n: string, m: string) =>
   list.filter((l) => !same(l, n, m));
-/** Only rows whose two machines this browser is still paired with. */
+/** Only rows whose two machines this browser is still paired with; one not joined yet needs only N. */
 export const laterKept = (list: Later[], paired: string[]) =>
-  list.filter((l) => paired.includes(l.n) && paired.includes(l.m));
+  list.filter((l) => paired.includes(l.n) && (l.join || paired.includes(l.m)));
 
 // One step after another, never two at once: a machine takes one pairing at a time.
 const inTurn = <T>(items: T[], step: (item: T, at: number) => Promise<void>) =>
@@ -238,6 +247,9 @@ export async function linkLater(
     io.later(() => kept);
   }
   await inTurn(kept, async (one) => {
+    if (!paired.includes(one.m)) {
+      return;
+    }
     const [n, m] = await Promise.all([io.reach(one.n), io.reach(one.m)]);
     if (!(n && m)) {
       return;

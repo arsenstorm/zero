@@ -341,3 +341,27 @@ test("Add in order: others removed, attached, the machines joined, then linked t
   });
   expect(done).toEqual(["remove", "attach", "join", "link a"]);
 });
+
+test("a machine not joined at Add stays on the later list until this browser is in it, then links", async () => {
+  const { n, m } = linkedPair("ABC-234", "ABC-234");
+  const one: Later = { n: "n", nName: "M1", m: "m", mName: "Mini", join: true };
+  // Not in it yet: kept while N is paired here, dropped once N isn't.
+  expect(laterKept([one], ["n"])).toEqual([one]);
+  expect(laterKept([one], ["m"])).toEqual([]);
+  let list = [one];
+  const io = {
+    reach: (mac: string) =>
+      Promise.resolve(
+        ({ n: n.caller, m: m.caller } as Record<string, Caller>)[mac] ?? null
+      ),
+    later: (change: (l: Later[]) => Later[]) => {
+      list = change(list);
+    },
+    wait: noWait,
+  };
+  await linkLater(list, ["n"], io);
+  expect(list).toEqual([one]);
+  // Joined since (from the account page): linked on the next load, and gone from the list.
+  await linkLater(list, ["n", "m"], io);
+  expect(list).toEqual([]);
+});

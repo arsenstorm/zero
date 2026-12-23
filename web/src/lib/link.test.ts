@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   canonical,
   codeProblem,
+  forgetHere,
   LIMITED,
   madeWords,
   next,
@@ -216,4 +217,28 @@ test("refused with the link's words, or past the time", async () => {
   await expect(untilPaired(linkStore(), "abcd", 5)).rejects.toThrow(
     "didn't answer"
   );
+});
+
+test("a machine not added keeps nothing of this browser: its own row removed there", async () => {
+  const asked: unknown[] = [];
+  const n = {
+    call: (op: string, fields?: Record<string, unknown>) => {
+      asked.push([op, fields]);
+      return Promise.resolve(
+        op === "devices"
+          ? [
+              { key: "other", you: false },
+              { key: "mine", you: true },
+            ]
+          : null
+      );
+    },
+  };
+  await forgetHere(n);
+  expect(asked).toEqual([
+    ["devices", undefined],
+    ["removeDevice", { key: "mine" }],
+  ]);
+  // A machine that doesn't answer: nothing thrown, the rest of the undo goes on.
+  await forgetHere({ call: () => Promise.reject(new Error("gone")) });
 });

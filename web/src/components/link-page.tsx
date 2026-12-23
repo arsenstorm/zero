@@ -12,6 +12,7 @@ import {
   canonical,
   codeProblem,
   type Event,
+  forgetHere,
   madeWords,
   next,
   once,
@@ -55,10 +56,15 @@ async function dial(m: Redeemed, code: string, before?: Pairing) {
   return untilPaired(zero, shortOf(m.noise), PAIR_WAIT);
 }
 
-// Cancel, or a machine that can't be added: its pairing goes and the one in use before comes back.
-async function undial(before?: Pairing) {
+// Cancel, or a machine that can't be added: this browser taken off it (if the link reached it), its pairing gone
+// here, and the one in use before back. A machine not added keeps nothing of this browser.
+async function undial(machine: Redeemed, before?: Pairing) {
   if (checks()) {
     return;
+  }
+  const { status, on } = zero.state;
+  if (status === "ready" && on === shortOf(machine.noise)) {
+    await forgetHere(zero);
   }
   await pairing.remove();
   if (before && !before.code) {
@@ -235,7 +241,7 @@ function MachineStep({
         return;
       }
       if (undo) {
-        await undial(before.current).catch(() => undefined);
+        await undial(machine, before.current).catch(() => undefined);
       }
       dispatch({ type: "pairRefused", said });
     };
@@ -272,10 +278,10 @@ function MachineStep({
         return dispatch({ type: "done" });
       }
       gone.current.abort();
-      await undial(before.current).catch(() => undefined);
+      await undial(machine, before.current).catch(() => undefined);
       dispatch({ type: "cancel" });
     },
-    [dispatch]
+    [dispatch, machine]
   );
   const cancel = useCallback(() => close(false), [close]);
   if (!at) {

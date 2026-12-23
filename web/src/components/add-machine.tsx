@@ -347,8 +347,9 @@ export function AddScreen({
   const made = useRef<{ first: boolean; network: string; key: string } | null>(
     null
   );
-  // Joined already: a Try again doesn't join again.
+  // Joined already: a Try again doesn't join again. The machines it didn't reach, shown as rows after the links.
   const joined = useRef(false);
+  const unjoined = useRef<Row[]>([]);
   // Signed in again ("Confirm it's you"): the session read at the start is old, this one isn't.
   const confirmed = useRef(false);
   const go = useCallback(async () => {
@@ -383,7 +384,7 @@ export function AddScreen({
         },
         join: async () => {
           if (at.join.length && !joined.current) {
-            await joinAll(at.join, typed, n.mac);
+            unjoined.current = await joinAll(at.join, typed, n);
             joined.current = true;
           }
         },
@@ -401,7 +402,7 @@ export function AddScreen({
             n,
             ms,
             { n: onPage, reach, later: changeLater },
-            setRows
+            (shown) => setRows([...shown, ...unjoined.current])
           );
         },
       });
@@ -657,9 +658,14 @@ function DoneButton({
 }
 
 // The account's machines this browser isn't in, joined with the typed Secret Key, one after another; N stays the
-// machine in use. A key a machine refuses stops Add with why. ponytail: a machine not reached is left unjoined (and
-// unlinked), said nowhere; join it from the account page.
-async function joinAll(ms: Machine[], typed: string, n: string) {
+// machine in use. A key a machine refuses stops Add with why. One not reached: its row says so, and it goes on the
+// later list, linked once this browser is in it (the Secret Key is never kept here to join it by itself).
+async function joinAll(
+  ms: Machine[],
+  typed: string,
+  n: { mac: string; name: string }
+) {
+  const missed: Row[] = [];
   const one = async (m: Machine) => {
     try {
       await joinByKey(m, typed);
@@ -667,10 +673,22 @@ async function joinAll(ms: Machine[], typed: string, n: string) {
       if (e instanceof Error && e.message === KEY_REFUSED) {
         throw e;
       }
+      const name = m.name ?? m.mac.slice(0, 8);
+      missed.push({ mac: m.mac, name, state: "unjoined" });
+      changeLater((list) =>
+        laterAdded(list, {
+          n: n.mac,
+          nName: n.name,
+          m: m.mac,
+          mName: name,
+          join: true,
+        })
+      );
     }
   };
   await inTurn(ms, one);
-  await pairing.use(n).catch(() => undefined);
+  await pairing.use(n.mac).catch(() => undefined);
+  return missed;
 }
 
 const rowWords = (row: Row) => {
@@ -682,6 +700,9 @@ const rowWords = (row: Row) => {
   }
   if (row.state === "offline") {
     return `${row.name} isn't connected. It links when it's back.`;
+  }
+  if (row.state === "unjoined") {
+    return `${row.name} isn't connected. Join it from your account when it's back.`;
   }
   if (row.state === "later") {
     return `${row.name} links when you next open Zero.`;

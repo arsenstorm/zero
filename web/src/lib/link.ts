@@ -190,6 +190,25 @@ export function next(
   }
 }
 
+/** This browser taken off a machine it was paired with by the code, so a machine not added keeps nothing of it.
+ *  Never fails: the pairing here is dropped after it either way. */
+export async function forgetHere(n: {
+  call: (op: string, fields?: Record<string, unknown>) => Promise<unknown>;
+}) {
+  try {
+    const rows = ((await n.call("devices")) ?? []) as {
+      key: string;
+      you: boolean;
+    }[];
+    const me = rows.find((r) => r.you);
+    if (me) {
+      await n.call("removeDevice", { key: me.key });
+    }
+  } catch {
+    // Not reached: its pairing waits there until the code's 5 minutes end, then zerod drops it.
+  }
+}
+
 /** The reload, once a page's life: a second ask (a double click on Done) does nothing. */
 export function once(go: (to: string) => void) {
   let gone = false;
