@@ -1,6 +1,6 @@
 // A newer build of the page is live: the build writes /version.json naming its entry script (vite.config.ts), and the
 // page compares that with the entry script it loaded. Asked when the page comes back in front and every few minutes,
-// never more; the page never reloads by itself (UpdatePill offers it).
+// never more; the page never reloads by itself (the sidebar's Update card offers it).
 import { useSyncExternalStore } from "react";
 
 const QUERY_OR_HASH = /[?#]/u;

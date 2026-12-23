@@ -38,7 +38,6 @@ import {
 } from "../components/ui/sidebar";
 import { skeletonsIn } from "../components/ui/skeleton";
 import { TooltipProvider } from "../components/ui/tooltip";
-import { UpdatePill } from "../components/update-pill";
 import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
 import { closeDrawer, useDrawer } from "../lib/drawer";
 import { focusFell } from "../lib/keyboard";
@@ -430,13 +429,6 @@ function App() {
             </main>
           </div>
         </SidebarProvider>
-        {/* Above the list's pills (52 px, 16 from the foot). On a wider screen home draws its own (NewTask); any other
-          page a task was saved from (its row's menu) has it at its foot. */}
-        {/* A phone's list: between its foot's two pills (New task ends 148 px in, the other starts 113 from the right).
-          ponytail: under 350 px wide it touches them; place it over the pills if such a phone matters. */}
-        {home && (
-          <UpdatePill className="fixed bottom-[calc(28px+env(safe-area-inset-bottom))] left-[calc(50%+18px)] -translate-x-1/2 md:hidden" />
-        )}
         <SavedForLater
           className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
         />

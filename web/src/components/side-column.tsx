@@ -12,11 +12,14 @@ export function SideColumn({
   label,
   className,
   children,
+  foot,
 }: {
   label: string;
   // Replaces the column's own classes (the tasks' sidebar also shows on a phone).
   className?: string;
   children: ReactNode;
+  // Under the Update card: the phone drawer's account row.
+  foot?: ReactNode;
 }) {
   return (
     <Sidebar
@@ -26,6 +29,7 @@ export function SideColumn({
     >
       {children}
       <UpdateCard />
+      {foot}
     </Sidebar>
   );
 }

@@ -385,6 +385,8 @@ export function Sidebar() {
   return (
     <SideColumn
       className={`bg-sidebar border-stroke w-full shrink-0 overflow-hidden border-r motion-reduce:transition-none max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[260px] max-md:pt-[env(safe-area-inset-top)] max-md:transition-[translate,visibility] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] ${drawer ? "" : "max-md:invisible max-md:-translate-x-full"}`}
+      // A phone's drawer: the account and Settings at its foot (a wider screen has them in the rail).
+      foot={<AccountRow machines={others.length + 1} />}
       label="Tasks"
     >
       <SidebarHeader>
@@ -526,8 +528,6 @@ export function Sidebar() {
           workspaces={below}
         />
       </div>
-      {/* A phone's drawer: the account and Settings at its foot (a wider screen has them in the rail). */}
-      <AccountRow machines={others.length + 1} />
       {spaceMenu.dialogs}
       <Failed onClose={clearFailed} said={failed} />
       {peek && peeked ? (

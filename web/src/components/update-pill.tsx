@@ -4,8 +4,7 @@ import { Icon } from "./ui/icon";
 
 // "Update": a newer build of the page is live (lib/version.ts). A click loads it; the page never reloads by itself.
 // Never over a page's composer: the way down, "Rewound · Undo" and a docked card are there. A callout at the foot of
-// the left sidebar on a wide screen (the user, 2026-12-04: not in the outer rail); on a phone a pill at the list's
-// foot, placed by the caller.
+// the left sidebar (the user, 2026-12-04: not in the outer rail), the phone's drawer too.
 // The update under way: the new build's files are read, then the page reloads (lib/version update).
 function useUpdating() {
   const [busy, setBusy] = useState(false);
@@ -57,24 +56,5 @@ export function UpdateCard() {
         {busy ? "Updating…" : "Update"}
       </button>
     </section>
-  );
-}
-
-export function UpdatePill({ className = "" }: { className?: string }) {
-  const { busy, go } = useUpdating();
-  if (!useUpdate()) {
-    return null;
-  }
-  return (
-    <button
-      className={`border-line bg-composer text-green shadow-card z-30 flex h-7 items-center gap-1 rounded-full border pr-3 pl-2 text-[13px] font-medium transition-colors duration-150 after:absolute after:-inset-x-3 after:-inset-y-2 ${className}`}
-      disabled={busy}
-      onClick={go}
-      title={title}
-      type="button"
-    >
-      <Icon className="size-3.5 rotate-180" name="arrow-up" />
-      {busy ? "Updating…" : "Update"}
-    </button>
   );
 }
