@@ -886,7 +886,7 @@ function Fold({
   return (
     <button
       aria-expanded={open}
-      className="text-faint hover:text-ink flex min-h-8 items-center gap-2 self-start transition-colors duration-150 pointer-coarse:min-h-11"
+      className="text-faint hover:text-ink -mx-2 flex min-h-8 items-center gap-2 self-start rounded-lg px-2 transition-colors duration-150 pointer-coarse:min-h-11"
       onClick={toggle}
       type="button"
     >
