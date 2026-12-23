@@ -1,0 +1,308 @@
+//! A memory budget for Zero's tasks on one machine, and the machine its heavy work goes to instead (the user,
+//! 2026-12-23: a linked M1 held 31.9 GB in its tasks' browsers, workerd and node). Both are the user's, set for any
+//! machine from any linked one, and kept in the shared state (shared.rs) as `machine/<short id>/limits`.
+//!
+//! What's measured is what uses.rs counts (each task's CLI, its MCP servers and its commands, with all they started)
+//! and the task's `zero server` processes. Over the budget, the tasks using the most are told, once per crossing, with
+//! their largest process trees. Over it while memory is short too (memory.rs, the Memory is short card's test), the
+//! largest command or server a task started is stopped, its task told first: never a CLI, an MCP server or zerod. One
+//! stop at a time: the next only from a fresh sample still over and short.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::server::Zerod;
+
+const GB: u64 = 1 << 30;
+const EVERY: Duration = Duration::from_secs(5);
+/// A crossing ends only below this share of the budget (tenths), so a total on the line isn't told every few samples.
+// ponytail: a fixed 90%; a margin by size if small budgets flap.
+const REARM: u64 = 9;
+/// The largest trees named to a task.
+const NAMED: usize = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Cli,
+    Mcp,
+    Command,
+    Server,
+}
+
+/// A process and all it started, as one: a task's CLI alone, or one of its children with theirs, or a server of its.
+#[derive(Clone, Debug)]
+pub struct Tree {
+    pub task: String,
+    pub kind: Kind,
+    pub name: String,
+    pub memory: u64,
+    /// How the measure finds it again to stop it.
+    pub id: String,
+}
+
+impl Tree {
+    fn stoppable(&self) -> bool {
+        matches!(self.kind, Kind::Command | Kind::Server)
+    }
+}
+
+#[derive(Debug)]
+pub struct Told {
+    pub task: String,
+    pub words: String,
+}
+
+#[derive(Debug)]
+pub struct Stopping {
+    pub task: String,
+    pub tree: Tree,
+    /// For its agent, before the stop.
+    pub words: String,
+    /// For the user, in the task's conversation and on the Memory is short card.
+    pub notice: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Acts {
+    pub tell: Vec<Told>,
+    pub stop: Option<Stopping>,
+}
+
+/// Whether the tasks were told of this crossing.
+#[derive(Default)]
+pub struct Budget {
+    told: bool,
+}
+
+impl Budget {
+    /// What one sample calls for: `limit` the budget, `heavy_on` the machine heavy work goes to by name, `short`
+    /// whether memory is short now (read only once over the budget).
+    pub fn judge(&mut self, limit: u64, trees: &[Tree], heavy_on: Option<&str>, short: impl FnOnce() -> bool) -> Acts {
+        let total: u64 = trees.iter().map(|t| t.memory).sum();
+        if total.saturating_mul(10) < limit.saturating_mul(REARM) {
+            self.told = false;
+        }
+        if total <= limit {
+            return Acts::default();
+        }
+        let of = format!("{} of {}", size(total), size(limit));
+        let mut acts = Acts::default();
+        if !self.told {
+            self.told = true;
+            let mut tasks: BTreeMap<&str, u64> = BTreeMap::new();
+            trees.iter().for_each(|t| *tasks.entry(&t.task).or_default() += t.memory);
+            let mut tasks: Vec<(&str, u64)> = tasks.into_iter().collect();
+            tasks.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+            let (excess, mut covered) = (total - limit, 0);
+            for (task, own) in tasks {
+                if covered >= excess {
+                    break;
+                }
+                covered += own;
+                acts.tell.push(Told { task: task.into(), words: tell(task, own, &of, trees, heavy_on) });
+            }
+        }
+        if short()
+            && let Some(tree) = trees.iter().filter(|t| t.stoppable()).max_by_key(|t| t.memory)
+        {
+            let what = format!("`{}` ({})", tree.name, size(tree.memory));
+            let why = format!("memory is short on this machine, and Zero's tasks use {of}, the most the user lets them use here");
+            let after = match heavy_on {
+                Some(machine) => format!("Run it on {machine} instead: {}.", spawn_on(machine)),
+                None => "Don't start it again here until memory frees up.".into(),
+            };
+            acts.stop = Some(Stopping {
+                task: tree.task.clone(),
+                tree: tree.clone(),
+                words: format!("Zero stopped {what}: {why}. {after}"),
+                notice: format!("Zero stopped {what} for this task: {why}."),
+            });
+        }
+        acts
+    }
+}
+
+fn tell(task: &str, own: u64, of: &str, trees: &[Tree], heavy_on: Option<&str>) -> String {
+    let mut largest: Vec<&Tree> = trees.iter().filter(|t| t.task == task && t.stoppable()).collect();
+    largest.sort_by_key(|t| std::cmp::Reverse(t.memory));
+    let named: Vec<String> = largest.iter().take(NAMED).map(|t| format!("`{}` {}", t.name, size(t.memory))).collect();
+    let named = if named.is_empty() { String::new() } else { format!("; the largest: {}", named.join(", ")) };
+    let advice = match heavy_on {
+        Some(machine) => format!(
+            "Stop what you no longer need, and run browsers, test suites, builds and dev servers on {machine} instead: {}.",
+            spawn_on(machine)
+        ),
+        None => "Stop what you no longer need, and run heavy work one piece at a time.".into(),
+    };
+    format!("Zero's tasks on this machine use {of}, the most the user lets them use here. Yours use {}{named}. {advice}", size(own))
+}
+
+fn spawn_on(machine: &str) -> String {
+    format!("`zero spawn --on \"{machine}\"` starts a worker there")
+}
+
+/// "9.5 GB", "512 MB".
+fn size(bytes: u64) -> String {
+    if bytes >= GB { format!("{:.1} GB", bytes as f64 / GB as f64) } else { format!("{} MB", bytes >> 20) }
+}
+
+// The settings.
+
+/// A machine's limits, as the shared state keeps them: its device key, then what the user set.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Limits {
+    pub device: String,
+    pub memory_budget: Option<u64>,
+    /// The device key of the machine its heavy work goes to.
+    pub heavy_work_on: Option<String>,
+}
+
+fn key(device: &str) -> String {
+    format!("machine/{}/limits", crate::federation::short(device))
+}
+
+fn own_device(zerod: &Zerod) -> Option<String> {
+    zerod.integrations.tunnel.key().map(|key| crate::images::base64(&key.public()))
+}
+
+/// This machine's limits: none set, or no tunnel key yet, none.
+pub fn limits(zerod: &Zerod) -> Limits {
+    let Some(device) = own_device(zerod) else { return Limits::default() };
+    zerod.daemon.shared.get(&key(&device)).and_then(|v| serde_json::from_value(v).ok()).unwrap_or(Limits { device, ..Default::default() })
+}
+
+pub fn op(zerod: &Zerod, op: &str, args: &Value) -> Result<Value, String> {
+    match op {
+        "machineLimits" => {
+            let all = zerod.daemon.shared.under("machine/").into_iter().filter(|(k, _, _)| k.ends_with("/limits"));
+            Ok(json!(all.map(|(_, value, _)| value).collect::<Vec<_>>()))
+        }
+        "setMachineLimits" => set(zerod, args),
+        other => Err(format!("Unknown op {other}")),
+    }
+}
+
+/// The user's change to one machine's limits (this one unless `machine` names a linked Mac by its key): each field
+/// given is set, null clears it, one left out stays.
+fn set(zerod: &Zerod, args: &Value) -> Result<Value, String> {
+    let own = own_device(zerod).ok_or("This machine has no tunnel key yet")?;
+    let device = match args["machine"].as_str().filter(|m| !m.is_empty() && **m != own) {
+        Some(other) => crate::moving::machine(zerod, other)?.key,
+        None => own,
+    };
+    let mut limits: Limits = zerod.daemon.shared.get(&key(&device)).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    limits.device = device.clone();
+    if let Some(budget) = args.get("memoryBudget") {
+        limits.memory_budget = match budget {
+            Value::Null => None,
+            budget => Some(budget.as_u64().filter(|b| *b >= GB).ok_or("A memory budget is at least 1 GB, in bytes")?),
+        };
+    }
+    if let Some(on) = args.get("heavyWorkOn") {
+        limits.heavy_work_on = match on.as_str().filter(|on| !on.is_empty()) {
+            None => None,
+            Some(on) if crate::federation::short(on) == crate::federation::short(&device) => {
+                return Err("Heavy work goes to another machine than its own".into());
+            }
+            Some(on) if Some(on) == own_device(zerod).as_deref() => Some(on.into()),
+            Some(on) => Some(crate::moving::machine(zerod, on)?.key),
+        };
+    }
+    zerod.daemon.shared.write(&key(&device), Some(json!(limits)))?;
+    Ok(json!(limits))
+}
+
+// Watching.
+
+/// The last stop, for the Memory is short card: when (ms) and what.
+static STOPPED: Mutex<Option<(i64, String)>> = Mutex::new(None);
+
+/// The Memory is short card's `memory` (memory.rs), with what Zero stopped for the budget lately (`stopped`).
+pub fn shortage() -> Value {
+    let Some(shortage) = crate::memory::shortage() else { return Value::Null };
+    let mut said = json!(shortage);
+    said["stopped"] = last_stop().unwrap_or(Value::Null);
+    said
+}
+
+/// What Zero stopped in the last ten minutes.
+fn last_stop() -> Option<Value> {
+    let stopped = STOPPED.lock().unwrap();
+    let (at, text) = stopped.as_ref().filter(|(at, _)| crate::now_ms() - at < 10 * 60 * 1000)?;
+    Some(json!({"at": at, "text": text}))
+}
+
+/// Every few seconds: tasks told where their heavy work goes (adapter.rs), and, with a budget set, the budget kept.
+pub async fn follow(zerod: Zerod) {
+    let mut budget = Budget::default();
+    let mut tick = tokio::time::interval(EVERY);
+    loop {
+        tick.tick().await;
+        let limits = limits(&zerod);
+        let heavy_on = limits.heavy_work_on.as_deref().and_then(|on| crate::moving::machine(&zerod, on).ok()).map(|d| d.name);
+        crate::adapter::set_heavy_work_on(heavy_on.clone());
+        let Some(limit) = limits.memory_budget else { continue };
+        let (trees, stops) = measure(&zerod);
+        let acts = budget.judge(limit, &trees, heavy_on.as_deref(), || crate::memory::shortage().is_some());
+        // A parked task is never woken for it (a CLI started is more memory): a server of its is stopped untold.
+        let running = |task: &str| zerod.daemon.session(task).ok().and_then(|s| s.pid()).is_some();
+        for told in acts.tell.iter().filter(|t| running(&t.task)) {
+            zerod.daemon.tell_now(&told.task, &told.words);
+        }
+        let Some(stopping) = acts.stop else { continue };
+        if running(&stopping.task) {
+            zerod.daemon.tell_now(&stopping.task, &stopping.words);
+        }
+        zerod.daemon.notice(&stopping.task, &stopping.notice);
+        *STOPPED.lock().unwrap() = Some((crate::now_ms(), stopping.notice.clone()));
+        // Done before the next sample: one stop at a time.
+        let stopped = match stops.get(&stopping.tree.id) {
+            Some(How::Process(thing)) => crate::left::stop(thing).await,
+            Some(How::Server(name)) => zerod.daemon.stop_server(&stopping.task, name, false).await,
+            None => Ok(()),
+        };
+        if let Err(why) = stopped {
+            eprintln!("zerod: couldn't stop {} for the memory budget: {why}", stopping.tree.name);
+        }
+    }
+}
+
+enum How {
+    Process(crate::left::Thing),
+    Server(String),
+}
+
+/// Each running task's trees now, and how to stop those it may.
+fn measure(zerod: &Zerod) -> (Vec<Tree>, HashMap<String, How>) {
+    let (mut trees, mut stops) = (vec![], HashMap::new());
+    let finder = crate::left::Finder::default();
+    let mut cpu = HashMap::new();
+    for session in zerod.daemon.sessions() {
+        let (task, Some(pid)) = (session.id(), session.pid()) else { continue };
+        let Some(cli) = crate::uses::info(pid) else { continue };
+        let own = crate::uses::rusage(pid).map_or(0, |(_, memory)| memory);
+        trees.push(Tree { task: task.clone(), kind: Kind::Cli, name: cli.name().into(), memory: own, id: format!("cli-{pid}") });
+        for child in crate::uses::children(pid) {
+            let Some(thing) = finder.thing(child, cli.pgid, None, &mut cpu) else { continue };
+            let kind = match crate::uses::kind_of(child, cli.start_sec) {
+                crate::uses::Kind::Command => Kind::Command,
+                _ => Kind::Mcp,
+            };
+            trees.push(Tree { task: task.clone(), kind, name: thing.name.clone(), memory: thing.memory, id: thing.id.clone() });
+            stops.insert(thing.id.clone(), How::Process(thing));
+        }
+    }
+    for server in zerod.daemon.servers(None).into_iter().filter(|s| s.pid != 0 && zerod.daemon.servers.alive(s)) {
+        let Some(thing) = finder.thing(server.pid as i32, 0, None, &mut cpu) else { continue };
+        let id = format!("server-{}", server.id);
+        let name = format!("{} (server {})", thing.name, server.name);
+        trees.push(Tree { task: server.task.clone(), kind: Kind::Server, name, memory: thing.memory, id: id.clone() });
+        stops.insert(id, How::Server(server.name));
+    }
+    (trees, stops)
+}

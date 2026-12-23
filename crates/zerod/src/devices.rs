@@ -705,6 +705,9 @@ pub const LEVELS: &[(&str, Level)] = &[
     // connections, sign-ins (added, replaced, removed, the default chosen: never read), Chrome's setup, restarting zerod,
     // and running a command or reading a file of the device's choosing on the Mac (as MCP servers can).
     ("configure", Owner),
+    // A machine's memory budget and where its heavy work goes (budget.rs): the user's, as settings are.
+    ("setMachineLimits", Owner),
+    ("machineLimits", Watch),
     ("setPermissions", Owner),
     // A task to another machine, with its folders and its MCP servers' values (moving.rs).
     ("move", Owner),

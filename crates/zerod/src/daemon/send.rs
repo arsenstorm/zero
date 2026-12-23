@@ -710,7 +710,15 @@ impl Daemon {
                 crate::stuck::key(&command)
             )
         });
-        let words = crate::model::from_line("zero", &note);
+        self.tell_now(id, &note);
+        Ok(())
+    }
+
+    /// Zero's word for a session now: mid-turn at once, as the user's steering goes (Codex steers, Claude reads it
+    /// after its running call), else between turns.
+    pub fn tell_now(&self, id: &str, note: &str) {
+        let Ok(session) = self.session(id) else { return };
+        let words = crate::model::from_line("zero", note);
         let summary = session.summary();
         if summary.status == Status::Working && summary.provider != Provider::Opencode {
             tokio::spawn(async move {
@@ -722,7 +730,6 @@ impl Daemon {
         } else {
             self.tell(id, words)
         }
-        Ok(())
     }
 
     /// Zero's word for a session, between its turns (a parked one resumed for it), shown as Zero's, not the user's.

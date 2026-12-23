@@ -192,6 +192,7 @@ async fn main() {
     tokio::spawn(zerod::server::archive_completed(zerod.clone()));
     tokio::spawn(zerod::uses::follow(daemon.clone()));
     tokio::spawn(zerod::left::follow(daemon.clone()));
+    tokio::spawn(zerod::budget::follow(zerod.clone()));
     // The tunnel's direct path, for the user's own zerod only, the standalone's too (a test's or Zero Dev's would take
     // its port). Devices on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
     // The standalone's tunnel runs only with `--relay` (serve_remote): its direct path with it, as the same switch.

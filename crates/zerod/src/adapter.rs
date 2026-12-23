@@ -211,7 +211,10 @@ thinking, tool use, or messages to other agents and workers; code, commands, ide
 /// this task's workspace or all. Made as the CLI starts, so a change of permissions (which restarts it) is told too.
 pub fn instructions(plain_answers: bool, permissions: Permissions) -> String {
     let sandboxed = permissions != Permissions::Full && crate::seatbelt::armed();
-    let told = format!("{INSTRUCTIONS} {}", permissions_note(permissions, sandboxed, cfg!(target_os = "linux")));
+    let mut told = format!("{INSTRUCTIONS} {}", permissions_note(permissions, sandboxed, cfg!(target_os = "linux")));
+    if let Some(machine) = HEAVY_WORK_ON.read().unwrap().as_deref() {
+        told = format!("{told} {}", heavy_work_note(machine));
+    }
     if plain_answers { format!("{told} {ANSWERS}") } else { told }
 }
 
@@ -246,6 +249,24 @@ pub fn permissions_note(permissions: Permissions, sandboxed: bool, linux: bool) 
              lead, or to the user with `zero run`."
         ),
     }
+}
+
+/// The machine this one's heavy work goes to, by name (budget.rs, the user's per machine): told to each agent as its
+/// CLI starts, so a running task learns it at its next start.
+static HEAVY_WORK_ON: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+pub fn set_heavy_work_on(machine: Option<String>) {
+    *HEAVY_WORK_ON.write().unwrap() = machine
+}
+
+/// What an agent is told when this machine's heavy work goes to `machine`. `zero run --on` makes a card per command,
+/// so a worker there is the way for anything run more than once.
+pub fn heavy_work_note(machine: &str) -> String {
+    format!(
+        "The user keeps this machine's memory for other work, so its heavy work goes to {machine}: run browsers (Playwright, \
+         headless Chrome), test suites, builds and dev servers there, never here. `zero spawn --on \"{machine}\" \"task\"` \
+         starts a worker there that runs them, `zero server` included, and reports back; `zero run --on \"{machine}\"` \
+         asks the user to run one command there."
+    )
 }
 
 /// The start of a compaction row's id, whichever CLI compacted: once it's done, Zero gives the agent its record (recap.rs).

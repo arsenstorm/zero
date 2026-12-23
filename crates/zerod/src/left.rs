@@ -167,7 +167,7 @@ impl Finder {
     }
 
     /// `pid` and what it started, as one thing: `cli_group`, its CLI's process group, which it isn't to stop.
-    fn thing(&self, pid: i32, cli_group: u32, interval: Option<f32>, cpu: &mut HashMap<i32, u64>) -> Option<Thing> {
+    pub(crate) fn thing(&self, pid: i32, cli_group: u32, interval: Option<f32>, cpu: &mut HashMap<i32, u64>) -> Option<Thing> {
         let info = uses::info(pid)?;
         let (mut memory, mut spent) = (0, 0);
         for (each, _) in tree(pid) {

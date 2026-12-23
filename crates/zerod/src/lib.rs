@@ -25,6 +25,7 @@ pub mod ask;
 pub mod board;
 pub mod bridge;
 pub mod browser;
+pub mod budget;
 pub mod build_cache;
 #[cfg(unix)]
 pub mod bwrap;

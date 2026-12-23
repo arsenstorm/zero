@@ -35,6 +35,8 @@ mod browser;
 #[cfg(unix)]
 mod browser_grants;
 #[cfg(unix)]
+mod budget;
+#[cfg(unix)]
 mod build_cache;
 #[cfg(unix)]
 mod bwrap;

@@ -453,6 +453,8 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "machineTake",
     "machineConfirm",
     "machineRemove",
+    // A machine's memory budget and where its heavy work goes (budget.rs).
+    "setMachineLimits",
     "pairWith",
     "pairConfirm",
     "push",
@@ -1034,7 +1036,9 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         // The relay link's state, keys left out: the user's own to read from a terminal (`tunnel` is the app's).
         "relayStatus" => Ok(zerod.integrations.tunnel.link_status()),
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
-        "memory" => Ok(json!(crate::memory::shortage())),
+        // With what Zero stopped for the memory budget lately (budget.rs), for the card.
+        "memory" => Ok(crate::budget::shortage()),
+        "machineLimits" | "setMachineLimits" => crate::budget::op(zerod, &request.op, request.args.as_ref().unwrap_or(&Value::Null)),
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
         "storageClear" => crate::storage::clear(&zerod.daemon, request.kind.as_ref().and_then(Value::as_str).unwrap_or("")).await,
         "worktrees" => Ok(crate::storage::worktrees(&zerod.daemon)),
