@@ -1193,6 +1193,35 @@ test("signins notices in a burst read the accounts once, a second later", async 
   (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
 });
 
+// Out of sight, a tab reads nothing on `signins` notices; back in sight, it reads the accounts once, at once.
+test("a hidden tab skips signins notices and reads once on coming back in sight", async () => {
+  const z = zero as unknown as {
+    read: (op: string, fresh?: boolean) => Promise<unknown>;
+    event: (m: Record<string, unknown>) => void;
+    signInsShown: () => void;
+  };
+  const reads: string[] = [];
+  z.read = (op) => {
+    reads.push(op);
+    return Promise.resolve({ signins: [] });
+  };
+  zero.call = () => Promise.resolve({ signins: [] });
+  await zero.signIns();
+  const page = globalThis as { document?: unknown };
+  page.document = { visibilityState: "hidden" };
+  for (let i = 0; i < 5; i += 1) {
+    z.event({ event: "signins" });
+  }
+  await sleep(1100);
+  expect(reads).toEqual([]);
+  page.document = undefined;
+  z.signInsShown();
+  z.signInsShown();
+  expect(reads).toEqual(["signIns"]);
+  z.read = Object.getPrototypeOf(z).read;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+});
+
 test("pictures kept to their cap: the least recently seen go first, the newest always stays", async () => {
   const { seeAgain } = await import("./zero");
   const seen = new Map<string, string>();

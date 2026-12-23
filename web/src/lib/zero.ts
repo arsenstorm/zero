@@ -1704,6 +1704,7 @@ class Zero {
           hidden = Date.now();
           this.keepWhatShows();
         } else {
+          this.signInsShown();
           this.woke(hidden > 0 && Date.now() - hidden > WAIT.away);
         }
       });
@@ -2274,12 +2275,27 @@ class Zero {
 
   // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
   private signInsSoon?: ReturnType<typeof setTimeout>;
+  // A tab out of sight reads them once it is back in sight (signInsShown), not on each notice.
+  private signInsMissed?: boolean;
   private signInsAgain() {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      this.signInsMissed = !!this.truth.accounts;
+      return;
+    }
     if (this.truth.accounts && !this.signInsSoon) {
       this.signInsSoon = setTimeout(() => {
         this.signInsSoon = undefined;
         this.signIns(true).catch(() => undefined);
       }, 1000);
+    }
+  }
+  private signInsShown() {
+    if (this.signInsMissed) {
+      this.signInsMissed = false;
+      this.signIns(true).catch(() => undefined);
     }
   }
   private readonly reads = new Map<string, Promise<unknown>>();
