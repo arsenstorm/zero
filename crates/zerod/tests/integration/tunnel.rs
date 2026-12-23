@@ -377,17 +377,31 @@ impl Phone {
     }
 
     /// A request's answer: its result or its error; "closed" when the Mac closed instead.
-    pub(crate) async fn call(&mut self, mut request: Value) -> Result<Value, String> {
+    pub(crate) async fn call(&mut self, request: Value) -> Result<Value, String> {
+        let id = self.ask(request);
+        self.answer(id).await
+    }
+
+    /// A request sent without waiting for its answer, as a page sends several parts at once: its id, for `answer`.
+    pub(crate) fn ask(&mut self, mut request: Value) -> u64 {
         self.next += 1;
         request["id"] = json!(self.next);
         self.say(&request);
-        let mut kept = vec![];
+        self.next
+    }
+
+    /// The answer to `ask`'s `id`, in whatever order answers come: the other lines kept for `line` and `answer`.
+    pub(crate) async fn answer(&mut self, id: u64) -> Result<Value, String> {
+        let result =
+            |line: Value| if line["ok"] == true { Ok(line["result"].clone()) } else { Err(line["error"].as_str().unwrap_or("").into()) };
+        if let Some(at) = self.kept.iter().position(|line| line["id"] == id) {
+            return result(self.kept.remove(at).unwrap());
+        }
         while let Some(line) = self.next_line().await {
-            if line["id"] == self.next {
-                self.kept.extend(kept);
-                return if line["ok"] == true { Ok(line["result"].clone()) } else { Err(line["error"].as_str().unwrap_or("").into()) };
+            if line["id"] == id {
+                return result(line);
             }
-            kept.push(line);
+            self.kept.push_back(line);
         }
         Err("closed".into())
     }

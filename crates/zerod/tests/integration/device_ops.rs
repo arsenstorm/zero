@@ -72,6 +72,26 @@ async fn a_video_goes_up_in_parts_and_comes_back_byte_for_byte() {
     assert!(bad.is_err(), "an upload's id is a UUID, never a path");
 }
 
+/// A phone's 60 MB recording as a page may send it: four parts in flight at once, their answers in any order, a part
+/// lost with its link sent again, then done. zerod keeps every part it hears, whatever the order.
+#[tokio::test]
+async fn a_large_video_goes_up_with_several_parts_in_flight() {
+    let (_zero, _socket, mut device, _relay) = mac_and_phone("device-ops-flight", "work").await;
+    let video = bytes(60_000_000);
+    let id = "9A14E45F-CEEA-467A-9575-1B0A8A6E5B4C";
+    let starts: Vec<usize> = (0..video.len()).step_by(PART).collect();
+    let part = |at: usize| json!({"op": "uploadPart", "upload": id, "at": at, "data": base64(&video[at..(at + PART).min(video.len())])});
+    for window in starts.chunks(4) {
+        let asked: Vec<u64> = window.iter().rev().map(|&at| device.ask(part(at))).collect();
+        for asked in asked {
+            device.answer(asked).await.unwrap();
+        }
+    }
+    device.call(part(starts[7])).await.expect("a part sent again is taken again");
+    let kept = device.call(json!({"op": "uploadDone", "upload": id, "name": "recording.mp4", "size": video.len()})).await.unwrap();
+    assert!(std::fs::read(kept.as_str().unwrap()).unwrap() == video, "the same bytes");
+}
+
 #[tokio::test]
 async fn only_images_and_videos_under_zero_and_the_tasks_folders_are_read() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-2", "watch").await;
