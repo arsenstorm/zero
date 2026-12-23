@@ -125,6 +125,8 @@ async fn a_tasks_link_on_a_machine_in_an_account_pairs_only_after_the_users_allo
     assert!(ask.body.contains("Firefox on Linux") && ask.body.contains(&task), "{}", ask.body);
     assert_eq!(ask.options, ["Allow", "Refuse"]);
     assert_eq!(browsers(&zerod), 1, "saved before the Allow");
+    // Answered a while after: the browser's first call, sent as it paired, is answered once it is allowed.
+    tokio::time::sleep(Duration::from_millis(500)).await;
     zerod.inbox.choose(&ask.id, 0);
     assert!(paired.await.unwrap(), "paired after the Allow");
     assert_eq!(browsers(&zerod), 2);
@@ -145,12 +147,23 @@ async fn a_tasks_link_on_a_machine_in_an_account_pairs_only_after_the_users_allo
     assert_eq!(browsers(&zerod), 3);
 }
 
-/// A browser at Work on both `a` and `b`, by each one's `zero login` link: its links to each, through the relay.
+/// A sign-in alone is something to take: a task's link waits for the user's Allow on a machine in no account too.
+#[tokio::test]
+async fn a_tasks_link_on_a_machine_with_a_sign_in_waits_for_the_users_allow() {
+    let (zerod, _, agents, _) = serving("login-signin").await;
+    zerod.integrations.set_relay("ws://127.0.0.1:9").unwrap();
+    assert_eq!(call(&agents, json!({"op": "login"})).await.unwrap()["allow"], json!(null));
+    let key = json!({"cli": "claude", "kind": "apiKey", "label": "Console key"});
+    zerod.daemon.signins.save(serde_json::from_value(key).unwrap()).unwrap();
+    assert_eq!(call(&agents, json!({"op": "login"})).await.unwrap()["allow"], json!(true));
+}
+
+/// A browser at Work on each of `machines`, by each one's `zero login` link: its links to each, through the relay.
 #[cfg(feature = "standalone")]
-async fn on_both(relay: &Arc<Relay>, a: &zerod::server::Zerod, b: &zerod::server::Zerod) -> (crate::tunnel::Phone, crate::tunnel::Phone) {
+async fn on_each(relay: &Arc<Relay>, machines: &[&zerod::server::Zerod]) -> Vec<crate::tunnel::Phone> {
     let browser = zerod::noise::Key::random();
     let mut links = vec![];
-    for zerod in [a, b] {
+    for zerod in machines {
         crate::standalone::isolated::on_relay(zerod, relay).await;
         let given = zerod::tunnel::login(zerod, None).unwrap();
         let invite = zerod::tunnel::Invite::parse(given["link"].as_str().unwrap()).unwrap();
@@ -159,8 +172,7 @@ async fn on_both(relay: &Arc<Relay>, a: &zerod::server::Zerod, b: &zerod::server
         link.call(json!({"op": "list"})).await.expect("a browser of this machine's");
         links.push(link);
     }
-    let b = links.pop().unwrap();
-    (links.pop().unwrap(), b)
+    links
 }
 
 /// The Mac link waiting on the user that `link`'s machine lists, once it does.
@@ -191,7 +203,7 @@ async fn one_browser_on_two_standalones_links_them_with_neither_page() {
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let (_, a) = crate::standalone::served_with("login-link-a", commands()).await;
     let (_, b) = crate::standalone::served_with("login-link-b", commands()).await;
-    let (mut on_a, mut on_b) = on_both(&relay, &a, &b).await;
+    let [mut on_a, mut on_b] = <[_; 2]>::try_from(on_each(&relay, &[&a, &b]).await).ok().unwrap();
 
     let made = on_a.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.expect("a Mac code on A");
     let entered = on_b.call(json!({"op": "pairWith", "args": {"link": made["link"]}})).await.expect("entered on B");
@@ -207,23 +219,29 @@ async fn one_browser_on_two_standalones_links_them_with_neither_page() {
     assert_eq!((level(&a), level(&b)), (Some(zerod::devices::Level::Work), Some(zerod::devices::Level::Work)));
 }
 
-/// Check codes that don't agree (the console says no on both; here, Pair on one side only): nothing links on either.
+/// Check codes that don't agree, with Pair on one side: nothing links. A third standalone C sits between A and B
+/// (C entered A's link, B entered C's), so the browser reads one code on A and another on B, and says Pair on A
+/// only, as a console that compared them wouldn't. zerod never compares the codes itself: the console does.
 #[cfg(feature = "standalone")]
 #[tokio::test]
-async fn pair_on_one_side_only_links_nothing() {
+async fn different_check_codes_with_pair_on_one_side_link_nothing() {
     let relay = Arc::new(crate::tunnel::relay().await);
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let (_, a) = crate::standalone::served_with("login-unlinked-a", commands()).await;
     let (_, b) = crate::standalone::served_with("login-unlinked-b", commands()).await;
-    let (mut on_a, mut on_b) = on_both(&relay, &a, &b).await;
+    let (_, c) = crate::standalone::served_with("login-unlinked-c", commands()).await;
+    let [mut on_a, mut on_b, mut on_c] = <[_; 3]>::try_from(on_each(&relay, &[&a, &b, &c]).await).ok().unwrap();
 
-    let made = on_a.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.unwrap();
-    let entered = on_b.call(json!({"op": "pairWith", "args": {"link": made["link"]}})).await.unwrap();
-    let pending = waiting(&mut on_a).await;
-    let yes_on_a =
-        tokio::spawn(async move { on_a.call(json!({"op": "pairConfirm", "args": {"pairing": pending["id"], "ok": true}})).await });
-    let _ = on_b.call(json!({"op": "pairConfirm", "args": {"pairing": entered["pairing"], "ok": false}})).await;
-    let _ = tokio::time::timeout(Duration::from_secs(10), yes_on_a).await.expect("A's Pair answered once B said no");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!((macs(&a), macs(&b)), (0, 0), "linked with a Pair on one side only");
+    let from_a = on_a.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.unwrap();
+    on_c.call(json!({"op": "pairWith", "args": {"link": from_a["link"]}})).await.expect("C entered A's link");
+    let from_c = on_c.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.unwrap();
+    let on_b_seen = on_b.call(json!({"op": "pairWith", "args": {"link": from_c["link"]}})).await.expect("B entered C's link");
+    let on_a_seen = waiting(&mut on_a).await;
+    assert_ne!(on_a_seen["check"], on_b_seen["check"], "the codes the browser reads on A and on B");
+    let yes_on_a = tokio::spawn(async move {
+        let _ = on_a.call(json!({"op": "pairConfirm", "args": {"pairing": on_a_seen["id"], "ok": true}})).await;
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!((macs(&a), macs(&b), macs(&c)), (0, 0, 0), "linked with a Pair on one side only");
+    yes_on_a.abort();
 }
