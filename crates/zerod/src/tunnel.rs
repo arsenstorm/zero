@@ -649,6 +649,20 @@ fn had(zerod: &Zerod) -> Had {
     Had { linked, signins, account: crate::account::kept_account(zerod.daemon.home()) }
 }
 
+/// A code a handshake took: refused for its wait on every way out before it paired.
+struct Spent<'a>(&'a Tunnel, Option<&'a str>);
+
+impl Drop for Spent<'_> {
+    fn drop(&mut self) {
+        if let Some(code) = self.1
+            && let Some(login) = self.0.logins.lock().unwrap().get_mut(code)
+            && login.state == LoginState::Pairing
+        {
+            login.state = LoginState::Refused
+        }
+    }
+}
+
 /// The handshake's word on a code, when it's one a `zero login` waits on.
 fn login_now(tunnel: &Tunnel, code: Option<&str>, state: LoginState) {
     if let Some(code) = code
@@ -668,6 +682,11 @@ pub async fn login_code(zerod: &Zerod, task: Option<String>) -> Result<Value, St
         .keys()
         .filter(|keys| !keys.relay.is_empty())
         .ok_or("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere")?;
+    // The console dials Zero's relay (or, in development, one on this machine), as `console_link` has it.
+    let local = ["ws://127.0.0.1", "ws://localhost", "ws://[::1]"].iter().any(|start| keys.relay.starts_with(start));
+    if keys.relay != format!("wss://{HOSTED_RELAY}") && !local {
+        return Err(format!("This machine's relay isn't Zero's own, so {} can't reach it", crate::lease::ORIGIN));
+    }
     let noise = base64(&keys.key().ok_or("This Mac's tunnel has no key")?.public());
     let key = crate::account::signing(zerod)?;
     let name: String = mac_name().chars().filter(|c| !c.is_control()).take(64).collect();
@@ -680,6 +699,8 @@ pub async fn login_code(zerod: &Zerod, task: Option<String>) -> Result<Value, St
         "linux"
     };
     let code = tunnel_codes(zerod).offer_link(crate::now());
+    // Before the account server has its hash: from then on its operator could pair by the code (accounts-plan 0.12).
+    let allow = asks_first(zerod, task).map(|named| tunnel_codes(zerod).ask_first(&code, named)).is_some();
     let row = LinkRow { relay: &keys.relay, mac: &keys.mac, noise: &noise, name: &name, kind };
     let body = link_signed(&key, crate::lease::ORIGIN, &code, &row, crate::now_ms());
     let url = format!("{}/api/auth/zero/link/register", crate::lease::ORIGIN);
@@ -700,12 +721,15 @@ pub async fn login_code(zerod: &Zerod, task: Option<String>) -> Result<Value, St
         return refused(format!("The account server refused the code: {}", said.unwrap_or_else(|| format!("HTTP {}", status.trim()))));
     }
     let mut given = json!({"code": code, "url": format!("{}/link", crate::lease::ORIGIN), "until": crate::now() + CODE_LIFE});
-    if let Some(named) = asks_first(zerod, task) {
-        tunnel_codes(zerod).ask_first(&code, named);
+    if allow {
         given["allow"] = json!(true);
     }
-    let until = tokio::time::Instant::now() + Duration::from_secs(CODE_LIFE as u64);
-    tunnel.logins.lock().unwrap().insert(code, Login { had: had(zerod), until, state: LoginState::Waiting });
+    let now = tokio::time::Instant::now();
+    let until = now + Duration::from_secs(CODE_LIFE as u64);
+    let mut logins = tunnel.logins.lock().unwrap();
+    // A code nobody waited on is dropped within the hour.
+    logins.retain(|_, login| login.until + Duration::from_secs(3600) > now);
+    logins.insert(code, Login { had: had(zerod), until, state: LoginState::Waiting });
     Ok(given)
 }
 
@@ -1578,6 +1602,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         return;
     };
+    let _spent = Spent(tunnel, login_code);
     // Nothing is a Mac by saying so: a Mac pairs zerod to zerod (its relay id in its hello), saved only once both
     // users say Pair beside the check code. A browser is one by its code, made for a browser; anything else is a
     // phone. A code made for one kind pairs only that kind, and a device saying it's another is refused.
@@ -1633,11 +1658,9 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     if let Some(task) = asked
         && !user_allows(&zerod, &saving.name, &task).await
     {
-        login_now(tunnel, login_code, LoginState::Refused);
         return refused("the user didn't allow a task's zero login link");
     }
     let Ok(saved) = zerod.integrations.save_device(saving) else {
-        login_now(tunnel, login_code, LoginState::Refused);
         return refused("it couldn't be saved");
     };
     login_now(tunnel, login_code, LoginState::Paired(saved.name.clone(), saved.key.clone()));

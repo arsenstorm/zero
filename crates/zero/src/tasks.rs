@@ -1183,7 +1183,8 @@ pub fn login() -> ! {
     let given = match crate::wire::Zerod::open().try_call("loginCode", json!({})) {
         Ok(given) => given,
         Err(e) if e.starts_with("Unknown op") || e.contains("isn't one of the agents' ops") => login_link(),
-        Err(e) if e.contains("account server") => {
+        // The account server refused the code, or the console can't reach this machine's relay: the link.
+        Err(e) if e.contains("account server") || e.contains("isn't Zero's own") => {
             eprintln!("zero: {e}\nzero: a one-time link instead:");
             login_link()
         }

@@ -1310,6 +1310,16 @@ fn login_gives_a_code_then_says_what_came() {
     assert_eq!(ran.stderr, "zero: The account server refused the code: Too many tries. Wait a minute.\nzero: a one-time link instead:\n");
     assert!(ran.stdout.contains("https://console.withzero.dev/#code=c") && ran.code == Some(0), "{}", ran.stdout);
 
+    // A relay the console can't reach: why, then the link.
+    let elsewhere = Zero::new("login-elsewhere-relay", move |_, request| match request["op"].as_str() {
+        Some("loginCode") => vec![json!({"id": request["id"], "ok": false,
+            "error": "This machine's relay isn't Zero's own, so https://console.withzero.dev can't reach it"})],
+        _ => vec![json!({"id": request["id"], "ok": true, "result": {"link": "zero://pair?code=c", "check": "ABC-234", "until": 1}})],
+    });
+    let ran = elsewhere.run_with(&program, &["login"], &[("SSH_CONNECTION", "1 2 3 4")], "");
+    assert!(ran.stderr.ends_with("can't reach it\nzero: a one-time link instead:\n"), "{}", ran.stderr);
+    assert!(ran.stdout.contains("zero://pair?code=c") && ran.code == Some(0), "{}", ran.stdout);
+
     // A refused or lapsed wait fails with zerod's words.
     let lapsed = Zero::new("login-lapsed", move |_, request| match request["op"].as_str() {
         Some("loginWait") => {

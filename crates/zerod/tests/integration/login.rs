@@ -76,6 +76,10 @@ async fn zero_login_gives_a_pair_link_on_either_socket() {
     let again = call(&agents, json!({"op": "login"})).await.expect("a link for a task's agent");
     a_pair_link(&again);
     assert_ne!(first["check"], again["check"], "each link its own code");
+    // `loginCode` on a relay the console can't reach: refused, so `zero login` gives the link.
+    zerod.integrations.set_relay("wss://relay.example.com").unwrap();
+    let elsewhere = call(&socket, json!({"op": "loginCode"})).await;
+    assert_eq!(elsewhere, Err("This machine's relay isn't Zero's own, so https://console.withzero.dev can't reach it".into()));
 }
 
 /// A browser through the relay pairing with `link`'s code, in the background: whether it is answered once paired.
@@ -280,7 +284,7 @@ async fn a_login_code_is_registered_and_a_browser_pairs_with_it() {
     // Spent: neither the code nor its wait again.
     assert!(call(&socket, json!({"op": "loginWait", "args": {"code": code}})).await.is_err());
 
-    *curl.answers.lock().unwrap() = vec!["{\"status\":true}\n200".into(); 2];
+    *curl.answers.lock().unwrap() = vec!["{\"status\":true}\n200".into(); 3];
 
     // In an account, a task's code waits for the user's Allow (4.3); refused, the wait says so.
     std::fs::write(zerod.daemon.home().join("account.json"), r#"{"admit":"a","endorsement":"e","email":"u@example.com"}"#).unwrap();
@@ -307,6 +311,19 @@ async fn a_login_code_is_registered_and_a_browser_pairs_with_it() {
     zerod.inbox.choose(&ask.id, 1);
     assert!(!paired.await.unwrap(), "paired after a Refuse");
     let refused = waited.await.unwrap();
+    assert!(refused.as_ref().is_err_and(|e| e.contains("refused")), "{refused:?}");
+
+    // A handshake that takes the code but pairs nothing (its hello another kind): the wait is told at once.
+    let theirs = call(&agents, json!({"op": "loginCode"})).await.unwrap();
+    let code = theirs["code"].as_str().unwrap().to_string();
+    let waited = {
+        let socket = socket.clone();
+        let code = code.clone();
+        tokio::spawn(async move { call(&socket, json!({"op": "loginWait", "args": {"code": code}})).await })
+    };
+    let hello = json!({"name": "A phone", "kind": "phone", "code": code});
+    let _ = crate::tunnel::phone(&relay, &keys.mac, key_of, &zerod::noise::Key::random(), hello).await;
+    let refused = tokio::time::timeout(Duration::from_secs(5), waited).await.expect("told at once").unwrap();
     assert!(refused.as_ref().is_err_and(|e| e.contains("refused")), "{refused:?}");
 
     // The user's own code: no ask.
