@@ -398,7 +398,7 @@ function Whole({ text, docked }: { text: string; docked?: boolean }) {
   return (
     <figure aria-label="Command" className="shrink-0">
       <pre
-        className={`border-stroke bg-sunk rounded-xl border px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
+        className={`border-border-subtle bg-code rounded-xl border px-3.5 font-mono text-[12px] leading-5 ${docked ? "py-1.5" : "py-2.5"}`}
       >
         {withKeys(text.split("\n")).map(({ key, item: line }) => (
           <span
@@ -441,17 +441,17 @@ function Folded({ title, text }: { title?: string; text: string }) {
     return onContent(el, again);
   }, []);
   return (
-    <div className="border-stroke bg-sunk flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
+    <div className="border-border-subtle bg-code flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
       {title ? (
         <p
-          className="shrink-0 truncate px-3 text-[13px] font-medium"
+          className="shrink-0 truncate px-3.5 text-sm font-medium"
           title={title}
         >
           {title}
         </p>
       ) : null}
       <pre
-        className="min-h-0 overflow-auto overscroll-contain px-3 font-mono text-[13px] leading-relaxed whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+        className="min-h-0 overflow-auto overscroll-contain px-3.5 font-mono text-[12px] leading-5 whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
         data-more={more || undefined}
         onScroll={measure}
         ref={code}
@@ -462,7 +462,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
       </pre>
       {lines.length > fold && (
         <button
-          className="text-muted hover:text-ink relative mx-3 shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+          className="text-muted hover:text-ink relative mx-3.5 shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
           onClick={toggle}
           type="button"
         >
@@ -682,11 +682,11 @@ function Head({
     return (
       // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
       // it printed. Smaller than the card that asked, so starting it moves nothing up.
-      <div className="flex items-center gap-2">
+      <div className="flex h-8 items-center gap-2.5 pr-0.5 pl-1.5">
         <h2 className="sr-only">{ask.title}</h2>
         <RunPill ask={ask} />
         <span
-          className="min-w-0 flex-1 truncate font-mono text-[13px]"
+          className="min-w-0 flex-1 truncate font-mono text-[12px] leading-5"
           title={command}
         >
           {command.split("\n")[0]}
@@ -703,7 +703,7 @@ function Head({
           <h2 className={`${heading} min-w-0 flex-1`} ref={title} tabIndex={-1}>
             {named}
           </h2>
-          <span className="flex h-[22px] shrink-0 items-center gap-2 empty:hidden">
+          <span className="flex h-6 shrink-0 items-center gap-2 empty:hidden">
             {state}
             {pager}
           </span>
@@ -1082,7 +1082,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
       <figure aria-label="Output" className="shrink-0">
         <pre
           // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
-          className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} border-stroke bg-sunk shrink-0 overflow-auto overscroll-contain rounded-xl border px-3 font-mono text-[13px]`}
+          className={`${docked ? "text-muted h-20 overflow-x-hidden break-all whitespace-pre-wrap" : "border-border-subtle h-40 border whitespace-pre"} bg-code shrink-0 overflow-auto overscroll-contain rounded-xl px-3.5 py-2.5 font-mono text-[12px] leading-5`}
           ref={box}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling output box takes keyboard focus so keys can scroll it (WCAG 2.1.1; Safari won't focus it alone); allowed by the user, 2026-12-04
           tabIndex={0}
@@ -1211,7 +1211,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
         aria-disabled={stopping || undefined}
         className={
           quiet
-            ? "text-red hover:bg-hover relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 aria-disabled:opacity-50"
+            ? "text-danger hover:bg-hover relative h-8 shrink-0 rounded-full px-3 text-sm font-medium transition-[background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-1.5 aria-disabled:opacity-50"
             : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[background-color,opacity] duration-150 ease-out aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         }
         onClick={stop}
@@ -1227,7 +1227,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
 // Where a run under way is: about to start (the moment its pick can still be taken back), or running.
 function RunPill({ ask }: { ask: Ask }) {
   return (
-    <span className="bg-selected text-muted inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium">
+    <span className="bg-chip text-muted inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-[12px] font-medium">
       <Spinner />
       {ask.state === "running" ? "Running" : "Starting"}
     </span>
