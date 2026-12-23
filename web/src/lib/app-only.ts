@@ -3,7 +3,7 @@ import { haptic, openTarget, post } from "./app-shell";
 import { type Pairing, pairing } from "./remote-link";
 import { offered } from "./share";
 import { answered, replied } from "./shell-answers";
-import { hush, parentOf, phone, settle, slide } from "./stack";
+import { hush, parentOf, settle, slide } from "./stack";
 import { zero } from "./zero";
 
 // Zero for iPhone's own code, loaded only in the app (lib/app-shell's useAppShell, ui/dialog-parts.tsx's sheets): no browser
@@ -154,11 +154,9 @@ function onLinks() {
 }
 
 // The app's back swipe is its own (UIKit's edge pan over a picture of the page), and the page follows its steps.
-// peek: the parent shows at once under the picture: on a phone the root list is always there, under the page (the page
-// is hidden); a deeper page's parent is opened. commit: the parent for good, replacing the page in history. cancel:
+// peek: the parent (a list) is opened under the picture. commit: the parent for good, replacing the page in history. cancel:
 // the page again, and the app is told once it's drawn, so it can take its picture away.
 let opened: string | null = null;
-const root = () => document.documentElement;
 const drawn = () =>
   requestAnimationFrame(() =>
     requestAnimationFrame(() => post({ type: "shown" }))
@@ -171,11 +169,6 @@ export function nativeBack(phase: unknown, router: AnyRouter) {
     if (!up) {
       return;
     }
-    if (up === "/" && phone()) {
-      root().dataset.peek = "";
-      opened = null;
-      return;
-    }
     opened = href;
     hush();
     router.navigate({ to: up, replace: true });
@@ -186,17 +179,13 @@ export function nativeBack(phase: unknown, router: AnyRouter) {
     }
     const up = parentOf(pathname);
     if (!up) {
-      delete root().dataset.peek;
       return;
     }
     hush();
-    router
-      .navigate({ to: up, replace: true })
-      .finally(() => delete root().dataset.peek);
+    router.navigate({ to: up, replace: true });
   } else if (phase === "cancel") {
     const back = opened;
     opened = null;
-    delete root().dataset.peek;
     if (back === null) {
       return drawn();
     }

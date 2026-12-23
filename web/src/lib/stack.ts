@@ -8,22 +8,20 @@ type Slides = Extract<
   object
 >;
 
-// The iPhone app's navigation stack. A phone in the app shows one page over another: the list at the root, the page a
-// row opened over it, a settings page over Settings. Back goes up this hierarchy, never back in the browser's history.
+// The iPhone app's navigation stack. A phone shows one page at a time, the sidebar a drawer over it (the root: every
+// place, workspace and task). Only a list's own page goes back, to its list: a settings page to Settings, a Later item
+// to Later. Back goes up this hierarchy, never back in the browser's history.
 
-// The lists whose rows open a page of their own: that page's parent is the list, every other page's the root.
+// The lists whose rows open a page of their own: that page's parent is the list.
 const LISTS = new Set(["settings", "later", "pads", "loops"]);
 
-// The page a path goes back up to: null at the root.
+// The page a path goes back up to: null for a page the drawer opens.
 export function parentOf(path: string): string | null {
   const [, first = "", second] = path.split("/");
-  if (!first) {
-    return null;
-  }
-  return second && LISTS.has(first) ? `/${first}` : "/";
+  return second && LISTS.has(first) ? `/${first}` : null;
 }
 
-// A back button's words: the parent's title (the root's is the workspace's name, given by the caller).
+// A back button's words: the list's title.
 export const listTitles: Record<string, string> = {
   "/settings": "Settings",
   "/later": "Later",
@@ -57,9 +55,10 @@ const narrowed = (change: () => void) => {
   query.addEventListener("change", change);
   return () => query.removeEventListener("change", change);
 };
-// The root list stays under every page on a phone in the app, whichever page is open (Settings and the Inbox too).
-export const useStacked = () =>
-  useSyncExternalStore(narrowed, phone, () => false);
+// A phone, in the app or a browser: the tasks' sidebar is the drawer on every page (Settings and the Inbox too).
+const isNarrow = () => matchMedia(NARROW).matches;
+export const useNarrow = () =>
+  useSyncExternalStore(narrowed, isNarrow, () => false);
 
 // Set by the page's back button and by the native swipe's steps, read by the next page change.
 let ownBack = false;

@@ -1,7 +1,12 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { inApp } from "../lib/app-shell";
-import { spacesOf } from "../lib/network";
+import { openDrawer } from "../lib/drawer";
 import { plain } from "../lib/plain";
 import { backPressed, listTitles, parentOf } from "../lib/stack";
 import {
@@ -20,23 +25,26 @@ function retry() {
   zero.retryNow();
 }
 
-// A page's top line on a phone: back to the list, the title and its state. A wider screen has TopBar instead.
-// `title` null: still loading, its place held. `lead`: on a worker's page, its lead's name before its own, quieter,
-// whole up to 40% of the line (as TopBar's places), so the name is cut first. `actions`: at its end.
-// `back`: where the phone's back arrow goes, when not to the tasks.
+// A page's top line on a phone (PhoneHeader), 52 px: the drawer's button and New task, or back to the list a page was
+// opened from; the title in the middle, its menu's chevron when the page has one (`menu`, a TaskMenu); its state and
+// `actions` at the end. A wider screen has TopBar instead. `title` null: still loading, its place held. `lead`: on a
+// worker's page, its lead's name on a line above. `back`: where the back arrow goes, when the page has a list above it.
 export function PhoneBar({
   title,
   lead,
   children,
   actions,
   back,
+  menu,
 }: {
   title: string | null;
   lead?: string;
   children?: ReactNode;
   actions?: ReactNode;
   back?: { to: string; label: string };
+  menu?: ReactNode;
 }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
   // The machine out of reach a while (the list's line, hidden here): said, with a Retry, in the bar's own height.
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
@@ -50,53 +58,65 @@ export function PhoneBar({
   if (title !== null) {
     whole = lead ? `${lead} › ${title}` : title;
   }
-  // Its start: in the app, up the app's hierarchy; else back where the page says, or the round button to the list.
+  // Its start: in the app, back up to a list; else back where the page says; else the drawer and New task.
+  const up = inApp ? parentOf(path) : null;
   let start: ReactNode;
-  if (inApp) {
-    start = <AppBack />;
+  if (up) {
+    start = <AppBack up={up} />;
   } else if (back) {
     start = (
-      <Link
-        aria-label={back.label}
-        className="hover:bg-hover mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
-        to={back.to}
-      >
+      <Link aria-label={back.label} className={round} to={back.to}>
         <Icon className="size-5 rotate-180" name="chevron-right" />
       </Link>
     );
   } else {
     start = (
-      // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
-      <Link
-        aria-label="Tasks"
-        className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color] duration-150 after:absolute after:-inset-0.5"
-        to="/"
-      >
-        <Icon className="size-5" name="menu-2" />
-      </Link>
+      <>
+        <button
+          aria-label="Show the sidebar"
+          className={round}
+          onClick={openDrawer}
+          type="button"
+        >
+          <Icon className="size-5" name="menu-2" />
+        </button>
+        <Link aria-label="New task" className={round} to="/new">
+          <Icon className="size-5" name="compose" />
+        </Link>
+      </>
     );
   }
+  const name = (
+    <Skeleton
+      className="min-w-0"
+      data={title}
+      label="Loading the name"
+      sample="A task's name"
+    >
+      {(shown) => <span className="block truncate">{plain(shown)}</span>}
+    </Skeleton>
+  );
+  const titled =
+    isValidElement(menu) && (menu.type as { titles?: boolean }).titles === true;
   return (
-    <header className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden">
-      {start}
+    <header className="flex h-[calc(52px+env(safe-area-inset-top))] shrink-0 items-center px-2 pt-[env(safe-area-inset-top)] md:hidden">
+      <div className="flex min-w-[72px] shrink-0 items-center">{start}</div>
       <h1
-        className="flex min-w-0 flex-1 text-[15px] font-semibold"
+        className="flex min-w-0 flex-1 basis-0 flex-col items-center text-base font-[510]"
         title={whole}
       >
         {lead ? (
-          <span className="text-muted flex max-w-[40%] shrink-0 font-normal">
-            <span className="min-w-0 truncate">{plain(lead)}</span>
-            {"\u00a0›\u00a0"}
+          <span className="text-faint max-w-full truncate text-xs leading-[14px] font-normal">
+            {plain(lead)} ›
           </span>
         ) : null}
-        <Skeleton
-          className="min-w-0"
-          data={title}
-          label="Loading the name"
-          sample="A task's name"
-        >
-          {(name) => <span className="block truncate">{plain(name)}</span>}
-        </Skeleton>
+        {titled ? (
+          cloneElement(menu as ReactElement<{ label?: ReactNode }>, {
+            label: name,
+          })
+        ) : (
+          <span className="flex max-w-full min-w-0 items-center">{name}</span>
+        )}
       </h1>
       {!lost && word && (
         <span
@@ -137,29 +157,26 @@ export function PhoneBar({
           )}
         </span>
       )}
-      {actions}
-      {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
-      {children ? (
-        <span className="flex size-11 shrink-0 items-center justify-center">
-          {children}
-        </span>
-      ) : null}
+      <div className="flex min-w-[72px] shrink-0 items-center justify-end">
+        {actions}
+        {children ? (
+          <span className="flex size-9 shrink-0 items-center justify-center">
+            {children}
+          </span>
+        ) : null}
+      </div>
     </header>
   );
 }
 
-// In the iPhone app, an iOS back button: a chevron and the parent's title, up the app's hierarchy (lib/stack.ts) in place
+// The header's 36 px round buttons, 44 px to a finger.
+const round =
+  "hover:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1";
+
+// In the iPhone app, an iOS back button: a chevron and the list's title, up the app's hierarchy (lib/stack.ts) in place
 // of this page in history, sliding the page back out.
-function AppBack() {
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const name = useZero(
-    (s) => spacesOf(s).find((w) => w.id === s.workspace)?.name ?? "Zero"
-  );
-  const up = parentOf(path);
-  if (!up) {
-    return null;
-  }
-  const title = listTitles[up] ?? name;
+function AppBack({ up }: { up: string }) {
+  const title = listTitles[up] ?? "Back";
   return (
     <Link
       aria-label={`Back to ${title}`}

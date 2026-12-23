@@ -893,17 +893,9 @@ function TaskBars({
   return (
     <>
       <PhoneBar
-        actions={
-          missing ? (
-            menu
-          ) : (
-            <>
-              <DetailsToggle />
-              {menu}
-            </>
-          )
-        }
+        actions={missing ? undefined : <DetailsToggle />}
         lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
+        menu={menu}
         title={title}
       >
         {icon}

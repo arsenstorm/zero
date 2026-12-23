@@ -24,6 +24,7 @@ import {
   memoryLines,
   memoryTip,
 } from "../lib/details";
+import { useDrawer } from "../lib/drawer";
 import { type Chord, chordKeys, keys, mac as onMac } from "../lib/keys";
 import { glide } from "../lib/marquee";
 import { reducedMotion } from "../lib/media";
@@ -248,6 +249,8 @@ export function Sidebar() {
   const navigate = useNavigate();
   const placeOpens = useOpenOnPress();
   const { toggleSidebar } = useSidebar();
+  // A phone's: a drawer over the page, open or slid out of sight.
+  const drawer = useDrawer();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
@@ -347,7 +350,7 @@ export function Sidebar() {
 
   return (
     <SideColumn
-      className="stack-root bg-sidebar app:bg-grouped md:border-stroke app:overflow-y-auto app:pt-0 w-full shrink-0 overflow-hidden pt-[env(safe-area-inset-top)] max-md:relative max-md:group-not-has-[[data-home]]/app:hidden md:border-r"
+      className={`bg-sidebar border-stroke w-full shrink-0 overflow-hidden border-r motion-reduce:transition-none max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[260px] max-md:pt-[env(safe-area-inset-top)] max-md:transition-[translate,visibility] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] ${drawer ? "" : "max-md:invisible max-md:-translate-x-full"}`}
       label="Tasks"
     >
       {/* In the app, the list's title bar stays as the list scrolls under it, through its blur. */}

@@ -865,22 +865,6 @@ html[data-app]
   background-image: linear-gradient(var(--press), var(--press));
 }
 
-/* The app's navigation stack on a phone (lib/stack.ts): the root list always laid out, the page open over it (the card
-   is its frame), so the list keeps its place and the app's back swipe can show it at once (data-peek). */
-@media (width < 48rem) {
-  html[data-app] .stack-root {
-    display: flex;
-    isolation: isolate;
-  }
-  html[data-app] #page {
-    position: absolute;
-    inset: 0;
-  }
-  html[data-app][data-peek] #page {
-    visibility: hidden;
-  }
-}
-
 /* A page pushed over its list slides in from the right as the list moves a third of the way left and dims; the page's
    own back reverses it (lib/stack.ts picks the type; reduced motion gets none). */
 @keyframes stack-in {

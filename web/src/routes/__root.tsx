@@ -40,6 +40,7 @@ import { skeletonsIn } from "../components/ui/skeleton";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
 import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
+import { closeDrawer, useDrawer } from "../lib/drawer";
 import { focusFell } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
@@ -47,7 +48,7 @@ import { rereadView } from "../lib/order";
 import { Places } from "../lib/places";
 import { cameOn } from "../lib/relabel";
 import { ADDING, LATER } from "../lib/remote";
-import { useStacked } from "../lib/stack";
+import { useNarrow } from "../lib/stack";
 import { forgetCodes } from "../lib/task-path";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
@@ -273,7 +274,8 @@ function App() {
     select: (s) => ["/account", "/diag", "/link"].includes(s.location.pathname),
   });
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
-  const stacked = useStacked();
+  const narrow = useNarrow();
+  const drawer = useDrawer();
   useEffect(() => {
     zero.connect();
     let gone = false;
@@ -310,6 +312,16 @@ function App() {
       }
     );
   }, [ready, router]);
+  // The drawer closes as a page opens, and on Escape.
+  useEffect(() => {
+    const away = router.subscribe("onBeforeNavigate", closeDrawer);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && closeDrawer();
+    addEventListener("keydown", esc);
+    return () => {
+      away();
+      removeEventListener("keydown", esc);
+    };
+  }, [router]);
   // One screen pixel in CSS pixels (0.8 at 125% zoom, 0.5 on a 2x screen), for what must sit on the screen's grid.
   useEffect(() => {
     const set = () =>
@@ -364,17 +376,16 @@ function App() {
       </Suspense>
     );
   }
-  // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
-  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'. The app on a phone keeps the tasks' under
-  // every page (lib/stack.ts): the others are hidden on a phone.
+  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'. A phone has the tasks' on every page,
+  // as a drawer over it (lib/drawer.ts).
   let side = <Sidebar />;
-  if (settings && !stacked) {
+  if (settings && !narrow) {
     side = (
       <Suspense fallback={<SidebarFrame title="Settings" />}>
         <SettingsSidebar />
       </Suspense>
     );
-  } else if (inbox && !stacked) {
+  } else if (inbox && !narrow) {
     side = <InboxSidebar />;
   }
   return (
@@ -401,8 +412,17 @@ function App() {
           <Places />
           <div className="relative flex min-w-0 flex-1 md:overflow-hidden">
             {side}
+            {/* The drawer's wash: a tap on the page beside it closes it. */}
+            <button
+              aria-hidden={!drawer}
+              aria-label="Close the sidebar"
+              className={`bg-wash fixed inset-0 z-40 transition-opacity duration-300 md:hidden ${drawer ? "" : "pointer-events-none opacity-0"}`}
+              onClick={closeDrawer}
+              tabIndex={-1}
+              type="button"
+            />
             <main
-              className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"
+              className="bg-page relative min-w-0 flex-1 outline-none"
               id="page"
               tabIndex={-1}
             >
