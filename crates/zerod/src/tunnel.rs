@@ -75,6 +75,9 @@ impl Keys {
 #[derive(Default)]
 pub struct Codes {
     offers: HashMap<String, (i64, Level, Option<Kind>)>,
+    /// Codes a task's `zero login` made on a machine with something to take (login): what pairs with one waits for
+    /// the user's Allow, which names that task.
+    asked: HashMap<String, String>,
     wrong: u32,
 }
 
@@ -85,6 +88,7 @@ impl Codes {
 
     pub fn offer_for(&mut self, level: Level, kind: Option<Kind>, now: i64) -> String {
         self.offers.retain(|_, (until, _, _)| *until > now);
+        self.asked.retain(|code, _| self.offers.contains_key(code));
         let code = loop {
             let code = format!("{:06}", u32::from_le_bytes(crate::noise::random()) % 1_000_000);
             if !self.offers.contains_key(&code) {
@@ -103,6 +107,18 @@ impl Codes {
     /// The code's level, spending it; none for one expired, spent or never offered.
     pub fn take(&mut self, code: &str, now: i64) -> Option<Level> {
         self.take_for(code, now).map(|(level, _)| level)
+    }
+
+    /// The code on offer pairs only after the user's Allow, which names `by`.
+    pub fn ask_first(&mut self, code: &str, by: String) {
+        if self.offers.contains_key(code) {
+            self.asked.insert(code.into(), by);
+        }
+    }
+
+    /// Who made the code, when what pairs with it waits for the user's Allow (ask_first), spending that.
+    pub fn take_asked(&mut self, code: &str) -> Option<String> {
+        self.asked.remove(code)
     }
 
     /// The code's level and what it may pair, spending it.
@@ -501,7 +517,10 @@ pub fn console_link(link: &str) -> Option<String> {
 
 /// `zero login`'s link (connection.rs): pairBrowser's, with a short code in its fragment against phishing, which
 /// `zero login` prints and the console's Add screen shows ("ABC-234": letters and digits not taken for one another).
-pub fn login(zerod: &Zerod) -> Result<Value, String> {
+/// `task`: the task the caller runs inside. On a machine with something to take (in an account, or with sign-ins), a
+/// browser that pairs with a task's link waits for the user's Allow (add-machine PLAN.md 4.3: a link in an agent's
+/// transcript reads the Secret Key); `allow` says so. The user's own terminal never asks.
+pub fn login(zerod: &Zerod, task: Option<String>) -> Result<Value, String> {
     // A tunnel with no relay (one pairExtension made) makes a link that reaches nothing.
     if zerod.integrations.tunnel.keys().is_none_or(|keys| keys.relay.is_empty()) {
         return Err("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere".into());
@@ -514,7 +533,42 @@ pub fn login(zerod: &Zerod) -> Result<Value, String> {
     given["console"] = json!(console_link(&link));
     given["link"] = json!(link);
     given["check"] = json!(check);
+    let something = crate::account::kept_account(zerod.daemon.home()).is_some() || !zerod.daemon.signins.list().is_empty();
+    if let Some(task) = task.filter(|_| something) {
+        let named = zerod.daemon.get(&task).and_then(|t| t.label.or(t.title)).map_or(task.clone(), |name| format!("{name} ({task})"));
+        tunnel_codes(zerod).ask_first(given["code"].as_str().unwrap_or(""), named);
+        given["allow"] = json!(true);
+    }
     Ok(given)
+}
+
+fn tunnel_codes(zerod: &Zerod) -> std::sync::MutexGuard<'_, Codes> {
+    zerod.integrations.tunnel.codes.lock().unwrap()
+}
+
+/// The user's Allow for a browser pairing with a task's `zero login` link (Codes::ask_first): open until they answer
+/// or it expires (5 minutes).
+async fn user_allows(zerod: &Zerod, browser: &str, task: &str) -> bool {
+    let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+    let mut ask =
+        crate::ask::Ask::new(crate::ask::AskKind::Approve, "A browser asks to pair with this machine", agent, crate::account::ALLOW_WITHIN);
+    ask.body = format!(
+        "{browser} asks to pair with this machine at Work, by a link the task {task} made with zero login. It could then \
+         use this machine as you do, and read its Secret Key. Allow it only if you opened that link yourself."
+    );
+    ask.options = vec!["Allow".into(), "Refuse".into()];
+    let mut events = zerod.inbox.subscribe();
+    let id = zerod.inbox.create(ask, false).id;
+    // ponytail: the browser leaving doesn't withdraw the ask (its frames aren't read here, not to lose its first
+    // requests): the ask expires, or an Allow saves a browser that pairs again by its key.
+    loop {
+        if let Some(ask) = zerod.inbox.ask(&id).filter(|a| a.state.is_final()) {
+            return ask.state == crate::ask::AskState::Answered && ask.choice == Some(0) && zerod.inbox.answered_here(&id);
+        }
+        if matches!(events.recv().await, Err(tokio::sync::broadcast::error::RecvError::Closed)) {
+            return false;
+        }
+    }
 }
 
 /// A paired browser's own pairing, in the standalone (devices::OWN_OPS): `pairBrowser` a link for another browser (at
@@ -1267,7 +1321,14 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
     // Over the tailnet a code is neither taken nor spent: pairing stays on loopback and the relay.
-    let offer = hello.code.as_deref().filter(|_| !paired_only).and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
+    let (offer, asked) = match hello.code.as_deref().filter(|_| !paired_only) {
+        Some(code) => {
+            let mut codes = tunnel.codes.lock().unwrap();
+            let offer = codes.take_for(code, crate::now());
+            (offer, codes.take_asked(code).filter(|_| offer.is_some()))
+        }
+        None => (None, None),
+    };
     // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
     // Over the tailnet, Zero for Chrome alone.
     let allowed = |kind: Kind| (!crate::own::isolated() || kind != Kind::Phone) && (!paired_only || kind == Kind::Extension);
@@ -1347,6 +1408,11 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
             let _ = agreeing.await;
         }
         return;
+    }
+    if let Some(task) = asked
+        && !user_allows(&zerod, &saving.name, &task).await
+    {
+        return refused("the user didn't allow a task's zero login link");
     }
     let Ok(saved) = zerod.integrations.save_device(saving) else {
         return refused("it couldn't be saved");

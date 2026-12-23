@@ -444,7 +444,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // console form; for whoever runs `zero` here, a task's agent too (the user, 2026-12-23). Answered to the caller
         // alone, never logged. A device's connection pairs browsers with pairBrowser instead.
         if request.op == "login" && bound.get().is_none() {
-            let _ = out.send(match crate::tunnel::login(&zerod) {
+            let by = task.clone().or_else(|| zerod.daemon.task_of(token));
+            let _ = out.send(match crate::tunnel::login(&zerod, by) {
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });

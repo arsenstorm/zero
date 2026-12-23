@@ -1197,6 +1197,9 @@ pub fn login() -> ! {
     }
     println!("Open this link in a browser on any computer to pair it with this machine:\n{console}");
     println!("It works once, for 5 minutes. Check that the console shows {check}.");
+    if given["allow"] == true {
+        println!("A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.");
+    }
     std::process::exit(0)
 }
 

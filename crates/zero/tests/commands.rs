@@ -1148,4 +1148,12 @@ fn login_opens_the_console_or_prints_its_link() {
     use qrcode::render::unicode::Dense1x2;
     let drawn = qr.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build();
     assert_eq!((ran.stdout.as_str(), ran.code), (format!("{drawn}\n{printed}").as_str(), Some(0)), "{}", ran.stderr);
+
+    // A task's link on a machine with something to take: it says the user's Allow comes first.
+    let mut asked = given.clone();
+    asked["allow"] = json!(true);
+    let zero = daemon("login-allow", json!({"login": asked}), json!({}));
+    let ran = zero.run_with(&program, &["login"], &AGENT, "");
+    let waits = "A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.\n";
+    assert_eq!((ran.stdout.as_str(), ran.code), (format!("{printed}{waits}").as_str(), Some(0)), "{}", ran.stderr);
 }
