@@ -48,7 +48,6 @@ import { Places } from "../lib/places";
 import { cameOn } from "../lib/relabel";
 import { ADDING, LATER } from "../lib/remote";
 import { useStacked } from "../lib/stack";
-import { forgetCodes } from "../lib/task-path";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
@@ -236,8 +235,6 @@ function useMoved() {
       on,
       location.pathname
     );
-    // Codes resolved there name their tasks by that machine's ids.
-    forgetCodes();
     if (relabeled) {
       rereadView();
     }
