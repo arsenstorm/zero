@@ -25,6 +25,8 @@ mod attributes;
 #[cfg(unix)]
 mod auto_follow;
 #[cfg(unix)]
+mod big_history;
+#[cfg(unix)]
 mod board;
 #[cfg(unix)]
 mod bridge;
