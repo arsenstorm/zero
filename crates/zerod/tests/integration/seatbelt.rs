@@ -131,7 +131,7 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
 #[test]
 fn an_agent_writes_only_where_its_work_is() {
     let w = world("writes");
-    for tool in [".cargo", ".bun/install", ".gradle", ".m2", "Library/Developer/Xcode"] {
+    for tool in [".cargo", ".bun/install", ".gradle", ".m2", "Library/Developer/Xcode", "Library/Preferences"] {
         std::fs::create_dir_all(w.home.join(tool)).unwrap(); // as in a home the toolchains are installed in
     }
     let h = |rest: &str| w.home.join(rest).display().to_string();
@@ -177,7 +177,7 @@ fn an_agent_writes_only_where_its_work_is() {
         ]
         .map(|cache| ("a toolchain's cache", format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", h(cache)))),
     ) {
-        assert!(runs(&w, &command), "an agent couldn't write {what}");
+        assert!(runs(&w, &command), "an agent couldn't write {what}: {command}");
     }
 }
 
