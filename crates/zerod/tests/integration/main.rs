@@ -249,6 +249,8 @@ mod switching;
 #[cfg(unix)]
 mod tables;
 #[cfg(unix)]
+mod task_urls;
+#[cfg(unix)]
 mod temp_folders;
 #[cfg(unix)]
 #[cfg(feature = "standalone")]

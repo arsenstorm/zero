@@ -305,6 +305,9 @@ fn mcp_changed(zerod: &Zerod) {
 /// a file edited here outside Zero stays as it is until that key changes elsewhere. Whether anything changed.
 pub fn take(zerod: &Zerod, given: &Value, from: &str) -> bool {
     let keys = zerod.daemon.shared.take(given, from);
+    if keys.iter().any(|k| k.starts_with("machineChar/")) {
+        crate::urls::claim(zerod);
+    }
     let under = |prefix: &str| -> Vec<&str> { keys.iter().filter_map(|k| k.strip_prefix(prefix)).collect() };
     if keys.iter().any(|k| k.starts_with("workspace")) {
         zerod.daemon.workspaces.project(here(zerod).as_deref());

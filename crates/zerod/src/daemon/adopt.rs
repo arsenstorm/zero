@@ -107,7 +107,7 @@ impl Daemon {
             session.change(Change::Named { label: options.label, ticket: options.ticket })
         }
         self.attention.lock().unwrap().insert(id.clone(), Attention::Offline);
-        self.sessions.lock().unwrap().push(session.clone());
+        self.add(session.clone());
         session.announce();
         if let Some(workspace) = options.workspace.as_deref() {
             self.place_in_workspace(&id, Some(workspace))?

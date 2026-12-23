@@ -130,7 +130,7 @@ impl Daemon {
         });
         self.rethread(&session)?;
         self.attention.lock().unwrap().insert(branch.clone(), Attention::Offline);
-        self.sessions.lock().unwrap().push(session.clone());
+        self.add(session.clone());
         session.announce();
         Ok(serde_json::json!({"session": branch, "text": text, "images": images}))
     }

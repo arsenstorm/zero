@@ -186,6 +186,8 @@ pub struct Daemon {
     pub workspaces: crate::workspaces::Workspaces,
     /// What every paired machine shares (shared.rs): the workspaces' store writes into it.
     pub shared: Arc<crate::shared::Shared>,
+    /// Each task's code and this machine's character (urls.rs): every session's address.
+    pub codes: crate::urls::Codes,
     /// The MCP servers set up in Zero, each task's CLI given its workspace's as it starts.
     pub mcp_servers: crate::mcp_servers::McpServers,
     /// Sign-ins to MCP servers tasks' CLIs say need one (mcp_auth.rs).
@@ -557,6 +559,7 @@ impl Daemon {
             integrations: Default::default(),
             signins: crate::signins::SignIns::open(home),
             shared,
+            codes: crate::urls::Codes::open(home),
             resuming: Mutex::new(HashMap::new()),
             watches: Mutex::new(crate::watches::load(home).into_iter().map(|w| (w.id.clone(), w)).collect()),
             schedules: Mutex::new(crate::schedules::load(home)),
@@ -572,6 +575,7 @@ impl Daemon {
         daemon.watch_terminals();
         hear_sessions(&daemon);
         daemon.carry_on_watches_and_wakes();
+        daemon.stamp_all();
         Ok(daemon)
     }
 
@@ -664,6 +668,24 @@ impl Daemon {
 
     pub fn sessions(&self) -> Vec<Session> {
         self.sessions.lock().unwrap().clone()
+    }
+
+    /// A session taken in, with its address (urls.rs).
+    fn add(&self, session: Session) {
+        self.stamp(std::slice::from_ref(&session));
+        self.sessions.lock().unwrap().push(session);
+    }
+
+    /// Every session given its address again: this machine's character changed.
+    pub fn stamp_all(&self) {
+        self.stamp(&self.sessions());
+    }
+
+    fn stamp(&self, sessions: &[Session]) {
+        let ids: Vec<String> = sessions.iter().map(|s| s.id()).collect();
+        for (session, (short, aliases)) in sessions.iter().zip(self.codes.urls(&ids)) {
+            session.set_url(short, aliases);
+        }
     }
 
     pub fn session(&self, id: &str) -> Result<Session, String> {

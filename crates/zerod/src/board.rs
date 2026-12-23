@@ -51,6 +51,9 @@ pub struct Row {
     /// The lead session.
     pub session: String,
     pub task: String,
+    /// The lead's address (urls.rs), none before its machine has a character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     /// The workspace it is in (workspaces.rs).
     #[serde(default = "default_workspace")]
     pub workspace: String,
@@ -245,6 +248,7 @@ pub fn board_in(
             Row {
                 session: lead.id.clone(),
                 task: crate::bridge::label(lead),
+                short: lead.short.clone(),
                 workspace: workspace_of(lead),
                 ticket: lead.ticket.clone(),
                 provider: lead.provider,

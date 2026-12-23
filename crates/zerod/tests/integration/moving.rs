@@ -17,7 +17,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A git repo with one file committed.
-fn repo(dir: &Path) {
+pub(crate) fn repo(dir: &Path) {
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join("notes.md"), "kept").unwrap();
     git(dir, &["init", "-q"]);
@@ -26,7 +26,7 @@ fn repo(dir: &Path) {
 }
 
 /// An idle Claude task in `cwd`, named.
-async fn task_in(mac: &Mac, cwd: &Path) -> String {
+pub(crate) async fn task_in(mac: &Mac, cwd: &Path) -> String {
     let options = zerod::daemon::Options { cwd: Some(cwd.to_str().unwrap().into()), ..Default::default() };
     let id = mac.zerod.daemon.start(Provider::Claude, "hi", options).unwrap();
     crate::common::until(&mac.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
@@ -37,7 +37,7 @@ async fn task_in(mac: &Mac, cwd: &Path) -> String {
 
 /// Two Macs paired zerod to zerod, A linked out to B. No trust switch: every device is at one level (the user,
 /// 2026-12-05), and the page has none to turn on.
-async fn trusted_pair(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>) {
+pub(crate) async fn trusted_pair(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>) {
     let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
     pair(&a, &b);
     for (here, there) in [(&a, &b), (&b, &a)] {

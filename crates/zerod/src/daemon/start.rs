@@ -109,7 +109,7 @@ impl Daemon {
                 return Err(format!("{} didn't start: {error}", provider.title()));
             }
         };
-        self.sessions.lock().unwrap().push(session.clone());
+        self.add(session.clone());
         self.attention.lock().unwrap().insert(id.clone(), Attention::Starting);
         session.announce();
         if options.label.is_some() || options.ticket.is_some() {

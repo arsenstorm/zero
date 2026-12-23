@@ -15,6 +15,9 @@ pub struct Moved {
     pub effort: Option<String>,
     pub advisor: Option<String>,
     pub workspace: Option<String>,
+    /// The addresses it had (urls.rs): its short, then those it had before. None from an older build.
+    #[serde(default)]
+    pub shorts: Vec<String>,
 }
 
 impl Daemon {
@@ -105,6 +108,7 @@ impl Daemon {
             effort: conversation.effort,
             advisor: conversation.advisor,
             workspace: conversation.workspace,
+            shorts: conversation.short.into_iter().chain(conversation.aliases).collect(),
         })
     }
 
@@ -126,6 +130,8 @@ impl Daemon {
         conversation.signin = lead.or_else(|| self.signins.default_for(moved.provider).map(|s| s.id));
         let options = Options { label: moved.label, ticket: moved.ticket, ..Default::default() };
         let id = self.take_in(conversation, moved.items, options)?;
+        self.codes.alias(&moved.shorts, &id);
+        self.stamp(&[self.session(&id)?]);
         self.rethread(&self.session(&id)?)?;
         Ok(id)
     }

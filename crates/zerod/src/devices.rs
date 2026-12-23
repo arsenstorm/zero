@@ -555,6 +555,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("wait", Watch),
     ("usage", Watch),
     ("board", Watch),
+    ("locate", Watch),
     ("recent", Watch),
     ("items", Watch),
     ("window", Watch),

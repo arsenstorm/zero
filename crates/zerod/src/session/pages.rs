@@ -8,11 +8,13 @@ impl Session {
         let mut inner = self.lock();
         if let Some(parked) = inner.parked.as_ref().filter(|p| count <= p.tail.len() || p.tail.len() == p.total) {
             let start = turn_start(&parked.tail, parked.tail.len().saturating_sub(count));
-            return (parked.summary.with_items(parked.tail[start..].to_vec()), parked.total - (parked.tail.len() - start));
+            let page = parked.summary.with_items(parked.tail[start..].to_vec());
+            return (inner.stamp(page), parked.total - (parked.tail.len() - start));
         }
         let conversation = inner.core().conversation();
         let start = turn_start(&conversation.items, conversation.items.len().saturating_sub(count));
-        (conversation.with_items(conversation.items[start..].to_vec()), start)
+        let page = conversation.with_items(conversation.items[start..].to_vec());
+        (inner.stamp(page), start)
     }
 
     /// Items before `before` (all of them with none): from `from` if given, else the last `limit` of them.

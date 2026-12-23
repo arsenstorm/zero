@@ -186,6 +186,13 @@ pub struct Conversation {
     /// The workspace it was put in (workspaces.rs); none, and its folder decides.
     #[serde(default)]
     pub workspace: Option<String>,
+    /// Its address (urls.rs): its machine's character and its code, as `mk7m2`. Stamped as it's read, never kept in
+    /// its record: none until its machine has a character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    /// The shorts it answered to before: on the machines it moved from, under its machine's earlier characters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     /// The sign-in its CLI runs as (signins.rs), by id; none, and the CLI's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signin: Option<String>,
@@ -879,6 +886,8 @@ impl Conversation {
             parent: None,
             reports_to: None,
             workspace: None,
+            short: None,
+            aliases: vec![],
             signin: None,
             git_start: None,
             thread: None,
@@ -943,6 +952,8 @@ impl Conversation {
             parent: self.parent.clone(),
             reports_to: self.reports_to.clone(),
             workspace: self.workspace.clone(),
+            short: self.short.clone(),
+            aliases: self.aliases.clone(),
             signin: self.signin.clone(),
             git_start: self.git_start.clone(),
             thread: self.thread.clone(),

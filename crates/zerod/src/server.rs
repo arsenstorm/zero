@@ -164,6 +164,8 @@ struct Request {
     mine: Option<bool>,
     about: Option<Vec<String>>,
     all: Option<bool>,
+    /// locate: a task's address (urls.rs).
+    short: Option<String>,
     /// items: the page of a session's items before this one, or all of them from `from`.
     before: Option<String>,
     from: Option<String>,
@@ -497,6 +499,7 @@ impl Zerod {
     }
 
     fn board(&self) -> Vec<crate::board::Row> {
+        crate::urls::claim(self);
         let daemon = &self.daemon;
         let mut rows = crate::board::board_in(
             &daemon.sessions().iter().map(|s| s.summary()).collect::<Vec<_>>(),
@@ -992,7 +995,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "label" | "setPermissions" | "setAdvisor" | "placeInWorkspace" | "setStatus" | "attr" | "issue" | "table" | "place" | "expect"
         | "stopCommand" => sessions::properties(zerod, request).await,
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
-        | "outline" | "anchor" | "moveFolders" => sessions::reads(zerod, request).await,
+        | "outline" | "anchor" | "moveFolders" | "locate" => sessions::reads(zerod, request).await,
         // "Open in": the apps a task's folder opens in on this machine, and opening it in one (open_in.rs).
         "openTargets" | "openIn" => {
             // Another machine's task: its folder opened here over SSH (open_in::remote_targets). Offered once a host is

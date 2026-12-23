@@ -102,7 +102,7 @@ impl Daemon {
             let _ = std::fs::remove_file(to.join(ARCHIVED));
             let _ = std::fs::remove_file(to.join(HELD)); // held again below if it still has words waiting
             let session = Session::load(&to, self.events.clone()).map_err(|e| e.to_string())?;
-            self.sessions.lock().unwrap().push(session);
+            self.add(session);
             // What it was waiting to say comes back held: put away a while, it goes on only when the user says so.
             let words = kept_pending(&to);
             if !words.is_empty() {

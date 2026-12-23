@@ -91,6 +91,7 @@ pub mod sys;
 pub mod tailscale;
 pub mod terminal;
 pub mod tunnel;
+pub mod urls;
 pub mod uses;
 pub mod vault;
 pub mod watches;

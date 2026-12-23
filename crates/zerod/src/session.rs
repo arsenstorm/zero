@@ -94,6 +94,8 @@ struct Inner {
     pieces: Vec<Value>,
     /// What the zerod before cut short going down under it (killed, crashed, the machine restarted), found as it loads.
     cut: Option<Cut>,
+    /// Its address and the ones it had (Conversation::short, aliases), set by zerod (urls.rs): put on what it hands out.
+    url: (Option<String>, Vec<String>),
 }
 
 /// What a zerod going down cut short of a session: its turn, or between turns a run it left going in the background
@@ -203,6 +205,7 @@ impl Session {
                 init: None,
                 pieces: vec![],
                 cut: None,
+                url: Default::default(),
             })));
             return Ok(session);
         }
@@ -315,6 +318,7 @@ impl Session {
             init: None,
             pieces: vec![],
             cut: None,
+            url: Default::default(),
         })))
     }
 
@@ -323,7 +327,12 @@ impl Session {
         let mut conversation = inner.core().conversation().clone();
         conversation.mcp = inner.mcp.clone();
         conversation.plain_answers = inner.plain_answers;
-        conversation
+        inner.stamp(conversation)
+    }
+
+    /// Its address, and the ones it had, from now on (urls.rs).
+    pub fn set_url(&self, short: Option<String>, aliases: Vec<String>) {
+        self.lock().url = (short, aliases);
     }
 
     /// What its CLI is to be started with, from now on: `conversation`'s MCP servers and answer rules.
@@ -355,14 +364,14 @@ impl Session {
             if let Some((seq, kept)) = &inner.summary
                 && *seq == conversation.seq
             {
-                return kept.clone();
+                return inner.stamp(kept.clone());
             }
             let made = summarize(conversation);
             inner.summary = Some((conversation.seq, made.clone()));
-            return made;
+            return inner.stamp(made);
         }
         match &inner.parked {
-            Some(parked) => parked.summary.clone(),
+            Some(parked) => inner.stamp(parked.summary.clone()),
             None => Conversation::new("", Provider::Claude, ""),
         }
     }
@@ -571,6 +580,12 @@ impl Session {
 }
 
 impl Inner {
+    /// `conversation` with its address on it.
+    fn stamp(&self, mut conversation: Conversation) -> Conversation {
+        (conversation.short, conversation.aliases) = self.url.clone();
+        conversation
+    }
+
     /// An unrestricted session's agent asked anyway (OpenCode can't be told per session): allowed once, never
     /// "always", so no rule outlives the session, and noted in the conversation.
     fn allow(&mut self, approval: &crate::model::Approval) {

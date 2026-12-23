@@ -741,7 +741,7 @@ pub(crate) async fn ask_peer(zerod: &Zerod, key: &str, op: &str, args: Value, wa
     ask_within(zerod, &short(key), json!({"op": op, "args": args}), wait).await
 }
 
-async fn ask_within(zerod: &Zerod, device: &str, request: Value, wait: Duration) -> Result<Value, String> {
+pub(crate) async fn ask_within(zerod: &Zerod, device: &str, request: Value, wait: Duration) -> Result<Value, String> {
     ask_answered(zerod, device, request, wait).await?
 }
 
