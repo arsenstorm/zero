@@ -1251,7 +1251,8 @@ export const serve = linker();
  *  The relay counts it as one more of this browser's links to that machine, while it is open. */
 export function sideLink(
   kept: Pairing,
-  ms = 8000
+  ms = 8000,
+  make: MakeLink = (tell) => new Link(tell, kept)
 ): Promise<{
   call: (op: string, fields?: Record<string, unknown>) => Promise<unknown>;
   close: () => void;
@@ -1299,15 +1300,18 @@ export function sideLink(
       }
     };
     answers.start();
-    const link = new Link((message) => {
-      if (message.type === "up") {
+    // Answers come to the asking port (Link.heard tells them `to` it), as the SharedWorker's tabs get theirs.
+    const link = make((message, to) => {
+      if (to) {
+        to.postMessage(message);
+      } else if (message.type === "up") {
         clearTimeout(late);
         resolve({ call, close });
       } else if (message.type === "down") {
         close();
         resolve(null);
       }
-    }, kept);
+    });
     const late = setTimeout(() => {
       close();
       resolve(null);

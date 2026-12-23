@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { FromLink, ToLink } from "./remote-link";
-import { type Linking, linker } from "./remote-link";
+import { type Linking, linker, type Pairing, sideLink } from "./remote-link";
 
 // A link the test drives: it records what it was asked and speaks when told to.
 function fakes() {
@@ -137,4 +137,26 @@ test("the last tab closed lets the link go: no link stays open with no tab to us
   serve(c.port);
   c.send({ type: "open" });
   expect(made).toHaveLength(2);
+});
+
+test("a second link's answers reach its caller: they come to the asking port, not the link's own tell", async () => {
+  const fake = (tell: (message: FromLink, to?: MessagePort) => void) => {
+    const linking: Linking = {
+      up: true,
+      open: () => tell({ type: "up" }),
+      ask: (port, text) => {
+        const { id, op } = JSON.parse(text) as { id: number; op: string };
+        tell(
+          { type: "line", text: JSON.stringify({ id, ok: true, result: op }) },
+          port
+        );
+      },
+      drop: () => undefined,
+    };
+    return linking;
+  };
+  const side = await sideLink({} as Pairing, 1000, fake);
+  expect(await side?.call("tunnel")).toBe("tunnel");
+  expect(await side?.call("pairCode")).toBe("pairCode");
+  side?.close();
 });
