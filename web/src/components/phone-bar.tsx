@@ -173,20 +173,19 @@ export function PhoneBar({
 const round =
   "hover:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1";
 
-// In the iPhone app, an iOS back button: a chevron and the list's title, up the app's hierarchy (lib/stack.ts) in place
-// of this page in history, sliding the page back out.
+// In the iPhone app: up the app's hierarchy (lib/stack.ts) in place of this page in history, sliding the page back out.
+// The chevron alone, as the browser's: beside a centred title, the list's name was cut to a letter.
 function AppBack({ up }: { up: string }) {
   const title = listTitles[up] ?? "Back";
   return (
     <Link
       aria-label={`Back to ${title}`}
-      className="-ml-1 flex h-11 max-w-[40%] shrink-0 items-center gap-0.5 rounded-lg pr-2 text-[17px]"
+      className={round}
       onClick={backPressed}
       replace
       to={up}
     >
-      <Icon className="size-6 shrink-0 rotate-180" name="chevron-right" />
-      <span className="truncate">{title}</span>
+      <Icon className="size-5 rotate-180" name="chevron-right" />
     </Link>
   );
 }
