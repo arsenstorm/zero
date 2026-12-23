@@ -27,7 +27,7 @@ import {
 import { EmptyState } from "./empty-state";
 import { Mark } from "./mark";
 import { NameDialog } from "./name-dialog";
-import { heading, headingText, rows, Said, Switch } from "./settings";
+import { rows, Said, Switch } from "./settings";
 import { Anchor } from "./ui/anchor";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -71,8 +71,8 @@ import { AccountUsage, UsageTiles } from "./usage";
 // never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
 // zerod on its machine: this page shows the page to open and the code to type, and the token stays with zerod.
 
-// A part of the Agents page: its title.
-export const partTitle = "text-[20px] font-semibold";
+// A part of the Agents page (Accounts, Models): its heading as a settings section's, 16/24 500.
+export const partTitle = "text-base font-medium";
 
 // One account an agent, for the skeleton's shape.
 const sampleOf = (clis: string) =>
@@ -197,7 +197,7 @@ export function Accounts() {
 
   return (
     <>
-      <div className="flex h-8 items-center justify-between gap-3">
+      <div className="flex min-h-9 items-center justify-between gap-3">
         <h2 className={partTitle}>Accounts</h2>
         <button className={ghost} onClick={openAdd} ref={add} type="button">
           <Icon className="size-4" name="plus" />
@@ -220,7 +220,7 @@ export function Accounts() {
         sample={sample}
       >
         {(listed) => (
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-4">
             {agents.map(({ cli, title }) => {
               const mine = listed.signins.filter((s) => s.cli === cli);
               // An agent with no account has no section: Add account is where one starts.
@@ -228,16 +228,13 @@ export function Accounts() {
                 return null;
               }
               return (
-                <section
-                  aria-label={title}
-                  className="flex flex-col gap-1"
-                  key={cli}
-                >
-                  <div className={heading}>
-                    <h2 className={`${headingText} flex items-center gap-2`}>
+                <section aria-label={title} className="flex flex-col" key={cli}>
+                  {/* An agent's name over its accounts: quieter than the part's heading, its mark before it. */}
+                  <div className="flex min-h-9 items-center justify-between gap-3 pb-1">
+                    <h3 className="text-muted flex items-center gap-2 text-sm">
                       <Mark className="size-4" provider={cli} />
                       {title}
-                    </h2>
+                    </h3>
                     {cli === "claude" &&
                     listed.keychain &&
                     mine.some((s) => s.kind === "claudeHome") ? (
@@ -701,7 +698,7 @@ function AccountLine({
               </span>
               <span
                 // The lease's reason wraps: cut, a phone (no hover title) couldn't read it.
-                className={`${rowDetail} flex items-center gap-1.5 leading-4 ${lease && !signin.pending ? "text-pretty" : "truncate"}`}
+                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${lease && !signin.pending ? "text-pretty" : "truncate"}`}
                 title={
                   lease ?? (machines?.length ? machines.join(", ") : undefined)
                 }
@@ -852,7 +849,7 @@ export function Models() {
   }, []);
   return (
     <>
-      <div className="flex h-8 items-center justify-between gap-3">
+      <div className="flex min-h-9 items-center justify-between gap-3">
         <h2 className={partTitle}>Models</h2>
         <button className={ghost} onClick={openAdd} ref={add} type="button">
           <Icon className="size-4" name="plus" />

@@ -120,10 +120,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarTitle,
 } from "./ui/sidebar";
 import { Skeleton } from "./ui/skeleton";
-import { PageHead } from "./view";
 import { WorkspaceMark } from "./workspace-mark";
 import { useWorkspaceMenu } from "./workspace-menu";
 
@@ -173,9 +171,9 @@ export const groups = [
 ];
 export const firstPage = groups[0].pages[0].to;
 
-// A page's icon, the same in the sidebar and the phone's list.
+// A page's icon, the same in the sidebar and the phone's list: 18 px in a 20 px box, as the sidebar's rows.
 function PageIcon({ icon }: { icon: IconName }) {
-  return <Icon className="size-4 shrink-0" name={icon} />;
+  return <Icon className="mx-px size-[18px] shrink-0" name={icon} />;
 }
 
 // The Zero account, where this page has an account server: its e-mail, or that no one is signed in. Null without a
@@ -212,8 +210,8 @@ export function SettingsSearch() {
   }, []);
   const clear = useCallback(() => setSettingsQuery(""), []);
   return (
-    <label className="bg-well text-muted flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 md:h-[30px]">
-      <Icon className="size-[13px] shrink-0" name="magnifier" />
+    <label className="border-border-strong text-faint flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border px-3">
+      <Icon className="size-[18px] shrink-0" name="magnifier" />
       <input
         aria-label="Search settings"
         autoComplete="off"
@@ -230,7 +228,7 @@ export function SettingsSearch() {
       {query ? (
         <button
           aria-label="Clear"
-          className="text-muted hover:text-ink flex size-5 items-center justify-center rounded transition-colors duration-150"
+          className="text-faint hover:text-ink flex size-5 items-center justify-center rounded-full transition-colors duration-150"
           onClick={clear}
           title="Clear"
           type="button"
@@ -260,7 +258,7 @@ function PageItem({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className={line ? "h-auto min-h-11 items-center py-1.5" : undefined}
+        className={line ? "h-auto min-h-9 items-center py-1.5" : undefined}
         isActive={on}
         onClick={clearQuery}
         render={<Link to={to} />}
@@ -280,7 +278,8 @@ function PageItem({
   );
 }
 
-// Settings' own sidebar (as the Inbox has its own): the search, the account, then the pages by group.
+// Settings' own sidebar (as the Inbox has its own), in the rail's place too: Back to tasks, the search, the account,
+// then the pages by group (the last group, Disk space and Advanced, unnamed, 16 px apart).
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const query = useSettingsQuery();
@@ -289,12 +288,19 @@ export function SettingsSidebar() {
   const on = (to: string) => !query.trim() && path === to;
   return (
     <SideColumn label="Settings">
-      <SidebarHeader>
-        <SidebarTitle>Settings</SidebarTitle>
+      <SidebarHeader className="px-1.5">
+        <SidebarMenuButton
+          className="text-ink flex-1"
+          render={<Link to="/" />}
+          tooltip="Back to tasks"
+        >
+          <PageIcon icon="arrow-left" />
+          <span className="truncate">Back to tasks</span>
+        </SidebarMenuButton>
         {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
         <LinkLine />
       </SidebarHeader>
-      <div className="icons:hidden flex px-3 pb-2">
+      <div className="icons:hidden flex px-2 pb-2.5">
         <SettingsSearch />
       </div>
       {account !== null && (
@@ -312,7 +318,7 @@ export function SettingsSidebar() {
       )}
       {groups.map((g, i) => (
         <SidebarGroup
-          className={i || account !== null ? "mt-3" : undefined}
+          className={g.title ? undefined : "mt-4"}
           key={g.title || i}
         >
           {g.title ? <SidebarGroupLabel>{g.title}</SidebarGroupLabel> : null}
@@ -350,7 +356,7 @@ export function SettingsList({ notice }: { notice?: string }) {
       ) : (
         <>
           {account !== null && (
-            <ul className={rows}>
+            <ul>
               <PageLink
                 icon="circle-user"
                 line={account}
@@ -360,11 +366,18 @@ export function SettingsList({ notice }: { notice?: string }) {
             </ul>
           )}
           {groups.map((g, i) => (
-            <Section key={g.title || i} title={g.title}>
-              {g.pages.map((p) => (
-                <PageLink key={p.to} {...p} />
-              ))}
-            </Section>
+            <section aria-label={g.title || undefined} key={g.title || i}>
+              {g.title ? (
+                <h2 className="text-muted px-3 pt-3 pb-1 text-[13px] font-medium">
+                  {g.title}
+                </h2>
+              ) : null}
+              <ul>
+                {g.pages.map((p) => (
+                  <PageLink key={p.to} {...p} />
+                ))}
+              </ul>
+            </section>
           ))}
         </>
       )}
@@ -387,17 +400,17 @@ function PageLink({
   return (
     <li>
       <Link
-        className={`flex items-center gap-3 py-1.5 ${line ? "min-h-14" : "min-h-12"}`}
+        className="active:bg-hover flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5 transition-colors duration-150"
         to={to}
       >
         <PageIcon icon={icon} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-medium">{title}</span>
+          <span className="truncate text-base leading-[22px]">{title}</span>
           {line ? (
-            <span className="text-muted truncate text-[13px]">{line}</span>
+            <span className="text-faint truncate text-sm">{line}</span>
           ) : null}
         </span>
-        <Icon className="text-muted size-4" name="chevron-right" />
+        <Icon className="text-faint size-3" name="chevron-right" />
       </Link>
     </li>
   );
@@ -481,14 +494,14 @@ export function Frame({
   if (part) {
     return (
       <div
-        className="flex scroll-mt-6 flex-col gap-6 not-first:mt-4"
+        className="flex scroll-mt-6 flex-col gap-8 not-first:mt-6 md:gap-10"
         data-match={found(part, [part.title, title]) || undefined}
         data-part
         id={slug(title)}
       >
         <div className="flex items-center justify-between gap-3">
           <h2
-            className={`${part.depth ? "text-[15px]" : "text-[17px]"} font-semibold ${lit ? "lit" : ""}`}
+            className={`${part.depth ? "text-lg leading-6" : "text-xl leading-7"} font-medium ${lit ? "lit" : ""}`}
           >
             {part.query.trim() ? (
               <Link className="hover:underline" to={part.path}>
@@ -512,17 +525,21 @@ export function Frame({
         title={title}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <PageHead
-            title={title}
-            up={
-              title === "Settings"
-                ? undefined
-                : { to: "/settings", label: "Settings" }
-            }
-          >
+        <div className="mx-auto flex max-w-[800px] flex-col gap-8 px-4 pt-3 pb-10 md:gap-10 md:pt-7">
+          {/* The page's title over the line that says what it holds (a phone's bar says the title, so it's a desk's). */}
+          <div className="flex min-w-0 items-start gap-4 max-md:hidden md:-mb-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <h1 className="truncate text-2xl leading-[29px] font-normal">
+                {title}
+              </h1>
+              {lineOf(title) ? (
+                <p className="text-muted text-base text-pretty">
+                  {lineOf(title)}
+                </p>
+              ) : null}
+            </div>
             {actions}
-          </PageHead>
+          </div>
           <Said error={error} retry={retry} />
           {children}
         </div>
@@ -533,10 +550,17 @@ export function Frame({
 
 // A section's rows: one card (look's group).
 export const rows = group;
-// A section's heading over its card: its title in ink, an action (Add) at its end.
-export const heading =
-  "flex min-h-8 items-center justify-between gap-3 px-1 md:px-0";
-export const headingText = "text-sm font-semibold";
+// A section's heading over its rows: its title 16/24 500, an action (Add) at its end, 12 px over the first row.
+export const heading = "flex min-h-9 items-center justify-between gap-3 pb-3";
+export const headingText = "text-base font-medium";
+
+// The line under a page's title: settings-index's, found by the page's title.
+const lineOf = (title: string) => {
+  const to = Object.keys(pageTitles).find(
+    (k) => pageTitles[k as keyof typeof pageTitles] === title
+  );
+  return to ? pageLines[to] : undefined;
+};
 
 // Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
 // render outside a router too (a test's string), where nothing is lit.
@@ -585,13 +609,13 @@ export function Section({
   return (
     <section
       aria-label={title}
-      className="flex scroll-mt-6 flex-col gap-2"
+      className="flex scroll-mt-6 flex-col"
       data-match={found(part, [title, ...keywordsOf(title)]) || undefined}
       id={anchor}
     >
       {untitled ? (
         accessory && (
-          <div className="flex justify-end md:hidden">{accessory}</div>
+          <div className="flex justify-end pb-3 md:hidden">{accessory}</div>
         )
       ) : (
         <div className={`${heading} ${lit ? "lit" : ""}`}>
@@ -636,7 +660,7 @@ export function Row({
   return (
     <li
       {...rest}
-      className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}
+      className={`flex min-h-[52px] scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 py-3 ${lit ? "lit" : ""}`}
       data-match={match || undefined}
       id={anchor}
     >
@@ -648,11 +672,7 @@ export function Row({
           {name}
         </span>
         {line ? (
-          <span
-            className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
-          >
-            {line}
-          </span>
+          <span className={`${rowDetail} leading-5 text-pretty`}>{line}</span>
         ) : null}
       </div>
       {children}
@@ -764,7 +784,7 @@ export function InlineName({
   );
 }
 
-// Off, its track the stroke's grey, so it shows on a card as on the page.
+// The redesign's switch: 32 by 20, off a 10 % ink track, on the accent blue, a white 16 px knob.
 export function Switch({
   on,
   label,
@@ -787,7 +807,7 @@ export function Switch({
       aria-checked={on}
       aria-label={label}
       // A finger's 44 px around its 34 by 20, on touch.
-      className="bg-stroke aria-checked:bg-knob relative h-5 w-[34px] shrink-0 rounded-full transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 md:after:hidden"
+      className="bg-chip aria-checked:bg-accent relative h-5 w-8 shrink-0 rounded-full transition-colors duration-150 after:absolute after:-inset-x-1.5 after:-inset-y-3 disabled:opacity-40 md:after:hidden"
       disabled={disabled}
       onClick={flip}
       role="switch"
@@ -795,7 +815,7 @@ export function Switch({
       type="button"
     >
       <span
-        className={`bg-page absolute top-0.5 left-0.5 size-4 rounded-full transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`}
+        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-transform duration-150 ${on ? "translate-x-3" : ""}`}
       />
     </button>
   );
@@ -873,7 +893,7 @@ export function TextSetting({
     <input
       aria-label={label}
       autoComplete="off"
-      className={`${field} h-11! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
+      className={`${field} h-9! w-36! shrink-0 font-mono md:w-64! md:text-[13px]!`}
       data-1p-ignore
       onBlur={done}
       onChange={type}

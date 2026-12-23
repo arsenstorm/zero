@@ -20,16 +20,15 @@ import {
   windowUsed,
 } from "../lib/rail";
 import { UsageRing } from "./rail";
-import { surface } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
-// The Mac's shades: none, then green from faint to full.
+// The redesign's shades: none in the chip's grey, then the accent at four strengths.
 const swatches = [
-  "bg-ink/7",
-  "bg-green/35",
-  "bg-green/55",
-  "bg-green/78",
-  "bg-green",
+  "bg-chip",
+  "bg-accent/30",
+  "bg-accent/55",
+  "bg-accent/80",
+  "bg-accent",
 ];
 const empty: ActivityAnswer = { hours: {}, accounts: {} };
 
@@ -44,8 +43,8 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
     if (!el) {
       return;
     }
-    // Inside its 16 px padding.
-    const fit = () => setWeeks(weeksIn(el.clientWidth - 32));
+    // Its days' names take 10 px more than weeksIn counts (28 px and an 8 px gap).
+    const fit = () => setWeeks(weeksIn(el.clientWidth - 10));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -54,12 +53,12 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
   return (
     <section
       aria-label="Turns by day"
-      className={`flex h-[180px] flex-col gap-2 px-4 py-[18px] ${surface}`}
+      className="flex h-[150px] flex-col gap-2"
       ref={box}
     >
       <Graph answer={answer} weeks={weeks} />
       {/* The legend is there from the start, as it is: it waits on nothing. */}
-      <div className="text-muted flex items-center gap-1 text-[11px] tabular-nums">
+      <div className="text-faint flex items-center gap-1 text-xs tabular-nums">
         <span className="flex-1" />
         <span>Less</span>
         {swatches.map((s) => (
@@ -101,12 +100,12 @@ function Graph({
   return (
     <div
       aria-label="Turns by day"
-      className="text-muted flex h-[122px] shrink-0 gap-[3px]"
+      className="text-faint flex h-[126px] shrink-0 gap-2"
       role="img"
     >
       <div
         aria-hidden
-        className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3"
+        className="flex w-7 shrink-0 flex-col gap-[3px] pt-[19px] text-xs leading-3"
       >
         {cols[0].map((day, d) => (
           <span className="h-3" key={dayKey(day)}>
@@ -116,10 +115,10 @@ function Graph({
         ))}
       </div>
       <div className="flex flex-col gap-[3px]">
-        <div aria-hidden className="flex gap-[3px] text-[10px] leading-[14px]">
+        <div aria-hidden className="flex gap-[3px] text-xs leading-4">
           {cols.map((col, w) => (
             <span
-              className="h-[14px] w-3 shrink-0 whitespace-nowrap"
+              className="h-4 w-3 shrink-0 whitespace-nowrap"
               key={dayKey(col[0])}
             >
               {month(w) &&
