@@ -214,6 +214,23 @@ describe("zero login's code", () => {
     expect(byKey[10]).toBe(429);
   });
 
+  test("registers the machine didn't sign don't spend its key's limit", async () => {
+    const [mac, other] = [await Mac.make(), await Mac.make()];
+    const [forged, own] = await inOneWindow(async () => {
+      const tries: number[] = [];
+      // Eleven from as many addresses, each in the machine's key but signed by another: refused, never counted.
+      for (let i = 0; i < 11; i++) {
+        tries.push(
+          (await register(other, newCode(), {}, { signing: mac.signing }))
+            .status
+        );
+      }
+      return [tries, (await register(mac, newCode())).status] as const;
+    });
+    expect(forged).toEqual(Array(11).fill(400));
+    expect(own).toBe(200);
+  });
+
   test("the 6th redeem a minute by one session, or from one address, is 429", async () => {
     const statuses = await inOneWindow(async () => {
       const { browser } = await signedUp();

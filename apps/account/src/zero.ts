@@ -539,7 +539,7 @@ async function addDevice(
 }
 
 /** zero(): the device and wrap tables, the backup code's column, and the account's own endpoints. */
-export function zero(env: MailEnv & { DB: D1Database }) {
+export function zero(env: MailEnv & { DB: D1Database; LIMIT?: RateLimit }) {
   const mailTo = (ctx: Ctx, to: string, m: { subject: string; text: string }) =>
     ctx.context.runInBackgroundOrAwait(send(env, { to, ...m }));
   return {
@@ -777,6 +777,15 @@ export function zero(env: MailEnv & { DB: D1Database }) {
           if (!(await verify(ask.signing, signed, signature))) {
             throw new APIError("BAD_REQUEST", {
               message: "the machine's signature doesn't check",
+            });
+          }
+          // Per machine key, counted once its key signed: a stranger with the public key can't spend its tries.
+          const counted = await env.LIMIT?.limit({
+            key: `${ask.signing} ${LINK_REGISTER}`,
+          });
+          if (counted && !counted.success) {
+            throw new APIError("TOO_MANY_REQUESTS", {
+              message: "Too many tries. Wait a minute.",
             });
           }
           const identifier = linkId(ask.code);

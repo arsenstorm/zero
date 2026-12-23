@@ -69,17 +69,8 @@ app.use("/api/auth/*", async (c, next) => {
       }
     }
   }
-  // zero login's code: registered per machine key as well, redeemed 5 a minute per address and per session.
-  if (c.req.method === "POST" && path === "/api/auth/zero/link/register") {
-    const signing = await c.req.raw
-      .clone()
-      .json<{ signing?: unknown }>()
-      .then((body) => (typeof body.signing === "string" ? body.signing : ""))
-      .catch(() => "");
-    if (signing) {
-      limits.push([c.env.LIMIT, `${signing} ${path}`]);
-    }
-  }
+  // zero login's code: redeemed 5 a minute per address and per session. Its register counts per machine key too,
+  // once the key signed (zero.ts).
   if (path === "/api/auth/zero/link/redeem") {
     limits.push([c.env.LINK_LIMIT, address]);
     const session = (c.req.header("cookie") ?? "").match(
