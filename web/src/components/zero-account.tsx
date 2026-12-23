@@ -225,7 +225,17 @@ function Alone({
   );
 }
 
-export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
+export function ZeroAccount({
+  standalone = false,
+  title = accountPage.title,
+  then,
+}: {
+  standalone?: boolean;
+  title?: string;
+  /** Signed in: this instead of the account (/link reloads into its code step). After a passkey, its machines are
+   *  joined first. */
+  then?: () => void;
+}) {
   const served = useAccountServed();
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -290,6 +300,9 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     () =>
       session().then((who) => {
         setError(null);
+        if (who && then) {
+          return then();
+        }
         setStep(
           who
             ? { kind: "in", who }
@@ -300,12 +313,15 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
               }
         );
       }),
-    []
+    [then]
   );
   // After a passkey sign-in: in at once (lib/join joinAfterPasskey); the kept key refused, its Join screen with why;
   // nothing to join, the account.
   const passkeyIn = useCallback(async () => {
     const joined = await joinAfterPasskey();
+    if (then) {
+      return then();
+    }
     if (joined === "in") {
       return into();
     }
@@ -314,7 +330,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       return setStep({ kind: "join", who, ...joined });
     }
     return signedIn();
-  }, [signedIn]);
+  }, [signedIn, then]);
   const check = useCallback(
     (email: string, why: "up" | "reset") =>
       setStep({ kind: "check", email, why }),
@@ -338,7 +354,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   );
   if (served === false) {
     return (
-      <Shell back={back} title={accountPage.title}>
+      <Shell back={back} title={title}>
         {unreached ? (
           <div className="flex flex-col items-start gap-3">
             <p className={fault} role="alert">
@@ -358,7 +374,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     );
   }
   return (
-    <Shell back={back} error={error} title={accountPage.title}>
+    <Shell back={back} error={error} title={title}>
       {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
       <Skeleton
         data={step ?? (error ? out : null)}

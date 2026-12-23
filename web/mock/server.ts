@@ -1832,8 +1832,24 @@ const leads = () =>
   [...sessions.values()].filter(
     (s) => !(s.parent || s.savedForLater || s.device)
   );
+// A task's address code, as zerod gives it once (lib/task-path.ts): its machine's character (this Mac's "m", a linked
+// Mac's by its place in the list) and four characters from its id, in zerod's alphabet.
+const CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz";
+const codeOf = (s: Pick<Session, "id" | "device">) => {
+  let hash = 0;
+  for (const c of s.id) {
+    hash = (hash * 31 + c.charCodeAt(0)) % 2 ** 20;
+  }
+  const at = s.device ? macs.findIndex((m) => m.key === s.device) : -1;
+  return (
+    (at < 0 ? "m" : "abcdefgh"[at]) +
+    [1, 31, 31 ** 2, 31 ** 3]
+      .map((place) => CODE_LETTERS[Math.floor(hash / place) % 31])
+      .join("")
+  );
+};
 // A task as `list` gives it: no items.
-const summary = ({ items, ...s }: Session) => s;
+const summary = ({ items, ...s }: Session) => ({ ...s, short: codeOf(s) });
 
 let liveBuild = "";
 // The account server's state (mockAccount): one user, signed in while `email` is set.
@@ -1910,8 +1926,56 @@ const openRoutes = new Map<string, AccountRoute>([
     },
   ],
 ]);
+// /link's code (lib/link.ts): LINK_CODE redeems to this mock as the machine (the checks' page is on it already, by
+// zero.checks.add); USED_CODE was redeemed by another session; any other is unknown. 5 tries a minute, then 429.
+const LINK_CODE = "WDJBMJHT";
+const USED_CODE = "ZZZZZZZZ";
+let linkTries: number[] = [];
+function redeemLink(body: Json) {
+  linkTries = [...linkTries.filter((t) => now() - t < 60_000), now()];
+  if (linkTries.length > 5) {
+    return Response.json(
+      { code: "RATE_LIMITED", message: "Too many tries. Wait a minute." },
+      { status: 429 }
+    );
+  }
+  const code = String(body.code ?? "")
+    .toUpperCase()
+    .replace(/[\s-]/gu, "");
+  if (code === USED_CODE) {
+    return Response.json(
+      {
+        code: "LINK_USED",
+        message: "That code was used. Run zero login again.",
+      },
+      { status: 403 }
+    );
+  }
+  if (code !== LINK_CODE) {
+    return Response.json(
+      {
+        code: "LINK_UNKNOWN",
+        message: "No machine has that code. Run zero login again.",
+      },
+      { status: 403 }
+    );
+  }
+  return Response.json({
+    relay: "wss://relay.withzero.dev",
+    // The checks' name for this mock as N (mockAddPaired): a real one is 32 hex.
+    mac: "mock-n",
+    noise: btoa("n".repeat(32)),
+    signing: btoa("s".repeat(32)),
+    name: THIS_MACHINE.name,
+    kind: "linux",
+    madeAt: now() - 40_000,
+    from: { country: "DE", city: "Frankfurt" },
+    here: { country: "GB", city: "London" },
+  });
+}
 // What only the signed-in may ask.
 const accountRoutes = new Map<string, AccountRoute>([
+  ["/zero/link/redeem", redeemLink],
   ["/zero/devices", () => Response.json(account.machines)],
   ["/passkey/list-user-passkeys", () => Response.json(account.passkeys)],
   ["/zero/backup/new", () => Response.json({ code: BACKUP })],
@@ -3745,6 +3809,8 @@ const macs = [
       { id: "zero", name: "Zero" },
       // Acme Web here, by its name in another letter case: its tasks are listed there (lib/network.ts homeOf).
       { id: "site", name: "acme web" },
+      // None here: a workspace of its own in the rail, one with Build box's of the same name.
+      { id: "lab", name: "lab work" },
     ],
   },
   {
@@ -3754,15 +3820,36 @@ const macs = [
     online: false,
     workspaces: [{ id: "zero", name: "Zero" }],
   },
+  // Slow: its rows and tasks come MOCK_SLOW_MS (4 s) after a page subscribes, its workspaces refused until then (a machine whose
+  // link to this one is still coming up as the page loads).
+  {
+    key: "c9d0e1f2box",
+    short: "c9d0e1f2",
+    name: "Build box",
+    online: true,
+    slow: true,
+    workspaces: [
+      { id: "zero", name: "Zero" },
+      { id: "lab-work", name: "Lab Work", glyph: "flask", color: "teal" },
+    ],
+  },
 ] as {
   key: string;
   short: string;
   name: string;
   online: boolean;
-  workspaces: { id: string; name: string }[];
+  workspaces: { id: string; name: string; glyph?: string; color?: string }[];
   removed?: boolean;
+  slow?: boolean;
 }[];
-let macsLinked = false;
+// MOCK_MACS=1: linked from the start, for a check by hand in a browser.
+let macsLinked = !!process.env.MOCK_MACS;
+const LATE_MS = Number(process.env.MOCK_SLOW_MS ?? 4000);
+let subscribedAt = 0;
+// The slow machine not answering yet: its link still coming up since the last page subscribed.
+const late = (key: string | null | undefined) =>
+  !!macs.find((m) => m.key === key)?.slow &&
+  Date.now() - subscribedAt < LATE_MS;
 const studioSeen = Math.round(minutes(140) / 1000);
 const macTask = (
   mac: (typeof macs)[number],
@@ -3799,6 +3886,18 @@ macTask(macs[0], "m-img", "Compress the hero images", "site", [
   user("mi1", "Compress the hero images under 200 KB.", minutes(80)),
   agent("mi2", "All five are under 200 KB.", minutes(75)),
 ]);
+macTask(macs[0], "m-bench", "Benchmark the parser", "lab", [
+  user("mbb1", "Benchmark the new parser.", minutes(40)),
+  agent("mbb2", "40% faster on the big files.", minutes(38)),
+]);
+macTask(macs[2], "b-ci", "Fix the flaky CI job", "lab-work", [
+  user("bc1", "The integration job fails one run in five.", minutes(25)),
+  agent("bc2", "A race in the fixture: fixed.", minutes(20)),
+]);
+macTask(macs[2], "b-cache", "Warm the build cache", "zero", [
+  user("bk1", "Warm the cache before the release.", minutes(70)),
+  agent("bk2", "Warm: 12 GB.", minutes(65)),
+]);
 macTask(macs[1], "s-render", "Render the launch video", "zero", [
   user("sr1", "Render the launch video at 4K.", minutes(200)),
   agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false),
@@ -3812,7 +3911,10 @@ const macOf = (id: unknown) =>
 const mirrored = () =>
   [...sessions.values()].filter(
     (s) =>
-      s.device && macsLinked && !macs.find((m) => m.key === s.device)?.removed
+      s.device &&
+      macsLinked &&
+      !macs.find((m) => m.key === s.device)?.removed &&
+      !late(s.device)
   );
 const macSummaries = () =>
   mirrored().map((s) => {
@@ -3879,6 +3981,9 @@ const macWorkspaces = (device: string) => {
   const mac = macs.find((m) => m.key === device);
   if (!mac) {
     throw new Error(`Mac ${device} isn't paired with this one`);
+  }
+  if (late(device)) {
+    throw new Error(`${mac.name} is away`);
   }
   return mac.workspaces;
 };
@@ -5204,6 +5309,18 @@ export const ops: Record<
     ...[...sessions.values()].filter((s) => !s.device).map(summary),
     ...(r.macs ? macSummaries() : []),
   ],
+  // The task an address's code finds, as this machine names it: its own, a linked Mac's, or one archived.
+  locate: (_ws, r) => {
+    const wanted = textOf(r, "short");
+    const hit = [
+      ...sessions.values(),
+      ...shelf.map((kept) => kept.session),
+    ].find((s) => codeOf(s) === wanted);
+    if (!hit) {
+      throw new Error("No such task");
+    }
+    return { id: hit.id, short: codeOf(hit) };
+  },
   spawn: (_ws, r) =>
     spawn(textOf(r, "session"), textOf(r, "prompt"), maybeTextOf(r, "label")),
   // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
@@ -5433,6 +5550,8 @@ export const ops: Record<
     if (!first) {
       return null;
     }
+    subscribedAt = Date.now();
+    setTimeout(board, LATE_MS);
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });

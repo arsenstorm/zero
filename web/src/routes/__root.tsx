@@ -48,6 +48,7 @@ import { Places } from "../lib/places";
 import { cameOn } from "../lib/relabel";
 import { ADDING, LATER } from "../lib/remote";
 import { useStacked } from "../lib/stack";
+import { forgetCodes } from "../lib/task-path";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
@@ -235,6 +236,8 @@ function useMoved() {
       on,
       location.pathname
     );
+    // Codes resolved there name their tasks by that machine's ids.
+    forgetCodes();
     if (relabeled) {
       rereadView();
     }
@@ -265,10 +268,9 @@ function App() {
     select: (s) => s.location.pathname.startsWith("/settings"),
   });
   // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired. Nor does
-  // /diag, which checks a browser that can't pair.
+  // /diag, which checks a browser that can't pair, nor /link, which pairs it by zero login's code.
   const account = useRouterState({
-    select: (s) =>
-      s.location.pathname === "/account" || s.location.pathname === "/diag",
+    select: (s) => ["/account", "/diag", "/link"].includes(s.location.pathname),
   });
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
   const stacked = useStacked();

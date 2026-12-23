@@ -16,6 +16,7 @@ import { Route as ArchivedRouteImport } from './routes/archived'
 import { Route as BoardRouteImport } from './routes/board'
 import { Route as DiagRouteImport } from './routes/diag'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as LinkRouteImport } from './routes/link'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TerminalRouteImport } from './routes/terminal'
@@ -51,6 +52,7 @@ import { Route as SettingsWorkspacesRouteImport } from './routes/settings.worksp
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as TIdRouteImport } from './routes/t.$id'
 import { Route as WorkspacesNewRouteImport } from './routes/workspaces.new'
+import { Route as SpaceCodeNameRouteImport } from './routes/$space.$code.$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -85,6 +87,11 @@ const DiagRoute = DiagRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LinkRoute = LinkRouteImport.update({
+  id: '/link',
+  path: '/link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewRoute = NewRouteImport.update({
@@ -262,6 +269,11 @@ const WorkspacesNewRoute = WorkspacesNewRouteImport.update({
   path: '/workspaces/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SpaceCodeNameRoute = SpaceCodeNameRouteImport.update({
+  id: '/$space/$code/$name',
+  path: '/$space/$code/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -271,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/board': typeof BoardRoute
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
+  '/link': typeof LinkRoute
   '/new': typeof NewRoute
   '/settings': typeof SettingsRouteWithChildren
   '/terminal': typeof TerminalRoute
@@ -306,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/loops/': typeof LoopsIndexRoute
   '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -315,6 +329,7 @@ export interface FileRoutesByTo {
   '/board': typeof BoardRoute
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
+  '/link': typeof LinkRoute
   '/new': typeof NewRoute
   '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
@@ -349,6 +364,7 @@ export interface FileRoutesByTo {
   '/loops': typeof LoopsIndexRoute
   '/pads': typeof PadsIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -359,6 +375,7 @@ export interface FileRoutesById {
   '/board': typeof BoardRoute
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
+  '/link': typeof LinkRoute
   '/new': typeof NewRoute
   '/settings': typeof SettingsRouteWithChildren
   '/terminal': typeof TerminalRoute
@@ -394,6 +411,7 @@ export interface FileRoutesById {
   '/loops/': typeof LoopsIndexRoute
   '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -405,6 +423,7 @@ export interface FileRouteTypes {
     | '/board'
     | '/diag'
     | '/inbox'
+    | '/link'
     | '/new'
     | '/settings'
     | '/terminal'
@@ -440,6 +459,7 @@ export interface FileRouteTypes {
     | '/loops/'
     | '/pads/'
     | '/settings/'
+    | '/$space/$code/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -449,6 +469,7 @@ export interface FileRouteTypes {
     | '/board'
     | '/diag'
     | '/inbox'
+    | '/link'
     | '/new'
     | '/terminal'
     | '/later/$id'
@@ -483,6 +504,7 @@ export interface FileRouteTypes {
     | '/loops'
     | '/pads'
     | '/settings'
+    | '/$space/$code/$name'
   id:
     | '__root__'
     | '/'
@@ -492,6 +514,7 @@ export interface FileRouteTypes {
     | '/board'
     | '/diag'
     | '/inbox'
+    | '/link'
     | '/new'
     | '/settings'
     | '/terminal'
@@ -527,6 +550,7 @@ export interface FileRouteTypes {
     | '/loops/'
     | '/pads/'
     | '/settings/'
+    | '/$space/$code/$name'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -537,6 +561,7 @@ export interface RootRouteChildren {
   BoardRoute: typeof BoardRoute
   DiagRoute: typeof DiagRoute
   InboxRoute: typeof InboxRoute
+  LinkRoute: typeof LinkRoute
   NewRoute: typeof NewRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   TerminalRoute: typeof TerminalRoute
@@ -548,6 +573,7 @@ export interface RootRouteChildren {
   LaterIndexRoute: typeof LaterIndexRoute
   LoopsIndexRoute: typeof LoopsIndexRoute
   PadsIndexRoute: typeof PadsIndexRoute
+  SpaceCodeNameRoute: typeof SpaceCodeNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -599,6 +625,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/link': {
+      id: '/link'
+      path: '/link'
+      fullPath: '/link'
+      preLoaderRoute: typeof LinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new': {
@@ -846,6 +879,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$space/$code/$name': {
+      id: '/$space/$code/$name'
+      path: '/$space/$code/$name'
+      fullPath: '/$space/$code/$name'
+      preLoaderRoute: typeof SpaceCodeNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -915,6 +955,7 @@ const rootRouteChildren: RootRouteChildren = {
   BoardRoute: BoardRoute,
   DiagRoute: DiagRoute,
   InboxRoute: InboxRoute,
+  LinkRoute: LinkRoute,
   NewRoute: NewRoute,
   SettingsRoute: SettingsRouteWithChildren,
   TerminalRoute: TerminalRoute,
@@ -926,6 +967,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaterIndexRoute: LaterIndexRoute,
   LoopsIndexRoute: LoopsIndexRoute,
   PadsIndexRoute: PadsIndexRoute,
+  SpaceCodeNameRoute: SpaceCodeNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

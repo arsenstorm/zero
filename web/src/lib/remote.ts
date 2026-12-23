@@ -5,6 +5,7 @@
 import {
   type FromLink,
   newKey,
+  type Pairing,
   pairing,
   serve,
   type ToLink,
@@ -82,6 +83,24 @@ export async function relayPaired(): Promise<boolean> {
   if (same && kept.macKey === link.key) {
     return true;
   }
+  await pairBy(link, kept);
+  sessionStorage.setItem(
+    ADDING,
+    JSON.stringify({ mac: link.mac, check: link.check } satisfies Adding)
+  );
+  return true;
+}
+
+/** A machine's pairing by its pair code, put in use with a key made here: a pair link's, or /link's (the code
+ *  `zero login` showed, which the account server gave the machine for). The link reads it on its next open. Only
+ *  zerod's relays. */
+export async function pairBy(
+  link: { relay: string; mac: string; key: string; code: string },
+  kept?: Pairing
+) {
+  if (!WS_LOCALHOST_WSS_RELAY.test(link.relay)) {
+    throw new Error("That machine's relay isn't one Zero uses.");
+  }
   const { publicKey, kept: key } = await newKey();
   // A pairing that worked stays behind this one until its code is taken (remote-link.ts refusedCode).
   const previous = kept && !kept.code ? kept : kept?.previous;
@@ -95,11 +114,6 @@ export async function relayPaired(): Promise<boolean> {
     previous,
   });
   localStorage.removeItem(JOINED);
-  sessionStorage.setItem(
-    ADDING,
-    JSON.stringify({ mac: link.mac, check: link.check } satisfies Adding)
-  );
-  return true;
 }
 
 /** Set once a join's pairing is kept (join.ts): a pairing gone after it is lost, not never made. */

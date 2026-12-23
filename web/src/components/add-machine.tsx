@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   accountServed,
   again,
@@ -6,6 +13,7 @@ import {
   keepSecretKey,
   keptHere,
   linkWords,
+  type Machine,
   machines,
   otherAccount,
   passkeys,
@@ -15,13 +23,20 @@ import {
   stale,
 } from "../lib/account";
 import {
+  failed,
   type Later,
+  laterAdded,
   linkAll,
   linkLater,
+  linkOne,
   othersOf,
   type Row,
+  runAdd,
   targets,
+  toJoin,
 } from "../lib/add-machine";
+import { inTurn } from "../lib/in-turn";
+import { joinByKey, KEY_REFUSED, keyProblem } from "../lib/join";
 import { must } from "../lib/must";
 import { ADDING, type Adding, LATER } from "../lib/remote";
 import { type Pairing, pairing, sideLink } from "../lib/remote-link";
@@ -30,14 +45,21 @@ import type { Device } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { button, primary } from "./ui/look";
+import {
+  button,
+  control,
+  field,
+  fieldLabel,
+  hint,
+  pageTitle,
+  primary,
+} from "./ui/look";
 import { Spinner } from "./ui/spinner";
 import { Again, ShowKey } from "./zero-account";
 
@@ -64,7 +86,7 @@ const ERROR = /^Error: /u;
 
 // The checks' switch, in a dev build only (as zero.checks.join): the other machines and their ops answered by the
 // mock (mockAddPaired, mockAddReach, mockOnMachine), the page itself on the mock's /ws. A production build drops it.
-const checks = () =>
+export const checks = () =>
   import.meta.env.DEV && localStorage.getItem("zero.checks.add") === "1";
 async function mock(op: string, fields: Record<string, unknown> = {}) {
   const answer = (await (
@@ -142,9 +164,14 @@ export async function laterOnLoad() {
   }
 }
 
-interface At {
+export interface At {
   check: string | null;
+  /** The account's machines to join first: a browser in none yet (add-machine.ts toJoin). */
+  join: Machine[];
+  /** The machines N links already. */
+  linked: string[];
   n: { mac: string; name: string };
+  named: (mac: string) => string;
   others: Device[];
   paired: Pairing[];
   passkey: boolean;
@@ -154,7 +181,7 @@ interface At {
 
 // Whether the screen is for this tab: the console, signed in, and the machine just paired is the one in use and in
 // no account. Null drops the tab's mark: the screen is never asked again.
-async function look(adding: Adding): Promise<At | null> {
+export async function look(adding: Adding): Promise<At | null> {
   if (!(await accountServed())) {
     return null;
   }
@@ -184,6 +211,13 @@ async function look(adding: Adding): Promise<At | null> {
     mac.slice(0, 8);
   return {
     check: adding.check,
+    join: toJoin(
+      paired.map((p) => p.mac),
+      adding.mac,
+      listed
+    ),
+    linked,
+    named,
     n: { mac: adding.mac, name: kept.name ?? named(adding.mac) },
     others: othersOf(rows ?? []),
     paired,
@@ -220,7 +254,7 @@ async function keepFirst(
   await rekeep(symbols, made.network);
 }
 
-const failed = (e: Error) =>
+const failedWords = (e: Error) =>
   otherAccount(e.message)
     ? "This machine is in another Zero account. Sign in to that account to add it."
     : linkWords(e.message);
@@ -246,7 +280,58 @@ export default function AddMachine() {
   return at && open ? <AddScreen at={at} close={close} /> : null;
 }
 
-function AddScreen({ at, close }: { at: At; close: () => void }) {
+// Where the screen draws: a dialog (a pasted link's, older CLIs), or /link's page, in place.
+function Frame({
+  page,
+  wide,
+  close,
+  busy,
+  children,
+}: {
+  page: boolean;
+  wide?: boolean;
+  close: () => void;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const openChange = useCallback(
+    (opened: boolean) => !(opened || busy) && close(),
+    [busy, close]
+  );
+  if (page) {
+    return <div className="flex flex-col gap-4">{children}</div>;
+  }
+  return (
+    <Dialog onOpenChange={openChange} open>
+      <DialogContent
+        className={
+          wide
+            ? "w-[min(560px,calc(100vw-2rem))]"
+            : "w-[min(420px,calc(100vw-2rem))]"
+        }
+      >
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const rowLater = (row: Row): Row =>
+  failed(row) ? { ...row, state: "later", said: undefined } : row;
+
+/** The Add screen. `close(done)`: Done (true), or Cancel (false). On /link (`page`), drawn in the page with `about`
+ *  (the code's machine, when and where it was made) under its title. */
+export function AddScreen({
+  at,
+  close,
+  page = false,
+  about,
+}: {
+  at: At;
+  close: (done: boolean) => void;
+  page?: boolean;
+  about?: ReactNode;
+}) {
   const { n, others, check, who } = at;
   const { email } = who.user;
   const [removeOthers, setRemoveOthers] = useState(true);
@@ -256,59 +341,125 @@ function AddScreen({ at, close }: { at: At; close: () => void }) {
   const [asking, setAsking] = useState<"any" | "strong" | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // A browser in no machine yet: the Secret Key, typed once, joins it to the account's others before the links.
+  const [typed, setTyped] = useState("");
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
   const made = useRef<{ first: boolean; network: string; key: string } | null>(
     null
   );
+  // Joined already: a Try again doesn't join again.
+  const joined = useRef(false);
   // Signed in again ("Confirm it's you"): the session read at the start is old, this one isn't.
   const confirmed = useRef(false);
   const go = useCallback(async () => {
+    if (at.join.length && !joined.current) {
+      const wrong = keyProblem(typed);
+      if (wrong) {
+        return setError(wrong);
+      }
+    }
     if (!(made.current || confirmed.current) && stale(who)) {
       return setAsking("any");
     }
     setBusy(true);
     setError(null);
-    const { reach, close: letGo } = reacher(at.paired, n.mac);
+    const opened: (() => void)[] = [];
     try {
-      if (removeOthers && !made.current) {
-        await Promise.allSettled(others.map((d) => zero.removeDevice(d.key)));
-      }
-      made.current ??= {
-        ...(await attachThisMac(email)),
-        key: makeSecretKey(),
-      };
-      const { first } = made.current;
-      await keepFirst(made.current, email);
-      unmark();
-      await linkAll(
-        n,
-        at.targets,
-        { n: onPage, reach, later: changeLater },
-        setRows
-      );
+      await runAdd({
+        remove: async () => {
+          if (removeOthers && !made.current) {
+            await Promise.allSettled(
+              others.map((d) => zero.removeDevice(d.key))
+            );
+          }
+        },
+        attach: async () => {
+          made.current ??= {
+            ...(await attachThisMac(email)),
+            key: makeSecretKey(),
+          };
+          await keepFirst(made.current, email);
+          unmark();
+        },
+        join: async () => {
+          if (at.join.length && !joined.current) {
+            await joinAll(at.join, typed, n.mac);
+            joined.current = true;
+          }
+        },
+        targets: async () => {
+          const paired = await pairedHere();
+          return targets(paired, n.mac, at.linked).map((mac) => ({
+            mac,
+            name: at.named(mac),
+          }));
+        },
+        link: async (ms) => {
+          const { reach, close: letGo } = reacher(await pairedHere(), n.mac);
+          opened.push(letGo);
+          await linkAll(
+            n,
+            ms,
+            { n: onPage, reach, later: changeLater },
+            setRows
+          );
+        },
+      });
       setDone(true);
-      setKey(first ? made.current.key : null);
+      setKey(made.current?.first ? made.current.key : null);
     } catch (e) {
       const mode = again(e);
-      return mode ? setAsking(mode) : setError(failed(e as Error));
+      return mode ? setAsking(mode) : setError(failedWords(e as Error));
     } finally {
-      letGo();
+      for (const letGo of opened) {
+        letGo();
+      }
       setBusy(false);
     }
-  }, [at, n, others, removeOthers, who, email]);
+  }, [at, n, others, removeOthers, who, email, typed]);
   const add = useCallback(() => {
     go();
   }, [go]);
+  const retry = useCallback(
+    async (row: Row) => {
+      const put = (r: Row) =>
+        setRows((now) => now?.map((o) => (o.mac === r.mac ? r : o)) ?? now);
+      put({ ...row, state: "linking", said: undefined });
+      const { reach, close: letGo } = reacher(await pairedHere(), n.mac);
+      put(
+        await linkOne(n, row, { n: onPage, reach, later: changeLater }).finally(
+          letGo
+        )
+      );
+    },
+    [n]
+  );
+  // The rows that failed, kept to link on a later load (as a machine that wasn't connected): then Done.
+  const later = useCallback(() => {
+    for (const row of rows?.filter(failed) ?? []) {
+      changeLater((list) =>
+        laterAdded(list, {
+          n: n.mac,
+          nName: n.name,
+          m: row.mac,
+          mName: row.name,
+        })
+      );
+    }
+    setRows((now) => now?.map(rowLater) ?? now);
+  }, [rows, n]);
   const stopAsking = useCallback(() => setAsking(null), []);
   const signedInAgain = useCallback(() => {
     confirmed.current = true;
     go();
   }, [go]);
   const toggle = useCallback(() => setRemoveOthers((on) => !on), []);
-  const openChange = useCallback(
-    (opened: boolean) => !(opened || busy) && close(),
-    [busy, close]
+  const typeKey = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setTyped(e.target.value),
+    []
   );
+  const finish = useCallback(() => close(true), [close]);
+  const cancel = useCallback(() => close(false), [close]);
   if (asking) {
     return (
       <Again
@@ -322,93 +473,204 @@ function AddScreen({ at, close }: { at: At; close: () => void }) {
   }
   if (key) {
     return (
-      <Dialog onOpenChange={openChange} open>
-        <DialogContent className="w-[min(560px,calc(100vw-2rem))]">
+      <Frame busy={false} close={finish} page={page} wide>
+        {page ? null : (
           <DialogTitle className="sr-only">Your Secret Key</DialogTitle>
-          <ShowKey done={close} email={email} secretKey={key} />
-        </DialogContent>
-      </Dialog>
+        )}
+        <ShowKey done={finish} email={email} secretKey={key} />
+      </Frame>
     );
   }
+  return (
+    <Frame busy={busy} close={cancel} page={page}>
+      <Heading name={n.name} page={page} />
+      {about}
+      {check ? (
+        <div className="bg-well flex items-center justify-between gap-3 rounded-lg px-3 py-2">
+          <span className="text-muted text-[13px]">
+            Check it matches your terminal
+          </span>
+          <span className="font-mono text-base tracking-wider">{check}</span>
+        </div>
+      ) : null}
+      {others.length && !rows ? (
+        <OthersChoice
+          busy={busy}
+          n={n.name}
+          on={removeOthers}
+          others={others}
+          toggle={toggle}
+        />
+      ) : null}
+      {at.join.length && !rows ? (
+        <KeyField busy={busy} n={n.name} onChange={typeKey} typed={typed} />
+      ) : null}
+      {rows?.length ? (
+        <ul className="flex flex-col">
+          {rows.map((row) => (
+            <LinkRow key={row.mac} retry={retry} row={row} />
+          ))}
+        </ul>
+      ) : null}
+      {done && !rows?.length ? (
+        <p className="text-muted text-sm" role="status">
+          {n.name} is in your account. This browser has no other machine to link
+          it to.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-red text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        {done ? (
+          <DoneButton
+            failed={!!rows?.some(failed)}
+            finish={finish}
+            later={later}
+          />
+        ) : (
+          <>
+            <button
+              className={button}
+              disabled={busy}
+              onClick={cancel}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button
+              className={primary}
+              disabled={busy}
+              onClick={add}
+              type="button"
+            >
+              {error ? "Try again" : "Add"}
+            </button>
+          </>
+        )}
+      </DialogFooter>
+    </Frame>
+  );
+}
+
+function Heading({ name, page }: { name: string; page: boolean }) {
+  const Title = page ? "h1" : DialogTitle;
+  const Description = page ? "p" : DialogDescription;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Title className={`${page ? pageTitle : ""} line-clamp-2 wrap-anywhere`}>
+        Add “{name}” to your Zero account
+      </Title>
+      <Description className={page ? hint : undefined}>
+        It gets your sign-ins and your other machines' tasks.
+      </Description>
+    </div>
+  );
+}
+
+function OthersChoice({
+  busy,
+  n,
+  on,
+  others,
+  toggle,
+}: {
+  busy: boolean;
+  n: string;
+  on: boolean;
+  others: Device[];
+  toggle: () => void;
+}) {
   const names = new Intl.ListFormat("en", { type: "conjunction" }).format(
     others.map((d) => d.name)
   );
   return (
-    <Dialog onOpenChange={openChange} open>
-      <DialogContent className="w-[min(420px,calc(100vw-2rem))]">
-        <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">
-            Add “{n.name}” to your Zero account
-          </DialogTitle>
-          <DialogDescription>
-            It gets your sign-ins and your other machines' tasks.
-          </DialogDescription>
-        </div>
-        {check ? (
-          <div className="bg-well flex items-center justify-between gap-3 rounded-lg px-3 py-2">
-            <span className="text-muted text-[13px]">
-              Check it matches your terminal
-            </span>
-            <span className="font-mono text-base tracking-wider">{check}</span>
-          </div>
-        ) : null}
-        {others.length && !rows ? (
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              checked={removeOthers}
-              className="accent-knob mt-0.5 size-4 shrink-0"
-              disabled={busy}
-              onChange={toggle}
-              type="checkbox"
-            />
-            <span>
-              Remove the other browsers paired with {n.name}
-              <span className="text-muted block text-[13px]">{names}</span>
-            </span>
-          </label>
-        ) : null}
-        {rows?.length ? (
-          <ul className="flex flex-col">
-            {rows.map((row) => (
-              <LinkRow key={row.mac} row={row} />
-            ))}
-          </ul>
-        ) : null}
-        {done && !rows?.length ? (
-          <p className="text-muted text-sm" role="status">
-            {n.name} is in your account. This browser has no other machine to
-            link it to.
-          </p>
-        ) : null}
-        {error ? (
-          <p className="text-red text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <DialogFooter>
-          {done ? (
-            <button className={primary} onClick={close} type="button">
-              Done
-            </button>
-          ) : (
-            <>
-              <DialogClose className={button} disabled={busy}>
-                Cancel
-              </DialogClose>
-              <button
-                className={primary}
-                disabled={busy}
-                onClick={add}
-                type="button"
-              >
-                {error ? "Try again" : "Add"}
-              </button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        checked={on}
+        className="accent-knob mt-0.5 size-4 shrink-0"
+        disabled={busy}
+        onChange={toggle}
+        type="checkbox"
+      />
+      <span>
+        Remove the other browsers paired with {n}
+        <span className="text-muted block text-[13px]">{names}</span>
+      </span>
+    </label>
   );
+}
+
+function KeyField({
+  busy,
+  n,
+  typed,
+  onChange,
+}: {
+  busy: boolean;
+  n: string;
+  typed: string;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label className={fieldLabel}>
+      Your Secret Key
+      <input
+        autoCapitalize="characters"
+        autoComplete="off"
+        className={`${field} font-mono`}
+        disabled={busy}
+        onChange={onChange}
+        placeholder="Z1-…"
+        spellCheck={false}
+        value={typed}
+      />
+      <span className={`${hint} font-normal`}>
+        This browser isn't in your other machines yet. Your Secret Key joins it
+        to them, then {n} links to each.
+      </span>
+    </label>
+  );
+}
+
+// Done once every row is linked or waits for a later visit; a row that failed has Retry, or all go to Link later.
+function DoneButton({
+  failed: any,
+  finish,
+  later,
+}: {
+  failed: boolean;
+  finish: () => void;
+  later: () => void;
+}) {
+  return (
+    <button
+      className={any ? button : primary}
+      onClick={any ? later : finish}
+      type="button"
+    >
+      {any ? "Link later" : "Done"}
+    </button>
+  );
+}
+
+// The account's machines this browser isn't in, joined with the typed Secret Key, one after another; N stays the
+// machine in use. A key a machine refuses stops Add with why. ponytail: a machine not reached is left unjoined (and
+// unlinked), said nowhere; join it from the account page.
+async function joinAll(ms: Machine[], typed: string, n: string) {
+  const one = async (m: Machine) => {
+    try {
+      await joinByKey(m, typed);
+    } catch (e) {
+      if (e instanceof Error && e.message === KEY_REFUSED) {
+        throw e;
+      }
+    }
+  };
+  await inTurn(ms, one);
+  await pairing.use(n).catch(() => undefined);
 }
 
 const rowWords = (row: Row) => {
@@ -421,11 +683,15 @@ const rowWords = (row: Row) => {
   if (row.state === "offline") {
     return `${row.name} isn't connected. It links when it's back.`;
   }
+  if (row.state === "later") {
+    return `${row.name} links when you next open Zero.`;
+  }
   return row.said ?? `${row.name} isn't linked.`;
 };
 
-// One line per machine, its height fixed whatever its state, so nothing moves as they change.
-function LinkRow({ row }: { row: Row }) {
+// One line per machine, its height fixed whatever its state, so nothing moves as they change. A failed one has Retry.
+function LinkRow({ row, retry }: { row: Row; retry: (row: Row) => void }) {
+  const retryRow = useCallback(() => retry(row), [retry, row]);
   return (
     <li className="flex h-9 items-center gap-2 text-sm">
       {row.state === "linking" ? (
@@ -436,9 +702,14 @@ function LinkRow({ row }: { row: Row }) {
           name={row.state === "linked" ? "circle-check" : "triangle-warning"}
         />
       )}
-      <span className="min-w-0 truncate" title={rowWords(row)}>
+      <span className="min-w-0 flex-1 truncate" title={rowWords(row)}>
         {rowWords(row)}
       </span>
+      {failed(row) ? (
+        <button className={control} onClick={retryRow} type="button">
+          Retry
+        </button>
+      ) : null}
     </li>
   );
 }
