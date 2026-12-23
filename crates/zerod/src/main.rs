@@ -209,9 +209,10 @@ async fn main() {
             }
         });
     }
-    // zero.test (local_names.rs), for the user's own zerod only: a test's or Zero Dev's would take its ports. A port still
-    // held (by the zerod before, in a graceful restart) is tried again; names are never a reason to stop.
-    if own && !zerod::own::isolated() {
+    // zero.test (local_names.rs), for the user's own zerod only, the standalone's too: a test's or Zero Dev's would take
+    // its ports. A port still held (by the zerod before, in a graceful restart) is tried again; names are never a reason
+    // to stop.
+    if own && zerod::own::direct_path() {
         let named = zerod.clone();
         tokio::spawn(async move {
             use zerod::local_names::{DNS_PORT, TLS_PORT, dns, https, probe_plain, refresh, resolves};

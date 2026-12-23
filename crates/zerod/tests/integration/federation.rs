@@ -1395,3 +1395,48 @@ async fn bs_task_continues_in_a_terminal_here_over_ssh() {
     assert!(b.zerod.daemon.session(&other).unwrap().snapshot().terminal.is_none(), "still in Zero");
     assert!(!std::path::Path::new(&script).exists(), "its script gone");
 }
+
+/// A page from the other Mac's server (local_names.rs) is a download the user asked for: three big ones at once, over
+/// the relay, never spend the mirror's day's budget, and the link answers while they run and while one's reader stalls.
+#[tokio::test]
+async fn the_other_macs_pages_never_spend_the_relays_budget_nor_hold_up_the_link() {
+    use tokio::io::AsyncWriteExt as _;
+    let (a, b) = (mac("federation-pages-a").await, mac("federation-pages-b").await);
+    pair(&a, &b);
+    zerod::federation::daily_budget(&a.zerod, 30_000);
+    let (_plug, from_b) = counted_via(&a, &b, "relay");
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    b.zerod.daemon.expose_server(&id, "pages", crate::local_names::echo(), vec![], false).unwrap();
+    zerod::local_names::refresh(&a.zerod).await;
+    let (_, tls) = crate::local_names::listen(&a).await;
+    let name = format!("pages.{}.zero.test", zerod::local_names::machine());
+    let big = "p".repeat(1 << 20);
+    // One page's reader stalls: it costs its own stream alone.
+    let mut stalled = crate::local_names::connect_to(&a, tls, &name).await.unwrap();
+    let post = format!("POST / HTTP/1.1\r\nHost: {name}\r\nContent-Length: {}\r\n\r\n{big}", big.len());
+    stalled.write_all(post.as_bytes()).await.unwrap();
+    let mut loads = vec![];
+    for _ in 0..3 {
+        let mut stream = crate::local_names::connect_to(&a, tls, &name).await.unwrap();
+        let post = format!("POST / HTTP/1.1\r\nHost: {name}\r\nContent-Length: {}\r\n\r\n{big}", big.len());
+        loads.push(tokio::spawn(async move {
+            stream.write_all(post.as_bytes()).await.unwrap();
+            crate::local_names::response(&mut stream).await.1.len()
+        }));
+    }
+    let home = tokio::time::timeout(Duration::from_secs(5), call(&a.socket, json!({"op": "home", "device": b.device()})));
+    assert!(home.await.expect("the link answered nothing while pages loaded").is_ok());
+    for load in loads {
+        assert!(load.await.unwrap() > 1 << 20, "each page whole");
+    }
+    let home = tokio::time::timeout(Duration::from_secs(5), call(&a.socket, json!({"op": "home", "device": b.device()})));
+    assert!(home.await.expect("a stalled page held up the link").is_ok());
+    drop(stalled);
+    assert!(from_b.load(std::sync::atomic::Ordering::SeqCst) > 3 << 20, "the pages came through the relay");
+    let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+    assert!(devices[0].get("limitedUntil").is_none(), "a page isn't the mirror's: {devices}");
+}

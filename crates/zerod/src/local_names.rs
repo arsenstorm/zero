@@ -350,8 +350,9 @@ pub async fn probe_plain(names: &Names) -> bool {
 
 /// Whether .test resolves through zerod here: the user's setup wrote its resolver file.
 pub fn resolves() -> bool {
+    // Another tool's /etc/resolver/test (setup leaves it be) sends .test elsewhere: only Zero's, on its port, resolves.
     let file = if cfg!(target_os = "macos") { "/etc/resolver/test" } else { "/etc/systemd/resolved.conf.d/zero-names.conf" };
-    Path::new(file).exists()
+    std::fs::read_to_string(file).is_ok_and(|text| text.contains(&DNS_PORT.to_string()))
 }
 
 /// One request head, as it goes on to the server.
@@ -535,7 +536,9 @@ pub async fn refresh(zerod: &Zerod) {
         let Ok(rows) = crate::federation::ask_within(zerod, &device, ask, std::time::Duration::from_secs(5)).await else { continue };
         for row in rows.as_array().into_iter().flatten() {
             let (Some(server), Some(label)) = (row["name"].as_str(), row["label"].as_str()) else { continue };
-            let hosts = row["hosts"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(String::from));
+            // The other machine's hosts are its own to check, and checked here again: never a name Zero doesn't serve.
+            let hosts = row["hosts"].as_array().into_iter().flatten().filter_map(|h| h.as_str());
+            let hosts = hosts.filter(|h| crate::servers::checked_host(h).is_ok()).map(String::from);
             let names = std::iter::once(format!("{server}.{label}.zero.test")).chain(hosts).collect();
             remote.push(Remote { names, key: key.clone(), server: server.to_string() });
         }

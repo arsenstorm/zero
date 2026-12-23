@@ -757,8 +757,9 @@ async fn ask_answered(zerod: &Zerod, device: &str, mut request: Value, wait: Dur
         mirror.next += 1;
         request["id"] = json!(mirror.next);
         let recent = (request["op"] == "recent").then(|| request["session"].as_str().unwrap_or("").to_string());
-        // A browser call's answer (a screenshot) is a task's own work, never a mirror's stream: as a download.
-        let download = matches!(request["op"].as_str(), Some("downloadPart" | "image" | "peerBrowser"));
+        // A browser call's answer (a screenshot) or a server's page is a task's own work, never a mirror's stream: as a
+        // download.
+        let download = matches!(request["op"].as_str(), Some("downloadPart" | "image" | "peerBrowser" | "peerStream"));
         mirror.waiting.insert(mirror.next, Waiting { answer, recent, download });
         Some((mirror.next, mirror.link.clone()?))
     });

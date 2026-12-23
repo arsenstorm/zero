@@ -25,20 +25,20 @@ struct Named {
 }
 
 /// A world serving names on ports of its own, with `api` (an echo server, exposed by the user) under its own name,
-/// defense.betterstack.test and *.preview.test.
+/// app.example.test and *.preview.test.
 async fn named(name: &str) -> Named {
     let m = mac(name).await;
     let (dns, tls) = listen(&m).await;
     let upstream = echo();
     let task = m.task().await;
-    let hosts = vec!["defense.betterstack.test".into(), "*.preview.test".into()];
+    let hosts = vec!["app.example.test".into(), "*.preview.test".into()];
     m.zerod.daemon.expose_server(&task, "api", upstream, hosts, false).unwrap();
     let api = format!("api.{}.zero.test", local_names::machine());
     Named { m, dns, tls, api, upstream }
 }
 
 /// `m`'s DNS and HTTPS for names, on ports of their own.
-async fn listen(m: &Mac) -> (SocketAddr, SocketAddr) {
+pub(crate) async fn listen(m: &Mac) -> (SocketAddr, SocketAddr) {
     let dns = local_names::dns(&m.zerod, "127.0.0.1:0".parse().unwrap()).await.unwrap();
     let tls = local_names::https(&m.zerod, "127.0.0.1:0".parse().unwrap()).await.unwrap();
     (dns, tls)
@@ -46,7 +46,7 @@ async fn listen(m: &Mac) -> (SocketAddr, SocketAddr) {
 
 /// An upstream that answers each request with what it was sent (its head, then its body read as the head says), on
 /// one connection as long as the client keeps it; after an Upgrade, it says 101 and echoes bytes.
-fn echo() -> u16 {
+pub(crate) fn echo() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -104,7 +104,7 @@ async fn connect(n: &Named, sni: &str) -> std::io::Result<TlsStream<TcpStream>> 
     connect_to(&n.m, n.tls, sni).await
 }
 
-async fn connect_to(m: &Mac, tls: SocketAddr, sni: &str) -> std::io::Result<TlsStream<TcpStream>> {
+pub(crate) async fn connect_to(m: &Mac, tls: SocketAddr, sni: &str) -> std::io::Result<TlsStream<TcpStream>> {
     let mut roots = RootCertStore::empty();
     roots.add(CertificateDer::from(m.zerod.daemon.names.ca().unwrap().der().to_vec())).unwrap();
     let config = ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
@@ -114,7 +114,7 @@ async fn connect_to(m: &Mac, tls: SocketAddr, sni: &str) -> std::io::Result<TlsS
 }
 
 /// One response on `stream`: its status line and its body (Content-Length's worth).
-async fn response(stream: &mut TlsStream<TcpStream>) -> (String, String) {
+pub(crate) async fn response(stream: &mut TlsStream<TcpStream>) -> (String, String) {
     let mut got = vec![];
     let mut byte = [0u8; 1];
     while !got.ends_with(b"\r\n\r\n") {
@@ -161,7 +161,7 @@ async fn a_servers_names_resolve_here_and_no_other_does() {
     let answers = tokio::task::spawn_blocking(move || {
         [
             ask(dns, &api, 1),
-            ask(dns, "defense.betterstack.test", 1),
+            ask(dns, "app.example.test", 1),
             ask(dns, "pr-12.preview.test", 1),
             ask(dns, &api, 28),
             ask(dns, "nothing.zero.test", 1),
@@ -203,10 +203,10 @@ async fn https_by_name_reaches_the_server_with_forwarded_headers_request_after_r
     let (_, next) = response(&mut tls).await;
     assert!(next.starts_with("GET /c") && next.contains("X-Forwarded-Proto: https\r\n"), "{next}");
 
-    let mut defense = connect(&n, "defense.betterstack.test").await.unwrap();
-    defense.write_all(b"GET / HTTP/1.1\r\nHost: defense.betterstack.test:443\r\n\r\n").await.unwrap();
+    let mut defense = connect(&n, "app.example.test").await.unwrap();
+    defense.write_all(b"GET / HTTP/1.1\r\nHost: app.example.test:443\r\n\r\n").await.unwrap();
     let (status, echoed) = response(&mut defense).await;
-    assert!(status.ends_with("200 OK") && echoed.contains("X-Forwarded-Host: defense.betterstack.test"), "{echoed}");
+    assert!(status.ends_with("200 OK") && echoed.contains("X-Forwarded-Host: app.example.test"), "{echoed}");
 }
 
 #[tokio::test]
@@ -216,7 +216,7 @@ async fn an_unknown_name_gets_no_certificate_and_a_request_for_another_name_is_r
     assert!(connect(&n, "example.com").await.is_err(), "nor for a name outside .test");
 
     let mut other = connect(&n, &n.api).await.unwrap();
-    other.write_all(b"GET / HTTP/1.1\r\nHost: defense.betterstack.test\r\n\r\n").await.unwrap();
+    other.write_all(b"GET / HTTP/1.1\r\nHost: app.example.test\r\n\r\n").await.unwrap();
     assert!(response(&mut other).await.0.contains(" 421 "), "a Host isn't its connection's name");
 
     let mut both = connect(&n, &n.api).await.unwrap();
@@ -225,8 +225,8 @@ async fn an_unknown_name_gets_no_certificate_and_a_request_for_another_name_is_r
     assert!(response(&mut both).await.0.contains(" 400 "), "Content-Length and chunked at once");
 
     for (what, request) in [
-        ("two Hosts", format!("GET / HTTP/1.1\r\nHost: {0}\r\nHost: defense.betterstack.test\r\n\r\n", n.api)),
-        ("a bare line feed", format!("GET / HTTP/1.1\r\nHost: {0}\r\nX-A: 1\nHost: defense.betterstack.test\r\n\r\n", n.api)),
+        ("two Hosts", format!("GET / HTTP/1.1\r\nHost: {0}\r\nHost: app.example.test\r\n\r\n", n.api)),
+        ("a bare line feed", format!("GET / HTTP/1.1\r\nHost: {0}\r\nX-A: 1\nHost: app.example.test\r\n\r\n", n.api)),
     ] {
         let mut odd = connect(&n, &n.api).await.unwrap();
         odd.write_all(request.as_bytes()).await.unwrap();
@@ -281,11 +281,11 @@ async fn hosts_are_test_names_and_no_two_servers_share_one() {
         let refused = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec![bad.into()], false);
         assert!(refused.is_err(), "{bad} taken");
     }
-    let taken = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["defense.betterstack.test".into()], false);
+    let taken = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["app.example.test".into()], false);
     assert!(taken.is_err_and(|e| e.contains("api")), "another server's name");
     let under = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["pr-1.preview.test".into()], false);
     assert!(under.is_err_and(|e| e.contains("api")), "a name under another server's wildcard");
-    let over = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["*.betterstack.test".into()], false);
+    let over = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["*.example.test".into()], false);
     assert!(over.is_err_and(|e| e.contains("api")), "a wildcard over another server's name");
 }
 
@@ -316,12 +316,12 @@ async fn a_linked_machines_server_is_reached_by_its_name_here() {
     let (dns, tls) = listen(&a).await;
     let task = b.task().await;
     let upstream = echo();
-    b.zerod.daemon.expose_server(&task, "remote", upstream, vec!["defense.betterstack.test".into()], false).unwrap();
+    b.zerod.daemon.expose_server(&task, "remote", upstream, vec!["app.example.test".into()], false).unwrap();
     local_names::refresh(&a.zerod).await;
     // Both test machines run on this one, so share its label: the name is the other's, as no server here has it.
     let name = format!("remote.{}.zero.test", local_names::machine());
     let asked = name.clone();
-    let answers = tokio::task::spawn_blocking(move || (ask(dns, &asked, 1), ask(dns, "defense.betterstack.test", 1))).await.unwrap();
+    let answers = tokio::task::spawn_blocking(move || (ask(dns, &asked, 1), ask(dns, "app.example.test", 1))).await.unwrap();
     assert_eq!(answers, ((0, vec![[127, 0, 0, 1]]), (0, vec![[127, 0, 0, 1]])), "the other machine's names answer here");
 
     let mut stream = connect_to(&a, tls, &name).await.unwrap();
