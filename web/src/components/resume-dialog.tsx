@@ -46,7 +46,7 @@ export function ResumeDialog({
   const resume = useCallback(() => pick("resume"), [pick]);
   return (
     <Dialog onOpenChange={openChange} open>
-      <DialogContent finalFocus={finalFocus}>
+      <DialogContent close finalFocus={finalFocus}>
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Resume this task?</DialogTitle>
           <DialogDescription>
@@ -55,7 +55,7 @@ export function ResumeDialog({
           </DialogDescription>
         </div>
         <label
-          className="flex min-h-6 items-center gap-2 self-start text-[13px]"
+          className="flex min-h-6 items-center gap-2 self-start text-sm"
           title="Settings › General changes it back"
         >
           <input

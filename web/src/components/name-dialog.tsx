@@ -66,6 +66,7 @@ export function NameDialog({
     <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(440px,calc(100vw-2rem))]"
+        close
         finalFocus={finalFocus}
       >
         <form className="flex flex-col gap-4" onSubmit={submit}>

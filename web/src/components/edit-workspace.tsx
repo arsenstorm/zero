@@ -46,7 +46,7 @@ export default function EditWorkspace({
   );
   return (
     <Dialog onOpenChange={openChange} open>
-      <DialogContent>
+      <DialogContent close>
         <form className="flex flex-col gap-4" onSubmit={save}>
           <DialogTitle className="line-clamp-2 wrap-anywhere">
             Edit {workspace.name}

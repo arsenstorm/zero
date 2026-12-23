@@ -45,6 +45,7 @@ export function Confirm({
     <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(360px,calc(100vw-2rem))]"
+        close
         initialFocus={cancel}
       >
         <div className="flex flex-col gap-1.5">

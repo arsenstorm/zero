@@ -124,6 +124,7 @@ export function FolderBrowser({
     <Dialog onOpenChange={openChange} open={open}>
       <DialogContent
         className="w-[min(400px,calc(100vw-2rem))]"
+        close
         finalFocus={finalFocus}
       >
         <div className="flex flex-col gap-1.5">
@@ -152,7 +153,7 @@ export function FolderBrowser({
           </div>
           <ul
             aria-label="Folders"
-            className="border-menu-stroke h-64 overflow-y-auto overscroll-contain rounded-xl border p-1"
+            className="border-border h-64 overflow-y-auto overscroll-contain rounded-xl border p-1"
             ref={list}
             tabIndex={-1}
           >
