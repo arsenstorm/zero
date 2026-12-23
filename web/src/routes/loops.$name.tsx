@@ -19,6 +19,7 @@ import { pageColumn } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
+import { taskTo } from "../lib/task-url";
 import { withKeys } from "../lib/with-keys";
 import { stamp } from "../lib/words";
 import { errorText, taskName, useZero, zero } from "../lib/zero";
@@ -365,9 +366,8 @@ function Use({ use }: { use: LoopUse }) {
         {known ? (
           <Link
             className="decoration-faint hover:decoration-muted truncate font-medium underline decoration-dashed underline-offset-4"
-            params={{ id: use.session }}
+            {...taskTo(use.session)}
             title={title}
-            to="/t/$id"
           >
             {firstLine(title)}
           </Link>

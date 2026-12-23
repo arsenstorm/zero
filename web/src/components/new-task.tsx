@@ -9,8 +9,15 @@ import {
   startFolder,
   startOptions,
 } from "../lib/models";
-import { keptMachine, startMachines, useLeads } from "../lib/network";
+import {
+  keptMachine,
+  startMachines,
+  useLeads,
+  useSpaces,
+} from "../lib/network";
 import { useBrowsersRead } from "../lib/on-browsers";
+import { taskIn } from "../lib/task-path";
+import { taskTo } from "../lib/task-url";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { AccountCard } from "./account-card";
 import { Composer } from "./composer";
@@ -64,7 +71,8 @@ export const startFrom = (text: string) => {
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
-  const workspaces = useZero((s) => s.workspaces);
+  // The rail's: one only other machines have starts on another machine in its workspace of that name (useMachine).
+  const workspaces = useSpaces();
   const navigate = useNavigate();
   const router = useRouter();
   const [project, setProject] = useState(() => kept("project"));
@@ -164,7 +172,8 @@ export function NewTask({ home }: { home?: boolean }) {
     options: connected.map((b): [string, string] => [b.id, b.name]),
     onChange: setBrowser,
   };
-  const chosenId = chosen?.id ?? null;
+  // Only other machines have it: on this machine, zerod's own default.
+  const chosenId = chosen && !chosen.id.startsWith("@") ? chosen.id : null;
   const send = useCallback(
     (text: string, images: string[], previews: string[]) => {
       // A folder no longer listed is none: the task gets a new one in ~/Zero.
@@ -200,16 +209,12 @@ export function NewTask({ home }: { home?: boolean }) {
         previews
       );
       haptic("medium");
-      navigate({ to: "/t/$id", params: { id } });
-      const shown = () => router.state.location.pathname === `/t/${id}`;
+      navigate(taskTo(id));
+      const shown = () => taskIn(router.state.location.pathname) === id;
       started.then(
         (made) => {
           if (made !== id && shown()) {
-            navigate({
-              to: "/t/$id",
-              params: { id: made },
-              replace: true,
-            });
+            navigate({ ...taskTo(made), replace: true });
           }
         },
         (e) => {

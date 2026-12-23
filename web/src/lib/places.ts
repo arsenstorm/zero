@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef } from "react";
 import { narrow } from "./media";
 import { homeOf } from "./network";
 import { taskIn } from "./task-path";
+import { taskTo } from "./task-url";
 import {
   type BoardRow,
   placeOf,
@@ -143,7 +144,7 @@ export function pick(
   if (to === "new") {
     navigate({ to: "/", state: { workspace } });
   } else {
-    navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
+    navigate({ ...taskTo(to.task), state: { workspace } });
   }
 }
 export function usePick() {

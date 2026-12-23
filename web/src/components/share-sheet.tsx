@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { haptic } from "../lib/app-shell";
 import { foundIn } from "../lib/board";
 import { drop, handTo, type Item, type Share, useShare } from "../lib/share";
+import { taskTo } from "../lib/task-url";
 import { kindOf } from "../lib/tokens";
 import { type BoardRow, useZero } from "../lib/zero";
 import { AttachedTile } from "./attachments";
@@ -60,7 +61,7 @@ function Sheet({ share }: { share: Share }) {
     (session: string) => {
       haptic("light");
       handTo(id, session);
-      navigate({ to: "/t/$id", params: { id: session } });
+      navigate(taskTo(session));
     },
     [id, navigate]
   );

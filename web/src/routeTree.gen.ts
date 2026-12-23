@@ -52,6 +52,7 @@ import { Route as SettingsWorkspacesRouteImport } from './routes/settings.worksp
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as TIdRouteImport } from './routes/t.$id'
 import { Route as WorkspacesNewRouteImport } from './routes/workspaces.new'
+import { Route as SpaceCodeNameRouteImport } from './routes/$space.$code.$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -268,6 +269,11 @@ const WorkspacesNewRoute = WorkspacesNewRouteImport.update({
   path: '/workspaces/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SpaceCodeNameRoute = SpaceCodeNameRouteImport.update({
+  id: '/$space/$code/$name',
+  path: '/$space/$code/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -313,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/loops/': typeof LoopsIndexRoute
   '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -357,6 +364,7 @@ export interface FileRoutesByTo {
   '/loops': typeof LoopsIndexRoute
   '/pads': typeof PadsIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -403,6 +411,7 @@ export interface FileRoutesById {
   '/loops/': typeof LoopsIndexRoute
   '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/$space/$code/$name': typeof SpaceCodeNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -450,6 +459,7 @@ export interface FileRouteTypes {
     | '/loops/'
     | '/pads/'
     | '/settings/'
+    | '/$space/$code/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -494,6 +504,7 @@ export interface FileRouteTypes {
     | '/loops'
     | '/pads'
     | '/settings'
+    | '/$space/$code/$name'
   id:
     | '__root__'
     | '/'
@@ -539,6 +550,7 @@ export interface FileRouteTypes {
     | '/loops/'
     | '/pads/'
     | '/settings/'
+    | '/$space/$code/$name'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -561,6 +573,7 @@ export interface RootRouteChildren {
   LaterIndexRoute: typeof LaterIndexRoute
   LoopsIndexRoute: typeof LoopsIndexRoute
   PadsIndexRoute: typeof PadsIndexRoute
+  SpaceCodeNameRoute: typeof SpaceCodeNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -866,6 +879,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$space/$code/$name': {
+      id: '/$space/$code/$name'
+      path: '/$space/$code/$name'
+      fullPath: '/$space/$code/$name'
+      preLoaderRoute: typeof SpaceCodeNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -947,6 +967,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaterIndexRoute: LaterIndexRoute,
   LoopsIndexRoute: LoopsIndexRoute,
   PadsIndexRoute: PadsIndexRoute,
+  SpaceCodeNameRoute: SpaceCodeNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

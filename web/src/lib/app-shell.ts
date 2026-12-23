@@ -2,6 +2,7 @@ import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ASK } from "./alerts";
 import { parentOf } from "./stack";
+import { taskTo } from "./task-url";
 
 // Zero for iPhone shows this page in a web view: its user agent ends `ZeroApp/1` and its bridge,
 // window.webkit.messageHandlers.zero, is there from the first script. Zero for Mac does too, with `ZeroMac/1` and the
@@ -269,14 +270,14 @@ export function openTarget(
   session: unknown
 ):
   | { to: "/inbox"; search: { ask: string } }
-  | { to: "/t/$id"; params: { id: string } }
+  | ReturnType<typeof taskTo>
   | null {
   if (typeof session !== "string" || !session) {
     return null;
   }
   return session.startsWith(ASK)
     ? { to: "/inbox", search: { ask: session.slice(ASK.length) } }
-    : { to: "/t/$id", params: { id: session } };
+    : taskTo(session);
 }
 
 // Mounted once, under the router: the app's events heard, then `ready` told (once a load), so the app sends what it

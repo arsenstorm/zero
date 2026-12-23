@@ -20,6 +20,7 @@ import { carriesFocus, pickedDigit } from "../lib/keys";
 import { linearCall } from "../lib/linear-call";
 import { coarsePointer, narrow, reducedMotion } from "../lib/media";
 import { firstWords } from "../lib/run-rules";
+import { taskTo } from "../lib/task-url";
 import { FILES, withFiles } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import {
@@ -641,10 +642,9 @@ function About({ ask, said }: { ask: Ask; said?: string }) {
       <Link
         className={wordLink}
         hash={ask.about.item}
-        params={{ id: askTask(ask) }}
         // The ask it came from, for the conversation's way back to it ("Back to the ask").
         state={{ ask: ask.id } as never}
-        to="/t/$id"
+        {...taskTo(askTask(ask))}
       >
         {ask.about.title}
       </Link>

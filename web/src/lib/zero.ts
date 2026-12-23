@@ -299,6 +299,8 @@ export type Summary = {
   // Its ticket and what its agent says of it (`zero attr`): a lead's issue strip finds a worker and its PR by them.
   ticket?: string | null;
   attributes?: Record<string, string>;
+  // Its address's code: its machine's character and its own code, as zerod gave them once (urls.rs; lib/task-path.ts).
+  short?: string | null;
 } & Mirrored;
 
 export type AskState =
@@ -1544,7 +1546,10 @@ const named = (state: State, id: string, label: string): Partial<State> => ({
 /** The workspace to show: the one kept in this browser while the machine lists it, else Zero's own, else the first.
  *  With no list read yet, the kept one stands. */
 export const shownWorkspace = (kept: string, workspaces: Workspace[]) =>
-  !workspaces.length || workspaces.some((w) => w.id === kept)
+  // One only other machines have (lib/network.ts apart) isn't in this machine's list: it stands.
+  kept.startsWith("@") ||
+  !workspaces.length ||
+  workspaces.some((w) => w.id === kept)
     ? kept
     : (workspaces.find((w) => w.id === "zero") ?? workspaces[0]).id;
 
@@ -2529,6 +2534,8 @@ class Zero {
       return;
     }
     this.set({ rows });
+    // A machine's rows streaming here whose workspaces aren't read yet (refused while its link came up): read now.
+    this.network();
     // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
     // the list again, for names and leads.
     const teams = teamsOf(rows);
@@ -3343,11 +3350,9 @@ class Zero {
           },
         }),
       () => {
-        // Refused (away): read again when next asked, its tasks meanwhile by those kept, else in Zero's.
+        // Refused (away, or its link still coming up): read again on its next board, its tasks meanwhile by those
+        // kept. Never an empty list: that read as "none of its workspaces", and put every task of its in Zero's.
         this.spacesRead.delete(key);
-        if (!this.truth.macSpaces?.[key]) {
-          this.set({ macSpaces: { ...this.truth.macSpaces, [key]: [] } });
-        }
       }
     );
   }

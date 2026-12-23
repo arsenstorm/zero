@@ -10,6 +10,7 @@ import { Anchor } from "../components/ui/anchor";
 import { pageTitle, primary } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
+import { taskTo } from "../lib/task-url";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
@@ -205,9 +206,8 @@ function NoteHead({ shown, done, suggested, waiting }: Shown) {
           <>
             <Link
               className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
-              params={{ id: shown.from }}
+              {...taskTo(shown.from)}
               title="Open the task it came from"
-              to="/t/$id"
             >
               {/* A resumed task's name is the title: the link says what became of it (C-3). */}
               {shown.resume ? "Resumed" : shown.task}

@@ -15,6 +15,7 @@ import {
 import { haptic } from "../lib/app-shell";
 import { copy } from "../lib/copy";
 import { openTargets } from "../lib/open-in";
+import { taskHref, taskTo } from "../lib/task-url";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
@@ -141,11 +142,11 @@ export function TaskLinkMenu({
   more?: ReactNode;
 }) {
   const navigate = useNavigate();
-  const open = useCallback(
-    () => navigate({ to: "/t/$id", params: { id } }),
-    [navigate, id]
+  const open = useCallback(() => navigate(taskTo(id)), [navigate, id]);
+  const copyLink = useCallback(
+    () => copy(`${location.origin}${taskHref(id)}`),
+    [id]
   );
-  const copyLink = useCallback(() => copy(`${location.origin}/t/${id}`), [id]);
   const items = (
     <>
       <DropdownMenuItem onClick={open}>
@@ -156,7 +157,7 @@ export function TaskLinkMenu({
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
-      <ShareItem url={`${location.origin}/t/${id}`} />
+      <ShareItem url={`${location.origin}${taskHref(id)}`} />
       {more ? (
         <>
           <DropdownMenuSeparator />

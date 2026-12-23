@@ -12,6 +12,7 @@ import {
 } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
 import { linearUrl } from "../lib/refs";
+import { taskTo } from "../lib/task-url";
 import { withKeys } from "../lib/with-keys";
 import {
   type Ask,
@@ -450,8 +451,7 @@ function Steps({
       {worker ? (
         <Link
           className={`text-muted hover:text-ink mb-3.5 ml-4 inline-block text-[12.5px] transition-colors duration-150 ${solo ? "md:ml-[198px]" : "md:ml-[344px]"}`}
-          params={{ id: worker }}
-          to="/t/$id"
+          {...taskTo(worker)}
         >
           Open its worker
         </Link>

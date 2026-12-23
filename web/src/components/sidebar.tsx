@@ -24,7 +24,7 @@ import {
 } from "../lib/details";
 import { glide } from "../lib/marquee";
 import { reducedMotion } from "../lib/media";
-import { awayLine, type Machine, useLeads } from "../lib/network";
+import { awayLine, type Machine, useLeads, useSpaces } from "../lib/network";
 import {
   arrange,
   arranged,
@@ -49,6 +49,7 @@ import {
   workersCalling,
 } from "../lib/sidebar";
 import { taskIn } from "../lib/task-path";
+import { taskHref, taskTo } from "../lib/task-url";
 import {
   type BoardRow,
   joinAgain,
@@ -186,9 +187,11 @@ const said = (seen: Seen | null) =>
 
 export function Sidebar() {
   // Every machine's leads, one list: another machine's in its workspace here (lib/network.ts).
-  const { leads: rows, others } = useLeads();
+  // With those of machines not answered yet, kept from the last page, in their places (drawn as placeholders).
+  const { leads: live, others, kept } = useLeads();
+  const rows = useMemo(() => [...live, ...kept], [live, kept]);
   const tasks = useZero((s) => s.tasks);
-  const workspaces = useZero((s) => s.workspaces);
+  const workspaces = useSpaces();
   const current = useZero((s) => s.workspace);
   const read = useRead();
   const asks = useInboxCount();
@@ -217,6 +220,8 @@ export function Sidebar() {
     (ids: string[]) => arrange(current, arranged(allHere.current, ids)),
     [current]
   );
+  // Only other machines have the workspace shown: zerod here keeps no order for it, so its tasks aren't dragged.
+  const arrangeable = !current.startsWith("@");
   // Another machine's tasks: muted while it is away, and since or until when on their state's tip.
   const machineOf = new Map(others.map((m) => [m.key, m]));
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
@@ -295,7 +300,7 @@ export function Sidebar() {
       document
         .querySelector(
           // A lead whose link opens a worker's card: by its row.
-          `nav[aria-label="Tasks"] :is(a[href="/t/${CSS.escape(openRow)}"], [data-lead="${CSS.escape(openRow)}"] a)`
+          `nav[aria-label="Tasks"] :is(a[href="${CSS.escape(taskHref(openRow))}"], [data-lead="${CSS.escape(openRow)}"] a)`
         )
         ?.scrollIntoView({ block: "nearest" });
     }
@@ -310,12 +315,12 @@ export function Sidebar() {
   const openPeek = useCallback(() => {
     press();
     if (peekId) {
-      navigate({ to: "/t/$id", params: { id: peekId } });
+      navigate(taskTo(peekId));
     }
   }, [press, navigate, peekId]);
   const leadRow = (row: BoardRow, isElsewhere: boolean) => (
     <Lead
-      arrange={isElsewhere ? undefined : drop}
+      arrange={isElsewhere || !arrangeable ? undefined : drop}
       elsewhere={isElsewhere}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
@@ -963,6 +968,25 @@ const Lead = memo(function LeadRow({
   seen: (id: string) => Seen | null;
 }) {
   const navigate = useNavigate();
+  // Kept from the last page, its machine not answered yet: a placeholder in its place and at its height, not opened.
+  if (mac?.waiting) {
+    return (
+      <SidebarMenuItem
+        aria-disabled
+        className={`${elsewhere ? "hidden" : ""} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px pointer-events-none`}
+        data-lead={lead.session}
+      >
+        <Skeleton data={null} label={`Waiting for ${mac.name}`} sample={lead}>
+          {(kept) => (
+            <SidebarMenuButton render={<div />} size="task">
+              <Name name={kept.task} said="" />
+              <StateIcon state={shownState(kept)} />
+            </SidebarMenuButton>
+          )}
+        </Skeleton>
+      </SidebarMenuItem>
+    );
+  }
   const away = !!mac?.away;
   const offline = mac ? awayLine(mac) : null;
   const workers = workersOf(tasks, lead.session);
@@ -1094,13 +1118,7 @@ function Workers({
               <div className="group/row relative select-none">
                 <SidebarMenuButton
                   className="data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none"
-                  render={
-                    <Link
-                      draggable={false}
-                      params={{ id: worker.id }}
-                      to="/t/$id"
-                    />
-                  }
+                  render={<Link draggable={false} {...taskTo(worker.id)} />}
                   size="task"
                   {...on(worker.id)}
                 >

@@ -2,7 +2,7 @@
 // (federation.rs). When the page moves to another machine (failover), what it keeps by task id follows: the old
 // machine's plain ids gain `@<old short>`, the new machine's lose `@<new short>`, the rest stay.
 
-import { taskIn } from "./task-path";
+import { oldTaskIn } from "./task-path";
 
 type Store = Pick<
   Storage,
@@ -88,7 +88,7 @@ export function relabel(
   for (const [, now, text] of drafts) {
     store.setItem(now as string, text ?? "");
   }
-  const task = taskIn(path);
+  const task = oldTaskIn(path);
   return task ? path.replace(TASK_PAGE, `/t/${move(task)}`) : path;
 }
 
@@ -114,7 +114,7 @@ export function cameOn(
   store.setItem(IDS_ON, here);
   const was = tab.getItem(TAB_ON);
   tab.setItem(TAB_ON, here);
-  const task = taskIn(path);
+  const task = oldTaskIn(path);
   const from = was === here ? null : was;
   return {
     path: task

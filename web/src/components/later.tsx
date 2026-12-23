@@ -10,6 +10,7 @@ import {
 import { copy } from "../lib/copy";
 import { keys, pressed } from "../lib/keys";
 import { taskIn } from "../lib/task-path";
+import { taskTo } from "../lib/task-url";
 import { errorText, type LaterItem, zero } from "../lib/zero";
 import { startFrom } from "./new-task";
 import { Failed } from "./task-menu";
@@ -176,7 +177,7 @@ export function resume(
       navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
     }
   });
-  navigate({ to: "/t/$id", params: { id } });
+  navigate(taskTo(id));
 }
 
 export const pickUp = (item: LaterItem) =>

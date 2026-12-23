@@ -198,6 +198,7 @@ test("a card under a lead at any depth: the oldest opens, on its worker's page, 
   expect(workersCalling(row({ asks: [{ id: "a", title: "?" }] }))).toBeNull();
   expect(leadOpens(row({}), [])).toEqual({
     called: null,
+    id: "s",
     to: { to: "/t/$id", params: { id: "s" } },
   });
   expect(leadOpens({ ...lead, own: "needsYou" }, []).to).toEqual({

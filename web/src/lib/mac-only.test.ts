@@ -128,7 +128,7 @@ test("⌘1 to ⌘9 open the sidebar's rows as listed now, each as its row opens;
   };
   const ids = (path: string) =>
     digitTasks(board, view, path).map((t) =>
-      t.to === "/inbox" ? t.to : t.params.id
+      t.to === "/inbox" ? t.to : (t.params as { id: string }).id
     );
   // s2's worker folded away, but shown while it's the page open.
   expect(ids("/")).toEqual(["s1", "s2", "w3"]);

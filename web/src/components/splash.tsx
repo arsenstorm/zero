@@ -7,7 +7,7 @@ import {
 } from "react";
 import { inMac, PAIR_STEP } from "../lib/app-shell";
 import { taskIn } from "../lib/task-path";
-import { useZero, zero } from "../lib/zero";
+import { type Summary, useZero, zero } from "../lib/zero";
 import { markParts } from "./logo";
 import { skeletonsIn } from "./ui/skeleton";
 
@@ -21,16 +21,18 @@ const shapes = shape.match(/M[^M]*/gu) ?? [];
 // Past this, the page shows as it is, its placeholders holding the places still to come.
 const longest = 3000;
 
-// The task a /t/ page opens: the splash stays until its conversation is here, so the page goes from the splash to
-// its words, with no skeleton between.
-const opened = () =>
-  typeof location === "undefined" ? undefined : taskIn(location.pathname);
+// The task a task's page opens (by its code, once listed): the splash stays until its conversation is here, so the
+// page goes from the splash to its words, with no skeleton between.
+const opened = (tasks: Summary[]) =>
+  typeof location === "undefined"
+    ? undefined
+    : taskIn(location.pathname, tasks);
 
 export function Splash() {
   const status = useZero((s) => s.status);
   const [phase, setPhase] = useState<"on" | "leaving" | "gone">("on");
   const held = useZero((s) => {
-    const id = opened();
+    const id = opened(s.tasks);
     return !id || id in s.conversations;
   });
   // What the page showed last time, kept in this browser (lib/shown.ts): drawn at once while the link comes up.

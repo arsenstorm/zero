@@ -1,6 +1,7 @@
 // What a sidebar row says of its task beyond its name: why its icon shows what it shows.
 
 import { shownState } from "./board";
+import { taskTo } from "./task-url";
 import {
   type BoardRow,
   type BoardState,
@@ -143,16 +144,18 @@ export function workersCalling(lead: BoardRow) {
 
 /**
  * Where a lead's row opens: with a card waiting under it, that card (its worker's page, where it docks, else the
- * Inbox on it); else the lead's own page. A lead whose own state is Needs you opens its own page.
+ * Inbox on it); else the lead's own page. A lead whose own state is Needs you opens its own page. `id`: the task it
+ * opens, if a page.
  */
 export function leadOpens(lead: BoardRow, tasks: Pick<Summary, "id">[]) {
   const called = shownState(lead) === "needsYou" ? null : workersCalling(lead);
   const id = called ? called.worker : lead.session;
   return {
     called,
+    id,
     to:
       !called || tasks.some((t) => t.id === id)
-        ? ({ to: "/t/$id", params: { id } } as const)
+        ? taskTo(id)
         : ({ to: "/inbox", search: { ask: called.ask } } as const),
   };
 }

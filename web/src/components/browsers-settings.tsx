@@ -27,6 +27,7 @@ import { copyWith } from "../lib/copy";
 import { useBrowsersRead } from "../lib/on-browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
+import { taskTo } from "../lib/task-url";
 import { errorText, useZero, zero } from "../lib/zero";
 import { EmptyState } from "./empty-state";
 import { Frame, Row, Section, Switch } from "./settings";
@@ -686,7 +687,7 @@ function GrantLine({
       {/* What a grant leaves barred, as zerod's card says it: wrapped on a phone rather than cut. */}
       <span className="text-muted min-w-0 flex-1 py-1 text-[13px] text-pretty wrap-anywhere">
         Let act:{" "}
-        <Link className={wordLink} params={{ id: grant.session }} to="/t/$id">
+        <Link className={wordLink} {...taskTo(grant.session)}>
           {grant.task}
         </Link>
         {" · "}

@@ -48,6 +48,7 @@ import { whileInReach } from "../lib/reach";
 import { type Choice, type Rewound, rewindable } from "../lib/rewind";
 import { type Place, scrollPlaces } from "../lib/scroll-places";
 import { blockStarts, streaming } from "../lib/streaming";
+import { taskHref } from "../lib/task-url";
 import {
   type AskNotice,
   askNotice,
@@ -1725,7 +1726,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         {named ? (
           <Anchor
             className={`${hit} text-ink max-w-[360px] shrink-0 truncate font-medium max-md:max-w-[45%]`}
-            href={`/t/${named.id}`}
+            href={taskHref(named.id)}
             title={`Open ${named.name}`}
           >
             {named.name}
@@ -2157,7 +2158,7 @@ function Sent({
 
 // A message's own address: its task's page, which goes to it and lights it (#its item).
 const messageLink = (task: string, item: string) =>
-  `${location.origin}/t/${task}#${item}`;
+  `${location.origin}${taskHref(task)}#${item}`;
 
 // Held by its CLI behind what runs (ConversationView's DeliveryMark): for how long, behind what, and for a command,
 // Stop it, so the model reads the message now. The turn goes on. Only once it is a fault: a message waits a moment

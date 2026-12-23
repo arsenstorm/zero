@@ -1,13 +1,14 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { ASK, needsYou } from "./alerts";
 import { openGoTo, openTarget, post } from "./app-shell";
-import { machines } from "./network";
+import { machines, spacesOf } from "./network";
 import { byOrder, onView, taskOrder, type View, viewNow } from "./order";
 import { pick } from "./places";
 import { answered, replied } from "./shell-answers";
 import { leadOpens } from "./sidebar";
 import { follow, step } from "./steps";
 import { taskIn } from "./task-path";
+import { taskTo } from "./task-url";
 import { placeOf, zero } from "./zero";
 
 // Zero for Mac's own code, loaded only in its window (lib/app-shell's useAppShell): no browser downloads it.
@@ -56,9 +57,9 @@ export function dockNeeds(board: Board) {
   ]
     .filter(needsYou)
     .map((lead) => {
-      const { to } = leadOpens(lead, tasks);
+      const { id, to } = leadOpens(lead, tasks);
       return {
-        id: to.to === "/inbox" ? ASK + to.search.ask : to.params.id,
+        id: to.to === "/inbox" ? ASK + to.search.ask : id,
         title: lead.task,
       };
     });
@@ -83,9 +84,7 @@ export function digitTasks(board: Board, view: View, path: string) {
     order: workspaces.find((w) => w.id === workspace)?.tasks,
   }).map((id) => {
     const lead = leads.find((r) => r.session === id);
-    return lead
-      ? leadOpens(lead, tasks).to
-      : ({ to: "/t/$id", params: { id } } as const);
+    return lead ? leadOpens(lead, tasks).to : taskTo(id);
   });
 }
 
@@ -113,7 +112,7 @@ function tell(path: string) {
   }
   const counts = {
     tasks: digitTasks(zero.state, viewNow(), path).length,
-    workspaces: zero.state.workspaces.length,
+    workspaces: spacesOf(zero.state).length,
   };
   const now = JSON.stringify(counts);
   if (now !== toldCounts) {
@@ -215,7 +214,7 @@ function digit(
   }
   if (detail.item === "workspace") {
     // As the rail's ⌃1 to ⌃9 (rail.tsx): the workspace at that place, at its kept page.
-    const to = atDigit(zero.state.workspaces, detail.index);
+    const to = atDigit(spacesOf(zero.state), detail.index);
     if (to) {
       pick(navigate, location, to.id);
     }

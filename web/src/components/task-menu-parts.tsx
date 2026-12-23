@@ -34,7 +34,7 @@ import {
   targetsNow,
 } from "../lib/open-in";
 import { pairable } from "../lib/order";
-
+import { taskHref, taskTo } from "../lib/task-url";
 import {
   type BoardRow,
   type BoardState,
@@ -158,7 +158,7 @@ export function TaskItems({
   const row = rows.find((r) => r.session === id);
   const { paused, state } = standing(id, row, lead);
   const title = row?.task ?? (own ? nameOf(own) : id);
-  const link = `${location.origin}/t/${id}`;
+  const link = `${location.origin}${taskHref(id)}`;
   // Its ticket rides on its summary too (zerod sends a task whole but for its items), so a row never opened has it.
   const ticket =
     conversation?.ticket ??
@@ -1163,7 +1163,7 @@ function MoveToMachine({
       onClose();
       if (open && moved?.session) {
         openMoved({ session: moved.session, device: onto ?? null }, (there) =>
-          router.navigate({ to: "/t/$id", params: { id: there } })
+          router.navigate(taskTo(there))
         );
       }
     } catch (e) {

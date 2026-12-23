@@ -9,10 +9,11 @@ import {
 import { shownState } from "../lib/board";
 import { everyTask, find, places, type Target } from "../lib/go-to";
 import { keys, pressed } from "../lib/keys";
-import { useLeads } from "../lib/network";
+import { useLeads, useSpaces } from "../lib/network";
 import { useView } from "../lib/order";
 import { plain } from "../lib/plain";
 import { why, workerState, workersCalling } from "../lib/sidebar";
+import { taskTo } from "../lib/task-url";
 import { nameOf, placeOf, useZero } from "../lib/zero";
 import { StateIcon } from "./state-icon";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
@@ -26,7 +27,7 @@ export default function GoTo({ onClose }: { onClose: () => void }) {
   const { leads: rows } = useLeads();
   const tasks = useZero((s) => s.tasks);
   const workspace = useZero((s) => s.workspace);
-  const workspaces = useZero((s) => s.workspaces);
+  const workspaces = useSpaces();
   const view = useView();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -72,7 +73,7 @@ export default function GoTo({ onClose }: { onClose: () => void }) {
   const go = (t: Target) => {
     onClose();
     if (t.kind === "task") {
-      navigate({ to: "/t/$id", params: { id: t.id } });
+      navigate(taskTo(t.id));
     } else {
       navigate({ to: t.id });
     }
@@ -153,9 +154,7 @@ export default function GoTo({ onClose }: { onClose: () => void }) {
                 ref={t === picked ? inView : undefined}
                 role="option"
                 tabIndex={-1}
-                {...(t.kind === "task"
-                  ? { to: "/t/$id", params: { id: t.id } }
-                  : { to: t.id })}
+                {...(t.kind === "task" ? taskTo(t.id) : { to: t.id })}
               >
                 {t.icon ? (
                   <Icon

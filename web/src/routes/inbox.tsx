@@ -20,6 +20,7 @@ import { askTitle } from "../lib/linear-write";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
+import { taskTo } from "../lib/task-url";
 import { stamp } from "../lib/words";
 import {
   type Ask,
@@ -233,7 +234,7 @@ function Row({
   children: React.ReactNode;
 }) {
   return task ? (
-    <Link className={className} params={{ id: task }} to="/t/$id">
+    <Link className={className} {...taskTo(task)}>
       {children}
     </Link>
   ) : (

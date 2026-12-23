@@ -15,6 +15,7 @@ import {
 } from "./alerts";
 import { inMac } from "./app-shell";
 import { taskIn } from "./task-path";
+import { taskHref } from "./task-url";
 import { type BoardRow, useZero, zero } from "./zero";
 
 // Chrome's notifications from an open page (the Web Notifications API): no service worker, so none while no Zero page
@@ -166,7 +167,7 @@ export function useNotifications() {
         row && (row.own ?? row.state) !== "needsYou"
           ? row.team?.find((m) => m.asks?.length)
           : undefined;
-      show(alert, `/t/${worker?.session ?? alert.session}`, noteData(alert));
+      show(alert, taskHref(worker?.session ?? alert.session), noteData(alert));
     }
   }, [rows, ready]);
 

@@ -12,6 +12,7 @@ import { keys, pressed } from "../lib/keys";
 import { useLeads } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
+import { taskTo } from "../lib/task-url";
 import { placeOf, useZero } from "../lib/zero";
 import { TitleSlot } from "./mac-band";
 import {
@@ -149,7 +150,7 @@ export function useTaskSteps(id: string) {
       return;
     }
     walk = { order: steps, at: steps[to] };
-    navigate({ to: "/t/$id", params: { id: steps[to] } });
+    navigate(taskTo(steps[to]));
   };
   // From the task open now, in the order as it is now.
   const by = useRef((step: number) => go(at + step));
