@@ -116,6 +116,7 @@ pub(crate) const AGENT_OPS: &[&str] = &[
     "linear",
     "pad",
     "desktopCall",
+    "login",
 ];
 
 /// `request` as the agents' socket answers it for `task` (serve_agents): one of the agents' ops; a message to any task,
@@ -437,6 +438,16 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 }
                 give(&mut gave);
             }
+            continue;
+        }
+        // `zero login`: a link that pairs a browser with this machine, once, for five minutes, as serve prints, and its
+        // console form; for whoever runs `zero` here, a task's agent too (the user, 2026-12-23). Answered to the caller
+        // alone, never logged. A device's connection pairs browsers with pairBrowser instead.
+        if request.op == "login" && bound.get().is_none() {
+            let _ = out.send(match crate::tunnel::browsers_pairing(&zerod, "", "pairBrowser", None, None) {
+                Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
             continue;
         }
         // A code for Zero for Mac's page (web::BrowserCodes): its signature on this socket alone, never a device's
