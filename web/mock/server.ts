@@ -3809,8 +3809,6 @@ const macs = [
       { id: "zero", name: "Zero" },
       // Acme Web here, by its name in another letter case: its tasks are listed there (lib/network.ts homeOf).
       { id: "site", name: "acme web" },
-      // None here: a workspace of its own in the rail, one with Build box's of the same name.
-      { id: "lab", name: "lab work" },
     ],
   },
   {
@@ -3820,36 +3818,15 @@ const macs = [
     online: false,
     workspaces: [{ id: "zero", name: "Zero" }],
   },
-  // Slow: its rows and tasks come MOCK_SLOW_MS (4 s) after a page subscribes, its workspaces refused until then (a machine whose
-  // link to this one is still coming up as the page loads).
-  {
-    key: "c9d0e1f2box",
-    short: "c9d0e1f2",
-    name: "Build box",
-    online: true,
-    slow: true,
-    workspaces: [
-      { id: "zero", name: "Zero" },
-      { id: "lab-work", name: "Lab Work", glyph: "flask", color: "teal" },
-    ],
-  },
 ] as {
   key: string;
   short: string;
   name: string;
   online: boolean;
-  workspaces: { id: string; name: string; glyph?: string; color?: string }[];
+  workspaces: { id: string; name: string }[];
   removed?: boolean;
-  slow?: boolean;
 }[];
-// MOCK_MACS=1: linked from the start, for a check by hand in a browser.
-let macsLinked = !!process.env.MOCK_MACS;
-const LATE_MS = Number(process.env.MOCK_SLOW_MS ?? 4000);
-let subscribedAt = 0;
-// The slow machine not answering yet: its link still coming up since the last page subscribed.
-const late = (key: string | null | undefined) =>
-  !!macs.find((m) => m.key === key)?.slow &&
-  Date.now() - subscribedAt < LATE_MS;
+let macsLinked = false;
 const studioSeen = Math.round(minutes(140) / 1000);
 const macTask = (
   mac: (typeof macs)[number],
@@ -3886,18 +3863,6 @@ macTask(macs[0], "m-img", "Compress the hero images", "site", [
   user("mi1", "Compress the hero images under 200 KB.", minutes(80)),
   agent("mi2", "All five are under 200 KB.", minutes(75)),
 ]);
-macTask(macs[0], "m-bench", "Benchmark the parser", "lab", [
-  user("mbb1", "Benchmark the new parser.", minutes(40)),
-  agent("mbb2", "40% faster on the big files.", minutes(38)),
-]);
-macTask(macs[2], "b-ci", "Fix the flaky CI job", "lab-work", [
-  user("bc1", "The integration job fails one run in five.", minutes(25)),
-  agent("bc2", "A race in the fixture: fixed.", minutes(20)),
-]);
-macTask(macs[2], "b-cache", "Warm the build cache", "zero", [
-  user("bk1", "Warm the cache before the release.", minutes(70)),
-  agent("bk2", "Warm: 12 GB.", minutes(65)),
-]);
 macTask(macs[1], "s-render", "Render the launch video", "zero", [
   user("sr1", "Render the launch video at 4K.", minutes(200)),
   agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false),
@@ -3911,10 +3876,7 @@ const macOf = (id: unknown) =>
 const mirrored = () =>
   [...sessions.values()].filter(
     (s) =>
-      s.device &&
-      macsLinked &&
-      !macs.find((m) => m.key === s.device)?.removed &&
-      !late(s.device)
+      s.device && macsLinked && !macs.find((m) => m.key === s.device)?.removed
   );
 const macSummaries = () =>
   mirrored().map((s) => {
@@ -3981,9 +3943,6 @@ const macWorkspaces = (device: string) => {
   const mac = macs.find((m) => m.key === device);
   if (!mac) {
     throw new Error(`Mac ${device} isn't paired with this one`);
-  }
-  if (late(device)) {
-    throw new Error(`${mac.name} is away`);
   }
   return mac.workspaces;
 };
@@ -5550,8 +5509,6 @@ export const ops: Record<
     if (!first) {
       return null;
     }
-    subscribedAt = Date.now();
-    setTimeout(board, LATE_MS);
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });

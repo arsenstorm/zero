@@ -9,20 +9,15 @@ import {
   startFolder,
   startOptions,
 } from "../lib/models";
-import {
-  keptMachine,
-  startMachines,
-  useLeads,
-  useSpaces,
-} from "../lib/network";
+import { keptMachine, startMachines, useLeads } from "../lib/network";
 import { useBrowsersRead } from "../lib/on-browsers";
-import { taskIn } from "../lib/task-path";
-import { taskTo } from "../lib/task-url";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { AccountCard } from "./account-card";
 import { Composer } from "./composer";
 import { ProjectPick } from "./folders";
 import { Logo } from "./logo";
+import { taskIn } from "../lib/task-path";
+import { taskTo } from "../lib/task-url";
 import { ModelSelector } from "./model-selector";
 import { NoAccount } from "./no-account";
 import { SavedForLater } from "./notice";
@@ -71,8 +66,7 @@ export const startFrom = (text: string) => {
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
-  // The rail's: one only other machines have starts on another machine in its workspace of that name (useMachine).
-  const workspaces = useSpaces();
+  const workspaces = useZero((s) => s.workspaces);
   const navigate = useNavigate();
   const router = useRouter();
   const [project, setProject] = useState(() => kept("project"));
@@ -172,8 +166,7 @@ export function NewTask({ home }: { home?: boolean }) {
     options: connected.map((b): [string, string] => [b.id, b.name]),
     onChange: setBrowser,
   };
-  // Only other machines have it: on this machine, zerod's own default.
-  const chosenId = chosen && !chosen.id.startsWith("@") ? chosen.id : null;
+  const chosenId = chosen?.id ?? null;
   const send = useCallback(
     (text: string, images: string[], previews: string[]) => {
       // A folder no longer listed is none: the task gets a new one in ~/Zero.

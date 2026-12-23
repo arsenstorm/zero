@@ -1,7 +1,7 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { ASK, needsYou } from "./alerts";
 import { openGoTo, openTarget, post } from "./app-shell";
-import { machines, spacesOf } from "./network";
+import { machines } from "./network";
 import { byOrder, onView, taskOrder, type View, viewNow } from "./order";
 import { pick } from "./places";
 import { answered, replied } from "./shell-answers";
@@ -112,7 +112,7 @@ function tell(path: string) {
   }
   const counts = {
     tasks: digitTasks(zero.state, viewNow(), path).length,
-    workspaces: spacesOf(zero.state).length,
+    workspaces: zero.state.workspaces.length,
   };
   const now = JSON.stringify(counts);
   if (now !== toldCounts) {
@@ -214,7 +214,7 @@ function digit(
   }
   if (detail.item === "workspace") {
     // As the rail's ⌃1 to ⌃9 (rail.tsx): the workspace at that place, at its kept page.
-    const to = atDigit(spacesOf(zero.state), detail.index);
+    const to = atDigit(zero.state.workspaces, detail.index);
     if (to) {
       pick(navigate, location, to.id);
     }

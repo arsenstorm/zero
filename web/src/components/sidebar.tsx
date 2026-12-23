@@ -24,7 +24,7 @@ import {
 } from "../lib/details";
 import { glide } from "../lib/marquee";
 import { reducedMotion } from "../lib/media";
-import { awayLine, type Machine, useLeads, useSpaces } from "../lib/network";
+import { awayLine, type Machine, useLeads } from "../lib/network";
 import {
   arrange,
   arranged,
@@ -187,11 +187,9 @@ const said = (seen: Seen | null) =>
 
 export function Sidebar() {
   // Every machine's leads, one list: another machine's in its workspace here (lib/network.ts).
-  // With those of machines not answered yet, kept from the last page, in their places (drawn as placeholders).
-  const { leads: live, others, kept } = useLeads();
-  const rows = useMemo(() => [...live, ...kept], [live, kept]);
+  const { leads: rows, others } = useLeads();
   const tasks = useZero((s) => s.tasks);
-  const workspaces = useSpaces();
+  const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const read = useRead();
   const asks = useInboxCount();
@@ -220,8 +218,6 @@ export function Sidebar() {
     (ids: string[]) => arrange(current, arranged(allHere.current, ids)),
     [current]
   );
-  // Only other machines have the workspace shown: zerod here keeps no order for it, so its tasks aren't dragged.
-  const arrangeable = !current.startsWith("@");
   // Another machine's tasks: muted while it is away, and since or until when on their state's tip.
   const machineOf = new Map(others.map((m) => [m.key, m]));
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
@@ -320,7 +316,7 @@ export function Sidebar() {
   }, [press, navigate, peekId]);
   const leadRow = (row: BoardRow, isElsewhere: boolean) => (
     <Lead
-      arrange={isElsewhere || !arrangeable ? undefined : drop}
+      arrange={isElsewhere ? undefined : drop}
       elsewhere={isElsewhere}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
@@ -968,25 +964,6 @@ const Lead = memo(function LeadRow({
   seen: (id: string) => Seen | null;
 }) {
   const navigate = useNavigate();
-  // Kept from the last page, its machine not answered yet: a placeholder in its place and at its height, not opened.
-  if (mac?.waiting) {
-    return (
-      <SidebarMenuItem
-        aria-disabled
-        className={`${elsewhere ? "hidden" : ""} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px pointer-events-none`}
-        data-lead={lead.session}
-      >
-        <Skeleton data={null} label={`Waiting for ${mac.name}`} sample={lead}>
-          {(kept) => (
-            <SidebarMenuButton render={<div />} size="task">
-              <Name name={kept.task} said="" />
-              <StateIcon state={shownState(kept)} />
-            </SidebarMenuButton>
-          )}
-        </Skeleton>
-      </SidebarMenuItem>
-    );
-  }
   const away = !!mac?.away;
   const offline = mac ? awayLine(mac) : null;
   const workers = workersOf(tasks, lead.session);
