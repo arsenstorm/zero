@@ -1305,7 +1305,6 @@ function TaskComposer({
         waiting ? "Stop. Your waiting message starts the next turn" : undefined
       }
       takes={id}
-      tight
       upload={
         away ? undefined : (file) => zero.upload(file, conversation?.device)
       }

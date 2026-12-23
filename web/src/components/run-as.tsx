@@ -44,8 +44,7 @@ export function PermissionsPick({
     >
       <SelectTrigger
         aria-label={named("Permissions", pending)}
-        // First after Attach on a phone, where the rest scroll: most tasks start with it changed.
-        className={`max-md:order-first max-md:min-w-11 max-md:justify-center ${tint[value]}`}
+        className={`max-md:min-w-11 max-md:justify-center ${tint[value]}`}
         title={tipOf(pending, busy)}
       >
         <Icon className="size-3.5" fill={fills[value]} name={glyph[value]} />

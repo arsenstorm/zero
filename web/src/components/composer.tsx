@@ -90,7 +90,6 @@ export function Composer({
   session,
   disabled,
   offline,
-  tight,
   onProblem,
   band,
   end,
@@ -142,8 +141,6 @@ export function Composer({
   disabled?: boolean;
   // Sending off, typing on (the link lost): why, as the placeholder, or as a line under the words once there are some.
   offline?: string;
-  // A task page's row: its chips as tall as the + and Send (the Mac's 28 pt); New task's are roomier.
-  tight?: boolean;
   // Where a refusal is said instead of a line under the words (the task page draws it out of the flow).
   onProblem?: (problem: string | null) => void;
   // The tray's band over the box: where it works (a task's folder and branch, New task's picks), as quiet chips.
@@ -282,6 +279,8 @@ export function Composer({
   const [cut, setCut] = useState<Cut>("none");
   // More words above what the box shows.
   const [above, setAbove] = useState(false);
+  // Two rows (the words over the tools) once the words outgrow the pill's one line; one again once the box is empty.
+  const [wide, setWide] = useState(false);
   // As the row or what's in it changes size (a longer model name, a turned phone), and as picks come or go.
   useEffect(() => {
     const row = picks.current;
@@ -415,6 +414,12 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
     holder.style.minHeight = "";
+    // Past one line (26 px and its 10 px of padding), measured again at the full width.
+    const grows = el.value ? wide || el.scrollHeight > 40 : false;
+    if (grows !== wide) {
+      fitTo.current = null;
+      setWide(grows);
+    }
     // Measuring scrolls the box back up: typing at the end, the line typed stays in view at its foot.
     el.scrollTop = el.selectionEnd === el.value.length ? el.scrollHeight : was;
     setAbove(el.scrollTop > 1);
@@ -663,12 +668,16 @@ export function Composer({
   );
 
   return (
-    // The tray: the well behind the box, its band of context on top, its corners concentric with the box's (26 + 4).
-    <div className="bg-tray relative rounded-[30px] px-1 pb-1">
-      <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
+    // The band of context over the box (a task's folder and branch, New task's picks), quiet, then the box: one pill
+    // (Paper Composer: +, the words, the tools), two rows once the words outgrow one line, or on a phone.
+    <div className="relative">
+      {band ? (
+        <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
+      ) : null}
       {/* Files dropped anywhere on the card attach (useFileDrop). */}
       <form
-        className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
+        className="bg-composer/95 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 rounded-[26px] p-2 shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] backdrop-blur-md [grid-template-areas:'files_files_files'_'add_text_tools'_'lines_lines_lines'] data-wide:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] max-md:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] dark:shadow-[inset_0_0_1px_rgb(255_255_255/0.2)]"
+        data-wide={wide || shown.length > 0 || undefined}
         {...dropHandlers}
         onSubmit={submit}
         ref={card}
@@ -681,7 +690,9 @@ export function Composer({
         >
           <span className="sr-only">{label}</span>
         </label>
-        <Attachments click={tileClick} remove={remove} shown={shown} />
+        <div className="[grid-area:files] empty:hidden">
+          <Attachments click={tileClick} remove={remove} shown={shown} />
+        </div>
         <textarea
           aria-activedescendant={activeOption}
           aria-autocomplete="list"
@@ -689,8 +700,8 @@ export function Composer({
           aria-expanded={suggesting}
           aria-label={label}
           autoFocus={autoFocus && !touch}
-          // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at the top (14 px, as the Mac's) with more above; never at its foot, where the line typed is.
-          className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${fadeAbove(above)}`}
+          // One line at least, eight at most, then it scrolls inside, faded at the top (14 px, as the Mac's) with more above; never at its foot, where the line typed is.
+          className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[1lh] resize-none bg-transparent px-1 py-[5px] text-base leading-[26px] outline-none [grid-area:text] focus-visible:outline-none in-data-wide:px-2 in-data-wide:pt-1.5 max-md:px-2 max-md:pt-1.5 ${fadeAbove(above)}`}
           disabled={disabled}
           id={fieldId}
           onBlur={blur}
@@ -707,66 +718,62 @@ export function Composer({
           rows={1}
           value={text}
         />
-        <Lines
-          offline={text ? offline : undefined}
-          problem={onProblem ? null : problem}
-        />
-        <div className="flex items-center gap-1.5">
-          {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
+        <div className="px-2 [grid-area:lines] empty:hidden">
+          <Lines
+            offline={text ? offline : undefined}
+            problem={onProblem ? null : problem}
+          />
+        </div>
+        <Popover onOpenChange={setAdding} open={adding}>
+          <PopoverTrigger
+            aria-label="Add"
+            className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center self-end rounded-full transition-colors duration-150 [grid-area:add] before:absolute before:-inset-1"
+            disabled={disabled}
+            title="Add files, folders or a scratchpad"
+          >
+            <Icon className="size-5" name="plus" />
+          </PopoverTrigger>
+          <PopoverContent
+            anchor={card}
+            className="w-(--anchor-width) p-1.5"
+            side="top"
+          >
+            <Suspense>
+              <AddMenu
+                images={
+                  upload
+                    ? () => {
+                        setAdding(false);
+                        return picker.current?.click();
+                      }
+                    : undefined
+                }
+                insert={insert}
+                session={session}
+              />
+            </Suspense>
+          </PopoverContent>
+        </Popover>
+        {upload ? (
+          <input
+            accept={FILES ? undefined : "image/*,video/*"}
+            hidden
+            multiple
+            onChange={picked}
+            ref={picker}
+            type="file"
+          />
+        ) : null}
+        <div className="flex min-w-0 items-center justify-end gap-1 self-end [grid-area:tools]">
+          {/* The model, then the run mode (Paper's Model and Mode, 36 tall, 16 px). On a phone they scroll sideways should they not fit, faded where cut. */}
           <div
-            className={`flex min-w-0 flex-1 items-center gap-1.5 max-md:[scrollbar-width:none] max-md:gap-1 max-md:overflow-x-auto max-md:*:shrink-0 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 ${fades[cut]}`}
+            className={`flex min-w-0 items-center gap-1 *:h-9 *:shrink-0 *:px-2.5 *:text-base max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:*:px-2 ${fades[cut]}`}
             data-picks
-            data-tight={tight || undefined}
             onScroll={picksScrolled}
             ref={picks}
           >
-            <Popover onOpenChange={setAdding} open={adding}>
-              <PopoverTrigger
-                aria-label="Add"
-                className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 max-md:order-first md:size-7 md:before:-inset-2"
-                disabled={disabled}
-                title="Add files, folders or a scratchpad"
-              >
-                <Icon className="size-[18px] md:size-[15px]" name="plus" />
-              </PopoverTrigger>
-              <PopoverContent
-                anchor={card}
-                className="w-(--anchor-width) p-1.5"
-                side="top"
-              >
-                <Suspense>
-                  <AddMenu
-                    images={
-                      upload
-                        ? () => {
-                            setAdding(false);
-                            return picker.current?.click();
-                          }
-                        : undefined
-                    }
-                    insert={insert}
-                    session={session}
-                  />
-                </Suspense>
-              </PopoverContent>
-            </Popover>
-            {upload ? (
-              <input
-                accept={FILES ? undefined : "image/*,video/*"}
-                hidden
-                multiple
-                onChange={picked}
-                ref={picker}
-                type="file"
-              />
-            ) : null}
-            {children}
-          </div>
-          <div
-            className="flex min-w-0 shrink items-center empty:hidden data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button>:last-child]:size-2.5"
-            data-tight={tight || undefined}
-          >
             {end}
+            {children}
           </div>
           <SendOrStop
             button={button}
@@ -914,11 +921,11 @@ function SendOrStop({
       <Tooltip>
         <TooltipTrigger
           aria-label="Stop"
-          className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90 md:size-7 md:before:-inset-2"
+          className="bg-primary text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90"
           onClick={stop}
           type="button"
         >
-          <Icon className="size-3" fill="glyph" name="media-stop" />
+          <Icon className="size-3.5" fill="glyph" name="media-stop" />
         </TooltipTrigger>
         <TooltipContent shortcut={mac ? "⌘." : "Ctrl+."}>
           {stopTip ?? "Stop"}
@@ -930,7 +937,7 @@ function SendOrStop({
     <Tooltip>
       <TooltipTrigger
         aria-label={button.label}
-        className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90 disabled:text-white md:size-7 md:before:-inset-2"
+        className="bg-primary text-on-primary disabled:bg-chip disabled:text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90"
         // The button's own disabled: the trigger's prop would only keep the tip shut.
         render={
           <button
@@ -940,12 +947,7 @@ function SendOrStop({
           />
         }
       >
-        {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
-        <Icon
-          className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]"
-          fill="glyph"
-          name="paper-plane"
-        />
+        <Icon className="size-5" name="arrow-up" />
       </TooltipTrigger>
       <TooltipContent shortcut={tip.key}>{tip.words}</TooltipContent>
     </Tooltip>
