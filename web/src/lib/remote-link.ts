@@ -731,9 +731,15 @@ class Link {
   >();
 
   private readonly tell: (message: FromLink, to?: MessagePort) => void;
+  // A second link's machine (sideLink): dialled by its own pairing, and the kept pairings never changed by it.
+  private readonly side?: Pairing;
 
-  constructor(tell: (message: FromLink, to?: MessagePort) => void) {
+  constructor(
+    tell: (message: FromLink, to?: MessagePort) => void,
+    side?: Pairing
+  ) {
     this.tell = tell;
+    this.side = side;
   }
 
   // The Noise session, there from open() on: every call below runs after it.
@@ -751,7 +757,8 @@ class Link {
 
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
-    const kept = await pairing.read().catch((error: Error) => error);
+    const kept =
+      this.side ?? (await pairing.read().catch((error: Error) => error));
     // Dropped while it read: a link that never dials (a second relay conn for one browser closes the other).
     if (this.ended) {
       return;
@@ -1034,6 +1041,9 @@ class Link {
       CLOSE.forgotten,
       "Zero doesn't know this browser any more"
     );
+    if (this.side) {
+      return this.tell({ type: "down", refused: FORGOTTEN });
+    }
     nextAfter(kept).then((next) =>
       this.tell(
         next
@@ -1235,3 +1245,73 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
 }
 
 export const serve = linker();
+
+/** A second link, beside the page's, to another machine this browser is paired with (add-machine.ts links two machines
+ *  at once): in this tab, by that machine's own pairing, for one task, then closed. Null when it isn't up within `ms`.
+ *  The relay counts it as one more of this browser's links to that machine, while it is open. */
+export function sideLink(
+  kept: Pairing,
+  ms = 8000
+): Promise<{
+  call: (op: string, fields?: Record<string, unknown>) => Promise<unknown>;
+  close: () => void;
+} | null> {
+  const { port1: answers, port2: asker } = new MessageChannel();
+  const waiting = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
+  let next = 0;
+  return new Promise((resolve) => {
+    const close = () => {
+      clearTimeout(late);
+      link.drop("Done with the second link");
+      answers.close();
+      for (const w of waiting.values()) {
+        w.reject(new Error(NOT_UP));
+      }
+      waiting.clear();
+    };
+    const call = (op: string, fields: Record<string, unknown> = {}) =>
+      new Promise<unknown>((done, failed) => {
+        next += 1;
+        waiting.set(next, { resolve: done, reject: failed });
+        link.ask(asker, JSON.stringify({ ...fields, op, id: next }));
+      });
+    answers.onmessage = ({ data }: MessageEvent<FromLink>) => {
+      if (data.type !== "line") {
+        return;
+      }
+      const answer = JSON.parse(data.text) as {
+        error?: string;
+        id?: number;
+        ok?: boolean;
+        result?: unknown;
+      };
+      const w = typeof answer.id === "number" && waiting.get(answer.id);
+      if (w) {
+        waiting.delete(answer.id as number);
+        if (answer.ok) {
+          w.resolve(answer.result);
+        } else {
+          w.reject(new Error(answer.error ?? "Zero said no"));
+        }
+      }
+    };
+    answers.start();
+    const link = new Link((message) => {
+      if (message.type === "up") {
+        clearTimeout(late);
+        resolve({ call, close });
+      } else if (message.type === "down") {
+        close();
+        resolve(null);
+      }
+    }, kept);
+    const late = setTimeout(() => {
+      close();
+      resolve(null);
+    }, ms);
+    link.open();
+  });
+}
