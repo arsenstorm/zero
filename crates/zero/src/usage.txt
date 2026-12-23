@@ -156,6 +156,9 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                $ZERO_SERVER_PORT. Waits until it answers, then prints its link. Workers of the same task see it.)
   zero server  expose NAME --port N [--host NAME]...   (names a port Zero didn't start: the user's, or Full access)
   zero server  list | logs NAME [--lines N] | restart NAME | stop NAME
+  zero server  setup [--remove] [--dry-run] [--os macos|linux]   (the user's, once, with their password: .test
+               names resolve to zerod, its CA is trusted, and 127.0.0.2:443 is zerod's, so links are
+               https://NAME.MACHINE.zero.test; --dry-run prints the root steps)
   zero schedule "what for" --at TIME | --in DURATION   (wakes this task then: it hears "Scheduled: what for" as
                Zero's word, woken if it's parked. Kept across Zero's restarts. TIME is 05:12 (your clock, the next
                one), 05:12Z or 05:12 UTC, or 2026-11-05T05:12Z; DURATION is 90m, 2h, 1d or 1h30m. For reminders

@@ -117,6 +117,8 @@ mod lifecycle;
 #[cfg(unix)]
 mod linux;
 #[cfg(unix)]
+mod local_names;
+#[cfg(unix)]
 mod login;
 #[cfg(unix)]
 mod loops;

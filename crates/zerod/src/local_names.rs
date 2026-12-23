@@ -1,0 +1,476 @@
+//! zero.test: every dev server on this machine by name, over HTTPS. A server is `<name>.<machine>.zero.test`, and its
+//! `--host` names (.test only) too. zerod answers DNS for them (`dns`) and ends TLS for them (`https`) with this
+//! machine's own CA, which is limited to .test and localhost by its own name constraints, so its key can't sign for a
+//! real site. The proxy reaches a server by name only: never a host or port a request names.
+//!
+//! The user's setup (`zero server setup`, root once) points .test at the DNS port, trusts the CA, and on macOS gives
+//! 127.0.0.2 to loopback with a pf rule from its 443 to TLS_PORT, so links have no port. Until then a link is the port.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+
+use rcgen::{
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose,
+    NameConstraints,
+};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use tokio_rustls::rustls::server::{ClientHello, ResolvesServerCert};
+use tokio_rustls::rustls::sign::CertifiedKey;
+use tokio_rustls::rustls::{self, ServerConfig};
+
+use crate::daemon::Daemon;
+
+/// Where zerod answers DNS for .test, and ends TLS for its names.
+pub const DNS_PORT: u16 = 5354;
+pub const TLS_PORT: u16 = 47443;
+/// The address names answer to once the user's setup is done: its 443 is TLS_PORT's.
+pub const PLAIN: [u8; 4] = [127, 0, 0, 2];
+/// The name a TLS probe asks for (`probe_plain`): Zero's own, whatever servers there are.
+const PROBE: &str = "zero.test";
+/// A request head's most: a bigger one is refused, not read on.
+const HEAD_MAX: usize = 64 * 1024;
+
+/// This machine's names: its CA, made once, and whether the user's setup is done.
+pub struct Names {
+    file: PathBuf,
+    ca: Mutex<Option<Arc<Ca>>>,
+    resolves: AtomicBool,
+    plain: AtomicBool,
+}
+
+impl Names {
+    pub fn open(home: &Path) -> Names {
+        let file = home.join("names-ca.json");
+        Names { file, ca: Mutex::new(None), resolves: AtomicBool::new(false), plain: AtomicBool::new(false) }
+    }
+
+    /// This machine's CA: read from its file in zerod's folder, or made and kept there the first time.
+    pub fn ca(&self) -> Result<Arc<Ca>, String> {
+        let mut ca = self.ca.lock().unwrap();
+        if let Some(ca) = &*ca {
+            return Ok(ca.clone());
+        }
+        let made = Arc::new(Ca::open(&self.file)?);
+        *ca = Some(made.clone());
+        Ok(made)
+    }
+
+    /// What the user's setup has done: .test resolves here, and 127.0.0.2:443 is Zero's.
+    pub fn noted(&self, resolves: bool, plain: bool) {
+        self.resolves.store(resolves, Ordering::Relaxed);
+        self.plain.store(plain, Ordering::Relaxed);
+    }
+
+    /// A server's link: its name once names resolve, else its port here.
+    pub fn link(&self, name: &str, port: u16) -> String {
+        match (self.resolves.load(Ordering::Relaxed), self.plain.load(Ordering::Relaxed)) {
+            (false, _) => format!("http://localhost:{port}"),
+            (true, false) => format!("https://{name}:{TLS_PORT}"),
+            (true, true) => format!("https://{name}"),
+        }
+    }
+
+    fn address(&self) -> [u8; 4] {
+        if self.plain.load(Ordering::Relaxed) { PLAIN } else { [127, 0, 0, 1] }
+    }
+}
+
+/// This machine's name as a DNS label: its Zero name, lower case, with dashes for the rest.
+pub fn machine() -> String {
+    let name = crate::tunnel::mac_name().to_ascii_lowercase();
+    let label: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let label = label.split('-').filter(|part| !part.is_empty()).collect::<Vec<_>>().join("-");
+    let label: String = label.chars().take(40).collect();
+    if label.is_empty() { "machine".into() } else { label.trim_end_matches('-').into() }
+}
+
+/// Whether `name` is one of `pattern`'s: the same, or under a `*.` pattern's rest.
+pub fn matches(pattern: &str, name: &str) -> bool {
+    match pattern.strip_prefix("*.") {
+        Some(rest) => name.strip_suffix(rest).is_some_and(|head| head.len() > 1 && head.ends_with('.')),
+        None => pattern == name,
+    }
+}
+
+/// A CA of this machine's: ECDSA P-256, "Zero Local CA (<machine>)", for .test and localhost alone.
+pub struct Ca {
+    issuer: Issuer<'static, KeyPair>,
+    der: Vec<u8>,
+    pem: String,
+    leaves: Mutex<HashMap<String, Arc<CertifiedKey>>>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    name: String,
+    cert: String,
+    key: String,
+}
+
+impl Ca {
+    fn open(file: &Path) -> Result<Ca, String> {
+        let kept: Kept = match std::fs::read(file) {
+            Ok(data) => serde_json::from_slice(&data).map_err(|e| format!("{}: {e}", file.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let name = format!("Zero Local CA ({})", machine());
+                let key = KeyPair::generate().map_err(|e| e.to_string())?;
+                let cert = ca_params(&name).self_signed(&key).map_err(|e| e.to_string())?;
+                let kept = Kept { name, cert: cert.pem(), key: key.serialize_pem() };
+                crate::integrations::write_private(file, &serde_json::to_vec(&kept).unwrap())?;
+                kept
+            }
+            Err(e) => return Err(format!("{}: {e}", file.display())),
+        };
+        let der = pem_der(&kept.cert)?;
+        let key = KeyPair::from_pem(&kept.key).map_err(|e| e.to_string())?;
+        // The issuer is its name, key usages and key: the same parameters, so the same as when it was made.
+        let issuer = Issuer::new(ca_params(&kept.name), key);
+        Ok(Ca { issuer, der, pem: kept.cert, leaves: Mutex::new(HashMap::new()) })
+    }
+
+    pub fn der(&self) -> &[u8] {
+        &self.der
+    }
+
+    pub fn pem(&self) -> &str {
+        &self.pem
+    }
+
+    /// A certificate for `name`, made the first time it's asked for: a year's, its key new each zerod.
+    pub fn leaf(&self, name: &str) -> Result<Arc<CertifiedKey>, String> {
+        if let Some(leaf) = self.leaves.lock().unwrap().get(name) {
+            return Ok(leaf.clone());
+        }
+        let mut params = CertificateParams::new(vec![name.to_string()]).map_err(|e| e.to_string())?;
+        params.distinguished_name.push(DnType::CommonName, name);
+        params.is_ca = IsCa::ExplicitNoCa;
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        params.use_authority_key_identifier_extension = true;
+        let today = days_now();
+        let (from, to) = (ymd(today - 1), ymd(today + 365));
+        (params.not_before, params.not_after) = (rcgen::date_time_ymd(from.0, from.1, from.2), rcgen::date_time_ymd(to.0, to.1, to.2));
+        let key = KeyPair::generate().map_err(|e| e.to_string())?;
+        let cert = params.signed_by(&key, &self.issuer).map_err(|e| e.to_string())?;
+        let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
+        let signing = rustls::crypto::ring::sign::any_ecdsa_type(&private).map_err(|e| e.to_string())?;
+        let chain = vec![cert.der().clone(), CertificateDer::from(self.der.clone())];
+        let leaf = Arc::new(CertifiedKey::new(chain, signing));
+        self.leaves.lock().unwrap().insert(name.to_string(), leaf.clone());
+        Ok(leaf)
+    }
+}
+
+fn ca_params(name: &str) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params.distinguished_name.push(DnType::CommonName, name);
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    params.name_constraints = Some(NameConstraints {
+        permitted_subtrees: vec![GeneralSubtree::DnsName("test".into()), GeneralSubtree::DnsName("localhost".into())],
+        excluded_subtrees: vec![],
+    });
+    let today = days_now();
+    let (from, to) = (ymd(today - 1), ymd(today + 3650));
+    (params.not_before, params.not_after) = (rcgen::date_time_ymd(from.0, from.1, from.2), rcgen::date_time_ymd(to.0, to.1, to.2));
+    params
+}
+
+fn pem_der(pem: &str) -> Result<Vec<u8>, String> {
+    let body: String = pem.lines().filter(|line| !line.starts_with("-----")).collect();
+    crate::images::unbase64(&body).ok_or_else(|| "The CA's certificate is damaged".to_string())
+}
+
+fn days_now() -> i64 {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    (secs / 86_400) as i64
+}
+
+/// The calendar day `days` after 1970-01-01 (Howard Hinnant's civil_from_days), as year, month and day.
+fn ymd(days: i64) -> (i32, u8, u8) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u8;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
+    let y = (yoe + era * 400 + i64::from(m <= 2)) as i32;
+    (y, m, d)
+}
+
+/// Answers DNS on `at` (UDP): the A record of each name a server has here; no AAAA (::1's 443 is the user's own, not
+/// Zero's); NXDOMAIN for any other name. Where it listens.
+pub async fn dns(daemon: &Arc<Daemon>, at: SocketAddr) -> std::io::Result<SocketAddr> {
+    let socket = UdpSocket::bind(at).await?;
+    let at = socket.local_addr()?;
+    let daemon = Arc::downgrade(daemon);
+    tokio::spawn(async move {
+        let mut query = [0u8; 512];
+        loop {
+            let Ok((n, from)) = socket.recv_from(&mut query).await else { continue };
+            let Some(daemon) = daemon.upgrade() else { return };
+            let known = |name: &str| daemon.server_at(name).is_some();
+            if let Some(reply) = dns_reply(&query[..n], known, daemon.names.address()) {
+                let _ = socket.send_to(&reply, from).await;
+            }
+        }
+    });
+    Ok(at)
+}
+
+/// The answer to one DNS query, or None for what isn't a single question.
+pub fn dns_reply(query: &[u8], known: impl Fn(&str) -> bool, address: [u8; 4]) -> Option<Vec<u8>> {
+    if query.len() < 12 || query[2] & 0x80 != 0 || query[4..6] != [0, 1] {
+        return None;
+    }
+    let (mut at, mut labels) = (12, vec![]);
+    loop {
+        let length = *query.get(at)? as usize;
+        at += 1;
+        if length == 0 {
+            break;
+        }
+        if length > 63 {
+            return None;
+        }
+        labels.push(std::str::from_utf8(query.get(at..at + length)?).ok()?.to_ascii_lowercase());
+        at += length;
+    }
+    let kind = u16::from_be_bytes([*query.get(at)?, *query.get(at + 1)?]);
+    let end = at + 4;
+    let mut reply = query.get(..end)?.to_vec();
+    let found = known(&labels.join("."));
+    // QR and AA, the opcode and RD as asked; then NOERROR or NXDOMAIN, and no counts but the question's.
+    reply[2] = 0x84 | (query[2] & 0x79);
+    reply[3] = if found { 0 } else { 3 };
+    reply[6..12].fill(0);
+    if found && kind == 1 {
+        reply[7] = 1;
+        reply.extend([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 5, 0, 4]);
+        reply.extend(address);
+    }
+    Some(reply)
+}
+
+/// Ends TLS on `at` for each server's names, with a certificate of this machine's CA picked by the name asked for
+/// (none for a name no server has), and passes each connection's requests to its server. Where it listens.
+pub async fn https(daemon: &Arc<Daemon>, at: SocketAddr) -> std::io::Result<SocketAddr> {
+    let listener = TcpListener::bind(at).await?;
+    let at = listener.local_addr()?;
+    let resolver = ByName(Arc::downgrade(daemon));
+    let mut config = ServerConfig::builder().with_no_client_auth().with_cert_resolver(Arc::new(resolver));
+    // HTTP/1.1 alone: a connection is one name, never several coalesced as HTTP/2 does.
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let daemon = Arc::downgrade(daemon);
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, peer)) = listener.accept().await else { continue };
+            if daemon.strong_count() == 0 {
+                return;
+            }
+            let (acceptor, daemon) = (acceptor.clone(), daemon.clone());
+            tokio::spawn(async move {
+                if let Ok(stream) = acceptor.accept(stream).await {
+                    let name = stream.get_ref().1.server_name().unwrap_or_default().to_ascii_lowercase();
+                    let port = daemon.upgrade().and_then(|d| d.server_at(&name));
+                    let _ = proxy(stream, &name, port, peer).await;
+                }
+            });
+        }
+    });
+    Ok(at)
+}
+
+struct ByName(Weak<Daemon>);
+
+impl std::fmt::Debug for ByName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ByName")
+    }
+}
+
+impl ResolvesServerCert for ByName {
+    fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        let name = hello.server_name()?.to_ascii_lowercase();
+        let daemon = self.0.upgrade()?;
+        (name == PROBE || daemon.server_at(&name).is_some()).then(|| daemon.names.ca().ok()?.leaf(&name).ok()).flatten()
+    }
+}
+
+/// Whether 127.0.0.2:443 is this zerod's: it shows a certificate of this machine's CA there.
+pub async fn probe_plain(names: &Names) -> bool {
+    let Ok(ca) = names.ca() else { return false };
+    let mut roots = rustls::RootCertStore::empty();
+    if roots.add(CertificateDer::from(ca.der().to_vec())).is_err() {
+        return false;
+    }
+    let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    let attempt = async {
+        let tcp = TcpStream::connect((std::net::Ipv4Addr::from(PLAIN), 443)).await.ok()?;
+        connector.connect(PROBE.try_into().ok()?, tcp).await.ok()
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(3), attempt).await.ok().flatten().is_some()
+}
+
+/// Whether .test resolves through zerod here: the user's setup wrote its resolver file.
+pub fn resolves() -> bool {
+    let file = if cfg!(target_os = "macos") { "/etc/resolver/test" } else { "/etc/systemd/resolved.conf.d/zero-names.conf" };
+    Path::new(file).exists()
+}
+
+/// One request head, as it goes on to the server.
+struct Head {
+    text: String,
+    body: Body,
+    upgrade: bool,
+}
+
+enum Body {
+    None,
+    Length(u64),
+    Chunked,
+}
+
+/// The request head `raw` for the connection named `name`, with its X-Forwarded-* Zero's own; or what's wrong.
+fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static str)> {
+    let mut lines = raw.split("\r\n");
+    let start = lines.next().filter(|line| line.split(' ').count() == 3).ok_or((400, "Not an HTTP request"))?;
+    let mut text = format!("{start}\r\n");
+    let (mut host, mut length, mut chunked, mut upgrade, mut connection_upgrade) = (None, None, false, false, false);
+    for line in lines.filter(|line| !line.is_empty()) {
+        let (key, value) = line.split_once(':').ok_or((400, "A header without a colon"))?;
+        let (key, value) = (key.trim().to_ascii_lowercase(), value.trim());
+        match key.as_str() {
+            "host" => host = Some(value.rsplit_once(':').map_or(value, |(h, _)| h).to_ascii_lowercase()),
+            "content-length" if length.is_some() => return Err((400, "Two Content-Lengths")),
+            "content-length" => length = Some(value.parse::<u64>().map_err(|_| (400, "A Content-Length that isn't a number"))?),
+            "transfer-encoding" if value.eq_ignore_ascii_case("chunked") && !chunked => chunked = true,
+            "transfer-encoding" => return Err((400, "A Transfer-Encoding Zero doesn't pass")),
+            "upgrade" => upgrade = true,
+            "connection" => connection_upgrade = value.to_ascii_lowercase().split(',').any(|v| v.trim() == "upgrade"),
+            _ => {}
+        }
+        if key.starts_with("x-forwarded-") || key == "forwarded" {
+            continue;
+        }
+        text.push_str(line);
+        text.push_str("\r\n");
+    }
+    if host.as_deref() != Some(name) {
+        return Err((421, "This connection is for another name"));
+    }
+    let body = match (length, chunked) {
+        (Some(_), true) => return Err((400, "Content-Length and chunked at once")),
+        (Some(n), false) => Body::Length(n),
+        (None, true) => Body::Chunked,
+        (None, false) => Body::None,
+    };
+    text.push_str(&format!("X-Forwarded-Proto: https\r\nX-Forwarded-Host: {name}\r\nX-Forwarded-For: {}\r\n\r\n", peer.ip()));
+    Ok(Head { text, body, upgrade: upgrade && connection_upgrade })
+}
+
+/// A request head off `from`: None at the connection's end, or a head too big.
+async fn read_head(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<Option<String>> {
+    let mut raw = vec![];
+    loop {
+        let before = raw.len();
+        if from.read_until(b'\n', &mut raw).await? == 0 || raw.len() > HEAD_MAX {
+            return Ok(None);
+        }
+        if &raw[before..] == b"\r\n" && before > 0 {
+            return Ok(Some(String::from_utf8_lossy(&raw).into_owned()));
+        }
+        if &raw[before..] == b"\r\n" {
+            raw.clear(); // a blank line before a request, as RFC 9112 lets a client send
+        }
+    }
+}
+
+/// A chunked body from `from` to `to`, as it came: chunk by chunk, then its trailers.
+async fn copy_chunked(from: &mut (impl AsyncBufReadExt + Unpin), to: &mut (impl AsyncWrite + Unpin)) -> std::io::Result<()> {
+    let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "a chunk's size");
+    loop {
+        let mut line = vec![];
+        from.read_until(b'\n', &mut line).await?;
+        let size = std::str::from_utf8(&line).map_err(|_| bad())?.split(';').next().unwrap_or("").trim();
+        let size = u64::from_str_radix(size, 16).map_err(|_| bad())?;
+        to.write_all(&line).await?;
+        if size == 0 {
+            loop {
+                let mut trailer = vec![];
+                if from.read_until(b'\n', &mut trailer).await? == 0 {
+                    return Ok(());
+                }
+                to.write_all(&trailer).await?;
+                if trailer == b"\r\n" {
+                    return Ok(());
+                }
+            }
+        }
+        tokio::io::copy(&mut from.take(size + 2), to).await?;
+    }
+}
+
+async fn answer(to: &mut (impl AsyncWrite + Unpin), code: u16, why: &str) -> std::io::Result<()> {
+    let reason = match code {
+        400 => "Bad Request",
+        421 => "Misdirected Request",
+        _ => "Bad Gateway",
+    };
+    let text =
+        format!("HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{why}", why.len());
+    to.write_all(text.as_bytes()).await?;
+    to.shutdown().await
+}
+
+/// A connection for `name`'s server on `port` (None: no server has the name): one connection to the server for it,
+/// never pooled, each request head read and passed with Zero's X-Forwarded-*, its body as its head says; the answers
+/// back as they come. After an Upgrade (WebSockets, vite's HMR), bytes both ways.
+async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+    stream: S, name: &str, port: Option<u16>, peer: SocketAddr,
+) -> std::io::Result<()> {
+    let (read, mut write) = tokio::io::split(stream);
+    let mut read = BufReader::new(read);
+    let Some(port) = port else { return answer(&mut write, 421, "No server has this name").await };
+    let Some(raw) = read_head(&mut read).await? else { return Ok(()) };
+    let first = match head(&raw, name, peer) {
+        Ok(first) => first,
+        Err((code, why)) => return answer(&mut write, code, why).await,
+    };
+    let Ok(upstream) = TcpStream::connect(("127.0.0.1", port)).await else {
+        return answer(&mut write, 502, "The server isn't answering").await;
+    };
+    let (mut up_read, mut up_write) = upstream.into_split();
+    tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut up_read, &mut write).await;
+        let _ = write.shutdown().await;
+    });
+    let mut next = Some(first);
+    while let Some(request) = next.take() {
+        up_write.write_all(request.text.as_bytes()).await?;
+        match request.body {
+            Body::Length(n) => drop(tokio::io::copy(&mut (&mut read).take(n), &mut up_write).await?),
+            Body::Chunked => copy_chunked(&mut read, &mut up_write).await?,
+            Body::None => {}
+        }
+        if request.upgrade {
+            tokio::io::copy(&mut read, &mut up_write).await?;
+            break;
+        }
+        // A later request that's wrong ends the connection: the answers going back are the server's to write.
+        next = match read_head(&mut read).await? {
+            Some(raw) => head(&raw, name, peer).ok(),
+            None => None,
+        };
+    }
+    up_write.shutdown().await
+}

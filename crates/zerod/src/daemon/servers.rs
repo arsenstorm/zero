@@ -45,7 +45,7 @@ impl Daemon {
             return Err(why);
         }
         self.supervise(server.id.clone());
-        Ok(self.servers.get(&server.id).unwrap_or(server))
+        Ok(self.linked(self.servers.get(&server.id).unwrap_or(server)))
     }
 
     /// Gives a port Zero didn't start a name and a link (`zero server expose`): the user's, or a Full-access task's.
@@ -69,16 +69,31 @@ impl Daemon {
         };
         self.servers.add(server.clone())?;
         self.supervise(server.id.clone());
-        Ok(server)
+        Ok(self.linked(server))
     }
 
     /// The servers `task`'s tree has (its lead's, its own, its workers'), or every one.
     pub fn servers(&self, task: Option<&str>) -> Vec<Server> {
-        let all = self.servers.all();
-        let Some(task) = task else { return all };
+        let all = self.servers.all().into_iter().map(|s| self.linked(s));
+        let Some(task) = task else { return all.collect() };
         let parents = self.parents();
         let root = root_of(&parents, task);
-        all.into_iter().filter(|s| root_of(&parents, &s.task) == root).collect()
+        all.filter(|s| root_of(&parents, &s.task) == root).collect()
+    }
+
+    /// The port of the server here that has `name` (its own, `<server>.<machine>.zero.test`, or one of its hosts).
+    pub fn server_at(&self, name: &str) -> Option<u16> {
+        let machine = crate::local_names::machine();
+        let own = |s: &Server| format!("{}.{machine}.zero.test", s.name);
+        let all = self.servers.all();
+        all.iter().find(|s| own(s) == name || s.hosts.iter().any(|h| crate::local_names::matches(h, name))).map(|s| s.port)
+    }
+
+    /// `server` with its link as it is now: its name once names resolve here.
+    fn linked(&self, mut server: Server) -> Server {
+        let name = format!("{}.{}.zero.test", server.name, crate::local_names::machine());
+        server.link = self.names.link(&name, server.port);
+        server
     }
 
     /// The end of its log.
@@ -164,6 +179,8 @@ impl Daemon {
             ("PORT".to_string(), server.port.to_string()),
             ("ZERO_SERVER_PORT".to_string(), server.port.to_string()),
             ("ZERO_SERVER".to_string(), server.name.clone()),
+            // vite refuses a Host it doesn't know (6.0.9 and later read this): its zero.test names are its own.
+            ("__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS".to_string(), ".zero.test".to_string()),
         ]);
         let (pid, pgid, started) = self.servers.launch(id, &argv, &cwd, &env)?;
         self.servers

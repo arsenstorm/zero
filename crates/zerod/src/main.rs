@@ -209,6 +209,23 @@ async fn main() {
             }
         });
     }
+    // zero.test (local_names.rs), for the user's own zerod only: a test's or Zero Dev's would take its ports. A port still
+    // held (by the zerod before, in a graceful restart) is tried again; names are never a reason to stop.
+    if own && !zerod::own::isolated() {
+        let names = daemon.clone();
+        tokio::spawn(async move {
+            use zerod::local_names::{DNS_PORT, TLS_PORT, dns, https, probe_plain, resolves};
+            let at = |port: u16| std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            let (mut answering, mut serving) = (false, false);
+            loop {
+                answering = answering || dns(&names, at(DNS_PORT)).await.is_ok();
+                serving = serving || https(&names, at(TLS_PORT)).await.is_ok();
+                let plain = serving && probe_plain(&names.names).await;
+                names.names.noted(answering && serving && resolves(), plain);
+                tokio::time::sleep(std::time::Duration::from_secs(if answering && serving { 30 } else { 5 })).await
+            }
+        });
+    }
     let (named, notices) = (daemon.clone(), zerod.notices.clone());
     // The turns from before Zero counted them, from the transcripts: once, in the background (they're gigabytes).
     let counting = daemon.clone();

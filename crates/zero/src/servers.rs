@@ -72,10 +72,110 @@ pub fn server() -> ! {
             zerod("serverStop", json!({"session": session, "server": {"name": name()}}));
             println!("zero: {} stopped", name());
         }
+        Some("setup") => setup(),
         _ => usage(),
     }
     std::process::exit(0)
 }
+
+/// `zero server setup [--remove] [--dry-run] [--os macos|linux]`: zero.test's root steps, once, run through sudo
+/// (the user's password), or printed. They point .test at zerod's DNS, trust this machine's CA, and give
+/// 127.0.0.2:443 to zerod's TLS port. What root runs at boot is written here, root's own, never a file in Zero's
+/// folder, which a task could change.
+fn setup() {
+    let ca = zerod("serverCa", json!({}));
+    let os = flag("os").unwrap_or_else(|| std::env::consts::OS.to_string());
+    let (dns, tls, machine) = (&ca["dns"], &ca["tls"], text(&ca, "machine"));
+    let pem = format!("{}\n", text(&ca, "pem").trim_end());
+    let remove = flag("remove").is_some();
+    let script = match (os.as_str(), remove) {
+        ("macos", false) => format!(
+            r#"set -e
+mkdir -p /etc/resolver "/Library/Application Support/Zero"
+printf 'nameserver 127.0.0.1\nport {dns}\n' > /etc/resolver/test
+cat > "{MAC_PEM}" <<'ZERO'
+{pem}ZERO
+security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "{MAC_PEM}"
+echo 'rdr pass on lo0 inet proto tcp from any to 127.0.0.2 port 443 -> 127.0.0.1 port {tls}' > {ANCHOR}
+cat > {PLIST} <<'ZERO'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.arsen.zero.names</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string>
+<string>/sbin/ifconfig lo0 alias 127.0.0.2 up; /sbin/pfctl -a com.apple/zero-names -f {ANCHOR}; /sbin/pfctl -E</string></array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+ZERO
+chown root:wheel {PLIST} {ANCHOR} "{MAC_PEM}"
+chmod 644 {PLIST} {ANCHOR} "{MAC_PEM}"
+launchctl bootout system {PLIST} 2>/dev/null || true
+launchctl bootstrap system {PLIST}
+"#
+        ),
+        ("macos", true) => format!(
+            r#"launchctl bootout system {PLIST} 2>/dev/null || true
+/sbin/pfctl -a com.apple/zero-names -F all 2>/dev/null || true
+/sbin/ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true
+security remove-trusted-cert -d "{MAC_PEM}" 2>/dev/null || true
+security delete-certificate -c "Zero Local CA ({machine})" /Library/Keychains/System.keychain 2>/dev/null || true
+rm -f /etc/resolver/test {ANCHOR} {PLIST} "{MAC_PEM}"
+"#
+        ),
+        ("linux", false) => format!(
+            r#"set -e
+mkdir -p /etc/systemd/resolved.conf.d
+printf '[Resolve]\nDNS=127.0.0.1:{dns}\nDomains=~test\n' > {RESOLVED}
+systemctl restart systemd-resolved
+cat > {LINUX_PEM} <<'ZERO'
+{pem}ZERO
+update-ca-certificates
+cat > {UNIT} <<'ZERO'
+[Unit]
+Description=Zero's plain names: 127.0.0.2:443 is zerod's {tls}
+After=network.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -t nat -C {RULE} 2>/dev/null || iptables -t nat -A {RULE}'
+ExecStop=/bin/sh -c 'iptables -t nat -D {RULE} || true'
+[Install]
+WantedBy=multi-user.target
+ZERO
+systemctl daemon-reload
+systemctl enable --now zero-names.service
+"#,
+            RULE = format!("OUTPUT -o lo -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports {tls}")
+        ),
+        ("linux", true) => format!(
+            r#"systemctl disable --now zero-names.service 2>/dev/null || true
+rm -f {RESOLVED} {UNIT} {LINUX_PEM}
+systemctl daemon-reload
+update-ca-certificates --fresh
+systemctl restart systemd-resolved
+"#
+        ),
+        _ => usage(),
+    };
+    if flag("dry-run").is_some() {
+        print!("{script}");
+        return;
+    }
+    println!("zero: these steps run as root, through sudo:\n\n{script}");
+    let ran = std::process::Command::new("sudo").args(["/bin/sh", "-c", &script]).status();
+    match ran {
+        Ok(status) if status.success() && remove => println!("zero: zero.test is gone from this machine"),
+        Ok(status) if status.success() => println!("zero: done: servers' links are their names within 30 seconds (zero server list)"),
+        _ => crate::fail("zero: the steps didn't all run: see above"),
+    }
+}
+
+const MAC_PEM: &str = "/Library/Application Support/Zero/names-ca.pem";
+const ANCHOR: &str = "/etc/pf.anchors/zero-names";
+const PLIST: &str = "/Library/LaunchDaemons/com.arsen.zero.names.plist";
+const RESOLVED: &str = "/etc/systemd/resolved.conf.d/zero-names.conf";
+const LINUX_PEM: &str = "/usr/local/share/ca-certificates/zero-names.crt";
+const UNIT: &str = "/etc/systemd/system/zero-names.service";
 
 fn list(session: Option<&str>) -> Vec<Value> {
     zerod("servers", json!({"session": session})).as_array().cloned().unwrap_or_default()

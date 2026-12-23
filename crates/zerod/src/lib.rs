@@ -56,6 +56,7 @@ pub mod later;
 pub mod launchd;
 pub mod lease;
 pub mod left;
+pub mod local_names;
 pub mod loops;
 pub mod mcp;
 pub mod mcp_auth;

@@ -976,6 +976,51 @@ fn server_commands_go_through_zerod() {
     assert_eq!(ran.code, Some(1), "no command: its usage");
 }
 
+/// `zero server setup`: the root steps for zero.test, printed with --dry-run (for either system) and never run by a
+/// test; what root runs at boot is outside Zero's folder, which a task could change. --remove undoes each step.
+#[test]
+fn server_setup_prints_its_root_steps_and_their_undoing() {
+    let pem = "-----BEGIN CERTIFICATE-----\nMIIBzero\n-----END CERTIFICATE-----\n";
+    let ca = json!({"pem": pem, "dns": 5354, "tls": 47443, "machine": "m1"});
+    let zero = daemon("server-setup", json!({"serverCa": ca}), json!({}));
+    let steps = |args: &[&str]| {
+        let ran = zero.run(&[&["server", "setup", "--dry-run"], args].concat(), &AGENT, "");
+        assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+        assert!(!ran.stdout.contains("/.zero"), "nothing root runs is in Zero's folder: {}", ran.stdout);
+        ran.stdout
+    };
+    let mac = steps(&["--os", "macos"]);
+    for step in [
+        "/etc/resolver/test",
+        "nameserver 127.0.0.1",
+        "port 5354",
+        "MIIBzero",
+        "security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain",
+        "rdr pass on lo0 inet proto tcp from any to 127.0.0.2 port 443 -> 127.0.0.1 port 47443",
+        "/sbin/ifconfig lo0 alias 127.0.0.2",
+        "/Library/LaunchDaemons/com.arsen.zero.names.plist",
+        "chown root:wheel",
+    ] {
+        assert!(mac.contains(step), "{step}: {mac}");
+    }
+    let linux = steps(&["--os", "linux"]);
+    for step in [
+        "DNS=127.0.0.1:5354",
+        "Domains=~test",
+        "MIIBzero",
+        "update-ca-certificates",
+        "-d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 47443",
+    ] {
+        assert!(linux.contains(step), "{step}: {linux}");
+    }
+    let undo = steps(&["--os", "macos", "--remove"]);
+    for step in ["/sbin/ifconfig lo0 -alias 127.0.0.2", "rm -f /etc/resolver/test", "launchctl bootout", "Zero Local CA (m1)"] {
+        assert!(undo.contains(step), "{step}: {undo}");
+    }
+    assert!(steps(&["--os", "linux", "--remove"]).contains("rm -f /etc/systemd/resolved.conf.d/zero-names.conf"));
+    assert_eq!(zero.run(&["server", "setup", "--dry-run", "--os", "plan9"], &AGENT, "").code, Some(1));
+}
+
 /// zerod as `cargo build -p zerod` leaves it in this test's build folder (some levels up: deps/, or newer cargos'
 /// build/zero/<hash>/out/), if it's there.
 fn built_zerod() -> Option<PathBuf> {

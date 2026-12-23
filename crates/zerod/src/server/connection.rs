@@ -110,6 +110,7 @@ pub(crate) const AGENT_OPS: &[&str] = &[
     "serverLogs",
     "serverRestart",
     "serverStop",
+    "serverCa",
     "unwatch",
     "schedule",
     "schedules",

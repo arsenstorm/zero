@@ -203,6 +203,8 @@ pub struct Daemon {
     watches: Mutex<HashMap<String, crate::watches::Watch>>,
     /// Tasks' dev servers (servers.rs).
     pub(crate) servers: crate::servers::Servers,
+    /// zero.test: this machine's CA, and whether the user's setup is done (local_names.rs).
+    pub names: crate::local_names::Names,
     /// Each task's scheduled wakes (schedules.rs).
     schedules: Mutex<Vec<crate::schedules::Schedule>>,
     /// What each running task's processes use (uses.rs), as last sent to clients.
@@ -566,6 +568,7 @@ impl Daemon {
             resuming: Mutex::new(HashMap::new()),
             watches: Mutex::new(crate::watches::load(home).into_iter().map(|w| (w.id.clone(), w)).collect()),
             servers: crate::servers::Servers::open(home),
+            names: crate::local_names::Names::open(home),
             schedules: Mutex::new(crate::schedules::load(home)),
             uses: tokio::sync::watch::channel(Default::default()).0,
             left: tokio::sync::watch::channel(Default::default()).0,

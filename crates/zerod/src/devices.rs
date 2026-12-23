@@ -578,6 +578,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("following", Watch),
     ("watches", Watch),
     ("servers", Watch),
+    // zero.test's CA certificate (public) and its ports, for `zero server setup`.
+    ("serverCa", Watch),
     ("schedules", Watch),
     ("loops", Watch),
     ("loop", Watch),

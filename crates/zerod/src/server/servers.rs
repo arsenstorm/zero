@@ -34,6 +34,12 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         "serverRestart" => daemon.restart_server(&request.session()?, &name()?, request.task).await.map(|s| json!(s)),
         "serverStop" => daemon.stop_server(&request.session()?, &name()?, request.task).await.map(|_| Value::Null),
+        // What `zero server setup` trusts and points .test at: the CA's certificate (public) and the ports.
+        "serverCa" => {
+            let ca = daemon.names.ca()?;
+            let (dns, tls) = (crate::local_names::DNS_PORT, crate::local_names::TLS_PORT);
+            Ok(json!({"pem": ca.pem(), "dns": dns, "tls": tls, "machine": crate::local_names::machine()}))
+        }
         other => unknown(other),
     }
 }
