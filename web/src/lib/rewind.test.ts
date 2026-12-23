@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   choicesOf,
   firstChoice,
+  nextMine,
   ready,
   rewindable,
   summary,
@@ -90,4 +91,19 @@ test("a rewind reaches your answer to an ask, not a worker's report", () => {
   ];
   expect(rewindable(items).map((i) => i.id)).toEqual(["u1", "z1", "u2"]);
   expect(yours(items).map((i) => i.id)).toEqual(["u1", "u2"]);
+});
+
+test("a reply's Rewind to here goes back to your next message after it, and has none at the end", () => {
+  const item = (id: string, type: string, text = "hi"): Item =>
+    ({ id, kind: { type, text }, status: "done" }) as Item;
+  const items = [
+    item("u1", "user"),
+    item("a1", "agent"),
+    item("w1", "user", "<!-- from: worker -->\nDone"),
+    item("u2", "user"),
+    item("a2", "agent"),
+  ];
+  expect(nextMine(items, "a1")).toBe("u2");
+  expect(nextMine(items, "a2")).toBeUndefined();
+  expect(nextMine(items, "gone")).toBeUndefined();
 });

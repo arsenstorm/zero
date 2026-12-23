@@ -45,7 +45,7 @@ import { zeroHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { Playback, type Readout } from "../lib/playback";
 import { whileInReach } from "../lib/reach";
-import { type Choice, type Rewound, rewindable } from "../lib/rewind";
+import { type Choice, nextMine, type Rewound, rewindable } from "../lib/rewind";
 import { type Place, scrollPlaces } from "../lib/scroll-places";
 import { blockStarts, streaming } from "../lib/streaming";
 import { taskHref } from "../lib/task-url";
@@ -91,7 +91,7 @@ import {
 } from "../lib/token-links";
 import { filesIn, kindOf, nameOf, typeOf } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
-import { from, spoken, stamp, toolName } from "../lib/words";
+import { dayStamp, from, spoken, stamp, toolName } from "../lib/words";
 import {
   type Ask,
   askTask,
@@ -142,9 +142,13 @@ interface Waits {
 const Waits = createContext<Waits>({ waiting: {}, failed: null });
 // Going back to a message of yours: the one picked (its bar under it) and how to pick one.
 const Rewinding = createContext<((id: string) => void) | null>(null);
+// A reply's way back: your next message after it (lib/rewind `nextMine`).
+const After = createContext<(id: string) => string | undefined>(
+  () => undefined
+);
 // What its CLI said of each message of the user's the model has, or never got (lib/message `delivered`).
 const Deliveries = createContext<Record<string, Said[]>>({});
-// The conversation's last message, the user's or an answer: its time always shows, the others' on hover.
+// The conversation's last message: if it is the user's, its time always shows, the others' on hover.
 const Last = createContext<string | undefined>(undefined);
 // The conversation's read-out (lib/playback): how much of each answer is shown, and what of it fades in.
 const Played = createContext<Playback | null>(null);
@@ -361,6 +365,10 @@ export function Conversation({
   const [picked, setPicked] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("both");
   const mine = rewindable(conversation.items).map((i) => i.id);
+  const afterReply = useCallback(
+    (id: string) => nextMine(conversation.items, id),
+    [conversation.items]
+  );
   // Gone (rewound, or another task opened): nothing picked.
   const rewinding = picked && mine.includes(picked) ? picked : null;
   // Esc, then Esc again within half a second: back to your latest message (↑↓ then move to the others).
@@ -1007,59 +1015,61 @@ export function Conversation({
                   <Deliveries.Provider value={deliveries}>
                     <Last.Provider value={lastId}>
                       <Rewinding.Provider value={rewinds ? setPicked : null}>
-                        <Played.Provider value={playback}>
-                          <Folder value={conversation.cwd}>
-                            {shown.map((row, at) => {
-                              if (row.type === "quiet") {
+                        <After.Provider value={afterReply}>
+                          <Played.Provider value={playback}>
+                            <Folder value={conversation.cwd}>
+                              {shown.map((row, at) => {
+                                if (row.type === "quiet") {
+                                  return (
+                                    <Quiet
+                                      key={row.id}
+                                      row={row}
+                                      target={target}
+                                    />
+                                  );
+                                }
+                                const { block } = row;
+                                const next = shown[at + 1];
                                 return (
-                                  <Quiet
-                                    key={row.id}
-                                    row={row}
-                                    target={target}
-                                  />
-                                );
-                              }
-                              const { block } = row;
-                              const next = shown[at + 1];
-                              return (
-                                <Fragment
-                                  key={
-                                    block.type === "work"
-                                      ? block.id
-                                      : block.item.id
-                                  }
-                                >
-                                  <BlockRow
-                                    answered={
-                                      next?.type === "block" &&
-                                      next.block.type === "answer"
+                                  <Fragment
+                                    key={
+                                      block.type === "work"
+                                        ? block.id
+                                        : block.item.id
                                     }
-                                    block={block}
-                                    followed={at < lastUser}
-                                    target={target}
-                                  />
-                                  {rewinds &&
-                                    block.type === "user" &&
-                                    rewinding === block.item.id && (
-                                      <RewindAt
-                                        choice={choice}
-                                        message={rewinding}
-                                        mine={mine}
-                                        pick={setPicked}
-                                        rewinds={rewinds}
-                                        session={conversation.id}
-                                        setChoice={setChoice}
-                                        working={
-                                          working ||
-                                          conversation.status === "waiting"
-                                        }
-                                      />
-                                    )}
-                                </Fragment>
-                              );
-                            })}
-                          </Folder>
-                        </Played.Provider>
+                                  >
+                                    <BlockRow
+                                      answered={
+                                        next?.type === "block" &&
+                                        next.block.type === "answer"
+                                      }
+                                      block={block}
+                                      followed={at < lastUser}
+                                      target={target}
+                                    />
+                                    {rewinds &&
+                                      block.type === "user" &&
+                                      rewinding === block.item.id && (
+                                        <RewindAt
+                                          choice={choice}
+                                          message={rewinding}
+                                          mine={mine}
+                                          pick={setPicked}
+                                          rewinds={rewinds}
+                                          session={conversation.id}
+                                          setChoice={setChoice}
+                                          working={
+                                            working ||
+                                            conversation.status === "waiting"
+                                          }
+                                        />
+                                      )}
+                                  </Fragment>
+                                );
+                              })}
+                            </Folder>
+                          </Played.Provider>
+                        </After.Provider>
                       </Rewinding.Provider>
                     </Last.Provider>
                   </Deliveries.Provider>
@@ -2070,7 +2080,7 @@ function Bubble({
       text={text}
     >
       <div
-        className={`${fresh ? "arrive" : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}
+        className={`${fresh ? "arrive" : ""}group/message flex max-w-[70%] flex-col items-end gap-1.5 self-end max-md:max-w-[85%]`}
         data-sending={fresh ? "" : undefined}
         data-user
         id={item?.id}
@@ -2086,17 +2096,17 @@ function Bubble({
         {text ? (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line. Its loops
           // and slash commands as the user's tokens, filled as the Mac's.
-          <div className="prose-zero bg-bubble [&_[data-token]]:bg-token-fill max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_[data-token]]:rounded-[5px] [&_[data-token]]:px-1 [&_[data-token]]:py-px [&_[data-token]]:!no-underline [&_a]:![text-decoration-style:solid] [&_li:not(:has(>p))]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+          <div className="prose-zero bg-bubble [&_[data-token]]:bg-token-fill max-w-full rounded-[22px] px-4 py-2.5 text-base [overflow-wrap:anywhere] [&_[data-token]]:rounded-[5px] [&_[data-token]]:px-1 [&_[data-token]]:py-px [&_[data-token]]:!no-underline [&_a]:![text-decoration-style:solid] [&_li:not(:has(>p))]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
             <OpenImage.Provider value={pill}>
               <Prose text={tokened(shownText(text))} yours />
             </OpenImage.Provider>
           </div>
         ) : null}
         {text ? (
-          // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent; a fault only when one
-          // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
-          <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
-            <MessageActions rewind={rewind} text={text} />
+          // Its row: Copy and Rewind to here, then when it was sent; a fault only when one happens (never got, or held
+          // a while behind a step). On a phone the fault takes a line of its own.
+          <div className="flex min-h-8 max-w-full flex-wrap items-center justify-end md:h-8 md:flex-nowrap">
+            <MessageActions mine rewind={rewind} text={text} />
             {item?.at !== null && item?.at !== undefined && (
               <Sent
                 at={item.at}
@@ -2147,7 +2157,7 @@ function Sent({
     : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
   return (
     <time
-      className={`text-muted shrink-0 text-[11.5px] tabular-nums ${shown} ${className}`}
+      className={`text-faint shrink-0 text-[13px] tabular-nums ${shown} ${className}`}
       dateTime={new Date(at).toISOString()}
     >
       {stamp(at)}
@@ -2403,6 +2413,13 @@ function Reading({ readout, text }: { readout: Readout; text: string }) {
   });
 }
 
+// A reply's Rewind to here: back to your next message after it, where there is one.
+function useRewindPast(id?: string) {
+  const rewinding = useContext(Rewinding);
+  const past = useContext(After)(id ?? "");
+  return rewinding && past ? () => rewinding(past) : undefined;
+}
+
 // Its time under it once written and read out; the line is kept while it streams, so nothing moves when the time
 // comes. `read`: the item it is (for its read-out) when it isn't given an `id` of its own. `room`: the time's line
 // kept under words still being written, so nothing moves as they become the answer.
@@ -2422,7 +2439,6 @@ function Answer({
   room?: boolean;
 }) {
   const turn = useContext(Turn);
-  const last = useContext(Last);
   const readout = useContext(Played)?.readout(read ?? id ?? "");
   useSyncExternalStore(
     readout?.subscribe ?? unwatched,
@@ -2433,38 +2449,38 @@ function Answer({
   const stamped = !(reading || running);
   // Its row at the right under an answer that runs right to left, whose words start there.
   const atEnd = rightToLeft(text);
+  const link = id && turn ? messageLink(turn.id, id) : undefined;
+  const rewind = useRewindPast(id);
+  const time = typeof at === "number" ? dayStamp(at) : null;
   return (
-    <MessageRowMenu
-      link={id && turn ? messageLink(turn.id, id) : undefined}
-      text={text}
-    >
+    <MessageRowMenu link={link} rewind={rewind} text={text}>
       <div
         className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2"
         data-answer
         id={id}
       >
-        <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
+        <div className="prose-zero text-base [&_a]:![text-decoration-style:solid]">
           {reading ? (
             <Reading readout={reading} text={text} />
           ) : (
             <Prose text={running ? streaming(text) : text} />
           )}
         </div>
-        {(room || (at !== null && at !== undefined)) && (
-          // Kept while it streams, so nothing moves when the time comes.
+        {room || time ? (
+          // Kept while it streams, so nothing moves when the row comes (Paper Reply: 32 tall, under every reply).
           <div
-            className={`mt-[3px] flex h-7 min-w-0 items-center md:h-4 ${atEnd ? "flex-row-reverse" : ""}`}
+            className={`flex h-8 min-w-0 items-center ${atEnd ? "flex-row-reverse" : ""}`}
           >
-            {stamped && at !== null && at !== undefined && (
-              <Sent
-                at={at}
-                className={atEnd ? "pl-1" : "pr-1"}
-                last={last === id}
+            {stamped && (
+              <MessageActions
+                link={link}
+                rewind={rewind}
+                text={text}
+                time={time}
               />
             )}
-            {stamped && <MessageActions text={text} />}
           </div>
-        )}
+        ) : null}
       </div>
     </MessageRowMenu>
   );

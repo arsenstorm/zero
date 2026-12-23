@@ -36,6 +36,23 @@ export function stamp(at: number, now = Date.now(), locale?: string) {
   return `${day.toLocaleDateString(locale, options)} at ${time}`;
 }
 
+// A reply's time under it on hover: always the day ("Dec 23, 11:59 PM"), the year only before this year.
+export function dayStamp(at: number, now = Date.now(), locale?: string) {
+  const day = new Date(at);
+  const date = day.toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    ...(day.getFullYear() === new Date(now).getFullYear()
+      ? {}
+      : { year: "numeric" }),
+  });
+  const time = day.toLocaleTimeString(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${date}, ${time}`;
+}
+
 // A tool as people say it (the Mac's ToolNames.name): "mcp__linear-server__list_comments" is "Linear · list comments".
 export function toolName(raw: string) {
   if (raw === "Agent" || raw === "Task") {

@@ -101,5 +101,12 @@ export const rewindable = (items: Item[]) =>
     );
   });
 
+// A reply's Rewind to here: back to your next message after it, so the reply stays and all after it goes. None after
+// it (or not loaded): none.
+export const nextMine = (items: Item[], id: string) => {
+  const at = items.findIndex((i) => i.id === id);
+  return at < 0 ? undefined : rewindable(items.slice(at + 1))[0]?.id;
+};
+
 // A branch's words and images, for its composer when its page opens (the Mac's pendingDrafts).
 export const branched = new Map<string, { text: string; images: string[] }>();

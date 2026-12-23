@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { must } from "./must";
-import { stamp } from "./words";
+import { dayStamp, stamp } from "./words";
 
 const OCT_PM = /^Oct 7\D+5:39 PM$/u;
+const DEC_23 = /^Dec 23, 11:59\sPM$/u;
+const OCT_7_YEAR = /^Oct 7, 2025, 5:39\sPM$/u;
 const OCT_7_DATE = /^Oct 7, 2025\D+5:39 PM$/u;
 
 test("a stamp says the day only before today, and the year only before this year", () => {
@@ -19,6 +21,16 @@ test("a stamp says the day only before today, and the year only before this year
   expect(stamp(new Date(2025, 9, 7, 17, 39).getTime(), now, "en-US")).toMatch(
     OCT_7_DATE
   );
+});
+
+test("a reply's time on hover always says the day, and the year only before this year", () => {
+  const now = new Date(2026, 11, 23, 23, 59, 30).getTime();
+  expect(
+    dayStamp(new Date(2026, 11, 23, 23, 59).getTime(), now, "en-US")
+  ).toMatch(DEC_23);
+  expect(
+    dayStamp(new Date(2025, 9, 7, 17, 39).getTime(), now, "en-US")
+  ).toMatch(OCT_7_YEAR);
 });
 
 test("Zero's word about a run reads as its command and how it ended", async () => {
