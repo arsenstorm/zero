@@ -6,7 +6,8 @@
 //! race on one key. Two machines that claim one character before they are linked (two networks joining, two first
 //! starts at once) both keep their claim until they hear of each other; then every machine reads the same winner, the
 //! earlier claim by its clock (then the lower machine id), and the other takes the next free one, keeping the one it
-//! lost in `was`: its old shorts still answer on it. A character is never taken while another machine holds it or had
+//! lost in `was`, for the others to route to it. The shorts its tasks had then stay theirs (codes.json's aliases), and
+//! a task made later has none under it. A character is never taken while another machine holds it or had
 //! it, so a removed machine's stays its own.
 //!
 //! A task's code is given once, here, and kept in codes.json with every code this machine gave (archived and moved
@@ -29,15 +30,14 @@ const KEY: &str = "machineChar/";
 
 #[derive(Serialize, Deserialize, Default)]
 struct File {
-    /// This machine's character as last claimed, and those it had before.
+    /// This machine's character as last claimed.
     #[serde(default)]
     char: Option<char>,
-    #[serde(default)]
-    was: Vec<char>,
     /// Each task's code, by its id: never removed.
     #[serde(default)]
     codes: BTreeMap<String, String>,
-    /// The shorts of tasks moved here as they had them elsewhere, by short.
+    /// The shorts tasks here had before, by short: as they had them on a machine they moved from, and under this
+    /// machine's earlier characters (only codes given before each change: a later one never had that short).
     #[serde(default)]
     aliases: BTreeMap<String, String>,
 }
@@ -70,9 +70,8 @@ impl Codes {
                         code
                     }
                 };
-                let earlier = file.was.iter().map(|c| format!("{c}{code}"));
-                let moved = file.aliases.iter().filter(|(_, of)| *of == id).map(|(short, _)| short.clone());
-                (file.char.map(|c| format!("{c}{code}")), moved.chain(earlier).collect())
+                let earlier = file.aliases.iter().filter(|(_, of)| *of == id).map(|(short, _)| short.clone()).collect();
+                (file.char.map(|c| format!("{c}{code}")), earlier)
             })
             .collect();
         if given {
@@ -81,13 +80,13 @@ impl Codes {
         urls
     }
 
-    /// The task here `short` names: by its code under this machine's character, now or before, or as it was elsewhere.
+    /// The task here `short` names: by its code under this machine's character, or a short it had before.
     pub fn find(&self, short: &str) -> Option<String> {
         let file = self.file.lock().unwrap();
         let mut chars = short.chars();
         let first = chars.next()?;
         let code = chars.as_str();
-        let ours = file.char == Some(first) || file.was.contains(&first);
+        let ours = file.char == Some(first);
         let by_code = ours.then(|| file.codes.iter().find(|(_, c)| *c == code).map(|(id, _)| id.clone())).flatten();
         by_code.or_else(|| file.aliases.get(short).cloned())
     }
@@ -101,13 +100,17 @@ impl Codes {
         self.keep(&file);
     }
 
-    /// This machine's character and those before: whether that changed.
-    fn set_char(&self, char: char, was: Vec<char>) -> bool {
+    /// This machine's character: whether it changed. Its tasks' shorts under the one before are kept as theirs.
+    fn set_char(&self, char: char) -> bool {
         let mut file = self.file.lock().unwrap();
-        if file.char == Some(char) && file.was == was {
-            return false;
+        match file.char.replace(char) {
+            Some(same) if same == char => return false,
+            Some(old) => {
+                let earlier: Vec<(String, String)> = file.codes.iter().map(|(id, code)| (format!("{old}{code}"), id.clone())).collect();
+                file.aliases.extend(earlier);
+            }
+            None => {}
         }
-        (file.char, file.was) = (Some(char), was);
         self.keep(&file);
         true
     }
@@ -169,8 +172,8 @@ pub fn claim(zerod: &Zerod) {
     let Some(me) = crate::shared::here(zerod) else { return };
     let all = claims(zerod);
     let mine = all.iter().find(|c| c.machine == me);
-    let (char, was) = match mine {
-        Some(mine) if holds(mine, &all) => (mine.char, mine.was.clone()),
+    let char = match mine {
+        Some(mine) if holds(mine, &all) => mine.char,
         _ => {
             let taken: HashSet<char> =
                 all.iter().filter(|c| c.machine != me).flat_map(|c| std::iter::once(c.char).chain(c.was.iter().copied())).collect();
@@ -182,10 +185,10 @@ pub fn claim(zerod: &Zerod) {
             let mut was = mine.map(|m| m.was.clone()).unwrap_or_default();
             was.extend(mine.map(|m| m.char).filter(|lost| *lost != char && !was.contains(lost)));
             let _ = zerod.daemon.shared.write(&format!("{KEY}{me}"), Some(json!({"char": char.to_string(), "was": was})));
-            (char, was)
+            char
         }
     };
-    if zerod.daemon.codes.set_char(char, was) {
+    if zerod.daemon.codes.set_char(char) {
         zerod.daemon.stamp_all();
     }
 }

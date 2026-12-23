@@ -126,6 +126,10 @@ async fn machines_claiming_one_character_at_once_end_with_two_and_agree() {
     assert_eq!(locate(&b, &b_new).await.unwrap()["id"], on_b.as_str());
     assert_eq!(locate(&b, &b_old).await.unwrap()["id"], on_b.as_str(), "its old short answers where it is");
     assert_eq!(locate(&a, &b_old).await.unwrap()["id"], b_there.as_str(), "and on the other machine");
+    let later = task(&b).await;
+    let rows = list(&b, false).await;
+    let row = rows.iter().find(|r| r["id"] == later.as_str()).unwrap();
+    assert!(row.get("aliases").is_none(), "a task made after the change never had the old character: {row}");
 
     // B's own link out to A: its rows of A's tasks, and A asked for what it doesn't mirror (an archived task).
     let _back = plug(&b, &a);
@@ -137,12 +141,11 @@ async fn machines_claiming_one_character_at_once_end_with_two_and_agree() {
     call(&a.socket, json!({"op": "archive", "session": put_away})).await.unwrap();
     let found = locate(&b, &put_away_short).await.unwrap();
     assert_eq!(found["id"], format!("{put_away}@{}", a.short()), "asked of the machine holding its character");
-    // B's archived task by its old short, which A holds now: B, which had it, is asked.
-    let b_away = task(&b).await;
-    let b_away_old = format!("u{}", &short(&b, &b_away, false).await[1..]);
-    call(&b.socket, json!({"op": "archive", "session": b_away})).await.unwrap();
-    let found = locate(&a, &b_away_old).await.unwrap();
-    assert_eq!(found["id"], format!("{b_away}@{}", b.short()), "asked of the machine that had its character");
+    // B's task by the short it had before the change, once archived: A holds that character now, so B, which had
+    // it, is asked.
+    call(&b.socket, json!({"op": "archive", "session": on_b})).await.unwrap();
+    let found = locate(&a, &b_old).await.unwrap();
+    assert_eq!(found["id"], b_there.as_str(), "asked of the machine that had its character");
 }
 
 /// A task moved to another machine gets a short there, and its old one answers on both machines.
@@ -152,6 +155,16 @@ async fn a_moved_task_answers_on_its_old_short() {
     let project = a.home.join("work/defense");
     crate::moving::repo(&project);
     let id = crate::moving::task_in(&a, &project).await;
+    // Both named u: once both have claimed and heard each other, one of them changed, its tasks' shorts kept.
+    until("two characters, on both", async || {
+        let (_, _) = (list(&a, false).await, list(&b, false).await);
+        let chars = |mac: &Mac| -> Vec<Value> {
+            mac.zerod.daemon.shared.under("machineChar/").into_iter().map(|(_, claim, _)| claim["char"].clone()).collect()
+        };
+        let (on_a, on_b) = (chars(&a), chars(&b));
+        on_a.len() == 2 && on_a[0] != on_a[1] && on_a == on_b
+    })
+    .await;
     let old = short(&a, &id, false).await;
 
     let moved =
