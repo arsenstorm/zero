@@ -19,24 +19,23 @@ export const fact =
   "flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-[13px] text-muted select-none md:h-6";
 export const chip = `${fact} transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink [&>.inline-block:last-child]:size-2.5`;
 
-// Buttons and fields, one of each role, for every page and dialog.
-// A plain button (a dialog's Cancel): ink words, a fill on hover.
-// A dialog's buttons: on a phone 44 px to hit around the same 36 px look, as `ghost`.
-export const button =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color] duration-150 hover:bg-hover active:brightness-90 disabled:opacity-40 md:h-8";
-// The one main action of a view: filled.
-export const primary =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[filter] duration-150 active:brightness-90 disabled:opacity-40 md:h-8";
-// A destructive dialog's confirm: filled red.
-export const danger =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[filter] duration-150 active:brightness-90 disabled:opacity-40 md:h-8";
-// A page's destructive action in its last row: red words on a red tint.
-export const dangerSoft =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color] duration-150 hover:bg-red/15 active:brightness-90 disabled:opacity-40 md:h-8";
-// A secondary action in a row or a heading: muted words, a fill on hover; on a phone, 44 px to hit, as often the row's
-// only target, around the same 36 px look.
+// Buttons and fields, one of each role, for every page and dialog: the redesign's pills, 36 px, round. On a phone 44
+// px to hit around the same look. Their hover is a tint laid over their own fill (`tint`), so it reads on any fill.
+const hit44 =
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden";
+const tint =
+  "before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 data-[popup-open]:before:opacity-100 disabled:before:opacity-0";
+const pillBase = `${hit44} ${tint} inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm select-none active:brightness-95 disabled:opacity-40`;
+// A plain button (a dialog's Cancel): the code fill, a 1 px border, ink words.
+export const button = `${pillBase} border border-border bg-code text-ink`;
+// The one main action of a view: the primary fill (black, white in dark).
+export const primary = `${pillBase} bg-primary font-medium text-on-primary`;
+// A destructive step (a confirm's Delete, a page's Remove): red words on the pale red fill.
+export const danger = `${pillBase} bg-danger-soft text-danger`;
+export const dangerSoft = danger;
+// A secondary action in a row or a heading (a section's Add): no fill, ink words, an icon before them; a fill on hover.
 export const ghost =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color] duration-150 hover:bg-hover hover:text-ink active:brightness-90 disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+  "relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden flex h-8 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-sm text-ink transition-colors duration-150 hover:bg-hover active:brightness-95 disabled:opacity-40 data-[popup-open]:bg-hover [&_svg]:size-4";
 // A pick of a few drawn as buttons: a radio, hidden in its label, which shows the pick (has-checked:) and the focus.
 export const radio =
   "cursor-default select-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)";
@@ -57,31 +56,30 @@ export const stripAction =
 // A list of rows on a page or a sheet, bordered, its rows divided by hairlines.
 export const rowList =
   "divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border";
-// A settings group (and any card on a settings page): one raised surface on the page, as the Mac's grouped settings,
-// its rows divided by hairlines. A row's text is 16 px in from the card's edges unless the row sets its own padding
-// (`:where` weighs nothing, so any padding class on the li wins); a lit row is square, the card's corners clip it.
-// It bleeds past the column by its rows' 16 px, so its text lines up with the headings over it (not on a phone, where
-// the column's own margin is less than that).
+// A card on a page (an empty state's, the usage card's): one raised surface.
 export const surface = "rounded-2xl bg-raised md:-mx-4";
-export const group = `${surface} overflow-hidden divide-y divide-line [:where(&>li)]:px-4 [&>.lit]:rounded-none`;
+// A settings section's rows: flat on the page, no card, a 1 px hairline above each (the redesign's SettingsRow). A lit
+// row is a rounded accent tint, 12 px in, with no hairline.
+export const group =
+  "flex flex-col [&>li]:border-t [&>li]:border-border [&>.lit]:border-transparent [&>.lit]:px-3";
 // A row's words (a setting, an account, a device, a card's): its name over a quieter line, the stack taking the room
 // left by the row's controls. Add `truncate` or `text-pretty` for how a row cuts or wraps its words.
 export const rowText = "flex min-w-0 flex-1 flex-col gap-0.5";
-export const rowName = "text-[15px] font-medium md:text-sm";
-export const rowDetail = "text-muted text-[13px] md:text-xs";
+export const rowName = "text-base font-medium md:text-sm";
+export const rowDetail = "text-muted text-sm";
 // A row of a settings list (a project, a device, an account): 52 px on a desk, 60 on a phone; its padding is its own.
-export const settingRow = "flex h-[60px] items-center gap-3 md:h-[52px]";
+export const settingRow =
+  "flex min-h-[60px] items-center gap-4 py-3 md:min-h-[52px]";
 // A small tag beside a row's name (Default, Expired, a key's state): a pill on the well, muted unless it says more.
-export const tag = "bg-well rounded-full px-2 py-0.5 text-xs font-medium";
-// A setting's control at the end of its row (a choice, Change…): a round pill tinted from the card's fill, flat, so it
-// reads as a control and not as words; its hover a tint over its own fill; on a phone 44 px to hit around a 36 px look.
-export const control =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--raised),var(--ink)_9%)] px-3.5 text-sm font-medium text-ink duration-150 select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 disabled:opacity-40 disabled:before:opacity-0 data-[popup-open]:before:opacity-100 md:h-[30px] md:px-[13px] md:text-[13px]";
+export const tag =
+  "bg-hover text-muted inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-xs font-medium";
+// A setting's control at the end of its row (a choice, Change…): the plain button's pill; a choice's chevron after it.
+export const control = `${button} justify-between`;
 
 // A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines. In Zero for Mac, the Mac's focus ring
 // whenever it has the focus, as a Mac field's.
 const well =
-  "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base mac:focus:[outline:auto_3px_-webkit-focus-ring-color] mac:focus:outline-offset-0";
+  "w-full rounded-xl border border-border-strong bg-transparent px-3 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base mac:focus:[outline:auto_3px_-webkit-focus-ring-color] mac:focus:outline-offset-0";
 export const field = `${well} h-11 md:h-9`;
 // A field's name over it, the whole a label: `<label className={fieldLabel}>Name<input className={field} /></label>`.
 export const fieldLabel = "flex flex-col gap-1.5 text-sm font-medium";

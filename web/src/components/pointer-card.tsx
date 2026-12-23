@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { floating, rowDetail, rowText } from "./ui/look";
+import { floating, rowText } from "./ui/look";
 
 /** New task's pointer to a step not taken yet (an agent's account, a Zero account): a card in the selector's look,
  * its name over a line, its actions at the end. */
@@ -18,7 +18,9 @@ export function PointerCard({
         <span className="text-menu-hot text-[15px] font-medium md:text-[13px]">
           {title}
         </span>
-        <span className={`${rowDetail} text-pretty`}>{detail}</span>
+        <span className="text-muted text-[13px] text-pretty md:text-xs">
+          {detail}
+        </span>
       </div>
       {children}
     </div>
