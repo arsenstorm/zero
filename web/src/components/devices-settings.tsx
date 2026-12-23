@@ -87,7 +87,7 @@ const noRelayAdd =
 // Until the list comes, Skullet draws two rows in its shape.
 // What removing a device does, by its kind (this browser's own says more).
 const removed: Record<Device["kind"], string> = {
-  mac: "Both machines forget each other, and its tasks leave this list. To link them again, use a new link.",
+  mac: "Both machines forget each other, and its tasks leave this list. It keeps the sign-ins and the Secret Key it already took, so set a new Secret Key and sign out of Claude and Codex on it.",
   phone: "It can't reach Zero until you add it again.",
   extension:
     "Agents can't use this Chrome any more. To add it again, copy a new link in Add device.",
@@ -215,7 +215,8 @@ function Members({ machines }: { machines: boolean }) {
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
   // A device removed that could know this Mac's Secret Key (it joined with it): said, with the way to keep it out.
-  const [knew, setKnew] = useState<string | null>(null);
+  // A Mac removed keeps what it took over the link: said the same way, with the sign-outs to do there.
+  const [knew, setKnew] = useState<{ name: string; mac: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
   // A name or a Mac's SSH host, edited in its row.
@@ -272,7 +273,9 @@ function Members({ machines }: { machines: boolean }) {
       return;
     }
     zero.removeDevice(removing.key).then(
-      (knewKey) => knewKey && setKnew(removing.name),
+      (knewKey) =>
+        (knewKey || removing.kind === "mac") &&
+        setKnew({ name: removing.name, mac: removing.kind === "mac" }),
       (e) =>
         removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
     );
@@ -335,7 +338,7 @@ function Members({ machines }: { machines: boolean }) {
       error={error}
       title={words.title}
     >
-      {knew ? <KnewKey name={knew} /> : null}
+      {knew ? <KnewKey {...knew} /> : null}
       <Lately />
       <Skeleton
         data={listed ?? (error ? [] : null)}
@@ -1071,16 +1074,18 @@ function Lately() {
 const said = (n: DeviceNotice) =>
   `${n.name} (${kindWords[n.kind]}) was ${n.change === "added" ? "added" : "removed"}`;
 
-// After removing a device that joined with the Secret Key: it can join again with it, so a new key keeps it out.
-function KnewKey({ name }: { name: string }) {
+// After removing a device that joined with the Secret Key: it can join again with it, so a new key keeps it out. A Mac
+// took the sign-ins and the Secret Key over the link, and keeps them.
+function KnewKey({ name, mac }: { name: string; mac: boolean }) {
   return (
     <p
       className="bg-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-[13px] text-pretty"
       role="status"
     >
       <span className="min-w-0 flex-1">
-        {name} could know your Secret Key, so it can join again with it. Set a
-        new Secret Key to keep it out.
+        {mac
+          ? `${name} keeps the sign-ins and the Secret Key it took. Set a new Secret Key, and sign out of Claude and Codex on ${name}.`
+          : `${name} could know your Secret Key, so it can join again with it. Set a new Secret Key to keep it out.`}
       </span>
       <Link className={control} to="/settings/account">
         New Secret Key
