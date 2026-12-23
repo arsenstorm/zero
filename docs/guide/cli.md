@@ -10,7 +10,7 @@ order: 13
 
 - **Tasks Zero runs**, in Claude Code, Codex and OpenCode, are told about `zero` when they start: how to ask you things, how to start workers and how to end a turn.
 - **Claude Code** also gets the `zero` skill from Zero's Claude Code plugin, with every command and how to use it. See [The Claude Code plugin](#the-claude-code-plugin) below.
-- **Any agent** can run `zero help` for the full list.
+- **Any agent** can run `zero help --all` for every command, or `zero help <command>` for one command's usage and an example. `zero help` alone lists the few commands you run yourself.
 
 ## Where the command lives
 
