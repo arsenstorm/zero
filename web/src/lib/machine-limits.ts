@@ -69,5 +69,5 @@ export function workChoices(row: LimitRow, rows: LimitRow[]) {
 /** What its budget does, under its name. */
 export const limitsLine = ({ memoryBudget }: Limits) =>
   memoryBudget
-    ? `Over ${bytes(memoryBudget)}, its tasks are told. If memory runs short, Zero stops their largest command.`
+    ? `Over ${bytes(memoryBudget)}, its tasks are told. On a Mac short of memory, Zero stops their largest command.`
     : "Its tasks use the memory they need";
