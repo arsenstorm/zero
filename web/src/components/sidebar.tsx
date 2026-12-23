@@ -72,6 +72,7 @@ import {
   workersOf,
   zero,
 } from "../lib/zero";
+import { AccountRow } from "./account-row";
 import { fades } from "./fades";
 import type { Seen } from "./peek";
 import { SideColumn } from "./side-column";
@@ -524,38 +525,9 @@ export function Sidebar() {
           toggle={toggleSection}
           workspaces={below}
         />
-        {/* Room under the list for the drawer's foot. */}
-        <span
-          aria-hidden
-          className="h-[calc(84px+env(safe-area-inset-bottom))] shrink-0 md:hidden"
-        />
       </div>
-      {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
-        <Link
-          className={`${afloat} bg-knob text-on-knob gap-2 px-5 text-[15px] font-semibold`}
-          to="/new"
-        >
-          <Icon className="size-[18px]" name="compose" />
-          New task
-        </Link>
-        <div className={`${afloat} bg-raised ring-stroke px-1 ring-1`}>
-          <Link
-            aria-label="Agents"
-            className="flex size-11 items-center justify-center rounded-full"
-            to="/settings/agents"
-          >
-            <Icon className="size-5" name="robot" />
-          </Link>
-          <Link
-            aria-label="Settings"
-            className="flex size-11 items-center justify-center rounded-full"
-            to="/settings"
-          >
-            <Icon className="size-5" name="gear" />
-          </Link>
-        </div>
-      </div>
+      {/* A phone's drawer: the account and Settings at its foot (a wider screen has them in the rail). */}
+      <AccountRow machines={others.length + 1} />
       {spaceMenu.dialogs}
       <Failed onClose={clearFailed} said={failed} />
       {peek && peeked ? (
@@ -1045,10 +1017,6 @@ export function LinkLine() {
     </span>
   );
 }
-
-// What floats at the phone list's foot: a pill, 52 px, over the list.
-const afloat =
-  "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg duration-150";
 
 // A lead and, shown, its workers, a row each on a branch from under its title, with no gap between them: the branch
 // runs unbroken. A worker's own workers the same, one step further in.

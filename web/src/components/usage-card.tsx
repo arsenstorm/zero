@@ -8,11 +8,24 @@ interface Row {
   usage: Usage;
 }
 
-// The rail's usage card, loaded on the ring's first hover: every account's use, by agent.
-export default function UsageCard({ rows, now }: { rows: Row[]; now: number }) {
+// The rail's usage card, loaded on the ring's first hover: every account's use, by agent. `flat`: inside a menu (the
+// phone drawer's account menu), the menu its card.
+export default function UsageCard({
+  rows,
+  now,
+  flat = false,
+}: {
+  rows: Row[];
+  now: number;
+  flat?: boolean;
+}) {
   return (
     <div
-      className={`${floating} flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 p-3`}
+      className={
+        flat
+          ? "flex flex-col gap-2.5 px-2.5 py-1.5"
+          : `${floating} flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 p-3`
+      }
     >
       {byCli(rows).map((group) => (
         <section

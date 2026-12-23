@@ -511,7 +511,7 @@ function useBar(
 }
 
 // The time, to the minute: the usage's figures and resets read against it.
-function useNow() {
+export function useNow() {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
     const timer = setInterval(
