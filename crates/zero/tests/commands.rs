@@ -479,19 +479,59 @@ fn spawn_starts_a_worker_of_this_task_or_a_new_task_outside_one() {
     assert_eq!(ran.stderr, format!("zero: no brief at {}\n", brief.display()));
 }
 
+/// The help: the short help for a person, a page per command, the full reference for agents. The Rust zero's own
+/// (the Swift one printed the whole reference), so never compared with it.
 #[test]
 fn help_and_bad_arguments_print_the_usage() {
     let zero = Zero::new("usage", created);
-    let ran = zero.run(&["--help"], &[], "");
-    assert!(ran.stdout.starts_with("usage:\n  zero ask "), "{}", ran.stdout);
-    assert_eq!((ran.stderr.as_str(), ran.code), ("", Some(0)));
-    let ran = zero.run(&[], &[], "");
-    assert_eq!((ran.stdout.as_str(), ran.code), ("", Some(1)));
-    assert!(ran.stderr.starts_with("usage:\n"));
-    let ran = zero.run(&["note", "x", "--needs"], &[], "");
+    let run = |args: &[&str]| zero.run_with(Path::new(env!("CARGO_BIN_EXE_zero")), args, &[], "");
+    let reference = include_str!("../src/usage.txt");
+    let short = include_str!("../src/help.txt");
+
+    // The short help stays short: a screen, in 80 columns, and it says where the rest is.
+    assert!(short.lines().count() <= 30, "the short help is {} lines", short.lines().count());
+    assert!(short.lines().all(|l| l.chars().count() <= 80), "{short}");
+    assert!(short.contains("zero help <command>") && short.contains("zero help --all"));
+    for args in [&["--help"][..], &["-h"], &["help"]] {
+        assert_eq!((run(args).stdout.as_str(), run(args).code), (short, Some(0)), "{args:?}");
+    }
+    let ran = run(&[]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("", short, Some(1)));
+
+    // The agents' reference, whole.
+    assert_eq!(run(&["help", "--all"]).stdout, reference);
+
+    // Every command in it has a page: its summary, its entries in the reference, an example.
+    let commands: std::collections::BTreeSet<&str> =
+        reference.lines().filter_map(|l| l.strip_prefix("  zero ")?.split_whitespace().next()).collect();
+    assert!(commands.len() > 40 && commands.contains("login") && commands.contains("open-terminal"));
+    for command in &commands {
+        let ran = run(&["help", command]);
+        assert_eq!(ran.code, Some(0), "zero help {command}: {}", ran.stderr);
+        let page = ran.stdout;
+        let summary = page.lines().next().unwrap_or("");
+        assert!(summary.ends_with('.') && summary.starts_with(char::is_uppercase), "zero help {command}: {page}");
+        for entry in reference.lines().filter(|l| l.strip_prefix("  zero ").and_then(|r| r.split_whitespace().next()) == Some(command)) {
+            assert!(page.contains(entry), "zero help {command} lacks {entry:?}");
+        }
+        let example = page.split("\nExample:\n").nth(1).and_then(|e| e.lines().next()).unwrap_or("");
+        assert!(example.starts_with(&format!("  zero {command}")), "zero help {command}'s example: {page}");
+        assert_eq!(run(&[command, "--help"]).stdout, page, "zero {command} --help");
+    }
+    assert!(run(&["help", "ask"]).stdout.contains("\nexit: 0 answered"));
+
+    // A command given wrong: its page. One there isn't: the short help, named.
+    let ran = run(&["note"]);
+    assert_eq!((ran.stderr, ran.code), (run(&["help", "note"]).stdout, Some(1)));
+    let ran = run(&["note", "x", "--needs"]);
     assert_eq!((ran.stderr.as_str(), ran.code), ("zero: missing value for --needs\n", Some(1)));
-    let ran = zero.run(&["frobnicate"], &[], "");
-    assert!(ran.stderr.starts_with("usage:\n") && ran.code == Some(1));
+    for args in [&["frobnicate"][..], &["help", "frobnicate"]] {
+        let ran = run(args);
+        assert_eq!((ran.stderr, ran.code), (format!("zero: no command frobnicate\n\n{short}"), Some(1)), "{args:?}");
+    }
+    // A --help after `--` is the command's own (here, with no session to watch for, watch's page).
+    let ran = run(&["watch", "--", "cargo", "--help"]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr, ran.code), ("", run(&["help", "watch"]).stdout, Some(1)));
 }
 
 /// A test zerod answering each op with `results[op]` (null when it has none), and Zero's inbox with `replies[op]`.

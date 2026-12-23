@@ -1,0 +1,25 @@
+Zero runs your coding agents and brings you what they need from you.
+
+Usage: zero <command> [options]
+
+Start
+  login          Open Zero's console in your browser, paired with this machine
+  machines       List the machines in your network
+
+Tasks
+  tasks          List every task, on every linked machine
+  spawn          Start a new task in this folder
+  send           Send a message to a task
+  open-terminal  Open a task in your terminal app
+  pause          Put tasks on hold
+  unpause        Take tasks off hold
+  move           Move a task to another linked machine
+
+More
+  later          List the work agents saved for you to come back to
+  usage          Show each provider's limits
+  workspaces     List your workspaces
+
+Learn more
+  zero help <command>   Show a command's usage and an example
+  zero help --all       Show every command, the reference agents use

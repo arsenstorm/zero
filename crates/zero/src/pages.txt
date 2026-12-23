@@ -1,0 +1,101 @@
+ask: Ask the user a question, or give them options, and wait for the answer.
+  zero ask "Merge the fix today?" --option "Yes|it ships tonight" --option "No|it waits for review"
+approve: Ask the user for a go before you do something.
+  zero approve "Delete the old preview servers" --body "Four servers, unused since March."
+run: Ask the user to run a command on their Mac, and get its output.
+  zero run 'kubectl get pods -n web' --why "to see which pod restarts"
+note: Say where the task stands, on Zero's board.
+  zero note "Tests pass; writing the PR body"
+done: Mark the task done, in two steps.
+  zero done "Merged, deployed and checked in production"
+blocked: Mark the task blocked, in two steps, when it can't go on at all.
+  zero blocked "The staging database is down"
+mcp: Propose an MCP server, list the ones set up, or run Zero's own.
+  zero mcp add linear --why "to read the issue" --url https://mcp.linear.app/mcp
+withdraw: Take back an open ask that no longer needs the user.
+  zero withdraw a1b2c3 --reason "found the answer in the logs"
+wait: Wait for an ask's answer, or for tasks to stop working.
+  zero wait a1b2c3
+status: Show an ask's state.
+  zero status a1b2c3
+list: List the asks still open.
+  zero list --all
+say: Send the user's words to an agent, as Zero's message box does.
+  zero say reviewer "Look at the login page first"
+video: Turn a video into frames an agent can read.
+  zero video demo.mov --frames 20
+spawn: Start a worker, or a new task in this folder.
+  zero spawn "Fix the flaky login test" --label login-test
+workspaces: List your workspaces.
+  zero workspaces
+send: Send a message to a task.
+  zero send login-test "Use the new fixture"
+workers: List the workers this task started.
+  zero workers
+adopt: Make a task a worker of this one.
+  zero adopt login-test
+detach: Let a worker go, as a task of its own.
+  zero detach login-test
+migrate: Bring a session from outside Zero in, as a task.
+  zero migrate 0b7e5c2a-4d1f-4e8a-9c3b-2f6d8a1e5b90 --label old-work
+tasks: List every task, on every linked machine.
+  zero tasks
+board: Print Zero's board as JSON.
+  zero board --watch
+result: Print a task's last answer.
+  zero result login-test
+loops: List the loops Zero keeps.
+  zero loops
+loop: Show a loop, or ask the user to save or remove one.
+  zero loop review
+later: Save work for the user to come back to, or list it.
+  zero later list
+pause: Put tasks on hold.
+  zero pause login-test
+unpause: Take tasks off hold.
+  zero unpause login-test
+open-terminal: Open a task in your terminal app.
+  zero open-terminal login-test
+move: Move a task to another linked machine.
+  zero move login-test --to studio
+close: Take a worker you've read off the board.
+  zero close login-test
+table: Show the user a table in your conversation.
+  zero table "Checks" --column Check --column State --row "Tests | done" --row "Lint | working"
+issue: Set the row of an issue you lead.
+  zero issue T-123 over "Ready for review" --pr https://github.com/org/repo/pull/12
+attr: Show something about this task on it, such as its PR.
+  zero attr PR https://github.com/org/repo/pull/12
+expect: Say how long a quiet command will take, so Zero doesn't take it for stuck.
+  zero expect 20m "the full test suite"
+label: Name this task.
+  zero label "Login fix" --ticket T-123
+follow: Hear of changes to a pull request, an issue or a thread between your turns.
+  zero follow https://github.com/org/repo/pull/12
+unfollow: Stop hearing of something you follow.
+  zero unfollow github/org/repo/12
+following: List what you follow.
+  zero following
+browser: Use Chrome through Zero for Chrome.
+  zero browser navigate '{"url": "example.com"}'
+slack: Call Slack's Web API through the user's Slack connection.
+  zero slack conversations.history channel=C0123456789 limit=20
+linear: Call Linear's GraphQL API through the user's Linear connection.
+  zero linear '{ viewer { name } }'
+notify: Give a task words between its turns, from a script.
+  zero notify login-test "The deploy finished"
+watch: Run a command in the background, or watch a log, and hear how it ends.
+  zero watch -- gh pr checks 42 --watch
+schedule: Wake this task at a time.
+  zero schedule "Check the deploy" --in 30m
+remind: Wake this task in some minutes.
+  zero remind 30 "Check the deploy"
+usage: Show each provider's limits.
+  zero usage
+mesh: Show this machine's network, or why it isn't open.
+  zero mesh
+machines: List the machines in your network.
+  zero machines
+login: Open Zero's console in your browser, paired with this machine.
+  zero login
+  zero login --qr

@@ -1,15 +1,15 @@
 //! `zero`, the command agents reach Zero with, in Rust: the same commands, arguments, output and exit codes as the
-//! Swift one (apps/macos/Sources/zero and ZeroFront), on the same sockets, so it runs wherever zerod does.
+//! Swift one (apps/macos/Sources/zero and ZeroFront), on the same sockets, so it runs wherever zerod does. Its help
+//! is its own (help.rs): the Swift one, retired, printed the whole reference.
 
 mod asks;
+mod help;
 mod sys;
 mod tasks;
 mod wire;
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
-
-const USAGE: &str = include_str!("usage.txt");
 
 /// Flags that take no value.
 const SWITCHES: [&str; 16] = [
@@ -37,6 +37,8 @@ struct Args {
 }
 
 static ARGS: OnceLock<Args> = OnceLock::new();
+/// The command given, for `usage`.
+static COMMAND: OnceLock<String> = OnceLock::new();
 
 fn args() -> &'static Args {
     ARGS.get().expect("arguments read")
@@ -65,9 +67,26 @@ pub fn fail_with(message: &str, code: i32) -> ! {
     std::process::exit(code)
 }
 
+/// Arguments that don't fit: the command's page, or the short help (none given, or one there isn't).
 pub fn usage() -> ! {
-    eprint!("{USAGE}");
+    match COMMAND.get().map(|c| (c, help::page(c))) {
+        Some((_, Some(page))) => eprint!("{page}"),
+        Some((command, None)) => eprint!("zero: no command {command}\n\n{}", help::SHORT),
+        None => eprint!("{}", help::SHORT),
+    }
     std::process::exit(1)
+}
+
+/// `zero help [command | --all]`.
+fn help(topic: Option<&str>) {
+    match topic {
+        None => print!("{}", help::SHORT),
+        Some("--all" | "-a") => print!("{}", help::REFERENCE),
+        Some(command) => match help::page(command) {
+            Some(page) => print!("{page}"),
+            None => fail(&format!("zero: no command {command}\n\n{}", help::SHORT.trim_end())),
+        },
+    }
 }
 
 fn main() {
@@ -76,13 +95,17 @@ fn main() {
         usage();
     }
     let command = given.remove(0);
+    if command == "help" {
+        return help(given.first().map(String::as_str));
+    }
+    // --help after `--` is the command's own: zero watch -- cargo --help.
+    if ["--help", "-h"].contains(&command.as_str()) || given.iter().take_while(|a| *a != "--").any(|a| a == "--help" || a == "-h") {
+        return help(Some(command.as_str()).filter(|c| !c.starts_with('-')));
+    }
     if command == "mcp" && !matches!(given.first().map(String::as_str), Some("add" | "list")) {
         tasks::zerod_mcp(&given);
     }
-    if ["help", "--help", "-h"].contains(&command.as_str()) || given.iter().any(|a| a == "--help" || a == "-h") {
-        print!("{USAGE}");
-        return;
-    }
+    let _ = COMMAND.set(command.clone());
     let mut parsed = Args { flags: HashMap::new(), positional: vec![] };
     let mut rest = given.into_iter();
     while let Some(arg) = rest.next() {
