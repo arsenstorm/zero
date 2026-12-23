@@ -442,8 +442,8 @@ export function TaskPage({ id }: { id: string }) {
   const waiting = !!conversation?.items.some((i) =>
     heldMessage(i, conversation.items)
   );
-  // The docked ask card lies over the conversation's end: its height is kept under the last row, and it sinks as the
-  // page is scrolled up (the foot's `--below`).
+  // The docked ask card lies over the conversation's end: its height is kept under the last row, and it folds as the
+  // page is scrolled up (the foot's data-up).
   const foot = useRef<HTMLDivElement | null>(null);
   const [dockRoom, setDockRoom] = useState(0);
   const [asking, setAsking] = useState<
@@ -508,7 +508,7 @@ export function TaskPage({ id }: { id: string }) {
     <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
   );
   const shows = showsConversation(conversation, away, !!missing);
-  // A strip of queued messages, held ones or Resume over the box: the ask card narrows above it.
+  // A strip of queued messages, held ones or Resume over the box: the ask card sits above it.
   const stripped = queued.length > 0 || held || paused;
   const following = (row ?? member)?.next;
   const page = useRef<HTMLDivElement>(null);
@@ -579,7 +579,6 @@ export function TaskPage({ id }: { id: string }) {
             // they are. Its height is the page's room under its last row (--foot), with the words fading out under it.
             className="group/foot absolute inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:-z-10 before:[background:linear-gradient(to_bottom,transparent,var(--page)_24px)] md:px-9 md:pb-4"
             ref={foot}
-            style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
           >
             {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
             {conversation && !away && !conversation.device && (
@@ -619,42 +618,38 @@ export function TaskPage({ id }: { id: string }) {
                   working={busy}
                 />
               </Leaving>
-              {/* The docked ask takes the composer's place (Paper AskTray): the composer is kept, hidden, with its draft. */}
-              <div className="relative has-[>[data-dock]]:*:first:invisible">
-                <div>
-                  <TaskComposer
-                    away={away}
-                    busy={busy}
-                    composer={composer}
-                    confirm={askResume}
-                    conversation={conversation}
-                    draft={draft}
-                    failed={setQueueError}
-                    id={id}
-                    key={id}
-                    limited={limited}
-                    lost={lost}
-                    macName={macName}
-                    next={following}
-                    paused={paused}
-                    problem={setComposerProblem}
-                    queue={queue}
-                    send={sendPaused}
-                    since={since}
-                    waiting={waiting}
-                  />
-                </div>
-                <AskCard
-                  approvals={approvals}
-                  asks={open}
-                  onRoom={setDockRoom}
-                  said={
-                    conversation?.items.findLast((i) => i.kind.type === "agent")
-                      ?.id
-                  }
-                  session={id}
-                />
-              </div>
+              <TaskComposer
+                away={away}
+                busy={busy}
+                composer={composer}
+                confirm={askResume}
+                conversation={conversation}
+                draft={draft}
+                failed={setQueueError}
+                id={id}
+                key={id}
+                limited={limited}
+                lost={lost}
+                macName={macName}
+                next={following}
+                paused={paused}
+                problem={setComposerProblem}
+                queue={queue}
+                send={sendPaused}
+                since={since}
+                waiting={waiting}
+              />
+              {/* Over the composer (and the queue's strip): it stays there to type in while an ask or a run is open. */}
+              <AskCard
+                approvals={approvals}
+                asks={open}
+                onRoom={setDockRoom}
+                said={
+                  conversation?.items.findLast((i) => i.kind.type === "agent")
+                    ?.id
+                }
+                session={id}
+              />
               {asking ? (
                 <Suspense>
                   <ResumeDialog choose={asking} focus={focusComposer} />
@@ -1133,7 +1128,7 @@ function Over({
   notice?: ReactNode;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-col items-center gap-2 px-4 *:pointer-events-auto">
+    <div className="ask-strip pointer-events-none absolute inset-x-0 bottom-[calc(100%+var(--dock,0px))] mb-2 flex flex-col items-center gap-2 px-4 *:pointer-events-auto">
       {problem ? (
         <p
           className="border-line bg-composer shadow-card text-red max-w-full rounded-2xl border px-3 py-1 text-[13px] text-pretty"

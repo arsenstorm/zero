@@ -14,7 +14,7 @@ interface Row {
   stopped?: boolean;
 }
 // Paper ComposerStrip: 16 px in from the composer's sides (the foot's padding is 12, 36 from md), its foot 26 px
-// behind the composer's top edge, or the docked ask's in its place (--dock: what of the ask rises above it).
+// behind the composer's top edge, or the docked ask's over it (--dock: the ask's height and its gap).
 const insets = {
   composer: "",
   card: "ask-strip",

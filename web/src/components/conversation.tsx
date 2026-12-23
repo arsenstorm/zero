@@ -1187,8 +1187,8 @@ function lastMessageId(made: Block[], sending: Sending[]) {
     : lastMessage?.item.id;
 }
 
-// 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
-// above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
+// 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (folded, its
+// title line over the composer) when one is there. Gone to a passage from an ask: the way back to it, said so.
 function WayDown({
   back,
   docked,

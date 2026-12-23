@@ -104,15 +104,14 @@ export function AskCard({
   // The dock is there while there are cards: its height told as it changes, and nothing once it goes.
   const docked = useCallback((el: HTMLDivElement) => {
     dock.current = el;
-    // It lies over the composer, in its place (Paper AskTray): the page keeps room for what rises above the composer.
-    const slot = el.parentElement;
+    // On the page at once, as its state takes a frame: the browser's strip over the card (placed by --dock) and the way
+    // down move in the same frame as the card.
+    const page = el.closest<HTMLElement>(".group\\/page");
     const foot = el.closest<HTMLElement>(".group\\/foot");
+    let typing = false;
     const tell = () => {
-      const px = Math.max(0, el.offsetHeight - (slot?.offsetHeight ?? 0));
-      room.current?.(px);
-      // On the foot at once, as the page's state takes a frame: the browser's strip over the card (placed by --dock)
-      // moves in the same frame as the card it sits on.
-      foot?.style.setProperty("--dock", `${px}px`);
+      const px = el.offsetHeight + GAP;
+      page?.style.setProperty("--dock", `${px}px`);
       // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
       // above stays the same and nothing on the page moves as it folds.
       const card = el.querySelector("section > div");
@@ -123,21 +122,40 @@ export function AskCard({
           (card as HTMLElement).getBoundingClientRect().top +
           UNDER
         : FOLDED;
-      // On the foot it sits in, so the browser's strip over the card slides with it (styles.css).
-      foot?.style.setProperty(
-        "--fold",
-        `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - Math.max(FOLDED, shows)) : 0}px`
-      );
+      const fold =
+        card instanceof HTMLElement
+          ? Math.max(0, card.offsetHeight - Math.max(FOLDED, shows))
+          : 0;
+      // On the page, so what sits over the card slides with it (styles.css).
+      page?.style.setProperty("--fold", `${fold}px`);
+      room.current?.(typing ? px - fold : px);
     };
+    // Typing in the composer on a touch screen folds it to its title: the keyboard leaves no room for both.
+    const typed = () => {
+      const at = document.activeElement;
+      typing =
+        coarsePointer() &&
+        !!at?.matches("textarea") &&
+        !!foot?.contains(at) &&
+        !el.contains(at);
+      foot?.toggleAttribute("data-typing", typing);
+      tell();
+    };
+    // focusout comes before the focus has moved on: read in the next frame.
+    const left = () => requestAnimationFrame(typed);
+    typed();
+    foot?.addEventListener("focusin", typed);
+    foot?.addEventListener("focusout", left);
     const seen = new ResizeObserver(tell);
     seen.observe(el);
-    if (slot) {
-      seen.observe(slot);
-    }
     return () => {
       seen.disconnect();
+      foot?.removeEventListener("focusin", typed);
+      foot?.removeEventListener("focusout", left);
+      foot?.removeAttribute("data-typing");
       room.current?.(0);
-      foot?.style.removeProperty("--fold");
+      page?.style.removeProperty("--dock");
+      page?.style.removeProperty("--fold");
       dock.current = null;
     };
   }, []);
@@ -172,14 +190,13 @@ export function AskCard({
     </span>
   );
   return (
-    // In the composer's place, over it (the task page hides the composer while it's here), out of the flow: the
-    // page keeps room for what rises above it (`onRoom`). Scrolled up from the end, it folds to its title line,
-    // which stays in the composer's slot (below): what slides past the slot's foot is cut there, nowhere else.
+    // Over the composer, never in its place (the user, 2026-12-23: an ask or a run mustn't keep them from typing), out
+    // of the flow: the page keeps room for it (`onRoom`). Scrolled up from the end, it folds to its title line. As it
+    // comes, it rises from the composer's top: what is still under that edge is cut.
     // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least); past it, it scrolls inside.
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 [clip-path:inset(-200px_-200px_0_-200px)]"
-      data-dock
+      className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+8px)] z-10 [clip-path:inset(-200px_-200px_0_-200px)]"
       ref={docked}
     >
       <section
@@ -211,6 +228,8 @@ export function AskCard({
   );
 }
 
+// Between the card and the composer (its `bottom`).
+const GAP = 8;
 // What shows of a folded card: at least its title line (23 px) with 12 px above and under it, and the card's edge;
 // a title on two lines shows whole, with the same room under it.
 const FOLDED = 48;

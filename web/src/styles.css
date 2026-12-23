@@ -705,9 +705,9 @@ a[x-apple-data-detectors] {
   content: attr(data-language);
 }
 
-/* A docked ask folded while the page is scrolled up from its end (the foot's data-up, routes/t.$id.tsx): the tab
-   slides down by --fold (all of the card but its title line, set by ask-card.tsx), the card is clipped round at its
-   foot, and all but the title line fade. Transform, clip and opacity only: nothing is laid out again, so the page
+/* A docked ask folded while the page is scrolled up from its end (the foot's data-up, task-page.tsx) or the user types
+   on a touch screen (data-typing): the tab slides down by --fold (all of the card but its title line, set by
+   ask-card.tsx), the card is clipped round at its foot, and all but the title line fade. Transform, clip and opacity only: nothing is laid out again, so the page
    never moves. Under the pointer or a focus inside, it opens; as a state, it turns back smoothly mid-way. */
 .ask-tab,
 .ask-strip,
@@ -721,21 +721,24 @@ a[x-apple-data-detectors] {
 .ask-card {
   clip-path: inset(0 0 0 0 round 20px);
 }
-[data-up] .ask-tab:not(:hover, :has(:focus-visible)) {
+:is([data-up], [data-typing]) .ask-tab:not(:hover, :has(:focus-visible)) {
   translate: 0 var(--fold, 0px);
 }
-/* The browser's strip over a folded card: down with it, back up as it opens. */
-[data-up]:not(:has(.ask-tab:hover, .ask-tab :focus-visible)) .ask-strip {
+/* The browser's strip and the notices over a folded card: down with it, back up as it opens. */
+:is([data-up], [data-typing]):not(:has(.ask-tab:hover, .ask-tab :focus-visible))
+  .ask-strip {
   translate: 0 var(--fold, 0px);
 }
-[data-up] .ask-tab:not(:hover, :has(:focus-visible)) .ask-card {
+:is([data-up], [data-typing])
+  .ask-tab:not(:hover, :has(:focus-visible))
+  .ask-card {
   clip-path: inset(0 0 var(--fold, 0px) 0 round 20px);
 }
-[data-up]
+:is([data-up], [data-typing])
   .ask-tab:not(:hover, :has(:focus-visible))
   .ask-body
   > :not(:first-child),
-[data-up]
+:is([data-up], [data-typing])
   .ask-tab:not(:hover, :has(:focus-visible))
   .ask-body
   > :first-child
@@ -753,19 +756,18 @@ a[x-apple-data-detectors] {
   }
 }
 
-/* The way down (conversation.tsx WayDown): 12 px over what's docked under the page: the composer, or a folded card in
-   its place, and the browser's strip over that card (36 px more, measured). Docked, it comes once the card has folded
+/* The way down (conversation.tsx WayDown): 12 px over what's docked under the page: the composer, or a folded card
+   over it, and the browser's strip over that card (36 px more, measured). Docked, it comes once the card has folded
    (the fold's 220 ms), never through the sliding stack, and steps aside while that card is open under the pointer or
    a focus, which would rise over it. */
-/* The words fade out under the composer (t.$id.tsx's foot) and any card docked in its place: the fade reaches over
-   what of the card stands above the composer's slot (--dock, ask-card.tsx), folded only what still does (--dock less
-   --fold, never below the slot), so no line shows beside a folded card. */
+/* The words fade out under the composer (t.$id.tsx's foot) and any card docked over it: the fade reaches over the
+   card (--dock, ask-card.tsx), folded only what still shows (--dock less --fold), so no line shows beside it. */
 .group\/foot::before {
   top: calc(-1 * (var(--dock, 0px) + 24px));
   transition: top 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.group\/foot[data-up]::before {
-  top: calc(-1 * (max(0px, var(--dock, 0px) - var(--fold, 0px)) + 24px));
+.group\/foot:is([data-up], [data-typing])::before {
+  top: calc(-1 * (var(--dock, 0px) - var(--fold, 0px) + 24px));
 }
 @media (prefers-reduced-motion: reduce) {
   .group\/foot::before {
@@ -777,13 +779,13 @@ a[x-apple-data-detectors] {
   bottom: calc(var(--foot, 0px) + 12px);
 }
 .way-down[data-docked] {
-  bottom: calc(var(--foot, 0px) + 12px);
+  bottom: calc(var(--foot, 0px) + var(--dock, 0px) - var(--fold, 0px) + 12px);
   transition: opacity 150ms ease-out;
   animation-delay: 200ms;
   animation-fill-mode: backwards;
 }
-:root:has(.ask-strip) .way-down[data-docked] {
-  bottom: calc(var(--foot, 0px) + 48px);
+:root:has(section.ask-strip) .way-down[data-docked] {
+  bottom: calc(var(--foot, 0px) + var(--dock, 0px) - var(--fold, 0px) + 48px);
 }
 :root:has(.ask-tab:hover, .ask-tab :focus-visible) .way-down[data-docked] {
   pointer-events: none;
