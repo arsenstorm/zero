@@ -1501,7 +1501,7 @@ function Chevron({
 }) {
   return (
     <Icon
-      className={`size-2.5 shrink-0 ${open ? "" : "-rotate-90"} ${className}`}
+      className={`size-3 shrink-0 ${open ? "" : "-rotate-90"} ${className}`}
       name="chevron-down"
     />
   );
@@ -2684,7 +2684,7 @@ function Work({
     <div className="flex flex-col gap-2.5" data-work>
       <button
         aria-expanded={open}
-        className="text-muted enabled:hover:text-ink relative flex h-5 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
+        className="text-faint enabled:hover:text-muted relative flex h-6 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1.5"
         disabled={!steps.length}
         onClick={flip}
         // About to open: its diffs' code view read now, so they draw at once.
