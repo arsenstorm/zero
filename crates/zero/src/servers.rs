@@ -198,13 +198,16 @@ systemctl restart systemd-resolved
         match (within(security, TRUST_WAIT), remove) {
             (Ok(Some(status)), _) if status.success() => {}
             (_, true) => eprintln!("zero: that step didn't run: Keychain Access can remove {name} by hand"),
-            (Ok(None), false) => crate::fail(&format!(
-                "zero: macOS got no answer to trusting Zero's CA within {} s. Names resolve and HTTPS answers, but browsers warn until it's trusted: run zero server setup again.",
-                TRUST_WAIT.as_secs()
-            )),
-            _ => crate::fail(
-                "zero: macOS didn't trust Zero's CA: names resolve and HTTPS answers, but browsers warn until it does. Run zero server setup again.",
-            ),
+            (got, false) => {
+                let why = match got {
+                    Ok(None) => format!("got no answer within {} s", TRUST_WAIT.as_secs()),
+                    _ => "refused".into(),
+                };
+                // The way out the user runs in their own Terminal, where macOS's dialog shows for certain.
+                crate::fail(&format!(
+                    "zero: macOS {why} to trust Zero's CA. Names resolve and HTTPS answers, but browsers warn until it's trusted. Trust it in your own Terminal:\n  security add-trusted-cert -r trustRoot -k \"{keychain}\" \"{MAC_PEM}\""
+                ))
+            }
         }
     }
     match remove {
