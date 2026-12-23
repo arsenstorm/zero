@@ -1125,11 +1125,14 @@ fn login_opens_the_console_or_prints_its_link() {
     let said = "zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)\n";
     assert_eq!((ran.stdout.as_str(), ran.code), (said, Some(0)), "{}", ran.stderr);
 
-    // Over ssh, the screen isn't the user's: printed, never opened.
+    // Over ssh the screen isn't the caller's, and a task's link is its own: printed, never opened.
     std::fs::remove_file(&opened).unwrap();
-    let ran = zero.run_with(&program, &["login"], &[screen[0], screen[1], ("SSH_CONNECTION", "1 2 3 4")], "");
-    assert!(!opened.exists(), "opened over ssh");
-    let said =
-        format!("Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.\n");
-    assert_eq!((ran.stdout.as_str(), ran.code), (said.as_str(), Some(0)), "{}", ran.stderr);
+    for elsewhere in [("SSH_CONNECTION", "1 2 3 4"), AGENT[1]] {
+        let ran = zero.run_with(&program, &["login"], &[screen[0], screen[1], elsewhere], "");
+        assert!(!opened.exists(), "opened with {elsewhere:?}");
+        let said = format!(
+            "Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.\n"
+        );
+        assert_eq!((ran.stdout.as_str(), ran.code), (said.as_str(), Some(0)), "{}", ran.stderr);
+    }
 }

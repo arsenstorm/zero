@@ -1190,8 +1190,9 @@ pub fn login() -> ! {
 }
 
 /// Whether this runs where the machine's own screen is: not over ssh, and off macOS a display to open a browser on.
+/// A task's `zero login` never opens the user's browser: the link is its caller's, printed.
 fn at_a_screen() -> bool {
-    let ssh = ["SSH_CONNECTION", "SSH_TTY"].iter().any(|name| env(name).is_some_and(|v| !v.is_empty()));
+    let ssh = ["SSH_CONNECTION", "SSH_TTY", "ZERO_SESSION"].iter().any(|name| env(name).is_some_and(|v| !v.is_empty()));
     let display = cfg!(target_os = "macos") || ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|name| env(name).is_some_and(|v| !v.is_empty()));
     !ssh && display && cfg!(unix)
 }
