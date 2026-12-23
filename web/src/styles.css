@@ -37,46 +37,59 @@
 @custom-variant mac (&:where([data-mac] *));
 @custom-variant band (&:where([data-mac]:not([data-fullscreen]) *));
 
-/* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
-   the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
-   (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */
+/* Zero's surfaces, as the redesign has them (Paper "Zero · ChatGPT redesign", Theme & components): the page and the
+   sidebar one flat surface split by hairlines; menus, the composer and dialogs on the elevated fill; one 5 % fill for
+   a row under the pointer and a selected one. The older names keep their meaning and take the new values, so every
+   page follows; the Paper names (--elevated, --border…, --code, --danger…) are new. */
 :root {
-  --shell: rgb(238 238 238);
+  --elevated: #ffffff;
+  --elevated-2: #ffffff;
+  --tertiary: #f9f9f9;
+  --row: rgb(13 13 13 / 0.8);
+  --border-subtle: rgb(13 13 13 / 0.05);
+  --border: rgb(13 13 13 / 0.1);
+  --border-strong: rgb(13 13 13 / 0.15);
+  --code: #f3f3f3;
+  --accent: #0285ff;
+  --danger: #cc0022;
+  --danger-soft: #fde8ea;
+  --primary: #000000;
+  --on-primary: #ffffff;
+  --wash: rgb(255 255 255 / 0.6);
+  --shell: #fcfcfc;
   /* The shell where nothing may show through it (the splash), when --shell is see-through (Zero for Mac). */
-  --shell-solid: rgb(238 238 238);
-  --sidebar: rgb(249 249 249);
-  --page: rgb(255 255 255);
-  --stroke: rgb(227 227 227);
-  --composer: rgb(255 255 255);
-  --send-idle: rgb(143 143 143);
-  --raised: oklch(0.965 0 0);
-  --well: oklch(0.945 0 0);
-  /* The composer's tray: a recess the box sits in, darker than the box in both themes. */
-  --tray: var(--well);
-  --hover: oklch(0 0 0 / 0.045);
+  --shell-solid: #fcfcfc;
+  --sidebar: #fcfcfc;
+  --page: #fcfcfc;
+  --stroke: var(--border-subtle);
+  --composer: var(--elevated);
+  --send-idle: var(--chip);
+  --raised: var(--code);
+  --well: var(--chip);
+  /* The composer's tray. */
+  --tray: var(--elevated);
+  --hover: rgb(0 0 0 / 0.05);
   /* The iPhone app's root list, as iOS's grouped lists: a grey ground, its groups' cells white. */
-  --grouped: var(--bubble);
-  --cell: var(--page);
+  --grouped: rgb(239 239 239);
+  --cell: var(--elevated);
   /* A finger on a control in the iPhone app, laid over its own fill. */
   --press: oklch(0 0 0 / 0.09);
-  /* A sidebar row under the pointer (the Mac's Theme.hover, 241 on the sidebar's 249): --hover there comes out at 238,
-     a level from the selected fill. */
-  --row-hover: rgb(241 241 241);
+  --row-hover: var(--hover);
   /* A box sunk into its card (a command, its output); a number's key on a row; what dims the page under a dialog. */
-  --sunk: oklch(0 0 0 / 0.03);
-  --key: oklch(0 0 0 / 0.08);
-  --scrim: oklch(0 0 0 / 0.25);
-  --selected: rgb(237 237 237);
-  --line: oklch(0 0 0 / 0.08);
+  --sunk: var(--code);
+  --key: var(--chip);
+  --scrim: rgb(0 0 0 / 0.133);
+  --selected: var(--hover);
+  --line: var(--border);
   --skullet-base: oklch(0 0 0 / 0.07);
-  --ink: oklch(0.2 0 0);
-  --muted: oklch(0.5 0 0);
-  --faint: oklch(0.62 0 0);
-  --bubble: rgb(239 239 239);
-  --knob: oklch(0.2 0 0);
-  --on-knob: oklch(1 0 0);
-  --blue: oklch(0.56 0.2 255);
-  --red: oklch(0.55 0.21 25);
+  --ink: #0d0d0d;
+  --muted: #5d5d5d;
+  --faint: #8f8f8f;
+  --bubble: rgb(233 233 233 / 0.5);
+  --knob: var(--primary);
+  --on-knob: var(--on-primary);
+  --blue: var(--accent);
+  --red: var(--danger);
   --orange: oklch(0.575 0.15 55);
   --teal: oklch(0.72 0.13 200);
   --purple: oklch(0.6 0.25 310);
@@ -95,20 +108,19 @@
   --state-purple-text: rgb(166 3 186);
   --focus: oklch(0.2 0 0 / 0.55);
   --shadow:
-    0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04),
+    0 0 0 1px var(--border-subtle), 0 1px 2px oklch(0 0 0 / 0.04),
     0 8px 24px -8px oklch(0 0 0 / 0.1);
-  --menu: rgb(255 255 255);
-  --menu-stroke: rgb(228 228 228);
-  --menu-line: rgb(247 247 247);
-  --menu-hover: rgb(241 241 241);
-  --menu-text: rgb(47 47 49);
-  --menu-icon: rgb(91 92 94);
-  --menu-hot: rgb(27 27 27);
-  --float:
-    0 6px 18px rgb(0 0 0 / 0.02), 0 3px 9px rgb(0 0 0 / 0.04),
-    0 1px 1px rgb(0 0 0 / 0.04);
-  --rail-hover: rgb(226 226 226);
-  --chip: rgb(237 237 237);
+  /* Menus (Paper's Menu): the elevated fill, a 0.5 px ring, a soft drop shadow, items in the text's colour. */
+  --menu: var(--elevated);
+  --menu-stroke: rgb(0 0 0 / 0.1);
+  --menu-line: var(--border-subtle);
+  --menu-hover: var(--hover);
+  --menu-text: var(--ink);
+  --menu-icon: var(--ink);
+  --menu-hot: var(--ink);
+  --float: 0 8px 16px -4px rgb(0 0 0 / 0.12);
+  --rail-hover: var(--hover);
+  --chip: rgb(13 13 13 / 0.1);
   --thumb: rgb(161 161 170 / 0.7);
   /* A known loop's @name in a pad (the Mac's Theme.tokenText). */
   --token: rgb(140 97 0);
@@ -123,35 +135,33 @@
 }
 
 :root[data-theme="dark"] {
-  --shell: rgb(28 28 28);
-  --shell-solid: rgb(28 28 28);
-  --sidebar: rgb(41 41 41);
-  --page: rgb(28 28 28);
-  --stroke: rgb(61 61 61);
-  --composer: rgb(43 43 43);
-  --send-idle: rgb(92 92 92);
-  --raised: oklch(0.27 0 0);
-  --well: oklch(0.31 0 0);
-  --tray: rgb(36 36 36);
-  --hover: oklch(1 0 0 / 0.05);
+  --elevated: #1b1b1b;
+  --elevated-2: #303030;
+  --tertiary: #212121;
+  --row: rgb(237 237 237 / 0.85);
+  --border-subtle: rgb(255 255 255 / 0.05);
+  --border: rgb(255 255 255 / 0.15);
+  --border-strong: rgb(255 255 255 / 0.2);
+  --code: #212121;
+  --accent: #0285ff;
+  --danger: #ff6764;
+  --danger-soft: rgb(255 103 100 / 0.16);
+  --primary: #ffffff;
+  --on-primary: #000000;
+  --wash: rgb(0 0 0 / 0.6);
+  --shell: #000000;
+  --shell-solid: #000000;
+  --sidebar: #000000;
+  --page: #000000;
+  --hover: rgb(255 255 255 / 0.1);
   --press: oklch(1 0 0 / 0.11);
   --grouped: var(--page);
-  --cell: var(--sidebar);
-  --row-hover: oklch(1 0 0 / 0.05);
-  --sunk: oklch(0 0 0 / 0.35);
-  --key: oklch(1 0 0 / 0.1);
-  --scrim: oklch(0 0 0 / 0.5);
-  --selected: rgb(56 56 56);
-  --line: oklch(0.31 0 0);
+  --scrim: rgb(0 0 0 / 0.5);
   --skullet-base: oklch(1 0 0 / 0.08);
-  --ink: oklch(0.94 0 0);
-  --muted: oklch(0.7 0 0);
-  --faint: oklch(0.58 0 0);
-  --bubble: rgb(53 53 53);
-  --knob: oklch(0.94 0 0);
-  --on-knob: oklch(0.2 0 0);
-  --blue: oklch(0.68 0.16 250);
-  --red: oklch(0.64 0.19 25);
+  --ink: #ededed;
+  --muted: #cdcdcd;
+  --faint: #afafaf;
+  --bubble: rgb(50 50 50 / 0.85);
   --orange: oklch(0.76 0.14 65);
   --teal: oklch(0.74 0.11 200);
   --purple: oklch(0.66 0.2 310);
@@ -167,16 +177,10 @@
   --state-teal-text: rgb(0 210 224);
   --state-purple-text: rgb(235 94 255);
   --focus: oklch(1 0 0 / 0.6);
-  --shadow: 0 0 0 1px oklch(0.31 0 0), 0 8px 24px -8px oklch(0 0 0 / 0.5);
-  --menu: rgb(33 33 34);
-  --menu-stroke: rgb(51 52 54);
-  --menu-line: rgb(41 42 45);
-  --menu-hover: rgb(50 50 52);
-  --menu-text: rgb(229 230 233);
-  --menu-icon: rgb(156 157 160);
-  --menu-hot: rgb(255 255 255);
-  --rail-hover: rgb(38 38 38);
-  --chip: rgb(56 56 56);
+  --shadow: 0 0 0 1px var(--border-subtle), 0 8px 24px -8px oklch(0 0 0 / 0.5);
+  --menu-stroke: rgb(255 255 255 / 0.15);
+  --float: 0 8px 16px -4px rgb(0 0 0 / 0.5);
+  --chip: rgb(255 255 255 / 0.1);
   --thumb: rgb(113 113 122 / 0.7);
   --token: rgb(250 214 102);
   --token-fill: rgb(92 74 15);
@@ -242,15 +246,31 @@
   --shadow-float: var(--float);
   --color-rail-hover: var(--rail-hover);
   --color-chip: var(--chip);
+  --color-elevated: var(--elevated);
+  --color-elevated-2: var(--elevated-2);
+  --color-tertiary: var(--tertiary);
+  --color-row: var(--row);
+  --color-border-subtle: var(--border-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-code: var(--code);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-wash: var(--wash);
+  --radius-row: 8px;
+  --radius-item: 12px;
+  --radius-menu: 16px;
+  --radius-tray: 20px;
+  --radius-bubble: 22px;
+  --radius-card: 24px;
+  --radius-composer: 26px;
+  --spacing-rail: 52px;
+  --spacing-drawer: 260px;
+  --spacing-toolbar: 52px;
   --ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-/* With a mouse, the Mac's sizes: its 13 pt body and 11 pt small. A finger keeps Tailwind's (and inputs their 16 px). */
-@media (pointer: fine) {
-  :root {
-    --text-sm: 0.8125rem;
-    --text-xs: 0.6875rem;
-  }
 }
 
 html,
@@ -314,8 +334,9 @@ label,
 }
 
 /* An agent's answer, as Markdown reads. */
+/* 16/26 at the body's size (Paper's --text-base). */
 .prose-zero {
-  line-height: 1.6;
+  line-height: 1.625;
   overflow-wrap: break-word;
 }
 .prose-zero > * + * {
@@ -374,8 +395,8 @@ a[x-apple-data-detectors] {
   padding: 0.1em 0.3em;
   font-family: var(--font-mono);
   font-size: 0.88em;
-  background: var(--well);
-  border-radius: 4px;
+  background: var(--code);
+  border-radius: 6px;
 }
 .prose-zero pre {
   padding: 10px 12px;
