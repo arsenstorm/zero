@@ -62,9 +62,9 @@ const DialogTitle = (props: ComponentProps<Parts["DialogTitle"]>) => {
   return <Title {...props} />;
 };
 
-// A dialog's buttons at its foot, at the end: Cancel, then its one main action.
+// A dialog's buttons at its foot, 8 px under its words, at the end: Cancel, then its one main action.
 const DialogFooter = ({ className, ...props }: ComponentProps<"div">) => (
-  <div className={cn("flex justify-end gap-2", className)} {...props} />
+  <div className={cn("flex justify-end gap-2 pt-2", className)} {...props} />
 );
 
 export {
