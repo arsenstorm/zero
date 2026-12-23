@@ -4,6 +4,7 @@
 
 mod asks;
 mod help;
+mod servers;
 mod sys;
 mod tasks;
 mod wire;
@@ -174,6 +175,7 @@ fn main() {
         "notify" => tasks::notify(),
         "watch" if matches!(first, Some("list" | "stop")) || flag("file").is_some() => tasks::watch(),
         "watch" if tasks::target_session().is_some() => tasks::watch(),
+        "server" => servers::server(),
         "schedule" => tasks::schedule(),
         "remind" => tasks::remind(),
         "usage" => tasks::usage_command(),

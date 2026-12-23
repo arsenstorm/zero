@@ -543,7 +543,7 @@ pub fn following() -> ! {
 }
 
 /// A path as zerod finds it: from this folder, standardized.
-fn full_path(path: &str) -> String {
+pub fn full_path(path: &str) -> String {
     let expanded = crate::asks::expand_tilde(path);
     let full = if expanded.starts_with('/') { expanded } else { format!("{}/{expanded}", cwd()) };
     crate::asks::standard(&full, true)

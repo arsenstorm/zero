@@ -81,6 +81,7 @@ pub mod schedules;
 pub mod seatbelt;
 pub mod self_check;
 pub mod server;
+pub mod servers;
 pub mod session;
 pub mod shared;
 pub mod signins;

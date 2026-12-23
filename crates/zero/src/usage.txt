@@ -149,6 +149,13 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                the watch when a line with it is printed; --quiet says when the file stops growing. Each is text, or a pattern
                between slashes; pick what only trouble has: a compiler's errors are "/:\d+:\d+: (fatal )?error: /"
                (plain ": error: " also matches source quoting one). zero watch list | zero watch stop ID)
+  zero server  start NAME [--cwd DIR] [--port N|auto] [--ready URL] [--host NAME]... -- command...   (a dev server
+               Zero runs for this task: in its folder or a worker's, under its limits, on a port of its own (from
+               41000-41999 unless given), outliving your turns and Zero's restarts, started again when it exits, and
+               stopped when the task is put away. {port} in the command is its port, as are $PORT and
+               $ZERO_SERVER_PORT. Waits until it answers, then prints its link. Workers of the same task see it.)
+  zero server  expose NAME --port N [--host NAME]...   (names a port Zero didn't start: the user's, or Full access)
+  zero server  list | logs NAME [--lines N] | restart NAME | stop NAME
   zero schedule "what for" --at TIME | --in DURATION   (wakes this task then: it hears "Scheduled: what for" as
                Zero's word, woken if it's parked. Kept across Zero's restarts. TIME is 05:12 (your clock, the next
                one), 05:12Z or 05:12 UTC, or 2026-11-05T05:12Z; DURATION is 90m, 2h, 1d or 1h30m. For reminders

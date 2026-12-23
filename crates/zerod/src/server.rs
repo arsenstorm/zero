@@ -12,6 +12,7 @@ mod inbox;
 mod integrations;
 pub(crate) mod machines;
 mod notes;
+mod servers;
 mod sessions;
 mod signins;
 mod watches;
@@ -111,7 +112,8 @@ struct Request {
     args: Option<Value>,
     /// A request another Mac forwards: the level of whoever asked there. A device's link runs it at no more.
     cap: Option<crate::devices::Level>,
-    /// An MCP server to save, or the id of one to delete.
+    /// An MCP server to save, or the id of one to delete. A dev server (servers.rs): serverStart, serverExpose
+    /// {name, command, cwd, port, ready, hosts}; serverLogs, serverRestart, serverStop {name, lines, all}.
     server: Option<Value>,
     /// A queued message, a command, or a schedule: its id.
     item: Option<Value>,
@@ -987,6 +989,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "pad" | "padPurge" | "later" | "loops" | "loop" | "saveLoop" | "deleteLoop" => notes::handle(zerod, request),
         "watch" | "watchFile" | "watches" | "unwatch" | "remind" | "schedule" | "schedules" | "unschedule" | "follow" | "unfollow"
         | "following" => watches::handle(zerod, request).await,
+        "serverStart" | "serverExpose" | "servers" | "serverLogs" | "serverRestart" | "serverStop" => servers::handle(zerod, request).await,
         "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "move" | "migrate" | "archive" | "unarchive" | "archived"
         | "saveForLater" | "resumeLater" | "restartStatus" | "restart" | "stopLeft" => sessions::lifecycle(zerod, request).await,
         "release" | "resume" | "openTerminal" | "openTerminalThere" | "closeTerminal" | "rewindPreview" | "rewind" | "unrewind"

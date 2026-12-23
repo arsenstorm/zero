@@ -56,6 +56,7 @@ fn world(name: &str, permissions: Permissions) -> World {
     write(&home.join("projects/notes.txt"), "notes");
     std::fs::create_dir_all(home.join(".config")).unwrap();
     std::fs::create_dir_all(home.join(".cache")).unwrap();
+    std::fs::create_dir_all(home.join(".config/.wrangler")).unwrap();
     write(&build.join("bin/zero"), "zero");
     let repo = root.join("work/repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -145,6 +146,7 @@ fn an_auto_task_writes_only_where_its_work_is() {
         ("its folder", w.repo.join("made.txt")),
         ("a temporary folder", PathBuf::from(format!("/tmp/zero-bwrap-{}", std::process::id()))),
         ("the caches", w.home.join(".cache/made")),
+        ("wrangler's state", w.home.join(".config/.wrangler/logs.txt")),
     ] {
         assert!(runs(&w, &format!("echo x > '{}'", path.display())), "a task couldn't write {what}");
     }

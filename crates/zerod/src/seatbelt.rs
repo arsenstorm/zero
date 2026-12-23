@@ -100,7 +100,8 @@ fn seatbelt_profile(places: &Places, permissions: Permissions) -> String {
   (subpath {claude})
   (subpath {cargo_registry}) (subpath {cargo_git}) (regex #"^{home_re}/\.cargo/\.(package|global)-cache")
   (subpath {bun_cache}) (subpath {npm}) (subpath {cache}) (subpath {caches})
-  (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data}))
+  (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data})
+  (subpath {wrangler}))
 ; ~/.claude.json holds the MCP servers (their commands) the user's own Claude sessions start: written only by a task on
 ; the user's own ~/.claude, whose Claude Code keeps its state there. An account has one of its own, in its folder.
 (if (equal? (param "OWN") {claude_real})
@@ -156,6 +157,8 @@ fn seatbelt_profile(places: &Places, permissions: Permissions) -> String {
             npm = at(".npm"),
             cache = at(".cache"),
             caches = at("Library/Caches"),
+            // wrangler's logs and its registry of the dev servers running (servers.rs): nothing runs from them.
+            wrangler = at("Library/Preferences/.wrangler"),
             claude_dir = regex_escaped(&format!("{home}/.claude")),
             home_re = regex_escaped(&home),
             local_bin = at(".local/bin"),

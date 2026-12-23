@@ -202,6 +202,10 @@ fn tree(pid: i32) -> Vec<(i32, uses::BsdInfo)> {
 /// The task a process was started for, from its environment.
 fn session_of(pid: i32) -> Option<String> {
     let (_, env) = uses::arguments(pid)?;
+    // A dev server Zero runs for the task (servers.rs) is Zero's to show and stop, not something left running.
+    if env.iter().any(|v| v.starts_with("ZERO_SERVER=")) {
+        return None;
+    }
     env.into_iter().find_map(|v| v.strip_prefix("ZERO_SESSION=").map(String::from)).filter(|s| !s.is_empty())
 }
 

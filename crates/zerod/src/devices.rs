@@ -577,6 +577,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("linearTeams", Watch),
     ("following", Watch),
     ("watches", Watch),
+    ("servers", Watch),
     ("schedules", Watch),
     ("loops", Watch),
     ("loop", Watch),
@@ -681,6 +682,10 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("pad", Work),
     ("padPurge", Work),
     ("later", Work),
+    // A dev server's log, and restarting or stopping one Zero runs for a task.
+    ("serverLogs", Work),
+    ("serverRestart", Work),
+    ("serverStop", Work),
     ("saveLoop", Work),
     ("deleteLoop", Work),
     ("addProjectFolder", Work),
@@ -737,6 +742,9 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("firefox", Owner),
     ("restart", Owner),
     ("watch", Owner),
+    // A dev server: a command of the device's choosing run on the Mac, or any port of the Mac's given a name.
+    ("serverStart", Owner),
+    ("serverExpose", Owner),
     // A file of the device's choosing on the Mac, its lines told to a task the device reads.
     ("watchFile", Owner),
     // Never: devices are this Mac's to manage, and a connection is one device, said once. The rest are agents' and

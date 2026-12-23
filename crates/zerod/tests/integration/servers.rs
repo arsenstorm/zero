@@ -1,0 +1,272 @@
+//! Dev servers Zero runs for tasks (servers.rs, `zero server`): started for a task in its folder or a worker's, owned
+//! by zerod rather than the task's turn, on a port of their own, restarted when they exit, adopted by the next zerod,
+//! and stopped when asked or when their task is put away.
+
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::common::{Seen, play, temp_dir};
+use serde_json::Value;
+use zerod::daemon::{Daemon, Options, Runtime};
+use zerod::model::{Conversation, Provider};
+use zerod::servers::{Server, Spec, State};
+
+/// A stand-in dev server for the tests here: answers every HTTP request on $PORT with its name, and prints a line
+/// when it's listening, as a dev server does.
+#[test]
+#[ignore]
+fn stand_in() {
+    let port: u16 = std::env::var("PORT").unwrap().parse().unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    println!("stand-in listening on {port}");
+    for stream in listener.incoming() {
+        let Ok(mut stream) = stream else { continue };
+        let mut buffer = [0u8; 4096];
+        let _ = stream.read(&mut buffer);
+        let body = format!("hello from {}", std::env::var("ZERO_SERVER").unwrap_or_default());
+        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    }
+}
+
+pub(crate) fn stand_in_command() -> String {
+    let exe = std::env::current_exe().unwrap();
+    format!("'{}' servers::stand_in --exact --ignored --test-threads=1 -q --nocapture", exe.display())
+}
+
+pub(crate) struct World {
+    pub daemon: Arc<Daemon>,
+    pub home: std::path::PathBuf,
+    pub project: std::path::PathBuf,
+    claude: Arc<Mutex<Vec<Seen>>>,
+}
+
+pub(crate) fn world(name: &str) -> World {
+    let home = temp_dir(name);
+    let project = home.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let claude = Arc::new(Mutex::new(vec![]));
+    let daemon = Daemon::open(&home, runtime(&claude)).unwrap();
+    World { daemon, home, project, claude }
+}
+
+fn runtime(claude: &Arc<Mutex<Vec<Seen>>>) -> Runtime {
+    let seen = claude.clone();
+    Arc::new(move |_: &Conversation, _: &std::path::Path, _: &[String]| {
+        let (transport, recorder) = play(vec![]);
+        seen.lock().unwrap().push(recorder);
+        Ok(transport)
+    })
+}
+
+impl World {
+    pub(crate) fn task(&self) -> String {
+        let options = Options { cwd: Some(self.project.to_str().unwrap().into()), ..Default::default() };
+        self.daemon.start(Provider::Claude, "hi", options).unwrap()
+    }
+
+    /// What zerod said to `task` with `words` in it, once it has: to its agent, or kept for it (queued mid-turn).
+    async fn told(&self, task: &str, words: &str) -> String {
+        for _ in 0..4000 {
+            let mut said: Vec<String> = (self.claude.lock().unwrap().iter())
+                .flat_map(|seen| seen.all())
+                .map(|m| m["message"]["content"].as_str().map(String::from).unwrap_or_else(|| m.to_string()))
+                .collect();
+            said.extend(std::fs::read_to_string(self.home.join("sessions").join(task).join("pending.json")));
+            if let Some(line) = said.iter().rev().find(|line| line.contains(words)) {
+                return line.clone();
+            }
+            tick().await;
+        }
+        let said: Vec<Value> = self.claude.lock().unwrap().iter().flat_map(|seen| seen.all()).collect();
+        let pending = std::fs::read_to_string(self.home.join("sessions").join(task).join("pending.json")).unwrap_or_default();
+        panic!("the task was never told {words:?}: its agent was sent {said:?}; kept for it: {pending}")
+    }
+}
+
+// Each test names its servers apart: a name picks where a port is looked for, so two tests' "api" would race
+// for the same one.
+
+/// A tick of a wait: 50 ms of tokio's time, so zerod's timers go on (at once, on paused time), and 2 ms of real time
+/// on top, as what's waited on is real processes, which paused time doesn't hurry.
+pub(crate) async fn tick() {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    std::thread::sleep(Duration::from_millis(2));
+}
+
+pub(crate) fn spec(name: &str) -> Spec {
+    Spec { name: name.into(), command: stand_in_command(), ..Default::default() }
+}
+
+/// The server once its state is `state`, for up to 20 seconds.
+pub(crate) async fn until_state(daemon: &Daemon, task: &str, name: &str, state: State) -> Server {
+    for _ in 0..4000 {
+        if let Some(server) = daemon.servers(Some(task)).into_iter().find(|s| s.name == name && s.state == state) {
+            return server;
+        }
+        tick().await;
+    }
+    panic!("{name} never got to {state:?}: {:?}", daemon.servers(Some(task)))
+}
+
+/// GET / on the port: the body, or None when nothing answers.
+pub(crate) fn get(port: u16) -> Option<String> {
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    write!(stream, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    answer.split_once("\r\n\r\n").map(|(_, body)| body.to_string())
+}
+
+#[tokio::test]
+async fn a_server_starts_on_a_port_of_its_own_answers_and_stops() {
+    let w = world("servers-start");
+    let task = w.task();
+    let started = w.daemon.start_server(&task, spec("api"), false).unwrap();
+    assert!((41000..42000).contains(&started.port), "a port from Zero's range: {}", started.port);
+    let server = until_state(&w.daemon, &task, "api", State::Running).await;
+    assert_eq!(server.port, started.port);
+    assert_eq!(server.link, format!("http://localhost:{}", server.port));
+    assert_eq!(get(server.port).as_deref(), Some("hello from api"), "PORT and ZERO_SERVER given to the command");
+    let listening = format!("stand-in listening on {}", server.port);
+    for _ in 0..500 {
+        if w.daemon.server_logs(&task, "api", 50, false).unwrap().contains(&listening) {
+            break;
+        }
+        tick().await;
+    }
+    let logs = w.daemon.server_logs(&task, "api", 50, false).unwrap();
+    assert!(logs.contains(&listening), "{logs}");
+
+    let again = w.daemon.start_server(&task, spec("api"), false);
+    assert!(again.is_err_and(|e| e.contains("api")), "a name is one server");
+
+    w.daemon.stop_server(&task, "api", false).await.unwrap();
+    assert!(w.daemon.servers(Some(&task)).is_empty());
+    assert_eq!(get(server.port), None, "nothing listens once stopped");
+}
+
+#[tokio::test]
+async fn a_port_given_is_used_and_the_command_gets_it_where_it_says_port() {
+    let w = world("servers-port");
+    let task = w.task();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let command = format!("PORT=0 {} # {{port}}", stand_in_command()).replace("PORT=0 ", "PORT={port} ");
+    let server = w.daemon.start_server(&task, Spec { port: Some(port), command, ..spec("web") }, false).unwrap();
+    assert_eq!(server.port, port);
+    until_state(&w.daemon, &task, "web", State::Running).await;
+    assert_eq!(get(port).as_deref(), Some("hello from web"));
+    w.daemon.stop_server(&task, "web", false).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_port_in_use_is_refused() {
+    let w = world("servers-held");
+    let task = w.task();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let refused = w.daemon.start_server(&task, Spec { port: Some(port), ..spec("api") }, false);
+    assert!(refused.is_err_and(|e| e.contains(&port.to_string()) && e.contains("in use")));
+    assert!(w.daemon.servers(Some(&task)).is_empty());
+}
+
+#[tokio::test]
+async fn a_task_runs_servers_in_its_own_or_its_workers_folders_and_its_tree_sees_them() {
+    let w = world("servers-tree");
+    let lead = w.task();
+    let theirs = temp_dir("servers-tree-worker");
+    let worker = w
+        .daemon
+        .spawn(&lead, Provider::Claude, "design", Options { cwd: Some(theirs.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let elsewhere = temp_dir("servers-tree-elsewhere");
+
+    let outside = w.daemon.start_server(&lead, Spec { cwd: Some(elsewhere.to_str().unwrap().into()), ..spec("web") }, true);
+    assert!(outside.is_err_and(|e| e.contains("folder")), "a task's server runs where its work is");
+    let in_worker = Spec { cwd: Some(theirs.to_str().unwrap().into()), ..spec("web-2") };
+    w.daemon.start_server(&lead, in_worker, true).expect("the lead runs one in its worker's folder");
+    let from_worker = w.daemon.start_server(&worker, Spec { cwd: Some(w.project.to_str().unwrap().into()), ..spec("api") }, true);
+    assert!(from_worker.is_err(), "a worker doesn't reach its lead's folder");
+
+    let seen: Vec<String> = w.daemon.servers(Some(&worker)).into_iter().map(|s| s.name).collect();
+    assert_eq!(seen, ["web-2"], "a worker sees its lead's servers");
+    let stopped = w.daemon.stop_server(&worker, "web-2", true).await;
+    assert!(stopped.is_err(), "but stops only its own");
+    w.daemon.stop_server(&lead, "web-2", true).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_server_outlives_its_zerod_and_the_next_one_adopts_it() {
+    let w = world("servers-adopt");
+    let task = w.task();
+    w.daemon.start_server(&task, spec("adopted"), false).unwrap();
+    let before = until_state(&w.daemon, &task, "adopted", State::Running).await;
+    let home = w.home.clone();
+    drop(w);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(get(before.port).as_deref(), Some("hello from adopted"), "still running with no zerod");
+
+    let next = Daemon::open(&home, runtime(&Default::default())).unwrap();
+    let after = until_state(&next, &task, "adopted", State::Running).await;
+    assert_eq!((after.port, after.pid), (before.port, before.pid), "the same process, adopted, not started again");
+    next.stop_server(&task, "adopted", false).await.unwrap();
+    assert_eq!(get(before.port), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_keeps_exiting_is_restarted_then_failed_and_its_task_told() {
+    let w = world("servers-failing");
+    let task = w.task();
+    let spec = Spec { command: "echo cannot find module vite; exit 3".into(), ..spec("web") };
+    w.daemon.start_server(&task, spec, false).unwrap();
+    let failed = until_state(&w.daemon, &task, "web", State::Failed).await;
+    assert_eq!(failed.restarts, 2, "started three times in all");
+    let told = w.told(&task, "exited 3 times").await;
+    assert!(told.contains("exited 3 times") && told.contains("cannot find module vite"), "{told}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_never_listens_is_told_once() {
+    let w = world("servers-unready");
+    let task = w.task();
+    w.daemon.start_server(&task, Spec { command: "echo compiling; sleep 600".into(), ..spec("compiler") }, false).unwrap();
+    // A name no other test uses: its port is its own, so no other test's server answers on it.
+    // Its line printed before Zero looks: on paused time its minute goes by at Zero's first look.
+    std::thread::sleep(Duration::from_millis(1000));
+    let told = w.told(&task, "isn't ready").await;
+    assert!(told.contains("compiler") && told.contains("compiling"), "{told}");
+    assert_eq!(w.daemon.servers(Some(&task))[0].state, State::Starting);
+    w.daemon.stop_server(&task, "compiler", false).await.unwrap();
+}
+
+#[tokio::test]
+async fn putting_the_task_away_stops_its_servers() {
+    let w = world("servers-archive");
+    let task = w.task();
+    w.daemon.start_server(&task, spec("archived"), false).unwrap();
+    let server = until_state(&w.daemon, &task, "archived", State::Running).await;
+    w.daemon.archive(&task).await.unwrap();
+    for _ in 0..1000 {
+        if get(server.port).is_none() && w.daemon.servers(None).is_empty() {
+            return;
+        }
+        tick().await;
+    }
+    panic!("still running: {:?}", w.daemon.servers(None));
+}
+
+#[tokio::test]
+async fn a_port_zero_did_not_start_is_exposed_by_the_user_or_a_full_access_task() {
+    let w = world("servers-expose");
+    let task = w.task();
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let refused = w.daemon.expose_server(&task, "defense", port, vec![], true);
+    assert!(refused.is_err(), "an Auto task exposes no port of anyone's");
+    let exposed = w.daemon.expose_server(&task, "defense", port, vec!["defense.betterstack.test".into()], false).unwrap();
+    assert_eq!((exposed.state, exposed.port), (State::Exposed, port));
+    assert_eq!(w.daemon.servers(Some(&task))[0].hosts, ["defense.betterstack.test"]);
+    w.daemon.stop_server(&task, "defense", false).await.unwrap();
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "an exposed port's process is never Zero's to stop");
+}

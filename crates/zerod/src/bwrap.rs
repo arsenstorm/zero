@@ -282,7 +282,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         writable.extend(
             [".claude", ".cargo/registry", ".cargo/git", ".cargo/.package-cache", ".cargo/.global-cache", ".bun/install/cache"]
                 .iter()
-                .chain(&[".npm", ".cache", ".bundle", ".gradle/caches", ".m2/repository"])
+                .chain(&[".npm", ".cache", ".bundle", ".gradle/caches", ".m2/repository", ".config/.wrangler"])
                 .map(|rest| at(rest)),
         );
     }

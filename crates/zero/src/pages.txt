@@ -68,6 +68,8 @@ notify: Give a task words between its turns, from a script.
   zero notify login-test "The deploy finished"
 watch: Run a command in the background, or watch a log, and hear how it ends.
   zero watch -- gh pr checks 42 --watch
+server: Run a dev server for this task, on a port of its own, that outlives its turns.
+  zero server start web -- npx vite --port {port} --strictPort
 schedule: Wake this task at a time.
   zero schedule "Check the deploy" --in 30m
 remind: Wake this task in some minutes.

@@ -12,6 +12,7 @@ mod inbox;
 mod pause;
 mod rewind;
 mod send;
+mod servers;
 mod start;
 mod terminals;
 mod watches;
@@ -200,6 +201,8 @@ pub struct Daemon {
     resuming: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Files watched for tasks (watches.rs), by id.
     watches: Mutex<HashMap<String, crate::watches::Watch>>,
+    /// Tasks' dev servers (servers.rs).
+    pub(crate) servers: crate::servers::Servers,
     /// Each task's scheduled wakes (schedules.rs).
     schedules: Mutex<Vec<crate::schedules::Schedule>>,
     /// What each running task's processes use (uses.rs), as last sent to clients.
@@ -562,6 +565,7 @@ impl Daemon {
             codes: crate::urls::Codes::open(home),
             resuming: Mutex::new(HashMap::new()),
             watches: Mutex::new(crate::watches::load(home).into_iter().map(|w| (w.id.clone(), w)).collect()),
+            servers: crate::servers::Servers::open(home),
             schedules: Mutex::new(crate::schedules::load(home)),
             uses: tokio::sync::watch::channel(Default::default()).0,
             left: tokio::sync::watch::channel(Default::default()).0,
@@ -575,6 +579,7 @@ impl Daemon {
         daemon.watch_terminals();
         hear_sessions(&daemon);
         daemon.carry_on_watches_and_wakes();
+        daemon.carry_on_servers();
         daemon.stamp_all();
         Ok(daemon)
     }

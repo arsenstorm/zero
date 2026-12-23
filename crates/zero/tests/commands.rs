@@ -935,6 +935,47 @@ fn integrations_and_watches_go_through_zerod() {
     assert_eq!(ran.stderr, "zero: Slack's arguments are key=value, such as channel=C0123 (got nokey)\n");
 }
 
+#[test]
+fn server_commands_go_through_zerod() {
+    let running = json!({"name": "api", "state": "running", "port": 8787, "link": "http://localhost:8787", "cwd": "/w", "task": "t1"});
+    let zero = daemon(
+        "servers",
+        json!({"serverStart": running, "servers": [running], "serverLogs": {"log": "ready on 8787"}, "serverExpose": running}),
+        json!({}),
+    );
+    let ran = zero.run(
+        &["server", "start", "api", "--port", "8787", "--host", "api.test", "--", "wrangler", "dev", "--port", "{port}"],
+        &AGENT,
+        "",
+    );
+    let sent = zerod_sent(&ran);
+    assert_eq!(sent[0]["op"], "serverStart", "{sent:?}");
+    let real = std::fs::canonicalize(&zero.dir).unwrap().to_string_lossy().into_owned();
+    let mut server = sent[0]["server"].clone();
+    server["cwd"] = json!(server["cwd"].as_str().unwrap().replace(&real, "<dir>").replace(&*zero.dir.to_string_lossy(), "<dir>"));
+    assert_eq!(
+        server,
+        json!({"name": "api", "command": "wrangler dev --port {port}", "cwd": "<dir>/cwd", "port": 8787, "ready": null, "hosts": ["api.test"]})
+    );
+    assert_eq!(sent[0]["session"], "01a2000000000001");
+    assert_eq!(sent[1]["op"], "servers", "it waits for the server to be ready");
+    assert_eq!((ran.stdout.as_str(), ran.code), ("zero: api is running on port 8787: http://localhost:8787\n", Some(0)), "{}", ran.stderr);
+
+    let ran = zero.run(&["server", "list"], &AGENT, "");
+    assert_eq!(ran.stdout, "api  running  8787  http://localhost:8787  /w\n");
+    let ran = zero.run(&["server", "logs", "api", "--lines", "5"], &AGENT, "");
+    assert_eq!(zerod_sent(&ran)[0]["server"], json!({"name": "api", "lines": 5}));
+    assert_eq!(ran.stdout, "ready on 8787\n");
+    for (verb, op) in [("restart", "serverRestart"), ("stop", "serverStop")] {
+        let ran = zero.run(&["server", verb, "api"], &AGENT, "");
+        assert_eq!(zerod_sent(&ran)[0], json!({"op": op, "session": "01a2000000000001", "server": {"name": "api"}, "id": 1}));
+    }
+    let ran = zero.run(&["server", "expose", "defense", "--port", "3003"], &AGENT, "");
+    assert_eq!(zerod_sent(&ran)[0]["server"], json!({"name": "defense", "port": 3003, "hosts": []}));
+    let ran = zero.run(&["server", "start", "api"], &AGENT, "");
+    assert_eq!(ran.code, Some(1), "no command: its usage");
+}
+
 /// zerod as `cargo build -p zerod` leaves it in this test's build folder (some levels up: deps/, or newer cargos'
 /// build/zero/<hash>/out/), if it's there.
 fn built_zerod() -> Option<PathBuf> {

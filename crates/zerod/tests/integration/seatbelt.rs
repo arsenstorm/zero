@@ -173,6 +173,7 @@ fn an_agent_writes_only_where_its_work_is() {
             ".gradle/caches/jar",
             ".m2/repository/jar",
             "Library/Developer/Xcode/DerivedData/App/build",
+            "Library/Preferences/.wrangler/logs/wrangler.log",
         ]
         .map(|cache| ("a toolchain's cache", format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", h(cache)))),
     ) {
