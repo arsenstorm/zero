@@ -1170,3 +1170,35 @@ fn ffmpeg_tool(name: &str) -> std::process::Command {
 fn stamp(seconds: f64) -> String {
     format!("{}:{:06.3}", (seconds as i64) / 60, seconds % 60.0)
 }
+
+/// `zero login`: a one-time link that pairs a browser with this machine (zerod's, once, for 5 minutes), shown to the
+/// caller alone: opened in the default browser where this runs at a screen of the machine's own, else printed to open
+/// on any computer.
+pub fn login() -> ! {
+    let given = zerod("login", json!({}));
+    let Some(console) = given["console"].as_str() else {
+        // A relay other than Zero's own: the hosted console can't reach it, so the pair link itself.
+        println!("A browser pairs with this machine with this link (once, for 5 minutes):\n{}", text(&given, "link"));
+        std::process::exit(0)
+    };
+    if at_a_screen() && opened(console) {
+        println!("zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)");
+    } else {
+        println!("Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.");
+    }
+    std::process::exit(0)
+}
+
+/// Whether this runs where the machine's own screen is: not over ssh, and off macOS a display to open a browser on.
+fn at_a_screen() -> bool {
+    let ssh = ["SSH_CONNECTION", "SSH_TTY"].iter().any(|name| env(name).is_some_and(|v| !v.is_empty()));
+    let display = cfg!(target_os = "macos") || ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|name| env(name).is_some_and(|v| !v.is_empty()));
+    !ssh && display && cfg!(unix)
+}
+
+/// The link opened in the default browser, by the system's opener.
+fn opened(link: &str) -> bool {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let quiet = std::process::Stdio::null;
+    std::process::Command::new(opener).arg(link).stdout(quiet()).stderr(quiet()).status().is_ok_and(|s| s.success())
+}

@@ -1099,3 +1099,37 @@ fn a_loop_saved_waits_for_the_user_and_prints_what_zero_did() {
     let ran = zero.run(&["loop", "remove", "triage"], &AGENT, "");
     assert_eq!((ran.stderr.as_str(), ran.code), ("zero: waiting on ask abc234\nNot done: @triage changed since you asked.\n", Some(1)));
 }
+
+/// `zero login`: zerod's one-time link, opened in the browser where there's a screen here to open it on, else printed
+/// to open on any computer. The Rust zero alone (the Swift one has no login); stand-ins for `open` and `xdg-open` on
+/// PATH take the browser's place.
+#[test]
+fn login_opens_the_console_or_prints_its_link() {
+    use std::os::unix::fs::PermissionsExt;
+    let console = "https://console.withzero.dev/#relay=r&code=c";
+    let zero = daemon("login", json!({"login": {"link": "zero://pair?relay=r&code=c", "console": console, "until": 1}}), json!({}));
+    let (bin, opened) = (zero.dir.join("bin"), zero.dir.join("opened"));
+    std::fs::create_dir_all(&bin).unwrap();
+    for name in ["open", "xdg-open"] {
+        std::fs::write(bin.join(name), format!("#!/bin/sh\necho \"$1\" > '{}'\n", opened.display())).unwrap();
+        std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_zero"));
+    let path = bin.to_string_lossy().into_owned();
+    let screen = [("PATH", path.as_str()), ("DISPLAY", ":0")];
+
+    let ran = zero.run_with(&program, &["login"], &screen, "");
+    let sent: Vec<Value> = zerod_sent(&ran).into_iter().map(|mut r| r.as_object_mut().unwrap().remove("op").unwrap()).collect();
+    assert_eq!(sent, [json!("login")]);
+    assert_eq!(std::fs::read_to_string(&opened).unwrap().trim(), console);
+    let said = "zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)\n";
+    assert_eq!((ran.stdout.as_str(), ran.code), (said, Some(0)), "{}", ran.stderr);
+
+    // Over ssh, the screen isn't the user's: printed, never opened.
+    std::fs::remove_file(&opened).unwrap();
+    let ran = zero.run_with(&program, &["login"], &[screen[0], screen[1], ("SSH_CONNECTION", "1 2 3 4")], "");
+    assert!(!opened.exists(), "opened over ssh");
+    let said =
+        format!("Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.\n");
+    assert_eq!((ran.stdout.as_str(), ran.code), (said.as_str(), Some(0)), "{}", ran.stderr);
+}

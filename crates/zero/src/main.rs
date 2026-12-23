@@ -137,6 +137,7 @@ fn main() {
         "usage" => tasks::usage_command(),
         "mesh" => tasks::mesh(),
         "machines" => tasks::machines(),
+        "login" => tasks::login(),
         "open-terminal" => tasks::open_terminal(),
         "video" => tasks::video(),
         _ => usage(),
