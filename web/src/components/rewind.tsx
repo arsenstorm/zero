@@ -19,7 +19,6 @@ import {
 } from "../lib/rewind";
 import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
-import { button, ghost, primary } from "./ui/look";
 import {
   picked,
   Select,
@@ -156,7 +155,7 @@ export default function RewindBar({
   );
   if (problem) {
     firstLine = (
-      <span className="text-red truncate" role="alert" title={problem}>
+      <span className="text-danger truncate" role="alert" title={problem}>
         {problem}
       </span>
     );
@@ -168,18 +167,18 @@ export default function RewindBar({
         {told.list ? (
           <button
             aria-expanded={open}
-            className="hover:bg-hover aria-expanded:bg-hover -mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150"
+            className="hover:bg-hover aria-expanded:bg-hover -ml-0.5 flex h-7 items-center gap-1 rounded-full px-2 font-medium transition-colors duration-150"
             onClick={toggle}
             type="button"
           >
             {told.files}
             <Icon
-              className={`text-muted size-2.5 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+              className={`text-faint size-3 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
               name="chevron-down"
             />
           </button>
         ) : (
-          <span className="text-muted">{told.files}</span>
+          <span>{told.files}</span>
         )}
       </>
     );
@@ -187,39 +186,37 @@ export default function RewindBar({
   return (
     <fieldset
       aria-label="Rewind"
-      className="border-line bg-composer shadow-card my-2 min-w-0 rounded-2xl border"
+      className="border-border bg-elevated my-2 min-w-0 overflow-hidden rounded-[20px] border shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none"
       data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
       ref={bar}
     >
-      <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
+      <p className="flex h-12 items-center gap-1.5 truncate px-[18px] text-sm">
         {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
         {firstLine}
       </p>
       {listed ? (
         <ul
           aria-label="Files that go back"
-          className="border-line max-h-[182px] overflow-y-auto border-y"
+          className="border-border-subtle max-h-[208px] overflow-y-auto border-y py-1.5"
         >
           {preview?.changes?.map((c) => (
             <li
-              className="flex h-[26px] items-center gap-1.5 px-3.5 text-[12px] tabular-nums"
+              className="flex h-7 items-center gap-2 px-[18px] font-mono text-[12px] tabular-nums"
               key={c.path}
             >
-              <span className="min-w-0 flex-1 truncate font-mono">
-                {c.path}
-              </span>
+              <span className="min-w-0 flex-1 truncate">{c.path}</span>
               {c.insertions > 0 && (
                 <span className="text-green">+{c.insertions}</span>
               )}
               {c.deletions > 0 && (
-                <span className="text-red">−{c.deletions}</span>
+                <span className="text-danger">−{c.deletions}</span>
               )}
             </li>
           ))}
         </ul>
       ) : null}
       <div
-        className={`flex flex-wrap items-center gap-2 px-2 pb-2 ${listed ? "pt-2" : ""}`}
+        className={`flex flex-wrap items-center gap-2 px-2.5 pb-2.5 ${listed ? "pt-2.5" : ""}`}
       >
         <Select
           disabled={busy || choices.length < 2}
@@ -227,7 +224,10 @@ export default function RewindBar({
           onValueChange={picked((c) => setChoice(c as Choice))}
           value={choice}
         >
-          <SelectTrigger aria-label="How far back">
+          <SelectTrigger
+            aria-label="How far back"
+            className="bg-code border-border text-ink h-9 border px-3.5 md:h-9"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -240,20 +240,24 @@ export default function RewindBar({
         </Select>
         <span className="flex-1" />
         <button
-          className={ghost}
+          className={pill}
           disabled={busy}
           onClick={branch}
           title="A new task from before this message; this one stays"
           type="button"
         >
-          <Icon className="size-4" name="code-branch" />
+          <Icon className="size-[18px]" name="code-branch" />
           Branch from here
         </button>
-        <button className={button} onClick={cancel} type="button">
+        <button
+          className={`${pill} border-border border`}
+          onClick={cancel}
+          type="button"
+        >
           Cancel
         </button>
         <button
-          className={primary}
+          className={`${pill} bg-primary text-on-primary`}
           disabled={!can}
           onClick={go}
           title={working ? "Stop its turn first" : "Rewind (Return)"}
@@ -265,6 +269,10 @@ export default function RewindBar({
     </fieldset>
   );
 }
+
+// The bar's buttons, as Paper's: 36 px pills, 44 px to hit on a phone.
+const pill =
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-[background-color,filter] duration-150 not-[.bg-primary]:hover:bg-hover active:brightness-90 disabled:opacity-40";
 
 const said = (e: unknown) => `Zero couldn't do that: ${errorText(e)}`;
 
