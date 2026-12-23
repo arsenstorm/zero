@@ -219,8 +219,10 @@ const LoopCard = memo(function LoopCardView({
   const row = (
     <li className={look.item}>
       <Icon className={look.icon} name="repeat" />
-      <span className={`${look.title} shrink-0`}>@{loop.name}</span>
-      <span className={`${look.detail} pr-9`}>{loop.description}</span>
+      <span className={`${look.words} pr-9`}>
+        <span className={look.title}>@{loop.name}</span>
+        <span className={look.detail}>{loop.description}</span>
+      </span>
       <Link
         aria-label={`@${loop.name}`}
         className={look.cover}

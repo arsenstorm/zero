@@ -164,13 +164,20 @@ export function TaskLinkMenu({
   children: ReactElement;
   more?: ReactNode;
 }) {
+  return (
+    <RowMenu items={<TaskLinkItems id={id} more={more} />}>{children}</RowMenu>
+  );
+}
+
+/** That menu's items, for its row's ⋯ too. */
+export function TaskLinkItems({ id, more }: { id: string; more?: ReactNode }) {
   const navigate = useNavigate();
   const open = useCallback(() => navigate(taskTo(id)), [navigate, id]);
   const copyLink = useCallback(
     () => copy(`${location.origin}${taskHref(id)}`),
     [id]
   );
-  const items = (
+  return (
     <>
       <DropdownMenuItem onClick={open}>
         <Icon name="arrow-up-right" />
@@ -189,7 +196,6 @@ export function TaskLinkMenu({
       ) : null}
     </>
   );
-  return <RowMenu items={items}>{children}</RowMenu>;
 }
 
 // The menu's items and the dialogs they open, apart from them: a menu's rows go as it closes. `back`: where the focus

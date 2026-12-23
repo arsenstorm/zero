@@ -19,7 +19,6 @@ import {
   useState,
 } from "react";
 import { EmptyState, emptyAction } from "../components/empty-state";
-import { InboxSidebar } from "../components/inbox-sidebar";
 import { MacBand, TitleSlot, useBand } from "../components/mac-band";
 import { SavedForLater } from "../components/notice";
 import { PhoneBar } from "../components/phone-bar";
@@ -261,9 +260,6 @@ function App() {
   // Zero for Mac's band and the slot in it where the page's title bar draws (components/mac-band.tsx).
   const band = useBand();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const inbox = useRouterState({
-    select: (s) => s.location.pathname.startsWith("/inbox"),
-  });
   const settings = useRouterState({
     select: (s) => s.location.pathname.startsWith("/settings"),
   });
@@ -375,7 +371,7 @@ function App() {
       </Suspense>
     );
   }
-  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'. A phone has the tasks' on every page,
+  // The sidebar for where the page is: Settings', else the tasks'. A phone has the tasks' on every page,
   // as a drawer over it (lib/drawer.ts).
   let side = <Sidebar />;
   if (settings && !narrow) {
@@ -384,14 +380,12 @@ function App() {
         <SettingsSidebar />
       </Suspense>
     );
-  } else if (inbox && !narrow) {
-    side = <InboxSidebar />;
   }
   return (
     <TooltipProvider>
       <TitleSlot.Provider value={band ? slot : null}>
         {/* On a wider screen, one flat surface: the outer rail, the sidebar and the page side by side, hairlines between
-          them; in Zero for Mac right under its band. The Inbox and Settings have sidebars of their own. */}
+          them; in Zero for Mac right under its band. Settings has a sidebar of its own. */}
         {/* A phone on its side: clear of the notch and the corners at either end. */}
         <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
           {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
@@ -407,7 +401,8 @@ function App() {
               <MacBand slot={setSlot} />
             </Suspense>
           ) : null}
-          <Rail />
+          {/* Settings' own sidebar takes the rail's place as well (the redesign's SettingsNav). */}
+          {settings ? null : <Rail />}
           <Places />
           <div className="relative flex min-w-0 flex-1 md:overflow-hidden">
             {side}
