@@ -9,9 +9,14 @@ if git diff --cached -U0 -- '*bun.lock' | grep -E '^\+' | grep -o -E '"https?://
   exit 1
 fi
 
-# Format what's staged, each language with its own formatter, and stage the result. (A file staged in part is staged
-# whole once formatted.)
-staged() { git diff --cached --name-only --diff-filter=ACMR | grep -E "$1" || true; }
+# Format what's staged, each language with its own formatter, and stage the result. A file with changes not staged is
+# left as it is: staging it whole would sweep those changes (another worker's, in a shared folder) into the commit.
+unstaged=$(git diff --name-only)
+staged() {
+  git diff --cached --name-only --diff-filter=ACMR | grep -E "$1" | while IFS= read -r file; do
+    if echo "$unstaged" | grep -qxF -- "$file"; then echo "pre-commit: $file has changes not staged; not formatted" >&2; else echo "$file"; fi
+  done || true
+}
 restage() { echo "$1" | while IFS= read -r file; do if [ -f "$file" ]; then git add -- "$file"; fi; done; }
 
 rust=$(staged '\.rs$')
