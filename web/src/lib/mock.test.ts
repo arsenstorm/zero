@@ -27,6 +27,8 @@ const sources = files(src).map((file) => ({
 
 // Where a variable is sent as the op, and how that file's callers of the helper name it.
 const helpers: Record<string, RegExp> = {
+  // The page's link as a caller (lib/add-machine.ts names each op it sends).
+  "components/add-machine.tsx": /\.call\(\s*"(?<op>\w+)"/gu,
   "components/storage-settings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(?<op>\w+)"/gu,
   "components/tasks-menu.tsx": /\bact\(\s*"(?<op>\w+)"/gu,
   "components/task-menu-parts.tsx": /\bact\(\s*"[^"]*",\s*"(?<op>\w+)"/gu,

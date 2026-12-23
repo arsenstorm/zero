@@ -3,6 +3,7 @@ import {
   type Machine,
   meshAccount,
   pairScreen,
+  stale,
   thisMachine,
   unattached,
   unsealed,
@@ -219,4 +220,16 @@ test("a page load attaches the linked Macs only to the account this Mac is in, s
   expect(meshAccount("a@b.c", "x@y.z")).toBeNull();
   expect(meshAccount("a@b.c", null)).toBeNull();
   expect(meshAccount(undefined, "a@b.c")).toBeNull();
+});
+
+test("a sign-in over 10 minutes old asks Confirm it's you first; one with no time said doesn't", () => {
+  const at = (createdAt?: string) => ({
+    user: { id: "u", email: "a@b.c" },
+    session: { createdAt, expiresAt: "" },
+  });
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  expect(stale(at("2026-12-23T11:49:00Z"), now)).toBe(true);
+  expect(stale(at("2026-12-23T11:51:00Z"), now)).toBe(false);
+  // The server's own refusal (SESSION_NOT_FRESH) still asks then.
+  expect(stale(at(), now)).toBe(false);
 });

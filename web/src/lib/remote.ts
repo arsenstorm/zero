@@ -10,11 +10,13 @@ import {
   type ToLink,
 } from "./remote-link";
 
+const CHECK = /^[A-Z0-9]{3}-[A-Z0-9]{3}$/u;
 const WS_LOCALHOST_WSS_RELAY =
   /^(?<local>ws:\/\/(?<host>127\.0\.0\.1|localhost|\[::1\])(?<port>:\d+)?|wss:\/\/relay\.withzero\.dev)$/u;
 
 // A pair link opened here: zerod's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
-// (`/#relay=…&mac=…&key=…&code=…`). The fragment never reaches a server, and is taken off the address at once.
+// (`/#relay=…&mac=…&key=…&code=…`); `zero login`'s also has `check`, the short code its terminal shows (ABC-234).
+// The fragment never reaches a server, and is taken off the address at once.
 function linkInAddress() {
   const fields = new URLSearchParams(location.hash.slice(1));
   const [relay, mac, key, code] = ["relay", "mac", "key", "code"].map((name) =>
@@ -29,7 +31,24 @@ function linkInAddress() {
   if (!(relay && mac && key && code && WS_LOCALHOST_WSS_RELAY.test(relay))) {
     return null;
   }
-  return { relay, mac, key, code };
+  const check = fields.get("check");
+  return {
+    relay,
+    mac,
+    key,
+    code,
+    check: check && CHECK.test(check) ? check : null,
+  };
+}
+
+/** The machine this tab just paired with by a link, and its link's check code: the Add screen's (add-machine.tsx),
+ *  shown once that machine is in no account and the browser is signed in. This tab's only, taken off by the screen. */
+export const ADDING = "zero.adding";
+/** The machines an Add couldn't reach, kept in this browser to link later (add-machine.ts Later). */
+export const LATER = "zero.addLater";
+export interface Adding {
+  check: string | null;
+  mac: string;
 }
 
 // Whether this browser has a relay pairing: one from a pair link in the address replaces any kept. Its key is made
@@ -76,6 +95,10 @@ export async function relayPaired(): Promise<boolean> {
     previous,
   });
   localStorage.removeItem(JOINED);
+  sessionStorage.setItem(
+    ADDING,
+    JSON.stringify({ mac: link.mac, check: link.check } satisfies Adding)
+  );
   return true;
 }
 

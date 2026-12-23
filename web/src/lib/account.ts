@@ -37,7 +37,7 @@ export interface Machine {
   signing: string;
 }
 export interface Session {
-  session: { expiresAt: string; method?: string | null };
+  session: { createdAt?: string; expiresAt: string; method?: string | null };
   user: { id: string; email: string };
 }
 export interface Passkey {
@@ -428,6 +428,11 @@ export const keptHere = () =>
     (k) => k as Kept,
     () => null
   );
+
+/** A sign-in older than the account server's 10 minutes for a fresh one (zero.ts FRESH): "Confirm it's you" first. */
+export const stale = (who: Session, now = Date.now()) =>
+  !!who.session.createdAt &&
+  now - Date.parse(who.session.createdAt) > 10 * 60 * 1000;
 
 /** This Mac's row: by its Mac id (the relay pairing's, else its own `accountKept`), else the account's only machine. */
 export const thisMachine = (

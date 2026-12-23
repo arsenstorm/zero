@@ -1047,7 +1047,7 @@ function useKept(kit: string, file: string, value: string) {
 
 // The Secret Key, once: made here, never sent. A browser joins the account's machines with it. Copy gives the key
 // itself and is the main action; its file ("Zero Secret Key.txt", with the key) is a second way to keep it.
-function ShowKey({
+export function ShowKey({
   secretKey,
   email,
   done,
@@ -2271,7 +2271,7 @@ function Adding({ cancel }: { cancel: () => void }) {
 // Who it is, again: the server takes a sensitive change only from a sign-in under 10 minutes old, and once the account
 // has a passkey, only from a passkey or backup-code sign-in for the strong ones.
 // `cancelled`: given up, not answered (a change shown at once is read again).
-function Again({
+export function Again({
   email,
   mode,
   passkey,

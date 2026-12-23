@@ -46,6 +46,7 @@ import { useNotifications } from "../lib/notify";
 import { rereadView } from "../lib/order";
 import { Places } from "../lib/places";
 import { cameOn } from "../lib/relabel";
+import { ADDING, LATER } from "../lib/remote";
 import { useStacked } from "../lib/stack";
 import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
@@ -166,6 +167,10 @@ function GoTo() {
   ) : null;
 }
 
+// The Add screen for a machine this tab just paired with by a link (components/add-machine.tsx): its code only then.
+// Read once the link is up: the pairing (lib/remote.ts relayPaired) marks the tab as zero.connect takes the link.
+const AddMachine = lazy(() => import("../components/add-machine"));
+
 // The iPhone app's Share to Zero sheet: its code only in the app.
 const ShareSheet = lazy(() => import("../components/share-sheet"));
 
@@ -205,6 +210,10 @@ function useAttachLinked() {
     const later = setTimeout(() => {
       attached = true;
       import("../lib/account").then((a) => a.attachOnLoad());
+      // Machines an Add couldn't reach: linked now, if both are connected.
+      if (localStorage.getItem(LATER)) {
+        import("../components/add-machine").then((a) => a.laterOnLoad());
+      }
     }, 3000);
     return () => clearTimeout(later);
   }, [ready]);
@@ -276,6 +285,13 @@ function App() {
   // The lists the rail's pages open on as well: kept from then on (their events read them again), so Later,
   // Scratchpads and Loops draw them at once, not a skeleton for a round trip.
   const ready = status === "ready";
+  // Kept once seen: the screen takes the mark off as it adds, and stays until it is closed.
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    if (ready && sessionStorage.getItem(ADDING)) {
+      setAdding(true);
+    }
+  }, [ready]);
   useEffect(() => {
     if (!ready) {
       return;
@@ -404,6 +420,11 @@ function App() {
           className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
         />
         <TapReason />
+        {adding ? (
+          <Suspense fallback={null}>
+            <AddMachine />
+          </Suspense>
+        ) : null}
         <TerminalBand />
         <GoTo />
         {inApp ? (

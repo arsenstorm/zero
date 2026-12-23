@@ -3937,6 +3937,21 @@ const pairingFrom = (name: string) => {
   return pairing;
 };
 let lastLevel = "";
+// The Add screen's check (zero.checks.add, components/add-machine.tsx): this mock is N, a machine in no account the
+// console just paired with by zero login's link; the browser is paired with two other machines, one of them off.
+// Each answers its own pairCode, tunnel and pairConfirm here (mockOnMachine), and its pairing waits there once this
+// Mac's pairWith took its link, with the same check code.
+const addMachines: {
+  mac: string;
+  name: string;
+  online: boolean;
+  waiting: MockPairing[];
+}[] = [
+  { mac: "mac-mini", name: "Mac mini", online: true, waiting: [] },
+  { mac: "mac-studio", name: "Mac Studio", online: false, waiting: [] },
+];
+const addMachineOf = (link: string) =>
+  addMachines.find((m) => link.includes(`mac=${m.mac}`));
 const JOIN_KEY = "ABCDEFGHJKLMNPQRSTVWXYZ234";
 let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null =
   null;
@@ -4249,6 +4264,44 @@ export const ops: Record<
     keepAccount(mine ? "you@example.com" : null, step === "machine");
     return { step };
   },
+  // Mock only, for the Add screen's check: the machines this browser is paired with, and one machine's op.
+  mockAddPaired: () => [
+    { mac: "mock-n", name: THIS_MACHINE.name },
+    ...addMachines.map(({ mac, name }) => ({ mac, name })),
+  ],
+  mockAddOnline: (_ws, r) => {
+    for (const m of addMachines) {
+      m.online = m.mac === r.mac ? r.on === true : m.online;
+    }
+    return null;
+  },
+  mockAddReach: (_ws, r) =>
+    addMachines.some((m) => m.mac === r.mac && m.online),
+  mockOnMachine: (_ws, r) => {
+    const m = addMachines.find((one) => one.mac === r.mac && one.online);
+    if (!m) {
+      throw new Error("Not connected to Zero");
+    }
+    const args = fieldsOf(fieldsOf(r, "fields"), "args");
+    if (r.call === "tunnel") {
+      return { pairings: m.waiting };
+    }
+    if (r.call === "pairCode") {
+      return {
+        link: `zero://pair?relay=wss%3A%2F%2Frelay.withzero.dev&mac=${m.mac}&key=AAAA&code=${CODE}`,
+        code: CODE,
+        until: linkUntil(),
+      };
+    }
+    if (r.call === "pairConfirm") {
+      m.waiting = m.waiting.filter((p) => p.id !== args.pairing);
+      if (args.ok !== true) {
+        throw new Error("Cancelled: neither Mac keeps the other");
+      }
+      return { key: `key-${m.mac}`, name: THIS_MACHINE.name, kind: "mac" };
+    }
+    throw new Error(`The mock's ${m.name} has no ${String(r.call)}`);
+  },
   pairCode: (_ws, r) => {
     if (fieldsOf(r, "args").kind !== "mac") {
       throw new Error(
@@ -4270,7 +4323,16 @@ export const ops: Record<
         "That isn't a pair link: copy it from the other Mac's Add device"
       );
     }
-    const { id, check, name, shares } = pairingFrom("MacBook Air");
+    const other = addMachineOf(link);
+    const { id, check, name, shares } = pairingFrom(
+      other?.name ?? "MacBook Air"
+    );
+    other?.waiting.push({
+      id: `${other.mac}-${id}`,
+      check,
+      name: THIS_MACHINE.name,
+      shares: [],
+    });
     return { pairing: id, check, name, shares };
   },
   tunnel: () => ({ pairings }),
