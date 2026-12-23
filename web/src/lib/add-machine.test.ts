@@ -7,10 +7,13 @@ import {
   laterLinked,
   linkAll,
   linkLater,
+  linkOne,
   linkPair,
   othersOf,
   type Row,
+  runAdd,
   targets,
+  toJoin,
 } from "./add-machine";
 
 // A machine's zerod as the steps see it: its ops' answers, and the calls it was asked.
@@ -275,4 +278,66 @@ test("both confirms go at once: each side answers only after the other said yes,
     noWait
   );
   expect(done).toEqual({ state: "linked" });
+});
+
+test("a row that doesn't answer in its time says so, and Retry links it", async () => {
+  const silent: Caller = { call: () => new Promise(() => undefined) };
+  const io = { later: () => undefined, wait: noWait, limit: 20 };
+  const late = await linkOne(
+    { mac: "n", name: "M1" },
+    { mac: "m", name: "MacBook" },
+    { ...io, n: silent, reach: () => Promise.resolve(silent) }
+  );
+  expect(late).toEqual({
+    mac: "m",
+    name: "MacBook",
+    state: "silent",
+    said: "MacBook didn't answer.",
+  });
+  const { n, m } = linkedPair("ABC-234", "ABC-234");
+  expect(
+    await linkOne(
+      { mac: "n", name: "M1" },
+      { mac: "m", name: "MacBook" },
+      {
+        ...io,
+        limit: 1000,
+        n: n.caller,
+        reach: () => Promise.resolve(m.caller),
+      }
+    )
+  ).toEqual({ mac: "m", name: "MacBook", state: "linked" });
+});
+
+test("a browser in no machine yet joins the account's others; one in any already joins none", () => {
+  const listed = [{ mac: "n" }, { mac: "a" }, { mac: "b" }];
+  expect(toJoin(["n"], "n", listed)).toEqual([{ mac: "a" }, { mac: "b" }]);
+  expect(toJoin([], "n", listed)).toEqual([{ mac: "a" }, { mac: "b" }]);
+  expect(toJoin(["n", "a"], "n", listed)).toEqual([]);
+});
+
+test("Add in order: others removed, attached, the machines joined, then linked to the machines joined", async () => {
+  const done: string[] = [];
+  let joined = false;
+  await runAdd({
+    remove: () => {
+      done.push("remove");
+      return Promise.resolve();
+    },
+    attach: () => {
+      done.push("attach");
+      return Promise.resolve();
+    },
+    join: () => {
+      joined = true;
+      done.push("join");
+      return Promise.resolve();
+    },
+    targets: () => Promise.resolve(joined ? [{ mac: "a", name: "A" }] : []),
+    link: (ms) => {
+      done.push(`link ${ms.map((m) => m.mac).join()}`);
+      return Promise.resolve();
+    },
+  });
+  expect(done).toEqual(["remove", "attach", "join", "link a"]);
 });

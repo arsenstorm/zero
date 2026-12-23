@@ -96,8 +96,12 @@ export interface Row {
   mac: string;
   name: string;
   said?: string;
-  state: "linking" | "linked" | "refused" | "offline";
+  state: "linking" | "linked" | "refused" | "silent" | "offline" | "later";
 }
+
+/** A row that failed: Retry links it again, or it is kept for a later load. */
+export const failed = (row: Row) =>
+  row.state === "refused" || row.state === "silent";
 
 /** An M that wasn't connected at Add: linked to N on a later page load, once both are. */
 export interface Later {
@@ -124,10 +128,60 @@ const inTurn = <T>(items: T[], step: (item: T, at: number) => Promise<void>) =>
 
 export interface Io {
   later: (change: (list: Later[]) => Later[]) => void;
+  /** How long one machine's link may take, in ms (LIMIT). */
+  limit?: number;
   n: Caller;
   /** A caller on that machine, or null when it isn't connected. */
   reach: (mac: string) => Promise<Caller | null>;
   wait?: (ms: number) => Promise<void>;
+}
+
+/** A row's time: pairCode, pairWith, M's 10 s to see N dial, and both confirms. Past it: "<M> didn't answer". */
+export const LIMIT = 30_000;
+
+const SILENT = Symbol("silent");
+const within = <T>(work: Promise<T>, ms: number) =>
+  new Promise<T | typeof SILENT>((done, fail) => {
+    const timer = setTimeout(() => done(SILENT), ms);
+    work.then(
+      (v) => {
+        clearTimeout(timer);
+        done(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        fail(e);
+      }
+    );
+  });
+
+/** One machine linked to N, as its row ends: linked, refused, silent past the limit, or offline (kept for later).
+ *  Retry calls it again. ponytail: a silent link's pairings stay waiting on both machines until zerod's 5 minutes end;
+ *  a Retry meanwhile may be refused by them. */
+export async function linkOne(
+  n: { mac: string; name: string },
+  m: { mac: string; name: string },
+  io: Io,
+  reached?: Caller | null
+): Promise<Row> {
+  const there = reached === undefined ? await io.reach(m.mac) : reached;
+  if (!there) {
+    io.later((list) =>
+      laterAdded(list, { n: n.mac, nName: n.name, m: m.mac, mName: m.name })
+    );
+    return { ...m, state: "offline" };
+  }
+  const done = await within(
+    linkPair(io.n, there, { n: n.name, m: m.name }, io.wait),
+    io.limit ?? LIMIT
+  ).catch((e: Error): Linked => ({ state: "refused", said: e.message }));
+  if (done === SILENT) {
+    return { ...m, state: "silent", said: `${m.name} didn't answer.` };
+  }
+  if (done.state === "linked") {
+    io.later((list) => laterLinked(list, n.mac, m.mac));
+  }
+  return { ...m, ...done };
 }
 
 /** Every M in turn (one pairing on N at a time), each row shown as it changes. */
@@ -145,24 +199,31 @@ export async function linkAll(
   show(rows);
   const reached = await Promise.all(ms.map((m) => io.reach(m.mac)));
   await inTurn(ms, async (m, at) => {
-    const there = reached[at];
-    if (!there) {
-      io.later((list) =>
-        laterAdded(list, { n: n.mac, nName: n.name, m: m.mac, mName: m.name })
-      );
-      return set(m.mac, { state: "offline" });
-    }
-    const done = await linkPair(
-      io.n,
-      there,
-      { n: n.name, m: m.name },
-      io.wait
-    ).catch((e: Error): Linked => ({ state: "refused", said: e.message }));
-    if (done.state === "linked") {
-      io.later((list) => laterLinked(list, n.mac, m.mac));
-    }
-    set(m.mac, done);
+    set(m.mac, await linkOne(n, m, io, reached[at]));
   });
+}
+
+/** A browser in no machine yet (none paired but N): the account's other machines, joined with the Secret Key before
+ *  Add links N to them (PLAN 7.4). A browser in any already links to the ones it is in, and joins none. */
+export const toJoin = <M extends { mac: string }>(
+  paired: string[],
+  n: string,
+  listed: M[]
+) => (paired.some((p) => p !== n) ? [] : listed.filter((m) => m.mac !== n));
+
+/** Add's steps, in this order: N's other browsers removed, N attached, the account's machines joined (a browser in
+ *  none yet), then N linked to the machines this browser is in by then. */
+export async function runAdd(io: {
+  attach: () => Promise<void>;
+  join: () => Promise<void>;
+  link: (ms: { mac: string; name: string }[]) => Promise<void>;
+  remove: () => Promise<void>;
+  targets: () => Promise<{ mac: string; name: string }[]>;
+}) {
+  await io.remove();
+  await io.attach();
+  await io.join();
+  await io.link(await io.targets());
 }
 
 /** On a page load: each machine kept for later linked to its N once both answer; gone once linked, or once N links it
