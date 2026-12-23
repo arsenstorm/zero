@@ -114,7 +114,10 @@ fn main() {
             break;
         }
         match arg.strip_prefix("--") {
-            Some(key) if SWITCHES.contains(&key) => parsed.flags.entry(key.into()).or_default().push("1".into()),
+            // `zero login --link` is a switch; elsewhere --link takes a value (zero later).
+            Some(key) if SWITCHES.contains(&key) || command == "login" && key == "link" => {
+                parsed.flags.entry(key.into()).or_default().push("1".into())
+            }
             Some(key) => {
                 let value = rest.next().unwrap_or_else(|| fail(&format!("zero: missing value for --{key}")));
                 parsed.flags.entry(key.into()).or_default().push(value);

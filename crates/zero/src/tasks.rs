@@ -1171,11 +1171,96 @@ fn stamp(seconds: f64) -> String {
     format!("{}:{:06.3}", (seconds as i64) / 60, seconds % 60.0)
 }
 
-/// `zero login`: a one-time link that pairs a browser with this machine (zerod's, once, for 5 minutes), shown to the
-/// caller alone: opened in the default browser where this runs at a screen of the machine's own, else printed to open
-/// on any computer; `--qr` prints it as a QR code too, for a phone's camera. With the short code the console shows
-/// beside it, against phishing.
+/// `zero login`: a one-time code, as `gh auth login` gives one (zerod's `loginCode`: it registered the code's hash
+/// with the account server), shown to the caller alone and copied where it can be; the page that takes it opened on
+/// Enter at a screen of the machine's own, else named to open on any computer. Then the wait (`loginWait`), and what
+/// the machine has once the page is done. `--link` and `--qr` give the one-time link instead, as does a zerod from
+/// before the code, and an account server that refused it.
 pub fn login() -> ! {
+    if flag("link").is_some() || flag("qr").is_some() {
+        login_link()
+    }
+    let given = match crate::wire::Zerod::open().try_call("loginCode", json!({})) {
+        Ok(given) => given,
+        Err(e) if e.starts_with("Unknown op") || e.contains("isn't one of the agents' ops") => login_link(),
+        Err(e) if e.contains("account server") => {
+            eprintln!("zero: {e}\nzero: a one-time link instead:");
+            login_link()
+        }
+        Err(e) => fail(&format!("zero: {e}")),
+    };
+    let code = text(&given, "code");
+    let url = text(&given, "url");
+    let shown = format!("{}-{}", &code[..code.len().min(4)], &code[code.len().min(4)..]);
+    let screen = at_a_screen();
+    let copied = if screen && cfg!(target_os = "macos") { piped("pbcopy", &shown) } else { osc52(&shown) };
+    println!("First, copy your one-time code: {shown}{}", if copied { " (copied)" } else { "" });
+    if screen {
+        println!("Press Enter to open {}…", url.trim_start_matches("https://"));
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line).is_ok_and(|n| n > 0) {
+            opened(&url);
+        }
+    } else {
+        println!("Then open {url} in a browser on any computer and enter it. It works once, for 5 minutes.");
+    }
+    if given["allow"] == true {
+        println!("A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.");
+    }
+    println!("Waiting for a browser to pair…");
+    let came = zerod("loginWait", json!({"args": {"code": code}}));
+    let names = |key: &str| came[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+    println!("{} paired with this machine.", text(&came, "paired"));
+    if let Some(account) = came["account"].as_str() {
+        println!("It's in the Zero account {account}.");
+    }
+    match names("linked") {
+        none if none.is_empty() => println!("Linked to no other machine."),
+        linked => println!("Linked to: {linked}."),
+    }
+    match names("signins") {
+        none if none.is_empty() => println!("No sign-ins came."),
+        signins => println!("Sign-ins that came: {signins}."),
+    }
+    std::process::exit(0)
+}
+
+/// `text` written to `program`'s stdin (pbcopy): whether it took it.
+fn piped(program: &str, text: &str) -> bool {
+    use std::io::Write;
+    let quiet = std::process::Stdio::null;
+    let Ok(mut child) = std::process::Command::new(program).stdin(std::process::Stdio::piped()).stdout(quiet()).stderr(quiet()).spawn()
+    else {
+        return false;
+    };
+    let wrote = child.stdin.take().is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
+    child.wait().is_ok_and(|s| s.success()) && wrote
+}
+
+/// `text` put on the clipboard of the terminal this prints to (OSC 52, which reaches the user's own over ssh), when
+/// it prints to one: a task's output never carries it.
+fn osc52(text: &str) -> bool {
+    use std::io::IsTerminal;
+    if !std::io::stdout().is_terminal() || env("ZERO_SESSION").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    const SYMBOLS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::new();
+    for chunk in text.as_bytes().chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            encoded.push(if i <= chunk.len() { SYMBOLS[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    print!("\x1b]52;c;{encoded}\x07");
+    true
+}
+
+/// `zero login --link`: a one-time link that pairs a browser with this machine (zerod's, once, for 5 minutes), shown
+/// to the caller alone: opened in the default browser where this runs at a screen of the machine's own, else printed
+/// to open on any computer; `--qr` prints it as a QR code too, for a phone's camera. With the short code the console
+/// shows beside it, against phishing.
+fn login_link() -> ! {
     let given = zerod("login", json!({}));
     let check = text(&given, "check");
     // A relay other than Zero's own: the hosted console can't reach it, so the pair link itself, never opened.

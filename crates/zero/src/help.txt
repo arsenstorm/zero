@@ -3,7 +3,7 @@ Zero runs your coding agents and brings you what they need from you.
 Usage: zero <command> [options]
 
 Start
-  login          Open Zero's console in your browser, paired with this machine
+  login          Pair a browser with this machine, with a one-time code
   machines       List the machines in your network
 
 Tasks

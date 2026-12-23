@@ -1,21 +1,25 @@
 ## login
-Open Zero's console in your browser, paired with this machine.
+Pair a browser with this machine, with a one-time code.
 
 Usage:
-  zero login [--qr]
+  zero login [--link] [--qr]
 
-Opens the console in your browser. Over ssh, it prints the link instead,
-for you to open on any computer. The link works once, for 5 minutes, and
-gives that browser your powers in Zero.
+Prints a one-time code and copies it. Press Enter to open
+console.withzero.dev/link, sign in, and enter the code. Over ssh, open
+that page on any computer. The code works once, for 5 minutes, and gives
+that browser your powers in Zero.
 
-It also prints a short code. Check that the console shows the same code.
+It then waits. When the page is done, it says which machines this one is
+linked to and which sign-ins came.
 
 Options:
-  --qr   Also show the link as a QR code, for a phone's camera.
-         The link doesn't open on this machine.
+  --link   Print a one-time link instead, with a short code. Check that
+           the console shows the same code.
+  --qr     Also show that link as a QR code, for a phone's camera.
+           The link doesn't open on this machine.
 
 Example:
-  zero login --qr
+  zero login
 
 ## machines
 List the machines in your network.

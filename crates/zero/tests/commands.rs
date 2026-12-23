@@ -1154,16 +1154,24 @@ fn a_loop_saved_waits_for_the_user_and_prints_what_zero_did() {
     assert_eq!((ran.stderr.as_str(), ran.code), ("zero: waiting on ask abc234\nNot done: @triage changed since you asked.\n", Some(1)));
 }
 
-/// `zero login`: zerod's one-time link, opened in the browser where there's a screen here to open it on, else printed
-/// to open on any computer; `--qr` prints it as a QR code too, for a phone's camera. Each time with the short code the
-/// console shows, against phishing. The Rust zero alone (the Swift one has no login); stand-ins for `open` and
-/// `xdg-open` on PATH take the browser's place.
+/// A zerod from before `zero login`'s code: `loginCode` unknown to it, `login` answered with `given`.
+fn older_zerod(name: &str, given: Value) -> Zero {
+    Zero::new(name, move |_, request| match request["op"].as_str() {
+        Some("loginCode") => vec![json!({"id": request["id"], "ok": false, "error": "Unknown op loginCode"})],
+        _ => vec![json!({"id": request["id"], "ok": true, "result": given.clone()})],
+    })
+}
+
+/// `zero login --link`, and `zero login` with a zerod from before its code: zerod's one-time link, opened in the browser
+/// where there's a screen here to open it on, else printed to open on any computer; `--qr` prints it as a QR code too,
+/// for a phone's camera. Each time with the short code the console shows, against phishing. The Rust zero alone (the
+/// Swift one has no login); stand-ins for `open` and `xdg-open` on PATH take the browser's place.
 #[test]
 fn login_opens_the_console_or_prints_its_link() {
     use std::os::unix::fs::PermissionsExt;
     let console = "https://console.withzero.dev/#relay=r&code=c&check=ABC-234";
     let given = json!({"link": "zero://pair?relay=r&code=c&check=ABC-234", "console": console, "check": "ABC-234", "until": 1});
-    let zero = daemon("login", json!({"login": given}), json!({}));
+    let zero = older_zerod("login", given.clone());
     let (bin, opened) = (zero.dir.join("bin"), zero.dir.join("opened"));
     std::fs::create_dir_all(&bin).unwrap();
     for name in ["open", "xdg-open"] {
@@ -1176,7 +1184,7 @@ fn login_opens_the_console_or_prints_its_link() {
 
     let ran = zero.run_with(&program, &["login"], &screen, "");
     let sent: Vec<Value> = zerod_sent(&ran).into_iter().map(|mut r| r.as_object_mut().unwrap().remove("op").unwrap()).collect();
-    assert_eq!(sent, [json!("login")]);
+    assert_eq!(sent, [json!("loginCode"), json!("login")], "the code first, then the link from a zerod without it");
     assert_eq!(std::fs::read_to_string(&opened).unwrap().trim(), console);
     let said = "zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)\n\
                 zero: check that the console shows ABC-234\n";
@@ -1206,7 +1214,7 @@ fn login_opens_the_console_or_prints_its_link() {
     // A task's link on a machine with something to take: it says the user's Allow comes first.
     let mut asked = given.clone();
     asked["allow"] = json!(true);
-    let zero = daemon("login-allow", json!({"login": asked}), json!({}));
+    let zero = older_zerod("login-allow", asked);
     let ran = zero.run_with(&program, &["login"], &AGENT, "");
     let waits = "A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.\n";
     assert_eq!((ran.stdout.as_str(), ran.code), (format!("{printed}{waits}").as_str(), Some(0)), "{}", ran.stderr);
@@ -1214,10 +1222,101 @@ fn login_opens_the_console_or_prints_its_link() {
     // Off Zero's hosted relay: the pair link itself, with its code, never opened.
     let mut elsewhere = given.clone();
     elsewhere["console"] = json!(null);
-    let zero = daemon("login-elsewhere", json!({"login": elsewhere}), json!({}));
+    let zero = older_zerod("login-elsewhere", elsewhere);
     let ran = zero.run_with(&program, &["login"], &screen, "");
     let said = "Pair a browser with this machine with this link, in a page that reaches its relay:\n\
                 zero://pair?relay=r&code=c&check=ABC-234\nIt works once, for 5 minutes. Check that the page shows ABC-234.\n";
     assert_eq!((ran.stdout.as_str(), ran.code), (said, Some(0)), "{}", ran.stderr);
     assert!(!opened.exists(), "opened off the hosted relay");
+}
+
+/// `zero login`'s code, as `gh auth login` gives one: the code (copied where it can be), then the page, opened on
+/// Enter at a screen of the machine's own, else named to open on any computer; then the wait, and what the machine has
+/// once the page is done: the browser, its account, the Macs it's linked to, the sign-ins that came. `--link` is the
+/// one-time link, and the link too when the account server refuses the code.
+#[test]
+fn login_gives_a_code_then_says_what_came() {
+    use std::os::unix::fs::PermissionsExt;
+    let code = json!({"code": "WDJBMJHT", "url": "https://console.withzero.dev/link", "until": 1});
+    let came =
+        json!({"paired": "Firefox on Linux", "linked": ["Studio"], "signins": ["Claude Code: Console key"], "account": "u@example.com"});
+    let link = json!({"link": "zero://pair?code=c", "console": "https://console.withzero.dev/#code=c", "check": "ABC-234", "until": 1});
+    let zero = daemon("login-code", json!({"loginCode": code, "loginWait": came, "login": link}), json!({}));
+    let (bin, opened, copied) = (zero.dir.join("bin"), zero.dir.join("opened"), zero.dir.join("copied"));
+    std::fs::create_dir_all(&bin).unwrap();
+    for (name, into) in [("open", &opened), ("xdg-open", &opened), ("pbcopy", &copied)] {
+        let script = if name == "pbcopy" {
+            format!("#!/bin/sh\n/bin/cat > '{}'\n", into.display())
+        } else {
+            format!("#!/bin/sh\necho \"$1\" > '{}'\n", into.display())
+        };
+        std::fs::write(bin.join(name), script).unwrap();
+        std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_zero"));
+    let path = bin.to_string_lossy().into_owned();
+    let screen = [("PATH", path.as_str()), ("DISPLAY", ":0")];
+    let summary = "Waiting for a browser to pair…\nFirefox on Linux paired with this machine.\nIt's in the Zero account u@example.com.\n\
+                   Linked to: Studio.\nSign-ins that came: Claude Code: Console key.\n";
+
+    // At the machine's own screen: Enter opens the page; on the Mac the code is on the clipboard too.
+    let ran = zero.run_with(&program, &["login"], &screen, "\n");
+    let sent: Vec<Value> = zerod_sent(&ran);
+    assert_eq!(sent.iter().map(|r| r["op"].clone()).collect::<Vec<_>>(), [json!("loginCode"), json!("loginWait")]);
+    assert_eq!(sent[1]["args"]["code"], "WDJBMJHT", "the wait on the code as zerod gave it");
+    assert_eq!(std::fs::read_to_string(&opened).unwrap().trim(), "https://console.withzero.dev/link");
+    let mac = cfg!(target_os = "macos");
+    let first = if mac { "First, copy your one-time code: WDJB-MJHT (copied)" } else { "First, copy your one-time code: WDJB-MJHT" };
+    let said = format!("{first}\nPress Enter to open console.withzero.dev/link…\n{summary}");
+    assert_eq!((ran.stdout.as_str(), ran.code), (said.as_str(), Some(0)), "{}", ran.stderr);
+    assert_eq!(std::fs::read_to_string(&copied).ok().as_deref(), mac.then_some("WDJB-MJHT"));
+
+    // Over ssh, and for a task: the page named, never opened, nothing copied (not a terminal here: no OSC 52 either).
+    let _ = (std::fs::remove_file(&opened), std::fs::remove_file(&copied));
+    let printed = format!(
+        "First, copy your one-time code: WDJB-MJHT\nThen open https://console.withzero.dev/link in a browser on any computer and \
+         enter it. It works once, for 5 minutes.\n{summary}"
+    );
+    for elsewhere in [("SSH_CONNECTION", "1 2 3 4"), AGENT[1]] {
+        let ran = zero.run_with(&program, &["login"], &[screen[0], screen[1], elsewhere], "");
+        assert!(!opened.exists() && !copied.exists(), "opened or copied with {elsewhere:?}");
+        assert_eq!((ran.stdout.as_str(), ran.code), (printed.as_str(), Some(0)), "{}", ran.stderr);
+    }
+
+    // Nothing came: said plainly.
+    let alone = json!({"paired": "Firefox on Linux", "linked": [], "signins": [], "account": null});
+    let zero = daemon("login-alone", json!({"loginCode": code, "loginWait": alone}), json!({}));
+    let ran = zero.run_with(&program, &["login"], &[("SSH_CONNECTION", "1 2 3 4")], "");
+    assert!(
+        ran.stdout.ends_with("Firefox on Linux paired with this machine.\nLinked to no other machine.\nNo sign-ins came.\n"),
+        "{}",
+        ran.stdout
+    );
+
+    // --link: the one-time link alone, no code.
+    let zero = daemon("login-link", json!({"login": link}), json!({}));
+    let ran = zero.run_with(&program, &["login", "--link"], &[("SSH_CONNECTION", "1 2 3 4")], "");
+    assert_eq!(zerod_sent(&ran).iter().map(|r| r["op"].clone()).collect::<Vec<_>>(), [json!("login")]);
+    assert!(ran.stdout.contains("https://console.withzero.dev/#code=c"), "{}", ran.stdout);
+
+    // The account server refusing the code: why, then the link.
+    let refusing = Zero::new("login-refused", move |_, request| match request["op"].as_str() {
+        Some("loginCode") => {
+            vec![json!({"id": request["id"], "ok": false, "error": "The account server refused the code: Too many tries. Wait a minute."})]
+        }
+        _ => vec![json!({"id": request["id"], "ok": true, "result": link.clone()})],
+    });
+    let ran = refusing.run_with(&program, &["login"], &[("SSH_CONNECTION", "1 2 3 4")], "");
+    assert_eq!(ran.stderr, "zero: The account server refused the code: Too many tries. Wait a minute.\nzero: a one-time link instead:\n");
+    assert!(ran.stdout.contains("https://console.withzero.dev/#code=c") && ran.code == Some(0), "{}", ran.stdout);
+
+    // A refused or lapsed wait fails with zerod's words.
+    let lapsed = Zero::new("login-lapsed", move |_, request| match request["op"].as_str() {
+        Some("loginWait") => {
+            vec![json!({"id": request["id"], "ok": false, "error": "No browser paired in 5 minutes: run zero login again"})]
+        }
+        _ => vec![json!({"id": request["id"], "ok": true, "result": code.clone()})],
+    });
+    let ran = lapsed.run_with(&program, &["login"], &[("SSH_CONNECTION", "1 2 3 4")], "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: No browser paired in 5 minutes: run zero login again\n", Some(1)));
 }
