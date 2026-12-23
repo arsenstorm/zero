@@ -7,6 +7,7 @@ import {
   ranFor,
 } from "./details";
 import {
+  foldedWords,
   followTitle,
   followUrl,
   linkGroups,
@@ -111,6 +112,11 @@ test("its own links: addresses it doesn't follow, the rest as facts, a mentioned
     links: [{ title: "ENG-1", url: "https://linear.app/acme/issue/ENG-1" }],
     facts: [],
   });
+});
+
+test("the folded links' line says more only under a link shown", () => {
+  expect(foldedWords(1, true)).toBe("1 more, done or closed");
+  expect(foldedWords(1, false)).toBe("1 done or closed");
 });
 
 test("the latest PR in its words", () => {

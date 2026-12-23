@@ -121,6 +121,10 @@ export function shown(value: string) {
 
 const isLink = (value: string) => HTTPS.test(value);
 
+/** The line the done and closed links fold behind: "more" only with links shown above it. */
+export const foldedWords = (hidden: number, above: boolean) =>
+  `${hidden} ${above ? "more, " : ""}done or closed`;
+
 // Its own links it doesn't follow (attributes that are addresses, its ticket when its team's page is known) and its
 // facts (the rest). A PR its words mention stands in when no attribute names one.
 export function ownLinks(

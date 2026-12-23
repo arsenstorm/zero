@@ -9,6 +9,7 @@ import {
 import { bytes, type Followed, type Left, ranFor } from "../lib/details";
 import { setDetailsOpen } from "../lib/details-open";
 import {
+  foldedWords,
   followTitle,
   followUrl,
   type Groups,
@@ -276,7 +277,7 @@ function LinkSections({
   row?: BoardRow;
   fail: Fail;
 }) {
-  const follows = useFollowing(id);
+  const { follows, read } = useFollowing(id);
   const teams = useZero((s) => s.integrations?.linearTeams) as
     | Record<string, string>
     | undefined;
@@ -321,11 +322,13 @@ function LinkSections({
           </dl>
         </Section>
       ) : null}
-      <Links
-        groups={linkGroups(follows, tickets)}
-        own={own.links}
-        unfollow={unfollow}
-      />
+      {read ? (
+        <Links
+          groups={linkGroups(follows, tickets)}
+          own={own.links}
+          unfollow={unfollow}
+        />
+      ) : null}
     </>
   );
 }
@@ -426,18 +429,19 @@ function ServersSection({
   );
 }
 
-// What it follows: as last read (none before the first read), read again when the pane opens and on each `following`
-// event.
+// What it follows, as last read: read again when the pane opens and on each `following` event. `read` once the first
+// read answered or was refused: until then a link it follows would show as its own, then fold away.
 function useFollowing(session: string) {
   const seen = useZero((s) => s.followingSeen ?? 0);
   const follows = useZero((s) => s.follows?.[session]);
+  const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     // `seen` is the read's cue: each `following` event reads again.
     if (seen >= 0) {
-      zero.loadFollowing(session).catch(() => undefined);
+      zero.loadFollowing(session).catch(() => setRefused(session));
     }
   }, [session, seen]);
-  return follows ?? none;
+  return { follows: follows ?? none, read: !!follows || refused === session };
 }
 const none: Followed[] = [];
 
@@ -659,7 +663,10 @@ function Links({
           <Fold
             open={more}
             toggle={flip}
-            words={`${hidden} more, done or closed`}
+            words={foldedWords(
+              hidden,
+              [own, live, other, groups.channels].some((l) => l.length)
+            )}
           />
         )}
         {hidden > 0 && more ? (
