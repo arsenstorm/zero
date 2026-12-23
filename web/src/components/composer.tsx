@@ -59,7 +59,7 @@ import {
   takeFiles,
   useFileDrop,
 } from "./attachments";
-import { Suggestions } from "./suggestions";
+import { Suggestions, tray } from "./suggestions";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -732,7 +732,7 @@ export function Composer({
           </PopoverTrigger>
           <PopoverContent
             anchor={card}
-            className="w-(--anchor-width) p-1.5"
+            className={`${tray} w-(--anchor-width) p-2 ring-0 backdrop-blur-none`}
             side="top"
           >
             <Suspense>

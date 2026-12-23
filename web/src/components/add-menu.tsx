@@ -62,13 +62,14 @@ export default function AddMenu({
   }
   return (
     <div className="flex w-full flex-col" ref={rows}>
-      <p className="text-muted px-2 pt-1 pb-1.5 text-[12px]">Add</p>
+      <p className="text-faint px-2.5 pt-1 pb-1.5 text-[12px] leading-4">Add</p>
       {images ? <Row {...upload} onClick={images} /> : null}
       {session ? (
         <Row
           detail="From the task's folder, as its path"
           icon="file-content"
           onClick={openFiles}
+          opens
           title="Files and folders"
         />
       ) : null}
@@ -76,6 +77,7 @@ export default function AddMenu({
         detail="Point the agent at one of your pads"
         icon="note-3"
         onClick={openPads}
+        opens
         title="Scratchpad"
       />
     </div>
@@ -94,21 +96,23 @@ function Row({
   title,
   detail,
   onClick,
+  opens,
 }: {
   icon: IconName;
   title: string;
   detail?: string;
   onClick: () => void;
+  /** It opens a page of the menu: a "›" at its end. */
+  opens?: boolean;
 }) {
   return (
     <button className={`${row} ${keyed}`} onClick={onClick} type="button">
       <Icon name={icon} />
       <span className="truncate">{title}</span>
       {detail ? (
-        <span className="text-muted min-w-0 truncate text-[12.5px]">
-          {detail}
-        </span>
+        <span className="text-faint min-w-0 truncate">{detail}</span>
       ) : null}
+      {opens ? <Icon className="ml-auto !size-3" name="chevron-right" /> : null}
     </button>
   );
 }

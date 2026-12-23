@@ -1,7 +1,6 @@
 import { type MouseEvent, useCallback, useEffect, useRef } from "react";
 import type { Suggestion } from "../lib/suggest";
 import { Icon } from "./ui/icon";
-import { floating } from "./ui/look";
 
 // A row's press never takes the focus from the box.
 function keepFocus(e: MouseEvent) {
@@ -37,7 +36,7 @@ export function Suggestions({
     <div
       aria-busy={loading || undefined}
       aria-label={loading ? "Loading loops" : "Suggestions"}
-      className={`${floating} absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain p-1.5`}
+      className={`${tray} absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain p-2`}
       data-popup-open
       id={id}
       onMouseDown={keepFocus}
@@ -47,10 +46,10 @@ export function Suggestions({
       {loading
         ? [0, 1, 2].map((i) => (
             <div
-              className="flex h-8 shrink-0 items-center gap-2 px-2.5 pointer-coarse:h-11"
+              className="flex h-9 shrink-0 items-center gap-2.5 px-2.5 pointer-coarse:h-11"
               key={i}
             >
-              <span className="bg-menu-hover size-[13px] rounded-[3px]" />
+              <span className="bg-menu-hover size-[18px] rounded-[4px]" />
               <span className="bg-menu-hover h-2.5 w-28 rounded-full" />
             </div>
           ))
@@ -93,7 +92,7 @@ function SuggestionRow({
     // Out of the tab order: the field keeps the focus and points at the option it has (aria-activedescendant).
     <button
       aria-selected={i === selected}
-      className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
+      className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-9 shrink-0 cursor-default items-center gap-2.5 rounded-xl px-2.5 text-left text-sm whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
       id={`${id}-${i}`}
       onClick={click}
       onPointerMove={move}
@@ -102,7 +101,7 @@ function SuggestionRow({
       type="button"
     >
       <Icon
-        className="text-menu-icon size-[13px] shrink-0"
+        className="text-menu-icon size-[18px] shrink-0"
         name={icons[item.kind]}
       />
       {item.kind === "file" ? (
@@ -117,13 +116,18 @@ function SuggestionRow({
   );
 }
 
+// A card that grows out of the composer (Paper's ComposerTray): radius 20, a 1 px border, the elevated fill and the
+// composer's shadow: these suggestions and the + menu. The docked ask and the rewind bar, in chunks loaded later, write
+// it out: a module shared with them would be a first-load file of its own.
+export const tray =
+  "rounded-[20px] border border-border bg-elevated shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none";
+
 const icons = {
   command: "command",
   file: "file-content",
   loop: "repeat",
 } as const;
-const detail =
-  "text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]";
+const detail = "text-faint min-w-0 truncate text-sm";
 
 // "@name", then its folder cut from the start, as the Mac's (the end of a path tells it apart).
 function FileName({ path }: { path: string }) {
