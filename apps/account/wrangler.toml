@@ -46,6 +46,12 @@ name = "MAIL_LIMIT"
 namespace_id = "1104"
 simple = { limit = 3, period = 60 }
 
+# zero login's code redeemed: 5 a minute per session and per address.
+[[ratelimits]]
+name = "LINK_LIMIT"
+namespace_id = "1105"
+simple = { limit = 5, period = 60 }
+
 # Transactional mail (Cloudflare Email Service). MAIL_FROM's domain must be onboarded to Email Sending first
 # (build-dev/web/report-accounts-2.md): until then every send fails and is logged, and sign-up can't be verified.
 [[send_email]]

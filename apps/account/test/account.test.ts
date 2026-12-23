@@ -8,6 +8,7 @@ import {
   Browser,
   backupSignIn,
   email,
+  inOneWindow,
   link,
   Mac,
   mail,
@@ -96,6 +97,8 @@ describe("the allow-list", () => {
         "/zero/wrap",
         "/zero/wrap/drop",
         "/zero/lease",
+        "/zero/link/register",
+        "/zero/link/redeem",
         "/ok",
       ].sort()
     );
@@ -798,25 +801,6 @@ describe("passkeys", () => {
     }
   });
 });
-
-/**
- * The limiter counts by the clock's minute (a window starts on the minute, as the Workers one's does here), so tries
- * that fall either side of a minute's start are counted apart, and the last of them isn't refused. `tries` is run
- * again, whole and on new keys of its own, until all of it fell in one window: once more at the most, as its few
- * requests take far less than a minute.
- */
-async function inOneWindow<T>(
-  tries: () => Promise<T>,
-  now: () => number = Date.now
-): Promise<T> {
-  for (;;) {
-    const minute = Math.floor(now() / 60_000);
-    const result = await tries();
-    if (Math.floor(now() / 60_000) === minute) {
-      return result;
-    }
-  }
-}
 
 describe("the rate limiter", () => {
   // Eleven sign-ins each hash a password: seconds of work where the machine gives tests little (a build at low

@@ -10,6 +10,9 @@ export const DEVICE = "zero account device";
 /** A machine's ask to the lease witness (G5), signed by that machine's key. */
 export const LEASE = "zero lease v1";
 
+/** A machine's `zero login` code, registered for a page to redeem (add-machine PLAN.md 7), signed by its key. */
+export const LINK = "zero link v1";
+
 /** The one e-mail form both sides sign and compare: Unicode's default lowercase (zerod's to_lowercase is the same),
  *  nothing else: no trim, no NFC. vector.test.ts pins it with zerod's vector. */
 export const normalEmail = (email: string) => email.toLowerCase();

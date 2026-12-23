@@ -20,13 +20,15 @@ export type Env = MailEnv & {
   LIMIT: RateLimit;
   /** Mail to one e-mail: a few a minute. */
   MAIL_LIMIT: RateLimit;
+  /** zero login's code redeemed: 5 a minute per session and per address. */
+  LINK_LIMIT: RateLimit;
 };
 
 type Background = { waitUntil(promise: Promise<unknown>): void };
 
 // biome-ignore lint/suspicious/noExplicitAny: better-auth's database option takes a D1 binding or a node:sqlite one
 export function account(
-  env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any },
+  env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT" | "LINK_LIMIT"> & { DB: any },
   background?: Background
 ) {
   const mail = (to: string, m: { subject: string; text: string }) =>

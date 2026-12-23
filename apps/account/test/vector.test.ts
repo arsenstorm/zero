@@ -7,6 +7,7 @@ import {
   DEVICE,
   fields,
   LEASE,
+  LINK,
   message,
   normalEmail,
   scope,
@@ -82,4 +83,25 @@ test("the lease ask's bytes and signature", async () => {
 
 test("a challenge outlives the Mac's 5 minutes for an Allow, with time to send", () => {
   expect(CHALLENGE_LIFE).toBeGreaterThanOrEqual(5 * 60 * 1000 + 2 * 60 * 1000);
+});
+
+// zero login's register (zerod's tunnel.rs pins the same): SHA-256 of the code "ABCD2345", then the machine's row.
+test("the link register's signature", async () => {
+  const signed = message(
+    LINK,
+    await scope(origin),
+    fields([
+      "a00d76646eba91b057841554d5c8334f498dc592ed744bce404f21fe271cd36e",
+      "wss://relay.withzero.dev",
+      "0123456789abcdef0123456789abcdef",
+      noise,
+      signing,
+      "Studio",
+      "mac",
+      "1765900000000",
+    ])
+  );
+  const signature =
+    "0wRTIX3wCvx4XRAfOdwCr8cfHQGYjjS5Q/waJXMGUjnzY7mzsTRtvGUn9Z2nTw0ZfhG81xV7ZB+vG/S5yW2uDw==";
+  expect(await verify(signing, signed, signature)).toBe(true);
 });

@@ -69,6 +69,26 @@ app.use("/api/auth/*", async (c, next) => {
       }
     }
   }
+  // zero login's code: registered per machine key as well, redeemed 5 a minute per address and per session.
+  if (c.req.method === "POST" && path === "/api/auth/zero/link/register") {
+    const signing = await c.req.raw
+      .clone()
+      .json<{ signing?: unknown }>()
+      .then((body) => (typeof body.signing === "string" ? body.signing : ""))
+      .catch(() => "");
+    if (signing) {
+      limits.push([c.env.LIMIT, `${signing} ${path}`]);
+    }
+  }
+  if (path === "/api/auth/zero/link/redeem") {
+    limits.push([c.env.LINK_LIMIT, address]);
+    const session = (c.req.header("cookie") ?? "").match(
+      /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=([^;]+)/u
+    )?.[1];
+    if (session) {
+      limits.push([c.env.LINK_LIMIT, `session ${session}`]);
+    }
+  }
   for (const [limiter, key] of limits) {
     if (!(await limiter.limit({ key })).success) {
       return c.json({ message: "Too many tries. Wait a minute." }, 429);

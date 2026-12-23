@@ -18,6 +18,7 @@ import {
   DEVICE,
   fields,
   LEASE,
+  LINK,
   message,
   normalEmail,
   scope,
@@ -31,6 +32,8 @@ const BACKUP_SIGN_IN = "/zero/backup/sign-in";
 const WRAP = "/zero/wrap";
 const PASSKEY_IN = "/passkey/verify-authentication";
 const LEASE_PATH = "/zero/lease";
+const LINK_REGISTER = "/zero/link/register";
+const LINK_REDEEM = "/zero/link/redeem";
 
 /** Every endpoint the server answers. One a later better-auth adds stays closed until it is named here. */
 export const ALLOWED = new Set([
@@ -65,6 +68,8 @@ export const ALLOWED = new Set([
   WRAP,
   "/zero/wrap/drop",
   LEASE_PATH,
+  LINK_REGISTER,
+  LINK_REDEEM,
   "/ok",
 ]);
 
@@ -188,6 +193,49 @@ const TAKE = `insert into "lease" ("userId", "login", "epoch", "holder", "genera
 const RENEW = `update "lease" set "until" = ?5, "generation" = max("generation", ?4)
   where "userId" = ?1 and "login" = ?2 and "holder" = ?3 and "epoch" = ?7 and "until" >= ?6
   returning ${LEASE_COLUMNS}`;
+
+// `zero login`'s code (add-machine PLAN.md 7, one code as gh, the user's choice): the machine registers the code's
+// SHA-256 with where it is reached, signed, with no session; a signed-in page redeems the code for that row, one session
+// only. The code is also the machine's pair code while its `zero login` waits, so this row with the code joins the
+// machine (accounts-plan.md 0.12). Kept as a challenge is: a verification row, here for 5 minutes.
+const LINK_LIFE = 5 * 60 * 1000;
+const linkId = (hash: string) => `zero-link:${hash}`;
+/** A typed code as it is hashed: any case, dashes and spaces dropped; 8 symbols of the Secret Key's alphabet. */
+const LINK_CODE = /^[2-9A-HJ-NP-TV-Z]{8}$/u;
+const machineName = z
+  .string()
+  .regex(/^[^\p{Cc}]+$/u)
+  .refine((s) => [...s].length <= 64);
+const linkSchema = machineSchema.extend({
+  at: z.number().int(),
+  code: z.string().regex(/^[0-9a-f]{64}$/u),
+  kind: z.enum(["mac", "linux", "windows"]),
+  name: machineName,
+  signature: z.string().max(128),
+});
+interface Link {
+  relay: string;
+  mac: string;
+  noise: string;
+  signing: string;
+  name: string;
+  kind: string;
+  madeAt: number;
+  from: Network | null;
+  session: string | null;
+}
+type Network = { country: string; city?: string };
+/** Where a request came from, as Cloudflare places it: its country, and its city when known. Never its address. */
+function networkOf(request: Request | undefined): Network | null {
+  const cf = (
+    request as
+      | (Request & { cf?: { country?: unknown; city?: unknown } })
+      | undefined
+  )?.cf;
+  const country = text(cf?.country);
+  const city = text(cf?.city);
+  return country ? { country, ...(city ? { city } : {}) } : null;
+}
 
 type Body = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -699,6 +747,122 @@ export function zero(env: MailEnv & { DB: D1Database }) {
               .bind(device.userId, ask.login)
               .first<Lease>());
           return ctx.json({ held: Boolean(changed), ...(row ?? NO_LEASE) });
+        }
+      ),
+      zeroLinkRegister: createAuthEndpoint(
+        LINK_REGISTER,
+        { body: linkSchema, method: "POST" },
+        async (ctx) => {
+          const { signature, ...ask } = ctx.body;
+          const now = Date.now();
+          if (Math.abs(now - ask.at) > LEASE_SKEW) {
+            throw new APIError("BAD_REQUEST", {
+              message: "that machine's clock is over 5 minutes off",
+            });
+          }
+          const signed = message(
+            LINK,
+            await scope(env.ORIGIN),
+            fields([
+              ask.code,
+              ask.relay,
+              ask.mac,
+              ask.noise,
+              ask.signing,
+              ask.name,
+              ask.kind,
+              String(ask.at),
+            ])
+          );
+          if (!(await verify(ask.signing, signed, signature))) {
+            throw new APIError("BAD_REQUEST", {
+              message: "the machine's signature doesn't check",
+            });
+          }
+          const identifier = linkId(ask.code);
+          const live =
+            await ctx.context.internalAdapter.findVerificationValue(identifier);
+          if (live && new Date(live.expiresAt).getTime() > now) {
+            // The same machine again (a retry) keeps its row; another machine never takes a live code.
+            if ((JSON.parse(live.value) as Link).signing !== ask.signing) {
+              throw refuse("that code is taken");
+            }
+            return ctx.json({ status: true });
+          }
+          const link: Link = {
+            from: networkOf(ctx.request),
+            kind: ask.kind,
+            mac: ask.mac,
+            madeAt: now,
+            name: ask.name,
+            noise: ask.noise,
+            relay: ask.relay,
+            session: null,
+            signing: ask.signing,
+          };
+          await ctx.context.internalAdapter.createVerificationValue({
+            expiresAt: new Date(now + LINK_LIFE),
+            identifier,
+            value: JSON.stringify(link),
+          });
+          return ctx.json({ status: true });
+        }
+      ),
+      zeroLinkRedeem: createAuthEndpoint(
+        LINK_REDEEM,
+        {
+          body: z.object({ code: z.string().max(64) }),
+          method: "POST",
+          use: [sessionMiddleware],
+        },
+        async (ctx) => {
+          const unknown = () =>
+            refuse(
+              "No machine has that code. Run zero login again.",
+              "LINK_UNKNOWN"
+            );
+          const code = ctx.body.code.toUpperCase().replace(/[\s-]+/gu, "");
+          if (!LINK_CODE.test(code)) {
+            throw unknown();
+          }
+          const hash = toHex(
+            new Uint8Array(
+              await crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(code)
+              )
+            )
+          );
+          const row = await ctx.context.internalAdapter.findVerificationValue(
+            linkId(hash)
+          );
+          if (!row || new Date(row.expiresAt).getTime() <= Date.now()) {
+            throw unknown();
+          }
+          const link = JSON.parse(row.value) as Link;
+          const session = ctx.context.session.session.id;
+          if (!link.session) {
+            // Taken by one statement on the value read: of two sessions at once, the second finds it changed.
+            const taken = JSON.stringify({ ...link, session });
+            const changed = await env.DB.prepare(
+              `update "verification" set "value" = ? where "id" = ? and "value" = ?`
+            )
+              .bind(taken, row.id, row.value)
+              .run();
+            if (!changed.meta.changes) {
+              throw refuse(
+                "That code was used. Run zero login again.",
+                "LINK_USED"
+              );
+            }
+          } else if (link.session !== session) {
+            throw refuse(
+              "That code was used. Run zero login again.",
+              "LINK_USED"
+            );
+          }
+          const { session: _taken, ...machine } = link;
+          return ctx.json({ ...machine, here: networkOf(ctx.request) });
         }
       ),
       zeroPassword: createAuthEndpoint(
