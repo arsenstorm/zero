@@ -24,6 +24,9 @@ const EVERY: Duration = Duration::from_secs(5);
 const REARM: u64 = 9;
 /// The largest trees named to a task.
 const NAMED: usize = 3;
+/// Smaller trees are never stopped: with the CLIs alone over the budget, a task's `ls` or `zero wait` is no help.
+// ponytail: a fixed floor; a share of the budget if budgets get small.
+const WORTH_STOPPING: u64 = 256 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -107,7 +110,7 @@ impl Budget {
             }
         }
         if short()
-            && let Some(tree) = trees.iter().filter(|t| t.stoppable()).max_by_key(|t| t.memory)
+            && let Some(tree) = trees.iter().filter(|t| t.stoppable() && t.memory >= WORTH_STOPPING).max_by_key(|t| t.memory)
         {
             let what = format!("`{}` ({})", tree.name, size(tree.memory));
             let why = format!("memory is short on this machine, and Zero's tasks use {of}, the most the user lets them use here");
@@ -204,14 +207,16 @@ fn set(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         };
     }
     if let Some(on) = args.get("heavyWorkOn") {
-        limits.heavy_work_on = match on.as_str().filter(|on| !on.is_empty()) {
+        let own = own_device(zerod);
+        let on = match on.as_str().filter(|on| !on.is_empty()) {
             None => None,
-            Some(on) if crate::federation::short(on) == crate::federation::short(&device) => {
-                return Err("Heavy work goes to another machine than its own".into());
-            }
-            Some(on) if Some(on) == own_device(zerod).as_deref() => Some(on.into()),
+            Some(on) if own.as_deref() == Some(on) || on.eq_ignore_ascii_case(&crate::server::own_name(zerod)) => own,
             Some(on) => Some(crate::moving::machine(zerod, on)?.key),
         };
+        if on.as_deref().is_some_and(|on| crate::federation::short(on) == crate::federation::short(&device)) {
+            return Err("Heavy work goes to another machine than its own".into());
+        }
+        limits.heavy_work_on = on;
     }
     zerod.daemon.shared.write(&key(&device), Some(json!(limits)))?;
     Ok(json!(limits))
@@ -247,7 +252,12 @@ pub async fn follow(zerod: Zerod) {
         let heavy_on = limits.heavy_work_on.as_deref().and_then(|on| crate::moving::machine(&zerod, on).ok()).map(|d| d.name);
         crate::adapter::set_heavy_work_on(heavy_on.clone());
         let Some(limit) = limits.memory_budget else { continue };
-        let (trees, stops) = measure(&zerod);
+        let roots: Vec<(String, i32)> = zerod.daemon.sessions().iter().filter_map(|s| Some((s.id(), s.pid()?))).collect();
+        let servers: Vec<(String, String, i32)> = (zerod.daemon.servers(None).into_iter())
+            .filter(|s| s.pid != 0 && zerod.daemon.servers.alive(s))
+            .map(|s| (s.task, s.name, s.pid as i32))
+            .collect();
+        let (trees, stops) = measure(&roots, &servers);
         let acts = budget.judge(limit, &trees, heavy_on.as_deref(), || crate::memory::shortage().is_some());
         // A parked task is never woken for it (a CLI started is more memory): a server of its is stopped untold.
         let running = |task: &str| zerod.daemon.session(task).ok().and_then(|s| s.pid()).is_some();
@@ -272,18 +282,20 @@ pub async fn follow(zerod: Zerod) {
     }
 }
 
-enum How {
+/// How a tree is stopped: a process and what it started (left.rs), or a server by its name, through its supervisor.
+pub enum How {
     Process(crate::left::Thing),
     Server(String),
 }
 
-/// Each running task's trees now, and how to stop those it may.
-fn measure(zerod: &Zerod) -> (Vec<Tree>, HashMap<String, How>) {
+/// Each running task's trees now (`roots`: each task's CLI pid; `servers`: each server's task, name and pid), and how
+/// to stop those it may.
+pub fn measure(roots: &[(String, i32)], servers: &[(String, String, i32)]) -> (Vec<Tree>, HashMap<String, How>) {
     let (mut trees, mut stops) = (vec![], HashMap::new());
     let finder = crate::left::Finder::default();
     let mut cpu = HashMap::new();
-    for session in zerod.daemon.sessions() {
-        let (task, Some(pid)) = (session.id(), session.pid()) else { continue };
+    for (task, pid) in roots {
+        let (task, pid) = (task.clone(), *pid);
         let Some(cli) = crate::uses::info(pid) else { continue };
         let own = crate::uses::rusage(pid).map_or(0, |(_, memory)| memory);
         trees.push(Tree { task: task.clone(), kind: Kind::Cli, name: cli.name().into(), memory: own, id: format!("cli-{pid}") });
@@ -297,12 +309,12 @@ fn measure(zerod: &Zerod) -> (Vec<Tree>, HashMap<String, How>) {
             stops.insert(thing.id.clone(), How::Process(thing));
         }
     }
-    for server in zerod.daemon.servers(None).into_iter().filter(|s| s.pid != 0 && zerod.daemon.servers.alive(s)) {
-        let Some(thing) = finder.thing(server.pid as i32, 0, None, &mut cpu) else { continue };
-        let id = format!("server-{}", server.id);
-        let name = format!("{} (server {})", thing.name, server.name);
-        trees.push(Tree { task: server.task.clone(), kind: Kind::Server, name, memory: thing.memory, id: id.clone() });
-        stops.insert(id, How::Server(server.name));
+    for (task, server, pid) in servers {
+        let Some(thing) = finder.thing(*pid, 0, None, &mut cpu) else { continue };
+        let id = format!("server-{task}-{server}");
+        let name = format!("{} (server {server})", thing.name);
+        trees.push(Tree { task: task.clone(), kind: Kind::Server, name, memory: thing.memory, id: id.clone() });
+        stops.insert(id, How::Server(server.clone()));
     }
     (trees, stops)
 }

@@ -129,3 +129,69 @@ async fn a_machines_limits_are_set_from_another_and_reach_it() {
     let row = cleared.as_array().unwrap().iter().find(|l| l["device"] == json!(m1.device())).cloned().unwrap();
     assert!(row["memoryBudget"].is_null() && row["heavyWorkOn"] == json!(compute.device()), "only what's given changes: {row}");
 }
+
+#[test]
+fn a_small_tree_is_never_stopped() {
+    let mut budget = Budget::default();
+    // The CLIs alone over the budget: a task's `ls` frees nothing worth its stop.
+    let trees = [task("a", 5 * GB, 2 * GB, &[("ls", 4 * MB)]), task("b", 3 * GB, 0, &[("zero wait 01a2", 20 * MB)])].concat();
+    assert!(budget.judge(8 * GB, &trees, None, || true).stop.is_none());
+}
+
+/// The page sets it as it sets Settings (`configure`): a browser's, never a phone's, a linked Mac's or the extension's.
+#[test]
+fn the_page_sets_limits_as_it_sets_settings() {
+    use zerod::devices::{Kind, Level, grants_on};
+    for kind in [Kind::Browser, Kind::Phone, Kind::Mac, Kind::Extension] {
+        assert_eq!(grants_on(kind, Level::Work, "setMachineLimits"), grants_on(kind, Level::Work, "configure"), "{kind:?}");
+        assert!(grants_on(kind, Level::Work, "machineLimits") || kind == Kind::Extension, "{kind:?} reads them");
+    }
+}
+
+/// Real processes: a stand-in CLI with a command under it (a shell, as CLIs run commands). The command is measured
+/// and stopped; the CLI stays.
+#[tokio::test]
+async fn a_tasks_command_is_measured_and_stopped_its_cli_kept() {
+    use std::os::unix::process::CommandExt;
+    let cli = std::process::Command::new("/bin/sh").args(["-c", "sh -c 'sleep 60; true' & wait"]).process_group(0).spawn().unwrap();
+    let root = cli.id() as i32;
+    struct Reap(std::process::Child);
+    impl Drop for Reap {
+        fn drop(&mut self) {
+            unsafe { libc::kill(-(self.0.id() as i32), libc::SIGKILL) };
+            let _ = self.0.wait();
+        }
+    }
+    let _reap = Reap(cli);
+    let mut found = None;
+    for _ in 0..100 {
+        let (trees, stops) = zerod::budget::measure(&[("t".into(), root)], &[]);
+        if let Some(command) = trees.iter().find(|t| t.kind == Kind::Command && t.name.contains("sleep 60")) {
+            assert!(trees.iter().any(|t| t.kind == Kind::Cli && t.task == "t"), "{trees:?}");
+            assert!(command.memory > 0, "{command:?}");
+            found = stops.into_iter().find(|(id, _)| *id == command.id).map(|(_, how)| how);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let Some(zerod::budget::How::Process(thing)) = found else { panic!("the command wasn't measured") };
+    let child = thing.pid().unwrap();
+    zerod::left::stop(&thing).await.unwrap();
+    let alive = |pid: i32| unsafe { libc::kill(pid, 0) } == 0;
+    for _ in 0..100 {
+        if !alive(child) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(!alive(child), "the command was stopped");
+    assert!(alive(root), "its CLI was kept");
+}
+
+#[tokio::test]
+async fn heavy_work_never_goes_to_the_machine_itself_by_any_name() {
+    let one = mac("budget-self").await;
+    let by_name = zerod::server::own_name(&one.zerod);
+    let set = json!({"op": "setMachineLimits", "args": {"heavyWorkOn": by_name}});
+    assert!(call(&one.socket, set).await.is_err(), "by its name too");
+}
