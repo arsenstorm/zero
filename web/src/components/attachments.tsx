@@ -174,19 +174,19 @@ function AttachedItem({
     >
       <button
         aria-label={`Open ${a.file.name}`}
-        className="block size-full rounded-[10px] text-left"
+        className="block size-full rounded-2xl text-left"
         onClick={opened}
         type="button"
       >
         <AttachedTile attached={a} />
       </button>
       {!(a.path || a.error) && (
-        <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
+        <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/30">
           <Spinner className="text-white" label="Uploading" size={16} />
         </span>
       )}
       {a.error ? (
-        <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
+        <span className="ring-red absolute inset-0 rounded-2xl ring-2 ring-inset" />
       ) : null}
       <button
         aria-label={`Remove ${a.file.name}`}
@@ -212,7 +212,7 @@ function VideoTile({ src }: { src: string }) {
   return (
     <>
       <video
-        className="border-stroke size-full rounded-[10px] border object-cover"
+        className="border-border-subtle size-full rounded-2xl border object-cover"
         muted
         onLoadedMetadata={loaded}
         playsInline
@@ -256,7 +256,7 @@ export function AttachedTile({ attached: a }: { attached: Attached }) {
   return a.preview ? (
     <img
       alt={a.file.name}
-      className="border-stroke size-full rounded-[10px] border object-cover"
+      className="border-border-subtle size-full rounded-2xl border object-cover"
       height={72}
       src={a.preview}
       width={72}
@@ -264,7 +264,7 @@ export function AttachedTile({ attached: a }: { attached: Attached }) {
   ) : (
     <span
       aria-label={a.file.name}
-      className="border-stroke bg-selected block size-full rounded-[10px] border"
+      className="border-border-subtle bg-selected block size-full rounded-2xl border"
       role="img"
     />
   );

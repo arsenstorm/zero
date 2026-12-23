@@ -85,7 +85,7 @@ export function IssueStrip({
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from any row inside closes the panel, as it bubbles here (allowed by the user, 2026-12-04) */}
       <section
         aria-label="Issues"
-        className={`border-stroke bg-composer pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border ${opened || expanded ? "shadow-card" : ""}`}
+        className={`border-border-subtle bg-elevated pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-2xl border ${opened || expanded ? "shadow-card" : ""}`}
         onKeyDown={key}
       >
         {solo ? (
@@ -109,7 +109,7 @@ export function IssueStrip({
             />
             {opened ? (
               // Opening, it eases down 180 ms, as the Mac's (none under reduced motion).
-              <div className="border-stroke grid max-h-[calc(60vh-36px)] grid-rows-[1fr] overflow-y-auto border-t transition-[grid-template-rows] duration-[180ms] ease-out motion-reduce:transition-none starting:grid-rows-[0fr]">
+              <div className="border-border-subtle grid max-h-[calc(60vh-36px)] grid-rows-[1fr] overflow-y-auto border-t transition-[grid-template-rows] duration-[180ms] ease-out motion-reduce:transition-none starting:grid-rows-[0fr]">
                 <div className="min-h-0">
                   <div
                     aria-hidden
@@ -208,7 +208,7 @@ function Strip({
       </span>
       {first ? (
         <>
-          <span aria-hidden className="bg-stroke mx-0.5 h-4 w-px shrink-0" />
+          <span aria-hidden className="bg-border mx-0.5 h-4 w-px shrink-0" />
           {first.state === "you" ? (
             <Icon
               className="text-blue size-3 shrink-0"
@@ -267,7 +267,9 @@ function Row({
         value: issue.fields?.find((f) => f.name === name)?.value,
       }));
   return (
-    <div className={solo ? "" : "border-stroke border-t first:border-t-0"}>
+    <div
+      className={solo ? "" : "border-border-subtle border-t first:border-t-0"}
+    >
       {/* The whole row opens it: its ticket's button stretched over the row, its links and named fields above that. */}
       <div
         className={`hover:bg-hover relative flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] transition-colors duration-150 ${quiet ? "opacity-60" : ""} ${
