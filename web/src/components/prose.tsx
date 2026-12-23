@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -17,6 +18,7 @@ import {
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTheme } from "../lib/appearance";
+import { useCopied } from "../lib/copy";
 import { MATH, withMath } from "../lib/math";
 import {
   loopMentions,
@@ -536,11 +538,17 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
   if (language === "math") {
     return <Tex display tex={textOf(code).trim()} />;
   }
-  if (!pad && LANGUAGE.test(language)) {
+  if (!pad) {
     return (
-      <pre {...rest}>
-        <Highlighted code={textOf(code)} language={language} />
-      </pre>
+      <CodeCard code={textOf(code)} language={language}>
+        <pre {...rest} className={codeText}>
+          {LANGUAGE.test(language) ? (
+            <Highlighted code={textOf(code)} language={language} />
+          ) : (
+            children
+          )}
+        </pre>
+      </CodeCard>
     );
   }
   return (
@@ -554,6 +562,61 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
     </pre>
   );
 }
+// A reply's code block as Paper's CodeCard: a card in the code fill, its language and Copy in a head line over the code.
+function CodeCard({
+  code,
+  language,
+  children,
+}: {
+  code: string;
+  language: string;
+  children: ReactNode;
+}) {
+  const [copied, copy] = useCopied();
+  const copyIt = useCallback(() => copy(code), [copy, code]);
+  return (
+    <div className="bg-code border-border-subtle flex flex-col gap-2 rounded-3xl border pt-3 pb-4">
+      <div className="flex h-7 items-center gap-2 pr-3 pl-5 text-sm font-medium">
+        <Icon className="size-4" name="code" />
+        <span className="min-w-0 flex-1 truncate capitalize">
+          {languageNames[language] ?? (language || "Code")}
+        </span>
+        <button
+          aria-label={copied ? "Copied" : "Copy the code"}
+          className="text-muted hover:bg-hover hover:text-ink flex size-8 items-center justify-center rounded-lg transition-colors duration-150"
+          onClick={copyIt}
+          title="Copy the code"
+          type="button"
+        >
+          <Icon className="size-[18px]" name={copied ? "check" : "copy"} />
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}
+// The usual languages' names in a card's head; any other is its fence's word, capitalized.
+const languageNames: Record<string, string> = {
+  bash: "Bash",
+  css: "CSS",
+  html: "HTML",
+  js: "JavaScript",
+  json: "JSON",
+  jsx: "JSX",
+  py: "Python",
+  rb: "Ruby",
+  sh: "Bash",
+  shell: "Bash",
+  sql: "SQL",
+  ts: "TypeScript",
+  tsx: "TSX",
+  yaml: "YAML",
+  yml: "YAML",
+};
+// The block inside its card: the card gives the fill and the corners (.prose-zero pre would give its own).
+const codeText =
+  "m-0! rounded-none! bg-transparent! px-5! py-0! text-[12px]! leading-5!";
+
 // A span is a loop's @name (a pad's) or a run of words fading in (an answer read out): only the first reads the store.
 function Span(props: ComponentProps<"span"> & Node & { "data-loop"?: string }) {
   if (props["data-loop"]) {
