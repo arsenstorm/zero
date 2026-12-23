@@ -17,11 +17,11 @@ import { must } from "../lib/must";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 import { symbolsOf } from "../lib/secret-key";
 import { zero } from "../lib/zero";
-import { CantUsePasskey, PasskeyButton } from "./passkey-first";
+import { CantUsePasskey, PasskeyButton, screenHeading } from "./passkey-first";
 import { PairByLink } from "./paste-link";
 
 import { Icon } from "./ui/icon";
-import { button, fault, field, heading, hint, primary } from "./ui/look";
+import { button, fault, field, hint, primary } from "./ui/look";
 
 // In: the page opens the machine's tasks. The relay link is let go first, for every tab: the pairing in use may be
 // another machine's now (a join, or Use), and a link left up would keep the page on the one before.
@@ -131,9 +131,8 @@ export function Join({
   const typed = useCallback(() => keyRefused && setError(null), [keyRefused]);
   const cancel = useCallback(() => asking.current?.abort(), []);
 
-  // The second way's action, as a button rather than a bare word beside the first way's solid Join. Made here, not at
-  // the module's top: Settings imports ZeroAccount, which imports this file, so `button` isn't set yet while it loads.
-  const outlined = `${button} border border-stroke disabled:opacity-40`;
+  // The second way's action, the plain button beside the first way's solid Join.
+  const outlined = button;
   const said = (way: "key" | "ask") =>
     error?.way === way && (
       <p className={fault} role="alert">
@@ -141,18 +140,18 @@ export function Join({
       </p>
     );
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-6">
+      <div className="flex max-w-md flex-col gap-1.5">
         <button
           className={`${quietLink} mb-1 flex self-start`}
           disabled={busy === "key"}
           onClick={back}
           type="button"
         >
-          <Icon className="size-3.5 rotate-180" name="chevron-right" />
+          <Icon className="size-4" name="arrow-left" />
           Zero account
         </button>
-        <h2 className="text-[17px] font-semibold">Join a machine</h2>
+        <h2 className={screenHeading}>Join a machine</h2>
         <p className={hint}>
           This machine is in your account, but your account alone doesn't let
           this browser in. Your passkey opens it if it keeps its Secret Key.
@@ -169,10 +168,10 @@ export function Join({
         <>
           <form
             aria-label="With your Secret Key"
-            className="flex max-w-sm flex-col gap-3"
+            className="flex max-w-md flex-col gap-3"
             onSubmit={key}
           >
-            <h3 className={heading}>With your Secret Key</h3>
+            <h3 className={screenHeading}>With your Secret Key</h3>
             {/* Signed in with a passkey that keeps nothing for this machine yet (a key made before passkeys kept
                 keys): why the key is asked for, and that it is the last time. */}
             {sealsNext ? (
@@ -211,11 +210,8 @@ export function Join({
               </button>
             </div>
           </form>
-          <section
-            aria-label="Ask on a machine"
-            className="flex max-w-sm flex-col gap-3"
-          >
-            <h3 className={heading}>Ask on a machine</h3>
+          <section aria-label="Ask on a machine" className={part}>
+            <h3 className={screenHeading}>Ask on a machine</h3>
             {code ? (
               <>
                 <p className={hint}>
@@ -259,11 +255,8 @@ export function Join({
             )}
           </section>
           {/* No key and no machine at hand: the way on, named. */}
-          <section
-            aria-label="Neither"
-            className="flex max-w-sm flex-col gap-3"
-          >
-            <h3 className={heading}>
+          <section aria-label="Neither" className={part}>
+            <h3 className={screenHeading}>
               No Secret Key, and no machine to ask on?
             </h3>
             <PairByLink
@@ -274,7 +267,7 @@ export function Join({
           </section>
         </>
       ) : (
-        <div className="flex max-w-sm flex-col gap-2">
+        <div className="flex max-w-md flex-col gap-2">
           <PasskeyButton
             busy={busy === "passkey" && "Joining…"}
             disabled={cant}
@@ -300,7 +293,9 @@ export function useKeeps() {
 }
 
 const quietLink =
-  "h-11 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
+  "h-11 items-center gap-1.5 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
+// Another way to join, under a hairline (Ask, a pair link).
+const part = "border-border flex max-w-md flex-col gap-3 border-t pt-6";
 
 const host = (relay: string) => {
   try {

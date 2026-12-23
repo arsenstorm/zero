@@ -69,8 +69,7 @@ import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { EmptyState } from "./empty-state";
 import { into, Join } from "./join";
-import { Logo } from "./logo";
-import { PasskeyButton, secondWide } from "./passkey-first";
+import { PasskeyButton, ScreenTitle, secondWide } from "./passkey-first";
 import { Frame, Row, Section } from "./settings";
 import {
   Dialog,
@@ -91,7 +90,6 @@ import {
   heading,
   hint,
   iconButton,
-  pageTitle,
   primary,
 } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -202,17 +200,14 @@ function Alone({
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
           {back ? (
             <Link
-              className="text-muted hover:text-ink flex h-11 items-center gap-1 self-start text-[13px] transition-colors duration-150 md:h-7"
+              className="text-muted hover:text-ink flex h-11 items-center gap-1.5 self-start text-sm transition-colors duration-150 md:h-7"
               to={back.to}
             >
-              <Icon className="size-3.5 rotate-180" name="chevron-right" />
+              <Icon className="size-4" name="arrow-left" />
               {back.label}
             </Link>
           ) : null}
-          <h1 className={`${pageTitle} flex items-center gap-3`}>
-            <Logo className="size-7" />
-            {title}
-          </h1>
+          <ScreenTitle>{title}</ScreenTitle>
         </div>
         {error ? (
           <p className="text-red text-sm" role="alert">
@@ -1971,13 +1966,8 @@ function RemoveKey({
 }) {
   const remove = useCallback(() => ask({ remove: passkey }), [ask, passkey]);
   return (
-    <button
-      aria-label="Remove"
-      className={ghost}
-      onClick={remove}
-      type="button"
-    >
-      <Icon className="size-4" name="trash" />
+    <button className={button} onClick={remove} type="button">
+      Remove
     </button>
   );
 }

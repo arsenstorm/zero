@@ -28,7 +28,8 @@ import { type Pairing, pairing } from "../lib/remote-link";
 import { zero } from "../lib/zero";
 import { AddScreen, type At, checks, look } from "./add-machine";
 import { Logo } from "./logo";
-import { button, field, hint, pageTitle, primary } from "./ui/look";
+import { screenTitle } from "./passkey-first";
+import { button, field, hint, primary } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 import { ZeroAccount } from "./zero-account";
 
@@ -187,7 +188,7 @@ function CodeStep({
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <div className="flex flex-col gap-1.5">
-        <h1 className={pageTitle}>Enter the code from your terminal</h1>
+        <h1 className={screenTitle}>Enter the code from your terminal</h1>
         <p className={hint}>
           Run zero login on the machine you're adding. It shows a code like
           WDJB-MJHT.
@@ -287,7 +288,7 @@ function MachineStep({
   if (!at) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className={pageTitle}>Linking to {machine.name}…</h1>
+        <h1 className={screenTitle}>Linking to {machine.name}…</h1>
         <p className={`${hint} min-h-5`} role="status">
           {slow ? "If Zero asks you to allow this browser, allow it." : ""}
         </p>

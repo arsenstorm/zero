@@ -43,6 +43,7 @@ import { type Pairing, pairing, sideLink } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import type { Device } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
+import { screenTitle } from "./passkey-first";
 import {
   Dialog,
   DialogContent,
@@ -51,15 +52,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import {
-  button,
-  control,
-  field,
-  fieldLabel,
-  hint,
-  pageTitle,
-  primary,
-} from "./ui/look";
+import { button, control, field, fieldLabel, hint, primary } from "./ui/look";
 import { Spinner } from "./ui/spinner";
 import { Again, ShowKey } from "./zero-account";
 
@@ -561,7 +554,9 @@ function Heading({ name, page }: { name: string; page: boolean }) {
   const Description = page ? "p" : DialogDescription;
   return (
     <div className="flex flex-col gap-1.5">
-      <Title className={`${page ? pageTitle : ""} line-clamp-2 wrap-anywhere`}>
+      <Title
+        className={`${page ? screenTitle : ""} line-clamp-2 wrap-anywhere`}
+      >
         Add “{name}” to your Zero account
       </Title>
       <Description className={page ? hint : undefined}>

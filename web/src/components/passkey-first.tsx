@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { Logo } from "./logo";
 import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
 
@@ -21,18 +22,32 @@ export function PasskeyButton({
 }) {
   return (
     <button
-      className={cn(
-        primary,
-        "flex h-11 w-full items-center justify-center gap-2 text-[15px] md:h-10"
-      )}
+      className={cn(primary, "h-11 w-full gap-2 text-[15px] md:h-9 md:text-sm")}
       disabled={!!busy || disabled}
       onClick={onClick}
       title={title}
       type="button"
     >
-      <Icon className="size-4" name="key" />
+      <Icon className="size-[18px]" name="key" />
       {busy || children}
     </button>
+  );
+}
+
+// The console's screens (pairing, join, the account page signed out): a title beside Zero's mark, 24/29 regular, the
+// lead under it 16/24 on a phone, 15/20 on a desk, and a part's heading (Other ways in, Pair by a link) 16/24 500.
+export const screenTitle = "text-2xl leading-[29px] font-normal text-balance";
+export const screenLead =
+  "text-muted text-base leading-6 text-pretty md:text-[15px] md:leading-5";
+export const screenHeading = "text-base leading-6 font-medium";
+
+// Their h1: the mark, 24 px on a phone and 28 on a desk, beside the title.
+export function ScreenTitle({ children }: { children: ReactNode }) {
+  return (
+    <h1 className="flex items-center gap-2.5 md:gap-3">
+      <Logo className="size-6 shrink-0 md:size-7" />
+      <span className={screenTitle}>{children}</span>
+    </h1>
   );
 }
 
@@ -41,7 +56,7 @@ export function PasskeyButton({
 export const secondWide = () =>
   cn(
     button,
-    "border-stroke flex h-11 w-full items-center justify-center border text-[15px] md:h-10"
+    "border-border-strong h-11 w-full bg-transparent text-[15px] font-medium md:h-9 md:text-sm"
   );
 
 /** The other ways in, one quiet line: opens them where they are. */
@@ -54,7 +69,7 @@ export function CantUsePasskey({
 }) {
   return (
     <button
-      className="text-muted hover:text-ink h-11 self-start text-sm transition-colors duration-150 disabled:opacity-40 md:h-7 md:text-[13px]"
+      className="text-muted hover:text-ink min-h-11 self-start text-sm transition-colors duration-150 disabled:opacity-40 md:min-h-7"
       disabled={disabled}
       onClick={onClick}
       type="button"

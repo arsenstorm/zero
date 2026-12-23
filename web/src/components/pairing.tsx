@@ -23,16 +23,22 @@ import { coarsePointer } from "../lib/media";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { into, useKeeps } from "./join";
-import { Logo } from "./logo";
-import { CantUsePasskey, PasskeyButton, secondWide } from "./passkey-first";
+import {
+  CantUsePasskey,
+  PasskeyButton,
+  ScreenTitle,
+  screenHeading,
+  screenLead,
+  secondWide,
+} from "./passkey-first";
 import { PairByLink } from "./paste-link";
 import { Icon } from "./ui/icon";
-import { fault, heading, pageTitle } from "./ui/look";
+import { fault, field, primary } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
-// The pairing screens' words under their title, and a part under a line (another way in, a step after).
-const lead = "text-muted text-[15px] leading-relaxed text-pretty";
-const more = "border-line mt-3 flex flex-col gap-3 border-t pt-5";
+// The pairing screens' words under their title, and a part under them (another way in, a step after).
+const lead = screenLead;
+const more = "mt-3 flex flex-col gap-2.5";
 
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
@@ -159,10 +165,7 @@ function WithLink() {
       );
   }, [navigate, readAccount]);
   const first = cant && (
-    <p
-      className="text-red text-[15px] leading-relaxed text-pretty"
-      role="alert"
-    >
+    <p className={`${screenLead} text-red md:text-red`} role="alert">
       {CANT_KEEP}
     </p>
   );
@@ -171,9 +174,7 @@ function WithLink() {
       {(said ?? refused ?? "").replace(TRAILING_PERIOD, ".")}
     </p>
   );
-  const pair = (
-    <PairByLink cant={cant} className="text-[15px] leading-relaxed" />
-  );
+  const pair = <PairByLink cant={cant} className="text-sm" />;
   // Nothing until the account answers: signed in or not, a console leads with another screen, so neither shows and then
   // swaps.
   if (!account) {
@@ -193,7 +194,7 @@ function WithLink() {
   // machine is paired by a link alone, said openly.
   const pairSection = (
     <section aria-label="Pair by a link" className={more}>
-      <h2 className={heading}>Pair by a link</h2>
+      <h2 className={screenHeading}>Pair by a link</h2>
       {pair}
     </section>
   );
@@ -253,7 +254,7 @@ function OtherWays({
   const otherWay = email ? "Join a machine" : "Sign in with a password";
   return (
     <section aria-label="Other ways in" className={more}>
-      <h2 className={heading}>Other ways in</h2>
+      <h2 className={screenHeading}>Other ways in</h2>
       <p className={lead}>
         {email
           ? "Join a machine with your Secret Key, or ask on a machine already in."
@@ -276,21 +277,26 @@ function OtherWays({
           {otherWay}
         </Link>
       )}
-      <h2 className="mt-3 text-[15px] font-semibold">Pair by a link</h2>
+      <h2 className={`${screenHeading} mt-3`}>Pair by a link</h2>
       {pair}
     </section>
   );
 }
 
-// The console's screens: Zero's mark, a title, one column, held from the top as the account page's (Alone): the other
-// ways opening under it move nothing above.
-function Screen({ title, children }: { title: string; children: ReactNode }) {
+// The console's screens: Zero's mark beside a title, one 420 px column under it, held from the top as the account
+// page's (Alone): the other ways opening under it move nothing above.
+export function Screen({
+  title,
+  children,
+}: {
+  title: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <main className="bg-page flex min-h-dvh justify-center px-6 pt-[max(24px,12vh)] pb-10">
-      <div className="flex w-full max-w-sm flex-col gap-3">
-        <Logo className="size-9" />
-        <h1 className={`${pageTitle} text-balance`}>{title}</h1>
-        {children}
+    <main className="bg-page flex min-h-dvh justify-center px-4 pt-6 pb-10 md:px-6 md:pt-[max(24px,12vh)]">
+      <div className="flex w-full max-w-[560px] flex-col gap-6 md:gap-8">
+        <ScreenTitle>{title}</ScreenTitle>
+        <div className="flex max-w-[420px] flex-col gap-3">{children}</div>
       </div>
     </main>
   );
@@ -373,17 +379,17 @@ function WithCode() {
   );
 
   return (
-    <main className="bg-page flex min-h-dvh items-center justify-center px-6">
-      <form className="flex w-full max-w-sm flex-col gap-6" onSubmit={submit}>
-        <div className="flex flex-col gap-3">
-          <Logo className="size-9" />
-          <h1 className={`${pageTitle} text-balance`}>
-            Pair this browser with Zero
-          </h1>
+    <main className="bg-page flex min-h-dvh items-center justify-center px-4 md:px-6">
+      <form
+        className="flex w-full max-w-[420px] flex-col gap-4"
+        onSubmit={submit}
+      >
+        <div className="flex flex-col gap-4">
+          <ScreenTitle>Pair this browser with Zero</ScreenTitle>
           <p className={lead}>
             Type the code that{" "}
-            <code className="text-ink font-mono text-[0.9em]">zerod serve</code>{" "}
-            printed in your terminal. This browser keeps the pairing.
+            <code className="font-mono text-[0.9em]">zerod serve</code> printed
+            in your terminal. This browser keeps the pairing.
           </p>
         </div>
         <div className="flex flex-col gap-2">
@@ -394,7 +400,7 @@ function WithCode() {
             aria-describedby={error ? "code-error" : undefined}
             aria-invalid={!!error}
             autoComplete="one-time-code"
-            className="bg-raised ring-line placeholder:text-faint aria-[invalid=true]:ring-red h-12 rounded-xl px-4 font-mono text-lg tracking-[0.12em] tabular-nums ring-1 transition-shadow duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
+            className={`${field} aria-[invalid=true]:border-red font-mono tracking-[0.12em] tabular-nums`}
             data-1p-ignore
             id="code"
             inputMode="numeric"
@@ -411,7 +417,7 @@ function WithCode() {
           </p>
         </div>
         <button
-          className="bg-knob text-on-knob h-11 rounded-xl text-[15px] font-medium transition-[opacity] duration-150 ease-out active:brightness-90 disabled:opacity-40"
+          className={`${primary} h-11 w-full text-[15px] md:h-9 md:text-sm`}
           disabled={!code.trim() || pairing}
           type="submit"
         >
@@ -454,7 +460,7 @@ function Command({ text, label }: { text: string; label: string }) {
   const [copied, copy] = useCopied();
   const copyIt = useCallback(() => copy(text), [copy, text]);
   return (
-    <div className="bg-raised ring-line flex items-center gap-1 rounded-lg py-1 pr-1 pl-3 ring-1">
+    <div className="bg-code border-border flex items-center gap-1 rounded-xl border py-1 pr-1 pl-3">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
       <code className="text-ink min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre select-all">
         {text}
