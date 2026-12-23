@@ -213,10 +213,10 @@ pub async fn locate(zerod: &Zerod, short: &str) -> Result<Value, String> {
         return Ok(json!({"id": row["id"], "short": row["short"]}));
     }
     let first = short.chars().next();
-    let all = claims(zerod);
-    let holder = all.iter().find(|c| Some(c.char) == first).or_else(|| all.iter().find(|c| c.was.iter().any(|w| Some(*w) == first)));
     let me = crate::shared::here(zerod);
-    let Some(device) = holder.map(|c| c.machine.clone()).filter(|m| Some(m) != me.as_ref()) else { return Err(missing()) };
+    let all: Vec<Claim> = claims(zerod).into_iter().filter(|c| Some(&c.machine) != me.as_ref()).collect();
+    let holder = all.iter().find(|c| Some(c.char) == first).or_else(|| all.iter().find(|c| c.was.iter().any(|w| Some(*w) == first)));
+    let Some(device) = holder.map(|c| c.machine.clone()) else { return Err(missing()) };
     if !crate::federation::online(zerod).iter().any(|(d, _)| *d == device) {
         return Err(missing());
     }

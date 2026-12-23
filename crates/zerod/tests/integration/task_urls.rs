@@ -137,6 +137,12 @@ async fn machines_claiming_one_character_at_once_end_with_two_and_agree() {
     call(&a.socket, json!({"op": "archive", "session": put_away})).await.unwrap();
     let found = locate(&b, &put_away_short).await.unwrap();
     assert_eq!(found["id"], format!("{put_away}@{}", a.short()), "asked of the machine holding its character");
+    // B's archived task by its old short, which A holds now: B, which had it, is asked.
+    let b_away = task(&b).await;
+    let b_away_old = format!("u{}", &short(&b, &b_away, false).await[1..]);
+    call(&b.socket, json!({"op": "archive", "session": b_away})).await.unwrap();
+    let found = locate(&a, &b_away_old).await.unwrap();
+    assert_eq!(found["id"], format!("{b_away}@{}", b.short()), "asked of the machine that had its character");
 }
 
 /// A task moved to another machine gets a short there, and its old one answers on both machines.
@@ -159,4 +165,7 @@ async fn a_moved_task_answers_on_its_old_short() {
     assert_eq!(locate(&b, &old).await.unwrap()["id"], new.as_str());
     let there = format!("{new}@{}", b.short());
     assert_eq!(locate(&a, &old).await.unwrap()["id"], there.as_str(), "where it went, from where it was");
+    // Its old id, as an old /t/ link has it, still says where it went.
+    let got = call(&a.socket, json!({"op": "get", "session": id})).await.unwrap();
+    assert_eq!(got["movedTo"]["session"], new.as_str(), "{got}");
 }
