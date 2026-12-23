@@ -78,31 +78,54 @@ export function TaskMenu({
   id,
   name,
   workers,
+  label,
 }: {
   id: string;
   name: string;
   workers: number;
+  // The page's title as the trigger (the top bar hands it over: TopBar), else a ⋯ button.
+  label?: ReactNode;
 }) {
   const more = useRef<HTMLButtonElement | null>(null);
   const dialogs = useTaskDialogs(id, name, workers, more);
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label="More"
-          ref={more}
-          title="More"
-          {...readsFor(id)}
-          className={barButton}
-        >
-          <Icon className="size-[18px] md:size-[15px]" name="dots" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">{dialogs.items}</DropdownMenuContent>
+        {label ? (
+          <DropdownMenuTrigger
+            ref={more}
+            {...readsFor(id)}
+            className={titleButton}
+          >
+            {label}
+            <Icon className="text-faint size-3 shrink-0" name="chevron-down" />
+          </DropdownMenuTrigger>
+        ) : (
+          <DropdownMenuTrigger
+            aria-label="More"
+            ref={more}
+            title="More"
+            {...readsFor(id)}
+            className={barButton}
+          >
+            <Icon className="size-[18px] md:size-[15px]" name="dots" />
+          </DropdownMenuTrigger>
+        )}
+        <DropdownMenuContent align={label ? "start" : "end"} className="w-60">
+          {dialogs.items}
+        </DropdownMenuContent>
       </DropdownMenu>
       {dialogs.shown}
     </>
   );
 }
+
+// The top bar takes TaskMenu's trigger for the title (TopBar).
+TaskMenu.titles = true;
+
+// A page's title that opens its menu (the redesign's Header): 36 px, its words 12 px in, a fill on hover and while open.
+const titleButton =
+  "hover:bg-hover data-popup-open:bg-hover flex h-9 min-w-0 items-center gap-1.5 rounded-lg px-3 transition-colors duration-150";
 
 // A Skeleton's walk can hand the row on as an array of one: the first child is cloned, as RowMenu reads it.
 /** The same menu on a task's row (the sidebar's, a lead's workers): right-click, Shift+F10, a long press. */

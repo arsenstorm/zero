@@ -37,7 +37,7 @@ function Content({
     <Primitive.Portal>
       <Primitive.Positioner className="z-50">
         <Primitive.Popup className={cn(card, className)}>
-          <IconFill.Provider value="glyph">
+          <IconFill.Provider value="outline">
             <Drill>{children}</Drill>
           </IconFill.Provider>
         </Primitive.Popup>

@@ -1,6 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,23 +15,19 @@ import { spacesOf, useLeads, useSpaces } from "../lib/network";
 import { railMark, usePick } from "../lib/places";
 import { useOpenOnPress } from "../lib/press";
 import {
-  byCli,
   dropAt,
   level,
   limited,
   makesWay,
-  middle,
   movedTo,
   needsYouIn,
   shown,
   type Usage,
-  usageDetails,
   windowUsed,
 } from "../lib/rail";
 import { useShape } from "../lib/shape";
 import {
   errorText,
-  type SignIn,
   useInboxCount,
   useZero,
   type Workspace,
@@ -41,7 +39,6 @@ import { Failed } from "./task-menu";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
-import { floating } from "./ui/look";
 import {
   Sidebar,
   SidebarFooter,
@@ -53,6 +50,9 @@ import {
 import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark, workspaceColors } from "./workspace-mark";
 import { useWorkspaceMenu } from "./workspace-menu";
+
+const usageCard = () => import("./usage-card");
+const UsageCard = lazy(usageCard);
 
 // The outer rail, as the Mac's: the Inbox, Scratchpads and Loops (every workspace's) at the top, the workspaces, a + for a new one; at the foot
 // the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.
@@ -539,6 +539,7 @@ function RailUsage() {
   }, [status]);
   const rows = accounts ? shown(accounts, now) : [];
   const enter = useCallback(() => {
+    usageCard();
     clearTimeout(closing.current);
     setOpen(true);
   }, []);
@@ -577,56 +578,11 @@ function RailUsage() {
       {open ? (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
         <div className="absolute bottom-0 left-9 z-40 pl-[15px]">
-          <div
-            className={`${floating} flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 p-3`}
-          >
-            {byCli(rows).map((group) => (
-              <section
-                aria-label={cliName(group[0].signin.cli)}
-                className="flex flex-col gap-1"
-                key={group[0].signin.cli}
-              >
-                <h3 className="text-muted text-[11px] font-medium">
-                  {cliName(group[0].signin.cli)}
-                </h3>
-                {group.map(({ signin, usage }) => (
-                  <UsageAccount
-                    key={signin.id}
-                    now={now}
-                    signin={signin}
-                    usage={usage}
-                  />
-                ))}
-              </section>
-            ))}
-          </div>
+          <Suspense fallback={null}>
+            <UsageCard now={now} rows={rows} />
+          </Suspense>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-const cliName = (cli: string) =>
-  ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode" })[cli] ?? cli;
-
-// An account in the usage card: its ring and name; its windows, their resets and how old the figures are, on hover.
-function UsageAccount({
-  signin,
-  usage,
-  now,
-}: {
-  signin: SignIn;
-  usage: Usage;
-  now: number;
-}) {
-  const details = usageDetails(usage, now);
-  return (
-    <div className="flex h-8 items-center gap-2" title={details}>
-      <UsageRing cli={signin.cli} now={now} usage={usage} />
-      <span className="truncate text-[12px] font-medium" title={signin.label}>
-        {middle(signin.label)}
-      </span>
-      <span className="sr-only">{details}</span>
     </div>
   );
 }

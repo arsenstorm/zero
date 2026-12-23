@@ -40,7 +40,7 @@ function MenuContent({
         sideOffset={sideOffset}
       >
         <MenuPrimitive.Popup className={cn(card, className)} {...props}>
-          <IconFill.Provider value="glyph">
+          <IconFill.Provider value="outline">
             <Drill>{props.children as ReactNode}</Drill>
           </IconFill.Provider>
         </MenuPrimitive.Popup>
@@ -60,7 +60,7 @@ function DropdownMenuLabel({
   return (
     <MenuPrimitive.GroupLabel
       className={cn(
-        "text-muted px-2 pt-1 pb-1.5 text-xs font-medium",
+        "text-muted px-2.5 pt-1 pb-1.5 text-xs font-medium",
         className
       )}
       {...props}

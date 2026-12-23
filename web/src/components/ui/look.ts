@@ -1,13 +1,14 @@
-// The Mac's SelectorView, shared by every popup: one card (radius 14, a 6 px inset, so a row's 8 px corners are
-// concentric with it), 32 px rows, a check on the current one, no entrance animation (it opens instantly).
+// Every popup's one card, the redesign's Menu: radius 16, a 10 px inset, its rows 36 px with 12 px corners, the
+// elevated fill at 90 % over a blur, a 0.5 px ring and a soft drop shadow; no entrance animation (it opens instantly).
 // `floating` is that card's surface alone, for anything else that floats over the page (a peek, the @ suggestions, a
 // notice over the composer).
 export const floating =
-  "rounded-[14px] border border-menu-stroke bg-menu text-menu-text shadow-float";
-export const card = `${floating} isolate z-50 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain p-1.5 outline-none`;
+  "rounded-2xl bg-menu/90 text-menu-text shadow-float ring-[0.5px] ring-menu-stroke backdrop-blur-sm";
+export const card = `${floating} isolate z-50 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain p-2.5 outline-none`;
+// A row: its 18 px icon in a 20 px box, 10 px from its words, in the words' colour.
 export const row =
-  "relative flex h-8 w-full pointer-coarse:h-11 pointer-coarse:text-[15px] cursor-default items-center gap-2 rounded-lg pr-3 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-40 data-highlighted:bg-menu-hover data-highlighted:text-menu-hot [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-menu-icon";
-export const line = "-mx-1.5 mt-1.5 mb-[5px] h-px bg-menu-line";
+  "relative flex h-9 w-full pointer-coarse:h-11 pointer-coarse:text-[15px] cursor-default items-center gap-2.5 rounded-xl px-2.5 text-sm whitespace-nowrap outline-none select-none data-disabled:opacity-40 data-highlighted:bg-menu-hover data-highlighted:text-menu-hot [&_svg]:mx-px [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:text-menu-icon";
+export const line = "mx-2.5 my-1 h-px bg-menu-line";
 // A selector's button in a toolbar (the composer's row): a quiet pill, its value and a chevron.
 export const pill =
   "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";

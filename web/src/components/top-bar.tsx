@@ -1,5 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  cloneElement,
+  isValidElement,
   type ReactElement,
   type ReactNode,
   useContext,
@@ -51,15 +53,18 @@ export function TopBar({
   over?: boolean;
 }) {
   const slot = useContext(TitleSlot);
-  let place = "h-[42px] shrink-0 px-5 pt-2 pb-1 max-md:hidden";
+  let place = "h-[52px] shrink-0 pr-3 pl-2 max-md:hidden";
   if (slot) {
     place = "h-full pr-5";
   } else if (over) {
     place +=
-      " pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto";
+      " from-page pointer-events-none absolute inset-x-0 top-0 z-20 bg-linear-to-b from-24% to-transparent [&>*]:pointer-events-auto";
   }
+  // TaskMenu takes the title as its trigger (its `titles`): the name, its state and a chevron open the task's menu.
+  const titled =
+    isValidElement(menu) && (menu.type as { titles?: boolean }).titles === true;
   const bar = (
-    <header className={`flex items-center gap-3 ${place}`} data-top-bar>
+    <header className={`flex items-center gap-1 ${place}`} data-top-bar>
       {/* In the band, ZeroApp's line between the sidebar and the title: over the sidebar's edge, the name 19 px past it. */}
       {slot ? (
         <span
@@ -76,34 +81,51 @@ export function TopBar({
         {(name) => (
           <nav
             aria-label="Where it is"
-            className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium"
+            className={`flex min-w-0 items-center gap-1.5 text-[15px] ${titled ? "" : "px-3"}`}
           >
             {crumbs.map((c) => (
               // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
               // worker): whole up to 240 px while there is room.
               <span
-                className="text-muted flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal"
+                className={`text-faint flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 ${titled ? "pl-3" : ""}`}
                 key={typeof c === "string" ? c : c.key}
               >
                 <span className="min-w-0 truncate">{c}</span>
                 <Icon
-                  className="text-faint size-2.5 shrink-0"
+                  className="text-faint size-3 shrink-0"
                   name="chevron-right"
                 />
               </span>
             ))}
-            {icon ? <span className="flex shrink-0">{icon}</span> : null}
-            <Name heading={heading} text={plain(name)} />
-            {menu ? (
-              <span className="-ml-0.5 flex shrink-0">{menu}</span>
-            ) : null}
+            {titled ? (
+              <Title heading={heading}>
+                {cloneElement(menu as ReactElement<{ label?: ReactNode }>, {
+                  label: (
+                    <>
+                      {icon ? (
+                        <span className="flex shrink-0">{icon}</span>
+                      ) : null}
+                      <span className="min-w-0 truncate font-[510]">
+                        {plain(name)}
+                      </span>
+                    </>
+                  ),
+                })}
+              </Title>
+            ) : (
+              <>
+                {icon ? <span className="flex shrink-0">{icon}</span> : null}
+                <Name heading={heading} text={plain(name)} />
+                {menu ? (
+                  <span className="-ml-0.5 flex shrink-0">{menu}</span>
+                ) : null}
+              </>
+            )}
           </nav>
         )}
       </Skeleton>
       {trail ? (
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          {trail}
-        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">{trail}</div>
       ) : null}
     </header>
   );
@@ -116,7 +138,19 @@ export const crumb = "rounded-sm transition-colors duration-150 hover:text-ink";
 // The name on one line: a long one is cut with "…", as the Mac's title, never wraps, never pushes the menu out.
 function Name({ text, heading }: { text: string; heading?: boolean }) {
   const Tag = heading ? "h1" : "span";
-  return <Tag className="text-ink min-w-0 truncate">{text}</Tag>;
+  return <Tag className="text-ink min-w-0 truncate font-[510]">{text}</Tag>;
+}
+
+// The title that is its menu's trigger: the heading holds the button.
+function Title({
+  heading,
+  children,
+}: {
+  heading?: boolean;
+  children: ReactNode;
+}) {
+  const Tag = heading ? "h1" : "div";
+  return <Tag className="text-ink flex min-w-0">{children}</Tag>;
 }
 
 // ⌥↓ and ⌥↑ step to the task below and above in the sidebar's list, in the list's own order (its order, what's folded

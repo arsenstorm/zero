@@ -1,5 +1,6 @@
-import claudeMark from "../assets/claude.webp";
-import openaiMark from "../assets/openai.webp";
+// Files of their own, not inlined: they would cost the first load 3 KiB for a mark most screens never show.
+import claudeMark from "../assets/claude.webp?no-inline";
+import openaiMark from "../assets/openai.webp?no-inline";
 import type { Provider } from "../lib/zero";
 
 // The agent's mark, as the Mac's chips show it: Claude's in its colour, OpenAI's knot and OpenCode's block in the text's.
