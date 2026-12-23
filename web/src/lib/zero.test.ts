@@ -1167,6 +1167,32 @@ test("signIns, settings and projectFolders asked together go out once each; afte
   z.proved = false;
 });
 
+// A storm of `signins` notices (4,843 reads in 345 s on one Mac): one read a second at most, made after the burst's first.
+test("signins notices in a burst read the accounts once, a second later", async () => {
+  const z = zero as unknown as {
+    read: (op: string, fresh?: boolean) => Promise<unknown>;
+    event: (m: Record<string, unknown>) => void;
+  };
+  const reads: string[] = [];
+  z.read = (op) => {
+    reads.push(op);
+    return Promise.resolve({ signins: [] });
+  };
+  zero.call = () => Promise.resolve({ signins: [] });
+  await zero.signIns();
+  for (let i = 0; i < 50; i += 1) {
+    z.event({ event: "signins" });
+  }
+  expect(reads).toEqual([]);
+  await sleep(1100);
+  expect(reads).toEqual(["signIns"]);
+  z.event({ event: "signins" });
+  await sleep(1100);
+  expect(reads).toEqual(["signIns", "signIns"]);
+  z.read = Object.getPrototypeOf(z).read;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+});
+
 test("pictures kept to their cap: the least recently seen go first, the newest always stays", async () => {
   const { seeAgain } = await import("./zero");
   const seen = new Map<string, string>();

@@ -2273,6 +2273,15 @@ class Zero {
   }
 
   // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
+  private signInsSoon?: ReturnType<typeof setTimeout>;
+  private signInsAgain() {
+    if (this.truth.accounts && !this.signInsSoon) {
+      this.signInsSoon = setTimeout(() => {
+        this.signInsSoon = undefined;
+        this.signIns(true).catch(() => undefined);
+      }, 1000);
+    }
+  }
   private readonly reads = new Map<string, Promise<unknown>>();
   private read(op: string, fresh = false) {
     const going = this.reads.get(op);
@@ -2389,9 +2398,10 @@ class Zero {
         return this.set({ forgot: message.mac });
       case "board":
         return this.board(message.rows ?? []);
-      // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
+      // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked, and
+      // once a second at most (a storm of notices read it 4,843 times in 345 s).
       case "signins":
-        return readAgain(this.truth.accounts, () => this.signIns(true));
+        return this.signInsAgain();
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
         return readAgain(this.truth.later, () => this.laterList());
