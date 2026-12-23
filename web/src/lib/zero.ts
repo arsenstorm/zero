@@ -896,6 +896,7 @@ const quiet = new Set([
   "loops",
   "devices",
   "memory",
+  "machineLimits",
   "seen",
   "storage",
   "worktrees",

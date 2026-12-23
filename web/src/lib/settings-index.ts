@@ -219,6 +219,13 @@ const settings = {
     "The Macs and computers agents run on: add one, rename it, remove it.",
     ["mac", "computer", "link", "pair", "add a mac", "devices"],
   ],
+  machineLimits: [
+    "/settings/machines",
+    "Memory and heavy work",
+    "Memory and heavy work",
+    "How much memory a machine's tasks may use, and where their heavy work runs.",
+    ["memory", "ram", "budget", "limit", "browsers", "tests", "builds"],
+  ],
   terminalAccess: [
     "/settings/machines",
     "Terminal on this Mac",

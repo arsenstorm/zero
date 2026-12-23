@@ -38,6 +38,7 @@ import { errorText, useZero, zero } from "../lib/zero";
 import { useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { EmptyState } from "./empty-state";
+import { MachineLimits } from "./machine-limits";
 import { Frame, InlineName, Section } from "./settings";
 import { TailscaleSettings } from "./tailscale-settings";
 import { RowMenu } from "./ui/context-menu";
@@ -406,6 +407,7 @@ function Members({ machines }: { machines: boolean }) {
       </Skeleton>
       {machines ? (
         <>
+          <MachineLimits />
           <TerminalAccess />
           <TailscaleSettings />
         </>

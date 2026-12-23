@@ -76,6 +76,8 @@ export interface MemoryShortage {
   compressed: number;
   critical: boolean;
   groups: { name: string; memory: number; processes: number; tasks: boolean }[];
+  // What Zero stopped for the machine's memory budget in the last 10 minutes (budget.rs).
+  stopped?: { at: number; text: string } | null;
   swapTotal: number;
   swapUsed: number;
 }

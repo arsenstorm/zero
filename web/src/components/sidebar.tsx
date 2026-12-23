@@ -1435,7 +1435,8 @@ const chevronRoom = (
 );
 
 // Atop the Tasks list while the machine is short of memory (zerod's `memory`, as the Mac's MemoryNotice): what holds it,
-// by app, with its total. Read every 30 s, 10 s while short. Zero stops nothing itself.
+// by app, with its total. Read every 30 s, 10 s while short. What Zero stopped for the machine's memory budget (Settings › Machines) is said
+// under it.
 function MemoryNotice() {
   const ready = useZero((s) => s.status === "ready");
   const [short, setShort] = useState<MemoryShortage | null>(null);
@@ -1493,6 +1494,15 @@ function MemoryNotice() {
           <span className="shrink-0 tabular-nums">{bytes(g.memory)}</span>
         </p>
       ))}
+      {short.stopped ? (
+        <p
+          className="text-muted mt-1 line-clamp-3 pl-[18px] text-[11px] leading-[15px] wrap-anywhere"
+          title={plain(short.stopped.text)}
+        >
+          {/* zerod's words are the task's own notice: here, up to what was stopped. */}
+          {plain(short.stopped.text.split(" for this task:")[0])}
+        </p>
+      ) : null}
     </section>
   );
 }

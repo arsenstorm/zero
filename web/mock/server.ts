@@ -85,6 +85,13 @@ let linkDown = false;
 let damagedSecrets: string | null = null;
 let silent = new Set<string>();
 let memoryShort: Json | null = null;
+const OWN_KEY = "own-machine";
+const machineLimits = new Map<string, Json>([
+  [
+    OWN_KEY,
+    { device: OWN_KEY, me: true, memoryBudget: null, heavyWorkOn: null },
+  ],
+]);
 let tries = 0;
 
 // The mock's clock: from a fixed moment, running on as it runs, so its seeds read the same in every run's shots. A
@@ -4968,6 +4975,19 @@ export const ops: Record<
   // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
   // 127.0.0.1:5198/op): short, as a busy Mac is.
   memory: () => memoryShort,
+  // zerod's memory budgets (budget.rs): this machine's entry always there, `me`.
+  machineLimits: () => [...machineLimits.values()],
+  setMachineLimits: (_ws, r) => {
+    const { machine, ...set } = fieldsOf(r, "args");
+    const device = String(machine ?? OWN_KEY);
+    const was = machineLimits.get(device) ?? {
+      device,
+      memoryBudget: null,
+      heavyWorkOn: null,
+    };
+    machineLimits.set(device, { ...was, ...set });
+    return machineLimits.get(device);
+  },
   mockMemory: (_ws, r) => {
     const GB = 1024 ** 3;
     const group = (
@@ -4989,6 +5009,12 @@ export const ops: Record<
             group("Slack", 1.6 * GB, 5),
             group("Zero's tasks", 1.1 * GB, 12, true),
           ],
+          stopped: r.stopped
+            ? {
+                at: Date.now(),
+                text: "Zero stopped `playwright test --workers=2` (9.8 GB) for this task: memory is short on this machine, and Zero's tasks use 12.4 GB of 8.0 GB, the most the user lets them use here.",
+              }
+            : null,
         }
       : null;
     return null;
