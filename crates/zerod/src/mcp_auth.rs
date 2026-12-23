@@ -55,6 +55,8 @@ struct Attempt {
     ask: Option<String>,
     /// Ended (signed in, failed or let go): not started again unless the user asks.
     over: bool,
+    /// The sign-in running, stopped once a linked machine's arrives (`arrived`).
+    running: Option<tokio::task::AbortHandle>,
 }
 
 /// What the user was asked of a server, kept across restarts (`keep_in`): one ask a day at most, none once they said
@@ -272,12 +274,40 @@ impl McpAuth {
                 me.linked(&named, &url, agent)
             }
         });
-        tokio::spawn(async move {
+        let named = server.clone();
+        let running = tokio::spawn(async move {
             let outcome = tokio::time::timeout(SIGN_IN_TIME, running).await.unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
             if let Some(me) = me.upgrade() {
                 me.ended(&server, outcome)
             }
         });
+        self.attempts.lock().unwrap().entry(named).or_default().running = Some(running.abort_handle());
+    }
+
+    /// A linked machine's sign-in to `server` came: one under way here stops, its ask taken back (`why`), and the tasks
+    /// that wanted it are told it's signed in when `ready` (it reaches them now, not at their next start).
+    pub fn arrived(&self, server: &str, why: &str, ready: bool) {
+        let (ask, sessions) = {
+            let mut attempts = self.attempts.lock().unwrap();
+            let Some(attempt) = attempts.get_mut(server).filter(|a| !a.over) else { return };
+            attempt.over = true;
+            if let Some(running) = attempt.running.take() {
+                running.abort()
+            }
+            (attempt.ask.take(), attempt.sessions.clone())
+        };
+        self.keep_asked(|asked| {
+            asked.remove(server);
+        });
+        let Some((inbox, tell)) = self.inbox.get() else { return };
+        if let Some(id) = ask {
+            inbox.withdraw(&id, Some(why))
+        }
+        if ready {
+            for session in &sessions {
+                tell(session, server, News::SignedIn)
+            }
+        }
     }
 
     fn linked(&self, server: &str, url: &str, agent: Option<crate::ask::AgentIdentity>) {
@@ -310,6 +340,7 @@ impl McpAuth {
             let mut attempts = self.attempts.lock().unwrap();
             let attempt = attempts.entry(server.into()).or_default();
             attempt.over = true;
+            attempt.running = None;
             (attempt.ask.take(), attempt.sessions.clone())
         };
         // Signed in (from the ask or Settings): asked again if it's ever lost.
@@ -464,10 +495,27 @@ pub fn start(daemon: Arc<crate::daemon::Daemon>, inbox: Arc<Inbox>) {
             let turn = turns.lock().unwrap().entry(server.clone()).or_default().clone();
             tokio::spawn(async move {
                 let _turn = turn.lock().await;
+                // Whether a linked machine set the server up, before this task's own widens it here (`adopt_mcp`).
+                let from_link = daemon.shared.written_elsewhere(&format!("{}{server}", crate::mcp_servers::SHARED));
                 // The CLI's own server: Zero's to sign in to from now on, when it can be.
                 daemon.adopt_mcp(&event.session, &server).await;
                 // Zero has its token (the task started without it, or with its CLI's own): given it, no sign-in.
                 if daemon.mcp_signed_in(&server) {
+                    return daemon.push_mcp_everywhere();
+                }
+                // Zero keeps it off, or for other workspaces than this task's: not this task's to ask for.
+                let workspace = daemon.workspace_of(&conversation);
+                let kept = daemon.mcp_servers.list().into_iter().any(|s| s.id == server);
+                if kept && !daemon.mcp_servers.for_workspace(&workspace).iter().any(|s| s.id == server) {
+                    return;
+                }
+                // A linked Mac's Claude Code is signed in to it: its copy reaches this machine's tasks as they start.
+                if daemon.signins.mcp_from_linked(&server) {
+                    return;
+                }
+                // Zero's, set up on a linked machine and signed in to on none: held until it is there (its copy comes)
+                // or here from Settings, never asked for on every machine.
+                if from_link && daemon.hold_mcp(&server) {
                     return daemon.push_mcp_everywhere();
                 }
                 let env = crate::process::SESSION_ENV.lock().unwrap().get(&conversation.id).cloned().unwrap_or_default();

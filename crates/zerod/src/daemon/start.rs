@@ -391,6 +391,24 @@ impl Daemon {
         tokens.mcp_access(id, &url).is_some_and(|access| access.is_some())
     }
 
+    /// A server Zero signs in to (at a URL, no Authorization of its own) that has no token here: held, its tasks not
+    /// given it until one comes (a linked machine's copy, or a sign-in from Settings). Whether it's held.
+    pub fn hold_mcp(&self, id: &str) -> bool {
+        let Some(tokens) = self.integrations.get() else { return false };
+        let Some(server) = self.mcp_servers.list().into_iter().find(|s| s.id == id) else { return false };
+        let Some(url) = server.url.filter(|_| !server.headers.iter().any(|h| h.name.eq_ignore_ascii_case("authorization"))) else {
+            return false;
+        };
+        match tokens.mcp_access(id, &url) {
+            Some(Some(_)) => false,
+            Some(None) => true,
+            None => {
+                tokens.mcp_waiting(id, &url);
+                true
+            }
+        }
+    }
+
     /// A server's config changed: no stale "needs signing in" (Claude's cache in every home, this zerod's ended
     /// sign-ins) hides the new one.
     pub fn mcp_changed(&self, id: &str) {

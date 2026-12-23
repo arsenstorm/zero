@@ -1952,6 +1952,7 @@ async fn run_link(
                         let _ = zerod.notices.send("signins");
                     }
                     if said["ok"] == true {
+                        take_claude_mcp(zerod, &said["result"]["mcp"]);
                         take_tokens(zerod, &said["result"]["integrations"]);
                         take_devices(zerod, &said["result"]["devices"]);
                         take_account(zerod, key, &said["result"]["account"]);
@@ -1995,10 +1996,20 @@ fn take_tokens(zerod: &Zerod, given: &Value) {
     let taken = zerod.integrations.take_tokens(given);
     let servers: Vec<&str> = taken.iter().filter_map(|key| key.strip_prefix(crate::integrations::MCP)).collect();
     for server in &servers {
-        zerod.daemon.mcp_changed(server)
+        zerod.daemon.mcp_changed(server);
+        zerod.daemon.mcp_auth.arrived(server, "Signed in on a linked machine", true)
     }
     if !servers.is_empty() {
         zerod.daemon.push_mcp_everywhere()
+    }
+}
+
+/// The MCP servers a linked Mac's Claude Code is signed in to (signins.rs `take_mcp`): a sign-in asked for here stops,
+/// and its copy reaches the tasks here as they start.
+fn take_claude_mcp(zerod: &Zerod, given: &Value) {
+    for name in given.as_object().into_iter().flat_map(|g| g.keys()) {
+        let server = name.split('|').next().unwrap_or_default();
+        zerod.daemon.mcp_auth.arrived(server, "Signed in on a linked machine: tasks have it as they next start", false)
     }
 }
 
@@ -2172,6 +2183,7 @@ pub async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result
             if zerod.daemon.signins.take_shared(key, args) {
                 let _ = zerod.notices.send("signins");
             }
+            take_claude_mcp(zerod, &args["mcp"]);
             take_tokens(zerod, &args["integrations"]);
             take_devices(zerod, &args["devices"]);
             take_account(zerod, key, &args["account"]);

@@ -127,6 +127,8 @@ mod mcp_lazy;
 #[cfg(unix)]
 mod mcp_servers;
 #[cfg(unix)]
+mod mcp_shared;
+#[cfg(unix)]
 mod memory;
 #[cfg(unix)]
 mod mesh_audit;

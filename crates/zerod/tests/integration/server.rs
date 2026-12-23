@@ -1963,6 +1963,35 @@ async fn a_server_zero_keeps_for_one_workspace_is_widened_to_a_task_elsewhere_wh
     assert_eq!(kept[0].workspaces.len(), 2, "Personal and this task's: {kept:?}");
 }
 
+/// A server Zero keeps for other workspaces than a task's, which the task's Claude has of its own elsewhere: not the
+/// task's to sign in to, so nothing is asked of the user or of the server.
+#[tokio::test]
+async fn a_task_in_a_workspace_without_zeros_server_asks_nothing_for_it() {
+    let h = harness("server-mcp-elsewhere").await;
+    zerod::mcp_auth::start(h.daemon.clone(), h.inbox.clone());
+    let mut client = Client::connect(&h.socket).await;
+    client.call(json!({"op": "saveWorkspace", "workspace": {"id": "", "name": "Personal", "glyph": "", "folders": []}})).await;
+    client
+        .call(json!({"op": "saveMcpServer", "server": {"name": "docs", "url": "https://docs.example/mcp", "workspaces": ["personal"]}}))
+        .await;
+    let started = client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "ls"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    until(&h.daemon.session(&session).unwrap(), |c| c.status == Status::Idle).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let asked = h.web.asked.lock().unwrap().len();
+    let claude = h.seen.lock().unwrap()[0].clone();
+    claude.answer(
+        "mcp_status",
+        json!({"mcpServers": [{"name": "docs", "status": "needs-auth", "scope": "local", "config": {"type": "http", "url": "https://other.example/mcp"}}]}),
+    );
+    claude.say(json!({"type": "system", "subtype": "init", "session_id": "de7c0e2b-badd-439a-a46b-9e187476cb40",
+                      "mcp_servers": [{"name": "docs", "status": "needs-auth"}]}));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let asks = client.call(json!({"op": "asks"})).await["result"].clone();
+    assert!(!asks.as_array().unwrap().iter().any(|a| a["title"] == "Sign in to docs?"), "{asks}");
+    assert_eq!(h.web.asked.lock().unwrap().len(), asked, "no sign-in started");
+}
+
 #[tokio::test]
 async fn a_local_server_changed_on_disk_or_reloaded_starts_again_in_the_running_tasks() {
     let h = harness("server-mcp-reload").await;

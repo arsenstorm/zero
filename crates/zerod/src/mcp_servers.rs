@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::shared::Shared;
 
 /// The shared key (shared.rs): `mcp/<id>`, a server as every machine runs it (`shareable`).
-const SHARED: &str = "mcp/";
+pub const SHARED: &str = "mcp/";
 
 /// The Keychain service a value is kept under; its account is "<server id>.<name>".
 pub const KEYCHAIN: &str = "Zero MCP";

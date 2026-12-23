@@ -86,6 +86,12 @@ impl Shared {
         self.file.lock().unwrap().entries.contains_key(key)
     }
 
+    /// Whether the key's last write was another machine's.
+    pub fn written_elsewhere(&self, key: &str) -> bool {
+        let file = self.file.lock().unwrap();
+        file.entries.get(key).is_some_and(|e| e.by != file.me)
+    }
+
     /// The live keys under `prefix`, with their values and when they were written.
     pub fn under(&self, prefix: &str) -> Vec<(String, Value, (u64, u32))> {
         let file = self.file.lock().unwrap();
