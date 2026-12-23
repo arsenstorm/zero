@@ -1211,3 +1211,43 @@ async fn a_linked_machine_tells_only_its_browsers_tasks_and_only_in_zerods_words
     within(told(held)).await.unwrap();
     until_said(&a, &task, "The user took over tab 4").await;
 }
+
+/// Seen 2026-12-23: sign-ins between three linked machines kept each link busy, every `peerSignIns` answered in the
+/// link's own loop, so a `zero send` behind them got "didn't answer". A sign-in B's Keychain keeps waiting (a prompt
+/// no one answers) holds up no task's words on the same link: a `zero send` from A reaches B's task meanwhile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn words_reach_a_task_while_a_sign_in_waits_on_its_machines_keychain() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (a, b, _links) = linked_pair("cross-slow-keychain").await;
+    let (lead, worker) = (named(&a, "Lead").await, named(&b, "Builder").await);
+    let (a_agents, a_inside) = agents(&a).await;
+    a.zerod.daemon.signins.set_store(Arc::new(|_, _, _| Ok(())));
+    a.zerod.daemon.signins.set_secrets(Arc::new(|service, _| (service == zerod::signins::KEYCHAIN).then(|| "oat-slow".into())));
+    let (gate, held) = std::sync::mpsc::channel::<()>();
+    let (waiting, held) = (Arc::new(AtomicBool::new(false)), Mutex::new(held));
+    let told = waiting.clone();
+    b.zerod.daemon.signins.set_store(Arc::new(move |_, _, _| {
+        told.store(true, Ordering::SeqCst);
+        let _ = held.lock().unwrap().recv();
+        Ok(())
+    }));
+    let token = zerod::signins::SignIn {
+        id: String::new(),
+        cli: zerod::model::Provider::Claude,
+        kind: zerod::signins::Kind::Token,
+        label: "CI token".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let saved = a.zerod.daemon.signins.save(token).unwrap();
+    a.zerod.daemon.signins.keep_value(&saved.id, Some("oat-slow")).unwrap();
+    let _ = a.zerod.notices.send("signins");
+    until(|| waiting.load(Ordering::SeqCst)).await;
+    let there = format!("{worker}@{}", b.short());
+    let sent = send(&a_agents, &a_inside, &lead, &there, "build it");
+    tokio::time::timeout(Duration::from_secs(5), sent).await.expect("answered while a sign-in waits").unwrap();
+    tokio::time::timeout(Duration::from_secs(5), until_said(&b, &worker, "build it")).await.expect("heard");
+    drop(gate);
+}

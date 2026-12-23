@@ -811,3 +811,65 @@ async fn a_copied_folder_gets_the_holders_mcp_sign_ins_but_never_over_its_own() 
     assert_eq!(mcp["agentmail|ff66"]["accessToken"], "mail-access");
     assert_eq!(mcp["paper|ee55"]["accessToken"], "p-access", "Zero gives the task its own paper");
 }
+
+/// `mac`'s sign-in values kept only once the test lets them (macOS's security tool waiting on a Keychain prompt):
+/// whether one waits now, and the gate, dropped to let every one through.
+fn slow_keychain(mac: &Mac) -> (Arc<std::sync::atomic::AtomicBool>, std::sync::mpsc::Sender<()>) {
+    let (gate, held) = std::sync::mpsc::channel::<()>();
+    let (waiting, held) = (Arc::new(std::sync::atomic::AtomicBool::new(false)), Mutex::new(held));
+    let told = waiting.clone();
+    mac.zerod.daemon.signins.set_store(Arc::new(move |_, _, _| {
+        told.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = held.lock().unwrap().recv();
+        Ok(())
+    }));
+    (waiting, gate)
+}
+
+/// `request` asked on `asker`'s socket for its linked Mac's task `id`: answered within 5 s, as it would be with nothing
+/// else on the link.
+async fn answered_beside(asker: &Mac, id: &str, waiting: &std::sync::atomic::AtomicBool) {
+    let ready = async {
+        loop {
+            let list = call(&asker.socket, json!({"op": "list", "macs": true})).await.unwrap();
+            if list.as_array().unwrap().iter().any(|s| s["id"] == id) && waiting.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), ready).await.expect("listed there, and a sign-in's value waits on the Keychain");
+    let asked = call(&asker.socket, json!({"op": "result", "session": id}));
+    let answer = tokio::time::timeout(Duration::from_secs(5), asked).await.expect("answered while a sign-in waits on the Keychain");
+    answer.unwrap();
+}
+
+/// A linked Mac's sign-ins given over its link while this Mac's Keychain keeps them waiting (a prompt no one answers):
+/// the other Mac's requests on that link are answered meanwhile (`zero send`, a task opened), never "didn't answer".
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sign_ins_waiting_on_the_keychain_hold_up_no_request_from_the_mac_that_gave_them() {
+    let ((a, _), (b, _)) = (machine("shared-slow-1a").await, machine("shared-slow-1b").await);
+    pair(&a, &b);
+    let task = a.task().await;
+    let (waiting, gate) = slow_keychain(&a);
+    // B's link out to A: B's sign-ins go to A on it, and B's requests for A's tasks.
+    let _plug = plug(&b, &a);
+    keep(&b, signin(Provider::Claude, Kind::Token, "CI token", None), Some("oat-slow"));
+    answered_beside(&b, &format!("{task}@{}", a.short()), &waiting).await;
+    drop(gate);
+}
+
+/// The same for the Mac that dialed: the other's sign-ins, its answer, kept while its Keychain waits hold up no answer
+/// or event on its link out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sign_ins_waiting_on_the_keychain_hold_up_no_answer_on_the_link_out() {
+    let ((a, _), (b, _)) = (machine("shared-slow-2a").await, machine("shared-slow-2b").await);
+    pair(&a, &b);
+    let task = b.task().await;
+    keep(&b, signin(Provider::Claude, Kind::Token, "CI token", None), Some("oat-slow"));
+    let (waiting, gate) = slow_keychain(&a);
+    // A's link out to B: B answers A's sign-ins with its own, which A keeps.
+    let _plug = plug(&a, &b);
+    answered_beside(&a, &format!("{task}@{}", b.short()), &waiting).await;
+    drop(gate);
+}

@@ -2099,6 +2099,8 @@ async fn run_link(
     let mut tick = tokio::time::interval(Duration::from_secs(30));
     let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
     let mut live = None;
+    // The other's sign-ins, its answers to this link's `peerSignIns`, taken one after another (`signins_taker`).
+    let mut taking = None;
     loop {
         tokio::select! {
             _ = tick.tick() => {
@@ -2167,15 +2169,10 @@ async fn run_link(
                         crate::shared::take(zerod, &said["result"], key);
                     }
                 } else if said["id"] == "signins" {
-                    // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken.
-                    if said["ok"] == true && zerod.daemon.signins.take_shared(key, &said["result"]) {
-                        let _ = zerod.notices.send("signins");
-                    }
+                    // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken. Off
+                    // this reader, in order (`taking`): keeping one may wait on the Keychain.
                     if said["ok"] == true {
-                        take_claude_mcp(zerod, &said["result"]["mcp"]);
-                        take_tokens(zerod, &said["result"]["integrations"]);
-                        take_devices(zerod, &said["result"]["devices"]);
-                        take_account(zerod, key, &said["result"]["account"]);
+                        let _ = taking.get_or_insert_with(|| signins_taker(zerod, key)).send(said["result"].clone());
                     }
                 } else if said["id"] != "mirror" && said["id"] != "pushToken" {
                     crate::federation::heard(zerod, key, said);
@@ -2235,6 +2232,32 @@ fn take_claude_mcp(zerod: &Zerod, given: &Value) {
         }
         zerod.daemon.mcp_auth.arrived(server, "Signed in on a linked machine: tasks have it as they next start", false)
     }
+}
+
+/// A linked Mac's sign-ins, its keys and tokens, its browsers and phones and its account, taken here (`peerSignIns`
+/// either way). Keeping a value may wait on macOS's security tool: never on an async thread nor a link's loop.
+fn take_signins(zerod: &Zerod, key: &str, given: &Value) {
+    if zerod.daemon.signins.take_shared(key, given) {
+        let _ = zerod.notices.send("signins");
+    }
+    take_claude_mcp(zerod, &given["mcp"]);
+    take_tokens(zerod, &given["integrations"]);
+    take_devices(zerod, &given["devices"]);
+    take_account(zerod, key, &given["account"]);
+}
+
+/// The other Mac's sign-ins as its answers bring them, taken in order on a thread of their own (`take_signins`): a
+/// Keychain prompt no one answers holds up only the sign-ins after it, never the link's answers and events.
+fn signins_taker(zerod: &Zerod, key: &str) -> mpsc::UnboundedSender<Value> {
+    let (taker, mut given) = mpsc::unbounded_channel::<Value>();
+    let (zerod, key) = (zerod.clone(), key.to_string());
+    tokio::spawn(async move {
+        while let Some(signins) = given.recv().await {
+            let (zerod, key) = (zerod.clone(), key.clone());
+            let _ = tokio::task::spawn_blocking(move || take_signins(&zerod, &key, &signins)).await;
+        }
+    });
+    taker
 }
 
 fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>, mcp_gave: &mut Option<Value>) {
@@ -2404,16 +2427,16 @@ pub async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result
             if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
                 return Err("No such device".into());
             }
-            if zerod.daemon.signins.take_shared(key, args) {
-                let _ = zerod.notices.send("signins");
-            }
-            take_claude_mcp(zerod, &args["mcp"]);
-            take_tokens(zerod, &args["integrations"]);
-            take_devices(zerod, &args["devices"]);
-            take_account(zerod, key, &args["account"]);
-            gave_signins(zerod, key);
-            keychain_note(zerod);
-            Ok(signins_and_tokens(zerod))
+            // On a thread of its own: keeping a value may wait on macOS's security tool (a Keychain prompt).
+            let (zerod, key, args) = (zerod.clone(), key.to_string(), args.clone());
+            tokio::task::spawn_blocking(move || {
+                take_signins(&zerod, &key, &args);
+                gave_signins(&zerod, &key);
+                keychain_note(&zerod);
+                signins_and_tokens(&zerod)
+            })
+            .await
+            .map_err(|e| e.to_string())
         }
         // An agent's commit there signed with this machine's agents' key (git.rs `sign_here`): git's namespace alone, for
         // a linked machine at a level above Never, and only while agents here commit as Zero's (Settings `git`).

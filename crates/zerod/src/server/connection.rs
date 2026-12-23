@@ -299,8 +299,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     // full): the Mac that dialed hears this side's too, as answers to a `peerState` it never asked. The seq it has.
     let mut state = zerod.daemon.shared.subscribe();
     let mut gave: Option<u64> = None;
-    // The MCP sign-ins this connection's answers gave the linked Mac last (tunnel.rs `mcp_once`).
-    let mut mcp_gave: Option<Value> = None;
+    // A linked Mac's peer ops, answered in order off this loop (`peer_lane`): its sign-ins, and the rest.
+    let mut lanes: (Option<PeerLane>, Option<PeerLane>) = (None, None);
     let give = |gave: &mut Option<u64>| {
         let (Some(since), Some(key)) = (*gave, bound.get()) else { return };
         let Some((parts, now)) = crate::tunnel::state_parts(&zerod, key, since) else { return };
@@ -422,24 +422,32 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
-            let mut answer = match mac {
-                Some(key) => crate::tunnel::peer_op(&zerod, key, &request.op, request.args.as_ref().unwrap_or(&Value::Null)).await,
-                None => Err(format!("{} is between paired Macs, over their link", request.op)),
+            let Some(key) = mac else {
+                let error = format!("{} is between paired Macs, over their link", request.op);
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
             };
-            if let (Ok(given), "peerSignIns") = (&mut answer, request.op.as_str()) {
-                crate::tunnel::mcp_once(given, &mut mcp_gave);
+            // The rest in order, off this loop, which goes on reading the link: a sign-in slow to keep (macOS's
+            // security tool) holds up its own lane alone, never a `zero send` or a task opened.
+            if request.op != "peerState" {
+                let lane = match request.op.as_str() {
+                    "peerSignIns" => &mut lanes.0,
+                    _ => &mut lanes.1,
+                };
+                let lane = lane.get_or_insert_with(|| peer_lane(&zerod, key, &out));
+                let _ = lane.send((request.id.clone(), request.op.clone(), request.args.clone().unwrap_or_default()));
+                continue;
             }
+            let answer = crate::tunnel::peer_op(&zerod, key, &request.op, request.args.as_ref().unwrap_or(&Value::Null)).await;
             let _ = out.send(match answer {
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });
             // The first gives the Mac this side's whole state, then what changed since.
-            if matches!(request.op.as_str(), "peerState") && mac.is_some() {
-                if request.args.as_ref().is_some_and(|a| a["full"] == true) {
-                    gave = Some(0);
-                }
-                give(&mut gave);
+            if request.args.as_ref().is_some_and(|a| a["full"] == true) {
+                gave = Some(0);
             }
+            give(&mut gave);
             continue;
         }
         // `zero login`: a link that pairs a browser with this machine, once, for five minutes, as serve prints, and its
@@ -1379,4 +1387,29 @@ fn users_own(
         },
         None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),
     }
+}
+
+/// A linked Mac's peer ops for one lane: its request's id, op and args.
+type PeerLane = mpsc::UnboundedSender<(Option<Value>, String, Value)>;
+
+/// A lane of a Mac link's peer ops (tunnel.rs `peer_op`), answered one after another off the connection's loop. Its
+/// sign-ins have one of their own, with the MCP sign-ins its answers gave last (tunnel.rs `mcp_once`). ponytail: a lane
+/// stuck for good queues what comes after it unbounded; a sign-in only comes when one changes.
+fn peer_lane(zerod: &Zerod, key: &str, out: &mpsc::UnboundedSender<Value>) -> PeerLane {
+    let (lane, mut asked) = mpsc::unbounded_channel::<(Option<Value>, String, Value)>();
+    let (zerod, key, out) = (zerod.clone(), key.to_string(), out.clone());
+    tokio::spawn(async move {
+        let mut mcp_gave = None;
+        while let Some((id, op, args)) = asked.recv().await {
+            let mut answer = crate::tunnel::peer_op(&zerod, &key, &op, &args).await;
+            if let (Ok(given), "peerSignIns") = (&mut answer, op.as_str()) {
+                crate::tunnel::mcp_once(given, &mut mcp_gave);
+            }
+            let _ = out.send(match answer {
+                Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                Err(error) => json!({"id": id, "ok": false, "error": error}),
+            });
+        }
+    });
+    lane
 }
