@@ -105,7 +105,7 @@ export function TaskMenu({
 }
 
 // A Skeleton's walk can hand the row on as an array of one: the first child is cloned, as RowMenu reads it.
-/** The same menu on a task's row (the sidebar's, All tasks', a lead's workers): right-click, Shift+F10, a long press. */
+/** The same menu on a task's row (the sidebar's, a lead's workers): right-click, Shift+F10, a long press. */
 export function TaskRowMenu({
   id,
   name,

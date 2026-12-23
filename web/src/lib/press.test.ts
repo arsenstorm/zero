@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { pressedLink } from "./press";
 
-const link = { getAttribute: () => "/board" };
+const link = { getAttribute: () => "/later" };
 const over = (under: object | null) =>
   ({ closest: () => under }) as unknown as EventTarget;
 const press = {

@@ -29,7 +29,7 @@ const many = Array.from({ length: 24 }, (_, i) => ({
   width: widths[i % widths.length],
 }));
 
-// A list of one-line rows (All tasks, Inbox, a list view of scratchpads or loops): 41 px, 52 on a phone.
+// A list of one-line rows (Inbox, a list view of scratchpads or loops): 41 px, 52 on a phone.
 const rows = (
   <div className="flex flex-col">
     {many.map(({ key, width }) => (

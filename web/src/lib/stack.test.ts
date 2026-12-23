@@ -11,7 +11,7 @@ test("back goes up the app's hierarchy", () => {
   expect(parentOf("/later/n-1")).toBe("/later");
   expect(parentOf("/pads/p-1")).toBe("/pads");
   expect(parentOf("/loops/daily")).toBe("/loops");
-  for (const page of ["/archived", "/pads", "/loops", "/inbox", "/board"]) {
+  for (const page of ["/archived", "/pads", "/loops", "/inbox", "/later"]) {
     expect(parentOf(page)).toBe("/");
   }
   expect(parentOf("/workspaces/new")).toBe("/");

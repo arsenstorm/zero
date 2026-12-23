@@ -310,7 +310,7 @@ function keep(drawn: Machine[]) {
 
 /**
  * Every machine's leads in one list: this machine's board rows, then each other machine's in its workspace here. One
- * list wherever tasks are listed (the sidebar, All tasks, the keyboard's walk, the rail's dots). `others`: every other
+ * list wherever tasks are listed (the sidebar, the keyboard's walk, the rail's dots). `others`: every other
  * machine, one that hasn't answered yet with its leads kept from the last page (withKept); `kept`, those leads, which
  * only the sidebar draws (as placeholders, in their places).
  */

@@ -60,7 +60,6 @@ export const places: Target[] = [
   ...(
     [
       ["/inbox", "Inbox", "inbox"],
-      ["/board", "All tasks", "list-checkbox"],
       ["/later", "Later", "bookmark"],
       ["/pads", "Scratchpads", "note-3"],
       ["/loops", "Loops", "repeat"],

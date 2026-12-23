@@ -27,7 +27,6 @@ const routes = new Set([
   "pads",
   "loops",
   "later",
-  "board",
   "archived",
   "settings",
   "workspaces",

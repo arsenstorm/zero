@@ -428,7 +428,6 @@ export function Sidebar() {
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <Place icon="list-checkbox" label="All tasks" to="/board" />
           {/* On a phone, which has no rail: the Inbox among the places. */}
           <Place
             className="max-md:order-first md:hidden"
@@ -584,7 +583,7 @@ function Place({
   className,
   children,
 }: {
-  to: "/board" | "/inbox" | "/later" | "/pads" | "/loops" | "/settings";
+  to: "/inbox" | "/later" | "/pads" | "/loops" | "/settings";
   icon: IconName;
   label: string;
   tip?: boolean;

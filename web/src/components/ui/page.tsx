@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-// A page's column, as every page's: a list's 832 px (Inbox, Later, Archived tasks), a grid's 1040 (All tasks,
-// Scratchpads, Loops), one thing's 760 (a note, a loop). `className` adds its gap or changes a padding.
+// A page's column, as every page's: a list's 832 px (Inbox, Later, Archived tasks), a grid's 1040
+// (Scratchpads, Loops), one thing's 760 (a note, a loop). `className` adds its gap or changes a padding.
 const widths = {
   list: "max-w-[832px] px-3 pt-4 md:px-9 md:pt-10",
   wide: "max-w-[1040px] px-3 pt-4 md:px-9 md:pt-10",

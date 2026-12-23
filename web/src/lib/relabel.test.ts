@@ -63,7 +63,7 @@ test("the open route, kept places, opened rows, drafts and scroll places follow 
   ]);
   expect(s.kept.get("zero.sort")).toBe("state");
   // A page that isn't a task's: as it was; a task's sub-page keeps its tail.
-  expect(relabel(store({}), "aaaa", "bbbb", "/board")).toBe("/board");
+  expect(relabel(store({}), "aaaa", "bbbb", "/later")).toBe("/later");
   expect(relabel(store({}), "aaaa", "bbbb", "/t/t2%40bbbb/files")).toBe(
     "/t/t2/files"
   );
@@ -89,6 +89,6 @@ test("a reload after a machine change still moves the tab's address and the kept
   // Nothing known of before (an address kept from the bug): the machine's own short is never a suffix.
   expect(at(store({}), store({}), "aaaa", "/t/t3%40aaaa")).toBe("/t/t3");
   const stale = store({ "zero.opened": JSON.stringify(["t4@aaaa", "t5"]) });
-  cameOn(stale, store({}), "aaaa", "/board");
+  cameOn(stale, store({}), "aaaa", "/later");
   expect(JSON.parse(stale.kept.get("zero.opened") ?? "")).toEqual(["t4", "t5"]);
 });
