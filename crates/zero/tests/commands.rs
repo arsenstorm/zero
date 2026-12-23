@@ -995,7 +995,8 @@ fn server_setup_prints_its_root_steps_and_their_undoing() {
         "nameserver 127.0.0.1",
         "port 5354",
         "MIIBzero",
-        "security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain",
+        "# As you (macOS asks for your password): security add-trusted-cert -r trustRoot -k ",
+        "/Library/Keychains/login.keychain-db /Library/Application Support/Zero/names-ca.pem",
         "rdr pass on lo0 inet proto tcp from any to 127.0.0.2 port 443 -> 127.0.0.1 port 47443",
         "/sbin/ifconfig lo0 alias 127.0.0.2",
         "/Library/LaunchDaemons/com.arsen.zero.names.plist",
@@ -1017,6 +1018,12 @@ fn server_setup_prints_its_root_steps_and_their_undoing() {
     let resolver = mac.find("> /etc/resolver/test").unwrap();
     assert!(resolver > mac.find("launchctl bootstrap").unwrap(), "names resolve here last, once every other step is done");
     assert!(mac.contains("grep -qx 'port 5354' /etc/resolver/test"), "a resolver file that isn't Zero's is left: {mac}");
+    // Under sudo the trust step waits on a dialog nobody sees: it's the user's, after every root step.
+    let (as_root, as_user) = mac.split_once("# As you").unwrap();
+    assert!(!as_root.contains("add-trusted-cert") && !mac.contains("trustRoot -k /Library"), "{mac}");
+    assert!(as_root.contains("> /etc/resolver/test") && as_user.contains("add-trusted-cert"), "{mac}");
+    assert!(undo.contains("security remove-trusted-cert /Library/Application Support/Zero/names-ca.pem"), "{undo}");
+    assert!(!undo.contains("remove-trusted-cert -d"), "no admin trust step under sudo either: {undo}");
     for step in ["/sbin/ifconfig lo0 -alias 127.0.0.2", "launchctl bootout", "Zero Local CA (m1)"] {
         assert!(undo.contains(step), "{step}: {undo}");
     }

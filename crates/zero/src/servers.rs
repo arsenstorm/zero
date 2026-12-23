@@ -81,7 +81,8 @@ pub fn server() -> ! {
 /// `zero server setup [--remove] [--dry-run] [--os macos|linux]`: zero.test's root steps, once, run through sudo
 /// (the user's password), or printed. They point .test at zerod's DNS, trust this machine's CA, and give
 /// 127.0.0.2:443 to zerod's TLS port. What root runs at boot is written here, root's own, never a file in Zero's
-/// folder, which a task could change.
+/// folder, which a task could change. On macOS the CA is trusted after them, as the user, in their login keychain:
+/// under sudo, `security add-trusted-cert -d` waits on a dialog nobody sees, and never ends (2026-12-23).
 fn setup() {
     let ca = zerod("serverCa", json!({}));
     let os = flag("os").unwrap_or_else(|| std::env::consts::OS.to_string());
@@ -97,7 +98,6 @@ fi
 mkdir -p /etc/resolver "/Library/Application Support/Zero"
 cat > "{MAC_PEM}" <<'ZERO'
 {pem}ZERO
-security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "{MAC_PEM}"
 echo 'rdr pass on lo0 inet proto tcp from any to 127.0.0.2 port 443 -> 127.0.0.1 port {tls}' > {ANCHOR}
 cat > {PLIST} <<'ZERO'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -120,8 +120,8 @@ printf 'nameserver 127.0.0.1\nport {dns}\n' > /etc/resolver/test
             r#"launchctl bootout system {PLIST} 2>/dev/null || true
 /sbin/pfctl -a com.apple/zero-names -F all 2>/dev/null || true
 /sbin/ifconfig lo0 -alias 127.0.0.2 2>/dev/null || true
-security remove-trusted-cert -d "{MAC_PEM}" 2>/dev/null || true
-security delete-certificate -c "Zero Local CA ({machine})" /Library/Keychains/System.keychain 2>/dev/null || true
+security delete-certificate -c "Zero Local CA ({machine})" /Library/Keychains/System.keychain >/dev/null 2>&1 &
+held=$!; (sleep 20; kill $held 2>/dev/null) & wait $held || true
 grep -qx 'port {dns}' /etc/resolver/test && rm -f /etc/resolver/test || true
 rm -f {ANCHOR} {PLIST} "{MAC_PEM}"
 "#
@@ -161,17 +161,84 @@ systemctl restart systemd-resolved
         ),
         _ => usage(),
     };
+    // The user's own steps (macOS): trust the CA after the root steps, or take the trust away before them (it needs
+    // the pem). The System keychain copy a sudo trust step once left is root's to remove, above.
+    let keychain = format!("{}/Library/Keychains/login.keychain-db", std::env::var("HOME").unwrap_or_default());
+    let name = format!("Zero Local CA ({machine})");
+    let mine: Vec<Vec<&str>> = match (os.as_str(), remove) {
+        ("macos", false) => vec![vec!["add-trusted-cert", "-r", "trustRoot", "-k", &keychain, MAC_PEM]],
+        ("macos", true) => vec![vec!["remove-trusted-cert", MAC_PEM], vec!["delete-certificate", "-c", &name, &keychain]],
+        _ => vec![],
+    };
     if flag("dry-run").is_some() {
-        print!("{script}");
+        print!("# As root, through sudo:\n{script}");
+        for step in &mine {
+            println!("# As you (macOS asks for your password): security {}", step.join(" "));
+        }
         return;
     }
-    println!("zero: these steps run as root, through sudo:\n\n{script}");
-    let ran = std::process::Command::new("sudo").args(["/bin/sh", "-c", &script]).status();
-    match ran {
-        Ok(status) if status.success() && remove => println!("zero: zero.test is gone from this machine"),
-        Ok(status) if status.success() => println!("zero: done: servers' links are their names within 30 seconds (zero server list)"),
-        _ => crate::fail("zero: the steps didn't all run: see above"),
+    let root = || {
+        println!("zero: these steps run as root, through sudo:\n\n{script}");
+        let ran = std::process::Command::new("sudo").args(["/bin/sh", "-c", &script]).status();
+        if !ran.is_ok_and(|status| status.success()) {
+            crate::fail("zero: the steps didn't all run: see above")
+        }
+    };
+    if !remove {
+        root();
     }
+    for step in &mine {
+        if !remove && trusted() {
+            println!("zero: this Mac trusts Zero's CA already");
+            continue;
+        }
+        println!("zero: as you: security {} (macOS asks for your password)", step.join(" "));
+        let mut security = std::process::Command::new("/usr/bin/security");
+        security.args(step);
+        match (within(security, TRUST_WAIT), remove) {
+            (Ok(Some(status)), _) if status.success() => {}
+            (_, true) => eprintln!("zero: that step didn't run: Keychain Access can remove {name} by hand"),
+            (Ok(None), false) => crate::fail(&format!(
+                "zero: macOS got no answer to trusting Zero's CA within {} s. Names resolve and HTTPS answers, but browsers warn until it's trusted: run zero server setup again.",
+                TRUST_WAIT.as_secs()
+            )),
+            _ => crate::fail(
+                "zero: macOS didn't trust Zero's CA: names resolve and HTTPS answers, but browsers warn until it does. Run zero server setup again.",
+            ),
+        }
+    }
+    match remove {
+        true => {
+            root();
+            println!("zero: zero.test is gone from this machine")
+        }
+        false => println!("zero: done: servers' links are their names within 30 seconds (zero server list)"),
+    }
+}
+
+/// How long macOS's password dialog for trusting the CA waits for the user.
+const TRUST_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Whether this Mac trusts Zero's CA already (a re-run's): asked of macOS, which shows nothing for it.
+fn trusted() -> bool {
+    let mut verify = std::process::Command::new("/usr/bin/security");
+    verify.args(["verify-cert", "-c", MAC_PEM, "-l", "-L", "-q"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    matches!(within(verify, std::time::Duration::from_secs(10)), Ok(Some(status)) if status.success())
+}
+
+/// `command` run to its end, or stopped after `wait` (`None`): a step that waits on an answer nobody gives ends.
+fn within(mut command: std::process::Command, wait: std::time::Duration) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let mut child = command.spawn()?;
+    let end = std::time::Instant::now() + wait;
+    while std::time::Instant::now() < end {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    child.kill()?;
+    child.wait()?;
+    Ok(None)
 }
 
 const MAC_PEM: &str = "/Library/Application Support/Zero/names-ca.pem";
@@ -187,4 +254,22 @@ fn list(session: Option<&str>) -> Vec<Value> {
 
 fn text(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or("").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_step_that_never_ends_is_stopped_and_one_that_ends_is_waited_for() {
+        let started = Instant::now();
+        let mut hung = Command::new("sleep");
+        hung.arg("30");
+        assert!(super::within(hung, Duration::from_millis(300)).unwrap().is_none(), "stopped, no status");
+        assert!(started.elapsed() < Duration::from_secs(5), "within its wait: {:?}", started.elapsed());
+        let mut quick = Command::new("sh");
+        quick.args(["-c", "exit 3"]);
+        assert_eq!(super::within(quick, Duration::from_secs(5)).unwrap().unwrap().code(), Some(3));
+    }
 }
