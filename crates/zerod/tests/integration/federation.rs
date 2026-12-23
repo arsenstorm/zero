@@ -1300,6 +1300,28 @@ async fn bs_notices_and_what_its_tasks_left_reach_a_page_on_a() {
     }
 }
 
+/// B's notices go on only to a client of A that asks for the linked Macs (`macs`), never to one that doesn't, as B's
+/// own link to A doesn't: there, sent back to B, it came back to A again, round and round while tasks ran (472
+/// `browsers` reads in 396 s on a phone, 2026-12-23).
+#[tokio::test]
+async fn bs_notices_go_on_only_to_clients_that_ask_for_linked_macs() {
+    let (a, b, _plug, _, _) = steered("federation-no-echo").await;
+    let mut link = Client::connect(&a.socket).await;
+    link.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
+    let mut page = Client::connect(&a.socket).await;
+    page.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    let _ = b.zerod.notices.send("following");
+    page.heard(|e| e["event"] == "following").await;
+    // A task changing here wakes A's feeds, which then take in what they heard of B meanwhile.
+    a.task().await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let mut heard = std::mem::take(&mut link.events);
+    while let Some(line) = link.line(deadline.saturating_duration_since(tokio::time::Instant::now())).await {
+        heard.push(line);
+    }
+    assert!(!heard.iter().any(|e| e["event"] == "following"), "B's notice reached a client that didn't ask: {heard:?}");
+}
+
 /// Open in on B's task opens an app here over SSH to B: B says how it's reached (its user, and its MagicDNS name while
 /// Tailscale runs), a host set here wins, and Copy SSH command gives the command itself. Nothing is opened here.
 #[tokio::test]

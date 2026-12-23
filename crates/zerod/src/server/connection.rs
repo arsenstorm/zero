@@ -1222,8 +1222,9 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
         while sessions.try_recv().is_ok() {}
         while asks.try_recv().is_ok() {}
         while queues.try_recv().is_ok() {}
+        // Only to a client that asked for the linked Macs: a Mac's link sent them back where they came from, and round.
         while let Ok(heard) = mirrored.try_recv() {
-            if !relayed(heard, &left.borrow()) {
+            if macs && !relayed(heard, &left.borrow()) {
                 return;
             }
         }
