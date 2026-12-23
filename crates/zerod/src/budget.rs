@@ -181,9 +181,18 @@ pub fn limits(zerod: &Zerod) -> Limits {
 
 pub fn op(zerod: &Zerod, op: &str, args: &Value) -> Result<Value, String> {
     match op {
+        // This machine's own first, always, marked `me` (a browser can't learn its key), then each other set.
         "machineLimits" => {
+            let own = own_device(zerod).map(|_| limits(zerod));
+            let device = own.as_ref().map(|own| json!(own.device));
             let all = zerod.daemon.shared.under("machine/").into_iter().filter(|(k, _, _)| k.ends_with("/limits"));
-            Ok(json!(all.map(|(_, value, _)| value).collect::<Vec<_>>()))
+            let others = all.map(|(_, value, _)| value).filter(|v| device.as_ref() != Some(&v["device"]));
+            let own = own.map(|own| {
+                let mut own = json!(own);
+                own["me"] = json!(true);
+                own
+            });
+            Ok(json!(own.into_iter().chain(others).collect::<Vec<_>>()))
         }
         "setMachineLimits" => set(zerod, args),
         other => Err(format!("Unknown op {other}")),

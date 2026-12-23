@@ -106,7 +106,7 @@ async fn a_machines_limits_are_set_from_another_and_reach_it() {
     let _link = plug(&compute, &m1);
     let limits = || async {
         let all = call(&m1.socket, json!({"op": "machineLimits"})).await.unwrap();
-        all.as_array().unwrap().iter().find(|l| l["device"] == json!(m1.device())).cloned()
+        all.as_array().unwrap().iter().find(|l| l["device"] == json!(m1.device()) && !l["memoryBudget"].is_null()).cloned()
     };
     let mut seen = None;
     for _ in 0..500 {
@@ -194,4 +194,24 @@ async fn heavy_work_never_goes_to_the_machine_itself_by_any_name() {
     let by_name = zerod::server::own_name(&one.zerod);
     let set = json!({"op": "setMachineLimits", "args": {"heavyWorkOn": by_name}});
     assert!(call(&one.socket, set).await.is_err(), "by its name too");
+}
+
+/// A browser can't learn this machine's own key: its entry is always there, marked `me`, with nulls when nothing is
+/// set. Another machine's entry isn't marked.
+#[tokio::test]
+async fn this_machines_own_limits_are_listed_first_and_marked_me() {
+    let (here, other) = (mac("budget-me").await, mac("budget-me-other").await);
+    pair(&here, &other);
+    let listed = call(&here.socket, json!({"op": "machineLimits"})).await.unwrap();
+    assert_eq!(listed, json!([{"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": null}]), "nothing set yet");
+
+    let set = json!({"op": "setMachineLimits", "args": {"machine": other.device(), "memoryBudget": 8 * GB}});
+    call(&here.socket, set).await.unwrap();
+    call(&here.socket, json!({"op": "setMachineLimits", "args": {"heavyWorkOn": other.device()}})).await.unwrap();
+    let listed = call(&here.socket, json!({"op": "machineLimits"})).await.unwrap();
+    let rows = listed.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{listed}");
+    assert_eq!(rows[0], json!({"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": other.device()}), "{listed}");
+    assert_eq!(rows[1]["device"], json!(other.device()));
+    assert!(rows[1]["me"] != json!(true), "another machine's isn't marked: {listed}");
 }
