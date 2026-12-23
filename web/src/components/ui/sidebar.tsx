@@ -261,7 +261,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "icons:invisible icons:h-2.5 icons:py-0 flex h-14 shrink-0 items-center gap-1 px-5 md:h-[52px] md:pr-2 md:pl-4",
+        "icons:invisible icons:h-2.5 icons:py-0 flex h-[52px] shrink-0 items-center gap-1 pr-2 pl-4",
         className
       )}
       data-slot="sidebar-header"
@@ -274,7 +274,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarTitle({ className, ...props }: React.ComponentProps<"h1">) {
   return (
     <h1
-      className={cn("truncate text-[15px] font-semibold md:text-lg", className)}
+      className={cn("truncate text-lg font-semibold", className)}
       {...props}
     />
   );
@@ -317,10 +317,7 @@ function SidebarSeparator({
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn(
-        "relative flex w-full min-w-0 flex-col px-2.5 md:px-1.5",
-        className
-      )}
+      className={cn("relative flex w-full min-w-0 flex-col px-1.5", className)}
       data-slot="sidebar-group"
       {...props}
     />
@@ -334,7 +331,7 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
     props: mergeProps<"h2">(
       {
         className: cn(
-          "text-muted icons:h-3 icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px] md:h-9 md:pt-3 md:text-sm md:font-medium",
+          "text-muted icons:h-3 icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-9 shrink-0 items-center px-2.5 pt-3 text-sm font-medium",
           className
         ),
       },
@@ -384,15 +381,15 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sizes = {
-  // A place or a list's row: 36 px with a mouse, 44 to a finger; 10 px from its icon to its word.
-  default: "h-11 md:h-9 md:gap-2.5",
-  // A task's row: on a phone two lines (its name, where it is); 6 px between its name, its chevron and its state.
-  task: "h-[60px] md:h-9 md:gap-1.5",
+  // A place or a list's row: 36 px, a phone's drawer too (the redesign's); 10 px from its icon to its word.
+  default: "h-9 gap-2.5",
+  // A task's row: 6 px between its name, its chevron and its state.
+  task: "h-9 gap-1.5",
 };
 // With its icons, a row is its 32 px icon alone: its words read out but drawn at no size, its name to the side.
 // Its focus ring is drawn inside it: the list it scrolls in clips one around it.
 const button =
-  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover md:pr-2 md:text-row md:text-sm icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
+  "flex w-full min-w-0 items-center rounded-lg pr-2 pl-2.5 text-left text-row text-sm -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
 const rail =
@@ -449,7 +446,7 @@ function SidebarMenuAction({ className, render, ...props }: Render<"button">) {
     props: mergeProps<"button">(
       {
         className: cn(
-          "text-muted hover:bg-hover icons:hidden absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-3 md:before:-inset-2",
+          "text-muted hover:bg-hover icons:hidden absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2",
           className
         ),
       },
@@ -468,7 +465,7 @@ function SidebarMenuBadge({
   return (
     <span
       className={cn(
-        "text-muted icons:hidden md:text-faint pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] tabular-nums md:right-2 md:text-xs",
+        "text-faint icons:hidden pointer-events-none absolute top-1/2 right-2 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-xs tabular-nums",
         className
       )}
       data-slot="sidebar-menu-badge"

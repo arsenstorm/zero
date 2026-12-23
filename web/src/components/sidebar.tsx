@@ -24,7 +24,7 @@ import {
   memoryLines,
   memoryTip,
 } from "../lib/details";
-import { useDrawer } from "../lib/drawer";
+import { closeDrawer, useDrawer } from "../lib/drawer";
 import { type Chord, chordKeys, keys, mac as onMac } from "../lib/keys";
 import { glide } from "../lib/marquee";
 import { reducedMotion } from "../lib/media";
@@ -40,7 +40,6 @@ import {
   toggleOpened,
   useView,
 } from "../lib/order";
-import { usePick } from "../lib/places";
 import { plain } from "../lib/plain";
 import { openOnPress, useOpenOnPress } from "../lib/press";
 import { needsYouIn } from "../lib/rail";
@@ -52,6 +51,7 @@ import {
   workerState,
   workersCalling,
 } from "../lib/sidebar";
+import { useNarrow } from "../lib/stack";
 import { taskIn } from "../lib/task-path";
 import { taskHref, taskTo } from "../lib/task-url";
 import {
@@ -78,6 +78,7 @@ import { SideColumn } from "./side-column";
 import { StateIcon } from "./state-icon";
 import { Failed, TaskRowMenu } from "./task-menu";
 import { TasksMenu } from "./tasks-menu";
+import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,7 +102,7 @@ import {
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { WorkspaceGlyph, WorkspaceMark } from "./workspace-mark";
+import { WorkspaceMark } from "./workspace-mark";
 import { useWorkspaceMenu } from "./workspace-menu";
 
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
@@ -194,6 +195,30 @@ function noneIn(workspace: string, machine: string | null, others: Machine[]) {
 const said = (seen: Seen | null) =>
   seen?.needs || seen?.now || (seen ? stateTitle(seen.state) : "");
 
+// A phone's drawer (lib/drawer.ts) and its workspace section open: the one shown until another is tapped, "" none.
+// Opened in place, as ChatGPT's projects: the page under it stays. Back to the one shown as the drawer closes.
+function useSection(current: string, workspaces: Workspace[]) {
+  const narrow = useNarrow();
+  const drawer = useDrawer();
+  const [section, setSection] = useState<string | null>(null);
+  useEffect(() => {
+    if (!drawer) {
+      setSection(null);
+    }
+  }, [drawer]);
+  const space = narrow ? (section ?? current) : current;
+  const toggleSection = useCallback(
+    (id: string) => setSection(id === space ? "" : id),
+    [space]
+  );
+  // The rows down to the open one, and after it ("" none open: all after); none on a wider screen.
+  const openAt = workspaces.findIndex((w) => w.id === space);
+  const [above, below] = narrow
+    ? [workspaces.slice(0, openAt + 1), workspaces.slice(openAt + 1)]
+    : [[], []];
+  return { narrow, drawer, space, toggleSection, above, below };
+}
+
 export function Sidebar() {
   // Every machine's leads, one list: another machine's in its workspace here (lib/network.ts).
   // With those of machines not answered yet, kept from the last page, in their places (drawn as placeholders).
@@ -202,6 +227,10 @@ export function Sidebar() {
   const tasks = useZero((s) => s.tasks);
   const workspaces = useSpaces();
   const current = useZero((s) => s.workspace);
+  const { narrow, drawer, space, toggleSection, above, below } = useSection(
+    current,
+    workspaces
+  );
   const read = useRead();
   const asks = useInboxCount();
   // On which machine, the Tasks menu's pick, and what's opened. Shared with a task's top bar, which steps through the
@@ -212,11 +241,11 @@ export function Sidebar() {
     select: (s) => taskIn(s.location.pathname),
   });
   const at = open ? placeOf(tasks, open) : null;
-  const shownSpace = workspaces.find((w) => w.id === current);
+  const shownSpace = workspaces.find((w) => w.id === space);
   const order = shownSpace?.tasks;
-  const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
+  const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== space;
   // The workspace shown first, as dragged (lib/order.ts); then the others', newest first.
-  const shownLeads = leadsHere(rows, current, order, machine);
+  const shownLeads = leadsHere(rows, space, order, machine);
   const sorted = [...shownLeads, ...rows.filter(elsewhere).sort(byOrder())];
   // A drag arranges the leads shown; narrowed to one machine, among all the workspace's as sorted (lib/order.ts
   // arranged).
@@ -226,11 +255,11 @@ export function Sidebar() {
     .sort(byOrder(order))
     .map((r) => r.session);
   const drop = useCallback(
-    (ids: string[]) => arrange(current, arranged(allHere.current, ids)),
-    [current]
+    (ids: string[]) => arrange(space, arranged(allHere.current, ids)),
+    [space]
   );
   // Only other machines have the workspace shown: zerod here keeps no order for it, so its tasks aren't dragged.
-  const arrangeable = !current.startsWith("@");
+  const arrangeable = !space.startsWith("@");
   // Another machine's tasks: muted while it is away, and since or until when on their state's tip.
   const machineOf = new Map(others.map((m) => [m.key, m]));
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
@@ -242,15 +271,19 @@ export function Sidebar() {
     "A workspace"
   );
   const bones = Number(
-    useShape(`tasks:${current}`, read || rows.length ? here : null, "4")
+    useShape(`tasks:${space}`, read || rows.length ? here : null, "4")
   );
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
-  const pick = usePick();
+  const [failed, setFailed] = useState<string | null>(null);
+  const clearFailed = useCallback(() => setFailed(null), []);
+  const spaceMenu = useWorkspaceMenu(setFailed);
   const navigate = useNavigate();
   const placeOpens = useOpenOnPress();
   const { toggleSidebar } = useSidebar();
-  // A phone's: a drawer over the page, open or slid out of sight.
-  const drawer = useDrawer();
+  // The fold closes a phone's drawer; its list is the workspaces' sections there.
+  const fold = narrow
+    ? { label: "Close the sidebar", run: closeDrawer, list: "Workspaces" }
+    : { label: "Hide the sidebar", run: toggleSidebar, list: "Tasks" };
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
@@ -353,12 +386,12 @@ export function Sidebar() {
       className={`bg-sidebar border-stroke w-full shrink-0 overflow-hidden border-r motion-reduce:transition-none max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-[260px] max-md:pt-[env(safe-area-inset-top)] max-md:transition-[translate,visibility] max-md:duration-300 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] ${drawer ? "" : "max-md:invisible max-md:-translate-x-full"}`}
       label="Tasks"
     >
-      {/* In the app, the list's title bar stays as the list scrolls under it, through its blur. */}
-      <SidebarHeader className="app:bg-grouped/85 app:sticky app:top-0 app:z-10 app:h-[calc(64px+env(safe-area-inset-top))] app:pt-[env(safe-area-inset-top)] app:backdrop-blur-xl">
+      <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first; its menu: which machine's tasks show, the
-          workspace's edit, a new one. Then Go to and the sidebar's fold. */}
+          workspace's edit, a new one. A phone's drawer: "Zero", its workspaces being its sections. Then Go to and the
+          sidebar's fold (the drawer's close). */}
         <Skeleton
-          className="mr-auto min-w-0 max-md:hidden"
+          className="mr-auto min-w-0"
           data={read || workspaces.length ? name : null}
           label="Loading the workspace"
           sample={nameBone}
@@ -368,62 +401,9 @@ export function Sidebar() {
               machine={machine}
               machines={others}
               name={shown}
+              phone={narrow}
               workspace={shownSpace}
             />
-          )}
-        </Skeleton>
-        {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
-        <Skeleton
-          className="min-w-0 md:hidden"
-          data={read || workspaces.length ? name : null}
-          label="Loading the workspace"
-          sample={nameBone}
-        >
-          {(shown) => (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={`Workspace: ${shown}`}
-                className="hover:bg-hover data-popup-open:bg-hover app:text-[30px]! app:font-bold app:tracking-tight -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
-              >
-                {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
-                <span className="relative shrink-0">
-                  <WorkspaceMark selected workspace={shownSpace ?? {}} />
-                  {workspaces.some(
-                    (w) => w.id !== current && needsYouIn(rows, w.id)
-                  ) && (
-                    <span
-                      aria-label="Another workspace needs you"
-                      className="border-sidebar bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2"
-                      role="img"
-                    />
-                  )}
-                </span>
-                <span className="truncate">{shown}</span>
-                <Icon
-                  className="text-muted size-3.5 shrink-0"
-                  name="chevron-expand-y"
-                />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto"
-              >
-                {workspaces.map((w) => (
-                  <WorkspaceItem
-                    current={w.id === current}
-                    key={w.id}
-                    needsYou={needsYouIn(rows, w.id)}
-                    pick={pick}
-                    workspace={w}
-                  />
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link to="/workspaces/new" />}>
-                  <Icon name="plus" />
-                  New workspace
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           )}
         </Skeleton>
         <LinkLine />
@@ -436,54 +416,34 @@ export function Sidebar() {
         <TopButton
           flip
           icon="sidebar-right"
-          label="Hide the sidebar"
-          onClick={toggleSidebar}
+          label={fold.label}
+          onClick={fold.run}
           shortcut={chord(keys.sidebar.chord)}
         />
       </SidebarHeader>
-      <SidebarGroup className="app:px-4">
-        {/* In the app, an iOS inset group. */}
-        <SidebarMenu
-          className="app:bg-cell app:gap-0 app:overflow-hidden app:rounded-[10px]"
-          onPointerDown={placeOpens}
-        >
-          {/* On a phone New task is the pill at the list's foot. */}
-          <SidebarMenuItem className="max-md:hidden">
+      <SidebarGroup>
+        <SidebarMenu onPointerDown={placeOpens}>
+          <SidebarMenuItem>
             <SidebarMenuButton
-              className="md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected data-[status=active]:bg-transparent"
+              className="data-[status=active]:bg-selected group-has-[[data-home]]/app:bg-selected"
               render={<Link to="/new" />}
               tooltip="New task"
             >
-              <Icon
-                className="size-[17px] md:mx-px md:size-[18px]"
-                name="compose"
-              />
+              <Icon className={placeIcon} name="compose" />
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
-          {/* On a phone, which has no rail: the Inbox among the places. */}
+          {/* The Inbox, Loops and Scratchpads (every workspace's) are in the rail; a phone, which has none, lists them. */}
           <Place
-            className="max-md:order-first md:hidden"
+            className="md:hidden"
             icon="inbox"
             label="Inbox"
             tip={false}
             to="/inbox"
           >
-            {asks > 0 && (
-              <SidebarMenuBadge className="app:right-10 app:text-[17px]">
-                {asks}
-              </SidebarMenuBadge>
-            )}
+            {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
           </Place>
           <Place icon="bookmark" label="Later" to="/later" />
-          {/* Every workspace's, in the rail; on a phone, which has none, among the places. */}
-          <Place
-            className="md:hidden"
-            icon="note-3"
-            label="Scratchpads"
-            tip={false}
-            to="/pads"
-          />
           <Place
             className="md:hidden"
             icon="repeat"
@@ -491,66 +451,84 @@ export function Sidebar() {
             tip={false}
             to="/loops"
           />
-          {/* In the app, Settings among the places (no foot button for it there). */}
           <Place
-            className="app:block hidden"
-            icon="gear"
-            label="Settings"
+            className="md:hidden"
+            icon="note-3"
+            label="Scratchpads"
             tip={false}
-            to="/settings"
+            to="/pads"
           />
         </SidebarMenu>
       </SidebarGroup>
       <MemoryNotice />
       {/* The heading scrolls away with its rows, as the Mac's; the list is soft at both ends (styles.css). */}
       <div
-        className="fades fades-always app:flex-none app:overflow-visible app:[mask-image:none] flex min-h-0 flex-1 flex-col overflow-y-auto"
+        className="fades fades-always flex min-h-0 flex-1 flex-col overflow-y-auto"
         ref={fades}
       >
-        <SidebarGroup className="icons:my-1 mt-3.5 mb-0.5 shrink-0 md:my-0">
-          <SidebarGroupLabel>Tasks</SidebarGroupLabel>
-          {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
+        <SidebarGroup className="icons:my-1 shrink-0">
+          <SidebarGroupLabel>{fold.list}</SidebarGroupLabel>
+          {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, opened as a section. */}
           <TasksMenu
             className={cn(
               sidebarGroupAction,
-              "data-popup-open:bg-hover data-popup-open:text-ink md:text-faint before:-inset-2 max-md:before:-inset-3 md:top-3 md:right-2.5 md:size-6 md:rounded-full"
+              "data-popup-open:bg-hover data-popup-open:text-ink text-faint top-3 right-2.5 size-6 rounded-full before:-inset-2"
             )}
-            machine={machine}
-            machines={others}
             rows={shownLeads.filter((row) => !row.device)}
-            setMachine={setMachine}
           />
         </SidebarGroup>
-        <Skeleton
-          className="shrink-0"
-          data={read || rows.length ? sorted : null}
-          label="Loading the tasks"
-          sample={sampleIn(current, bones)}
-        >
-          {(list) => (
-            <Gliding space={current}>
-              {(glided) => (
-                <SidebarMenu
-                  aria-label="Tasks"
-                  className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))] md:px-1.5"
-                  ref={glided}
-                >
-                  {list.map((lead) => leadRow(lead, elsewhere(lead)))}
-                  {read && !rows.length && (
-                    <li className="text-muted icons:hidden flex h-11 items-center px-2.5 text-[15px] md:h-[30px] md:text-[13px]">
-                      No tasks yet
-                    </li>
-                  )}
-                  {read && sorted.length > 0 && !here && (
-                    <li className="text-muted icons:hidden px-2.5 py-2 text-sm">
-                      {noneIn(name, machine, others)}
-                    </li>
-                  )}
-                </SidebarMenu>
-              )}
-            </Gliding>
-          )}
-        </Skeleton>
+        {/* A phone's drawer: the workspaces as sections, the open one's tasks under it. */}
+        <WorkspaceRows
+          open={space}
+          rows={rows}
+          spaceMenu={spaceMenu.items}
+          toggle={toggleSection}
+          workspaces={above}
+        />
+        {space ? (
+          <Skeleton
+            className="shrink-0"
+            data={read || rows.length ? sorted : null}
+            label="Loading the tasks"
+            sample={sampleIn(space, bones)}
+          >
+            {(list) => (
+              <Gliding space={space}>
+                {(glided) => (
+                  <SidebarMenu
+                    aria-label="Tasks"
+                    className="relative px-1.5 max-md:pl-[34px] md:pb-9"
+                    ref={glided}
+                  >
+                    {list.map((lead) => leadRow(lead, elsewhere(lead)))}
+                    {read && !rows.length && (
+                      <li className="text-faint icons:hidden flex h-[30px] items-center px-2.5 text-[13px]">
+                        No tasks yet
+                      </li>
+                    )}
+                    {read && sorted.length > 0 && !here && (
+                      <li className="text-muted icons:hidden px-2.5 py-2 text-sm">
+                        {noneIn(name, machine, others)}
+                      </li>
+                    )}
+                  </SidebarMenu>
+                )}
+              </Gliding>
+            )}
+          </Skeleton>
+        ) : null}
+        <WorkspaceRows
+          open={space}
+          rows={rows}
+          spaceMenu={spaceMenu.items}
+          toggle={toggleSection}
+          workspaces={below}
+        />
+        {/* Room under the list for the drawer's foot. */}
+        <span
+          aria-hidden
+          className="h-[calc(84px+env(safe-area-inset-bottom))] shrink-0 md:hidden"
+        />
       </div>
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
@@ -571,13 +549,15 @@ export function Sidebar() {
           </Link>
           <Link
             aria-label="Settings"
-            className="app:hidden flex size-11 items-center justify-center rounded-full"
+            className="flex size-11 items-center justify-center rounded-full"
             to="/settings"
           >
             <Icon className="size-5" name="gear" />
           </Link>
         </div>
       </div>
+      {spaceMenu.dialogs}
+      <Failed onClose={clearFailed} said={failed} />
       {peek && peeked ? (
         <Suspense fallback={null}>
           <Peek
@@ -596,16 +576,21 @@ export function Sidebar() {
 // The top bar's name (a wider screen): the workspace shown with ⌄, its menu which machine's tasks the list shows (when
 // there are others), Edit workspace (not one only another machine has) and New workspace.
 function TitleMenu({
-  name,
-  workspace,
+  name: shown,
+  workspace: shownSpace,
   machine,
   machines,
+  phone,
 }: {
   name: string;
   workspace?: Workspace;
   machine: string | null;
   machines: Machine[];
+  // A phone's drawer: "Zero", its workspaces being the drawer's sections (each with its own menu).
+  phone: boolean;
 }) {
+  const name = phone ? "Zero" : shown;
+  const workspace = phone ? undefined : shownSpace;
   const [failed, setFailed] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setFailed);
   const choices: [string | null, string][] = [
@@ -704,7 +689,7 @@ function TopButton({
     <Tooltip>
       <TooltipTrigger
         aria-label={label}
-        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-md:hidden ${flip ? "-scale-x-100" : ""}`}
+        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${flip ? "-scale-x-100" : ""}`}
         onClick={onClick}
         type="button"
       >
@@ -717,18 +702,7 @@ function TopButton({
   );
 }
 
-// The root list's places in the iPhone app: iOS rows in an inset group, the line between them starting past the icon,
-// a chevron where a row opens a page.
-const placeLook =
-  "data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold app:h-11 app:gap-3 app:rounded-none app:px-3.5 app:text-[17px] app:font-normal";
-const placeIcon = "max-md:size-6 md:mx-px md:size-[18px] app:size-[22px]";
-const placeItem =
-  "app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-[50px] app:after:h-px app:after:bg-stroke app:last:after:hidden";
-const placeChevron = (
-  <span className="app:flex ml-auto hidden shrink-0">
-    <Icon className="text-faint size-4" name="chevron-right" />
-  </span>
-);
+const placeIcon = "mx-px size-[18px]";
 
 // One of the places at the sidebar's head: its icon, its name, the app's chevron; `children` after it (a badge).
 // `tip`: its name on hover when the sidebar is its icons alone (Inbox and Settings are never there then).
@@ -748,17 +722,14 @@ function Place({
   children?: ReactNode;
 }) {
   return (
-    <SidebarMenuItem
-      className={className ? `${className} ${placeItem}` : placeItem}
-    >
+    <SidebarMenuItem className={className}>
       <SidebarMenuButton
-        className={placeLook}
+        className="data-[status=active]:bg-selected"
         render={<Link to={to} />}
         tooltip={tip ? label : undefined}
       >
         <Icon className={placeIcon} name={icon} />
         {label}
-        {placeChevron}
       </SidebarMenuButton>
       {children}
     </SidebarMenuItem>
@@ -1129,7 +1100,7 @@ const Lead = memo(function LeadRow({
     return (
       <SidebarMenuItem
         aria-disabled
-        className={`${elsewhere ? "hidden" : ""} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px pointer-events-none`}
+        className={`${elsewhere ? "hidden" : ""} pointer-events-none`}
         data-lead={lead.session}
       >
         <Skeleton data={null} label={`Waiting for ${mac.name}`} sample={lead}>
@@ -1167,7 +1138,7 @@ const Lead = memo(function LeadRow({
   });
   return (
     <SidebarMenuItem
-      className={`${elsewhere ? "hidden" : ""} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px`}
+      className={elsewhere ? "hidden" : undefined}
       data-lead={lead.session}
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
@@ -1193,7 +1164,6 @@ const Lead = memo(function LeadRow({
               state={called ? "needsYou" : shownState(lead)}
               why={called ? called.words : (offline ?? plain(why(lead)))}
             />
-            {placeChevron}
           </SidebarMenuButton>
           {workers.length > 0 && (
             // In its room before the state, outside the row's link so its click is its own.
@@ -1287,14 +1257,13 @@ function Workers({
                   size="task"
                   {...on(worker.id)}
                 >
-                  <Branch last={last} rails={rails} />
+                  <Branch rails={rails} />
                   <Name name={named} said={said(seen(worker.id))} />
                   {own > 0 && chevronRoom}
                   <StateIcon
                     state={workerState(lead, member, worker)}
                     why={member && plain(why(lead, member))}
                   />
-                  {placeChevron}
                 </SidebarMenuButton>
                 {own > 0 && (
                   <WorkersChevron
@@ -1308,7 +1277,7 @@ function Workers({
             </TaskRowMenu>
             {all ? (
               <Servers
-                className="pl-[calc(var(--steps)*40px)] md:pl-[calc(4px+var(--steps)*34px)]"
+                className="pl-[calc(var(--steps)*24px)] md:pl-[calc(4px+var(--steps)*34px)]"
                 machine={machine}
                 steps={rails.length + 1}
                 tasks={
@@ -1382,49 +1351,90 @@ function WorkersChevron({
     <SidebarMenuAction
       aria-expanded={shown}
       aria-label={shown ? `Hide ${name}'s workers` : `Show ${name}'s workers`}
-      className="app:right-[70px] right-[42px] md:right-[29px]"
+      className="right-[29px]"
       onClick={flip}
       title={shown ? "Hide its workers" : "Show its workers"}
     >
       <Icon
-        className={`size-3 transition-transform duration-150 md:size-2.5 ${shown ? "" : "-rotate-90"}`}
+        className={`size-2.5 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`}
         name="chevron-down"
       />
     </SidebarMenuAction>
   );
 }
 
-// A workspace in the phone's picker at the list's head: a tap shows it.
-function WorkspaceItem({
+// A phone's drawer: the workspaces as its sections (variant A), a row each: its mark, a dot when it needs you, and its
+// name. A tap opens it in place, or closes it; a long press (a right-click), its menu: Edit, Move, Delete. Another
+// machine's has none: it's edited there.
+function WorkspaceRows({
+  workspaces,
+  open,
+  rows,
+  toggle,
+  spaceMenu,
+}: {
+  workspaces: Workspace[];
+  open: string;
+  rows: BoardRow[];
+  toggle: (id: string) => void;
+  spaceMenu: (w: Workspace) => ReactNode;
+}) {
+  if (!workspaces.length) {
+    return null;
+  }
+  return (
+    <SidebarMenu aria-label="Workspaces" className="shrink-0 px-1.5">
+      {workspaces.map((w) => (
+        <WorkspaceRow
+          items={w.id.startsWith("@") ? null : spaceMenu(w)}
+          key={w.id}
+          needsYou={w.id !== open && needsYouIn(rows, w.id)}
+          open={w.id === open}
+          toggle={toggle}
+          workspace={w}
+        />
+      ))}
+    </SidebarMenu>
+  );
+}
+
+function WorkspaceRow({
   workspace: w,
-  current,
+  open,
   needsYou,
-  pick,
+  toggle,
+  items,
 }: {
   workspace: Workspace;
-  current: boolean;
+  open: boolean;
   needsYou: boolean;
-  pick: (workspace: string) => void;
+  toggle: (id: string) => void;
+  items: ReactNode;
 }) {
   const { id } = w;
-  const choose = useCallback(() => pick(id), [pick, id]);
-  return (
-    <DropdownMenuItem onClick={choose}>
-      <WorkspaceGlyph
-        className="text-menu-icon size-4 shrink-0"
-        fill="glyph"
-        glyph={w.glyph}
-      />
+  const flip = useCallback(() => toggle(id), [toggle, id]);
+  const row = (
+    <SidebarMenuButton aria-expanded={open} onClick={flip}>
+      <span className="relative flex shrink-0">
+        <WorkspaceMark selected={open} small workspace={w} />
+        {needsYou ? (
+          <span
+            aria-label="Needs you"
+            className="border-sidebar bg-state-blue absolute -top-[5px] -right-[5px] box-content size-2 rounded-full border-2"
+            role="img"
+          />
+        ) : null}
+      </span>
       <span className="truncate">{w.name}</span>
-      {needsYou ? (
-        <span
-          aria-label="Needs you"
-          className="bg-state-blue size-2 shrink-0 rounded-full"
-          role="img"
-        />
-      ) : null}
-      {current ? <Icon className="ml-auto" name="check" /> : null}
-    </DropdownMenuItem>
+    </SidebarMenuButton>
+  );
+  if (!items) {
+    return <SidebarMenuItem>{row}</SidebarMenuItem>;
+  }
+  return (
+    <SidebarMenuItem>
+      <RowMenu items={items}>{row}</RowMenu>
+    </SidebarMenuItem>
   );
 }
 
@@ -1435,42 +1445,25 @@ function Name({ name, said: saying }: { name: string; said: string }) {
       <span className="truncate" data-name>
         {plain(name)}
       </span>
-      <span className="text-muted truncate text-[13px] md:sr-only">
-        {plain(saying)}
-      </span>
+      <span className="sr-only">{plain(saying)}</span>
     </span>
   );
 }
 
-// The line from under the lead's title down to this worker and across to its title; it runs on past one not last.
-function Branch({
-  last,
-  rails = [],
-}: {
-  last: boolean;
-  rails?: { id: string; on: boolean }[];
-}) {
+// A worker's indent: a step for each worker above it and one for its lead (the redesign draws no branch lines).
+function Branch({ rails = [] }: { rails?: { id: string }[] }) {
   return (
     <>
-      {/* A step above: its line runs on while that worker has more rows below. */}
-      {rails.map((r) => (
-        <span aria-hidden className={step} key={r.id}>
-          {r.on ? <span className={`${line} h-full`} /> : null}
-        </span>
+      {[...rails, { id: "" }].map((r) => (
+        <span aria-hidden className={step} key={r.id} />
       ))}
-      <span aria-hidden className={step}>
-        <span className={`${line} ${last ? "h-1/2" : "h-full"}`} />
-        <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5 md:hidden" />
-      </span>
     </>
   );
 }
-const step = "relative h-full w-7 shrink-0";
-// A wider screen indents a worker without its lines, as the redesign has it.
-const line = "bg-muted/35 absolute top-0 left-3.5 w-px md:hidden";
+const step = "h-full w-[18px] shrink-0 md:w-7";
 // Room for a chevron before a row's state, outside its link.
 const chevronRoom = (
-  <span aria-hidden className="icons:hidden w-5 shrink-0 md:w-[18px]" />
+  <span aria-hidden className="icons:hidden w-[18px] shrink-0" />
 );
 
 // Atop the Tasks list while the machine is short of memory (zerod's `memory`, as the Mac's MemoryNotice): what holds it,
