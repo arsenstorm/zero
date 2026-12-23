@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState, emptyAction } from "../components/empty-state";
 import { fades } from "../components/fades";
 import { PadMenu, readAhead, takeWriteNext } from "../components/pads";
 import { PhoneBar } from "../components/phone-bar";
@@ -22,13 +21,14 @@ import { type Crumb, CrumbLink, TopBar } from "../components/top-bar";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
-import { button, pageTitle, primary } from "../components/ui/look";
+import { button, primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "../components/ui/tooltip";
+import { ListEmpty } from "../components/view";
 import { copy } from "../lib/copy";
 import type { Pad, PadSection } from "../lib/pads";
 import { withKeys } from "../lib/with-keys";
@@ -383,25 +383,39 @@ function PadView({ id }: { id: string }) {
     );
   }
   const page = (p: Pad) => (
-    <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
-      <header className="flex flex-col gap-1.5">
+    <article className="mx-auto flex w-full max-w-[816px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6">
+      <header className="flex flex-col gap-2">
         <div className="flex items-start gap-3">
           <Title fail={setProblem} pad={p} renamed={setPad} />
         </div>
-        {/* Its folder is in the top bar's trail. */}
-        <p className="text-muted h-[22px] text-[13px]">
-          Edited {stamp(p.updated * 1000)}
+        <p className="text-muted flex h-5 min-w-0 items-center gap-1.5 text-sm">
+          {p.folder ? (
+            <>
+              <Link
+                className="hover:text-ink flex min-w-0 items-center gap-1.5 transition-colors duration-150"
+                search={{ folder: p.folder }}
+                to="/pads"
+              >
+                <Icon className="text-faint size-4 shrink-0" name="folder" />
+                <span className="truncate">{p.folder}</span>
+              </Link>
+              <span aria-hidden className="text-faint">
+                ·
+              </span>
+            </>
+          ) : null}
+          <span className="shrink-0">Edited {stamp(p.updated * 1000)}</span>
         </p>
       </header>
       {problem ? (
-        <p className="text-red text-sm" role="alert">
+        <p className="text-danger text-sm" role="alert">
           {problem}
         </p>
       ) : null}
       {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
       {pad && inTrash ? (
         <p
-          className="bg-well text-muted flex items-center gap-2 rounded-lg px-3 py-2 text-[13px]"
+          className="bg-hover text-muted flex items-center gap-2 rounded-xl px-3 py-2 text-sm"
           role="status"
         >
           <span className="min-w-0 flex-1">
@@ -488,7 +502,7 @@ function PadView({ id }: { id: string }) {
         )}
         {theirs ? (
           <div
-            className="border-stroke bg-raised shadow-float sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border px-4 py-3"
+            className="border-border bg-elevated shadow-composer sticky bottom-4 mx-auto flex w-[min(768px,calc(100%-2rem))] items-center gap-3 rounded-2xl border px-4 py-3 dark:shadow-none"
             role="alert"
             title={problem ?? undefined}
           >
@@ -644,14 +658,14 @@ function ToolButton({
         render={
           <button
             aria-label={tool.name}
-            className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
+            className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-8 md:after:hidden"
             onClick={use}
             onMouseDown={keepCaret}
             type="button"
           />
         }
       >
-        <Icon className="size-[15px]" name={tool.icon} />
+        <Icon className="size-[18px]" name={tool.icon} />
       </TooltipTrigger>
       <TooltipContent shortcut={tool.keys ? keysFor(tool.keys) : undefined}>
         {tool.name}
@@ -743,7 +757,7 @@ function Toolbar({
               ) : (
                 <span
                   aria-hidden
-                  className="bg-stroke mx-[5px] h-4 w-px shrink-0"
+                  className="bg-border mx-[5px] h-4 w-px shrink-0"
                   key={key}
                 />
               )
@@ -753,6 +767,8 @@ function Toolbar({
     </div>
   );
 }
+
+const padTitle = "text-2xl leading-[30px] font-normal";
 
 // The title, renamed in place: a click makes it a field, Return or leaving it renames; blank or unchanged, it stays.
 function Title({
@@ -805,7 +821,7 @@ function Title({
       <textarea
         aria-label="Title"
         autoFocus
-        className={`${pageTitle} placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent outline-none`}
+        className={`${padTitle} placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent outline-none`}
         data-1p-ignore
         onBlur={done}
         onChange={type}
@@ -817,7 +833,7 @@ function Title({
     );
   }
   return (
-    <h1 className={`${pageTitle} min-w-0 flex-1`}>
+    <h1 className={`${padTitle} min-w-0 flex-1`}>
       <button
         className="line-clamp-2 cursor-text text-left"
         onClick={edit}
@@ -904,31 +920,33 @@ function PadMissing({
         title="Scratchpad"
       />
       <TopBar crumbs={crumbs} title="Scratchpad" />
-      {inTrash ? (
-        <EmptyState
-          detail="Put it back to read and edit it again."
-          ghost="text"
-          role="status"
-          title="This scratchpad is in the Trash"
-        >
-          <button className={emptyAction} onClick={putBack} type="button">
-            Put back
-          </button>
-        </EmptyState>
-      ) : (
-        <EmptyState
-          detail={missing}
-          ghost="text"
-          role="alert"
-          title="Zero can't open this scratchpad"
-        >
-          <Link className={emptyAction} to="/pads">
-            Scratchpads
-          </Link>
-        </EmptyState>
-      )}
+      <div className="px-4 md:pt-16">
+        {inTrash ? (
+          <ListEmpty
+            detail="Put it back to read and edit it again."
+            role="status"
+            rows={0}
+            title="This scratchpad is in the Trash"
+          >
+            <button className={button} onClick={putBack} type="button">
+              Put back
+            </button>
+          </ListEmpty>
+        ) : (
+          <ListEmpty
+            detail={missing}
+            role="alert"
+            rows={0}
+            title="Zero can't open this scratchpad"
+          >
+            <Link className={button} to="/pads">
+              Scratchpads
+            </Link>
+          </ListEmpty>
+        )}
+      </div>
       {problem ? (
-        <p className="text-red px-6 pb-6 text-center text-sm" role="alert">
+        <p className="text-danger px-6 pb-6 text-center text-sm" role="alert">
           {problem}
         </p>
       ) : null}

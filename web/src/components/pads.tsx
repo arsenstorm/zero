@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
   createContext,
   type DragEvent,
@@ -15,7 +16,6 @@ import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { errorText, shortId, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
-import { EmptyState, emptyAction, type Ghost } from "./empty-state";
 import { NameDialog } from "./name-dialog";
 import { BarMenu } from "./top-bar";
 import { RowMenu } from "./ui/context-menu";
@@ -30,12 +30,14 @@ import {
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { iconButton } from "./ui/look";
+import { button, iconButton } from "./ui/look";
 import { Page } from "./ui/page";
 import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumb,
-  crumbs,
+  ListEmpty,
+  ListFold,
+  listColumn,
   SearchField,
   useSearchWords,
   useView,
@@ -123,8 +125,6 @@ export function PadsPage({
   const navigate = useNavigate();
   const { search, change: type, clear, keys: key } = useSearchWords();
   const [view, setView] = useView();
-  // An empty state draws the view it stands in for: its cards, or its rows.
-  const shape: Ghost = view === "grid" ? "cards" : "rows";
   const look = views[view];
   const [problem, setProblem] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
@@ -175,21 +175,19 @@ export function PadsPage({
   let listed: ReactNode = null;
   if (bare) {
     listed = (
-      <EmptyState
+      <ListEmpty
         detail="Notes you and your agents share: copy a pad's link to hand it to one."
-        ghost={shape}
         title="No scratchpads yet"
       >
-        <button className={emptyAction} onClick={create} type="button">
+        <button className={button} onClick={create} type="button">
           New scratchpad
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   } else if (failed) {
     listed = (
-      <EmptyState
+      <ListEmpty
         detail={failed}
-        ghost={shape}
         role="alert"
         title="Zero couldn't list the scratchpads"
       />
@@ -226,7 +224,6 @@ export function PadsPage({
                 gone={gone}
                 openTop={openTop}
                 searching={!!words}
-                shape={shape}
               />
             );
           }
@@ -257,16 +254,16 @@ export function PadsPage({
     );
   } else {
     // None the last time: until the list is read, its ghost alone, the words held in their place.
-    listed = <EmptyState ghost={shape} title="No scratchpads yet" waiting />;
+    listed = <ListEmpty title="No scratchpads yet" waiting />;
   }
   return (
     <Problem.Provider value={setProblem}>
-      <Page className="gap-6" width="wide">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+      <Page className={`${listColumn} gap-2 md:gap-5`} width="list">
+        <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-3">
           {/* The page's name, then the folders down to the one open: more than two, the ones between in a ⋯'s menu. */}
           <nav
             aria-label="Folder"
-            className={`${crumbs} ${folder ? "max-md:w-full" : "max-md:hidden"}`}
+            className={`flex min-w-0 flex-1 items-center gap-1.5 text-2xl leading-[29px] ${folder ? "max-md:w-full max-md:text-base max-md:font-medium" : "max-md:hidden"}`}
           >
             {folder ? (
               <button
@@ -282,7 +279,7 @@ export function PadsPage({
             {trail.length > 2 && (
               <>
                 <Icon
-                  className="text-faint size-3 shrink-0"
+                  className="text-faint size-4 shrink-0"
                   name="chevron-right"
                 />
                 <DropdownMenu>
@@ -303,7 +300,7 @@ export function PadsPage({
             {trail.slice(trail.length > 2 ? -2 : 0).map((f, i, shown) => (
               <span className="flex min-w-0 items-center gap-1.5" key={f}>
                 <Icon
-                  className="text-faint size-3 shrink-0"
+                  className="text-faint size-4 shrink-0"
                   name="chevron-right"
                 />
                 {i < shown.length - 1 ? (
@@ -315,43 +312,48 @@ export function PadsPage({
             ))}
           </nav>
           <SearchField
+            className="md:w-60 md:flex-none"
             disabled={!here?.pads.length}
             label="Search scratchpads"
             onChange={type}
+            onClear={clear}
             onKeyDown={key}
             value={search}
           />
-          <ViewToggle set={setView} view={view} />
+          {/* A phone's row is too narrow for it beside the search and both buttons. */}
+          <div className="max-md:hidden">
+            <ViewToggle set={setView} view={view} />
+          </div>
           <div className="flex">
             <button
               aria-label="New folder"
-              className={iconButton}
+              className={cn(iconButton, "text-ink rounded-full md:size-9")}
               onClick={startNaming}
               title="New folder"
               type="button"
             >
-              <Icon className="size-4" name="folder-plus" />
+              <Icon className="size-5" name="folder-plus" />
             </button>
             <button
               aria-label="New scratchpad"
-              className={`${iconButton} md:-mr-2`}
+              className={cn(iconButton, "text-ink rounded-full md:size-9")}
               onClick={create}
               title="New scratchpad"
               type="button"
             >
-              <Icon className="size-4" name="compose" />
+              <Icon className="size-5" name="compose" />
             </button>
           </div>
         </div>
         {problem ? (
           <p
-            className="bg-well text-red flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]"
+            className="bg-danger-soft text-danger flex items-start gap-2 rounded-xl px-3 py-2 text-sm"
             role="alert"
           >
             <span className="min-w-0 flex-1">{problem}</span>
             <button
               aria-label="Dismiss"
-              className="text-muted hover:text-ink transition-colors duration-150"
+              className="hover:text-ink transition-colors duration-150"
               onClick={dismiss}
               type="button"
             >
@@ -361,20 +363,13 @@ export function PadsPage({
         ) : null}
         {listed}
         {!(words || folder) && trash.length > 0 && (
-          <section aria-label="Trash" className="flex flex-col gap-3">
-            <button
-              aria-expanded={trashOpen}
-              className="text-muted hover:text-ink flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
-              onClick={toggleTrash}
-              type="button"
-            >
-              <Icon
-                className={`size-3.5 transition-transform duration-150 ${trashOpen ? "" : "-rotate-90"}`}
-                name="chevron-down"
-              />
-              Trash
-              <span className="tabular-nums">{trash.length}</span>
-            </button>
+          <section aria-label="Trash" className="flex flex-col">
+            <ListFold
+              count={trash.length}
+              label="Trash"
+              onToggle={toggleTrash}
+              open={trashOpen}
+            />
             {trashOpen ? (
               <ul aria-label="Trash" className={look.list}>
                 {trash.map((p) => (
@@ -463,9 +458,7 @@ function Nothing({
   clear,
   create,
   openTop,
-  shape,
 }: {
-  shape: Ghost;
   searching: boolean;
   gone: boolean;
   clear: () => void;
@@ -474,40 +467,37 @@ function Nothing({
 }) {
   if (searching) {
     return (
-      <EmptyState
+      <ListEmpty
         detail="No scratchpad's title or folder has these words."
-        ghost={shape}
         title="No scratchpads match"
       >
-        <button className={emptyAction} onClick={clear} type="button">
+        <button className={button} onClick={clear} type="button">
           Clear search
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   }
   if (gone) {
     return (
-      <EmptyState
+      <ListEmpty
         detail="It was renamed, or its last scratchpad moved out."
-        ghost={shape}
         title="This folder is gone"
       >
-        <button className={emptyAction} onClick={openTop} type="button">
+        <button className={button} onClick={openTop} type="button">
           Scratchpads
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   }
   return (
-    <EmptyState
+    <ListEmpty
       detail="Move a scratchpad here, or write a new one."
-      ghost={shape}
       title="This folder is empty"
     >
-      <button className={emptyAction} onClick={create} type="button">
+      <button className={button} onClick={create} type="button">
         New scratchpad
       </button>
-    </EmptyState>
+    </ListEmpty>
   );
 }
 
