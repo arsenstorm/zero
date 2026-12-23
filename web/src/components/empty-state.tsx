@@ -82,19 +82,21 @@ const cards = (
   </div>
 );
 
-// A task's conversation, in its column: the user's bubble, an answer's lines, twice.
+// A task's conversation, in its column (Paper's offline task): the user's bubble (44 px, round as a bubble), an
+// answer's lines as 16 px bars of radius 6.
+const line = `h-4 rounded-md ${block}`;
 const turn = (
   <>
-    <span className={`ml-auto h-[42px] w-[55%] rounded-2xl ${block}`} />
-    <span className="flex flex-col gap-3">
-      <span className={`h-2.5 w-[82%] ${bar}`} />
-      <span className={`h-2.5 w-[94%] ${bar}`} />
-      <span className={`h-2.5 w-[60%] ${bar}`} />
+    <span className={`ml-auto h-11 w-[55%] rounded-[22px] ${block}`} />
+    <span className="flex flex-col gap-2.5">
+      <span className={`w-[82%] ${line}`} />
+      <span className={`w-[94%] ${line}`} />
+      <span className={`w-[60%] ${line}`} />
     </span>
   </>
 );
 const conversation = (
-  <div className="mx-auto flex max-w-[832px] flex-col gap-7 px-5 pt-5 md:px-9 md:pt-[54px]">
+  <div className="mx-auto flex max-w-[808px] flex-col gap-7 px-5 pt-5 md:px-6 md:pt-[54px]">
     {turn}
     {turn}
     {turn}
