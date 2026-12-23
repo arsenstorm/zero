@@ -672,14 +672,15 @@ export function TaskPage({ id }: { id: string }) {
   );
 }
 
-// Opens and closes the details pane: a 36 px round button at the header's end (44 px to a finger).
+// Opens and closes the details pane: a 36 px round button at the header's end (44 px to a finger;
+// in Zero for Mac's band, Back and Forward's shape).
 function DetailsToggle() {
   const open = useDetailsOpen();
   return (
     <button
       aria-label="Details"
       aria-pressed={open}
-      className="text-muted hover:bg-hover hover:text-ink aria-pressed:text-ink flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 md:size-9"
+      className="text-muted hover:bg-hover hover:text-ink aria-pressed:text-ink band:size-7! band:rounded-[7px] flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 md:size-9"
       onClick={toggleDetails}
       title="Details"
       type="button"

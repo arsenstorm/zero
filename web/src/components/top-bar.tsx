@@ -90,9 +90,13 @@ export function TopBar({
                 className={`text-faint flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 ${titled ? "pl-3" : ""}`}
                 key={typeof c === "string" ? c : c.key}
               >
-                <span className="min-w-0 truncate">{c}</span>
+                {typeof c === "string" ? (
+                  <span className="min-w-0 truncate pr-2">{c}</span>
+                ) : (
+                  c
+                )}
                 <Icon
-                  className="text-faint size-3 shrink-0"
+                  className={`text-faint size-3 shrink-0 ${titled ? "" : "mr-2"}`}
                   name="chevron-right"
                 />
               </span>
@@ -216,7 +220,8 @@ export function useTaskSteps(id: string) {
   }, [shown]);
 }
 
-// A crumb to a place by its link: the shape every page's first crumb takes.
+// A crumb to a place by its link: the shape every page's first crumb takes. Its fill on hover is the title's beside it
+// (task-menu.tsx titleButton), 8 px round its words, which stay where a crumb with no link has them.
 export function CrumbLink({
   to,
   params,
@@ -227,7 +232,11 @@ export function CrumbLink({
   children: ReactNode;
 }) {
   return (
-    <Link className={crumb} params={params} to={to}>
+    <Link
+      className="hover:bg-hover hover:text-ink band:rounded-[7px] band:leading-7 -ml-2 block min-w-0 truncate rounded-lg px-2 leading-9 transition-colors duration-150"
+      params={params}
+      to={to}
+    >
       {children}
     </Link>
   );
