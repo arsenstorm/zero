@@ -1,6 +1,7 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ASK } from "./alerts";
+import { useDrawer } from "./drawer";
 import { parentOf } from "./stack";
 import { taskTo } from "./task-url";
 
@@ -286,6 +287,7 @@ export function useAppShell() {
   const navigate = useNavigate();
   const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const drawer = useDrawer();
   const entry = useRouterState({ select: (s) => s.location.state.__TSR_index });
   useEffect(() => {
     if (!(inApp || inMac)) {
@@ -307,7 +309,8 @@ export function useAppShell() {
   useEffect(() => {
     post({
       type: "parent",
-      has: inMac ? (entry ?? 0) > 0 : parentOf(path) !== null,
+      // None under the open drawer, the app's root: the swipe there does nothing.
+      has: inMac ? (entry ?? 0) > 0 : !drawer && parentOf(path) !== null,
     });
-  }, [path, entry]);
+  }, [path, entry, drawer]);
 }

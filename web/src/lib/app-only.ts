@@ -1,9 +1,10 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { haptic, openTarget, post } from "./app-shell";
+import { openDrawer } from "./drawer";
 import { type Pairing, pairing } from "./remote-link";
 import { offered } from "./share";
 import { answered, replied } from "./shell-answers";
-import { hush, parentOf, settle, slide } from "./stack";
+import { hush, parentOf, phone, settle, slide } from "./stack";
 import { zero } from "./zero";
 
 // Zero for iPhone's own code, loaded only in the app (lib/app-shell's useAppShell, ui/dialog-parts.tsx's sheets): no browser
@@ -24,6 +25,15 @@ export function shell(
     const { detail } = e as CustomEvent<Shell>;
     if (detail?.type === "back") {
       return nativeBack(detail.phase, router);
+    }
+    // The edge swipe on a page with nothing above it: the drawer, under no dialog and only where a phone draws it.
+    if (detail?.type === "drawer") {
+      return (
+        phone() &&
+        zero.state.status !== "pairing" &&
+        !document.querySelector("[role=dialog]") &&
+        openDrawer()
+      );
     }
     if (detail?.type === "push" || detail?.type === "answer") {
       return detail.type === "push" ? pushed(detail) : answered(detail);
@@ -59,8 +69,9 @@ export function shell(
   };
 }
 
-// What the app tells the page ('zero-shell'): a notification tapped (`open`), a back swipe's step, its push token, an
-// ask answered or a task replied to from a notification, and files from its share sheet (`share`, lib/share.ts).
+// What the app tells the page ('zero-shell'): a notification tapped (`open`), a back swipe's step, an edge swipe with
+// no page above (`drawer`), its push token, an ask answered or a task replied to from a notification, and files from
+// its share sheet (`share`, lib/share.ts).
 interface Shell {
   ask?: unknown;
   id?: unknown;
