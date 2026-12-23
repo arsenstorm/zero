@@ -46,7 +46,7 @@ export const views = {
     icon: "size-[18px] text-muted",
     words: "flex min-w-0 flex-col gap-0.5",
     title: "line-clamp-2 text-sm font-medium text-pretty",
-    detail: "line-clamp-2 text-sm text-pretty text-faint",
+    detail: "line-clamp-3 text-sm text-pretty text-faint",
     foot: "mt-auto truncate text-sm text-faint tabular-nums",
     dots: `${dots} top-3 right-3`,
     cover: "absolute inset-0 rounded-2xl outline-none",

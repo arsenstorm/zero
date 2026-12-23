@@ -104,7 +104,10 @@ function LaterPage() {
           />
           <button
             aria-label="New note"
-            className={`${iconButton} text-ink rounded-full md:hidden`}
+            className={cn(
+              iconButton,
+              "text-ink rounded-full md:hidden md:size-9"
+            )}
             onClick={write}
             title="New note"
             type="button"

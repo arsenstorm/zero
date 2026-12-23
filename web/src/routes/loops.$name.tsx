@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type KeyboardEvent,
@@ -8,15 +8,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState, emptyAction } from "../components/empty-state";
-import { copyName } from "../components/loops";
+import { copyName, DeleteLoop } from "../components/loops";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
-import { CrumbLink, TopBar } from "../components/top-bar";
+import { BarMenu, CrumbLink, TopBar } from "../components/top-bar";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
-import { ghost, pageTitle } from "../components/ui/look";
+import { barButton, button } from "../components/ui/look";
 import { pageColumn } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
+import { ListEmpty } from "../components/view";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
 import { taskTo } from "../lib/task-url";
@@ -194,58 +198,60 @@ function LoopView({ name }: { name: string }) {
           title={`@${name}`}
         />
         {NO_LOOP.test(missing) ? (
-          <EmptyState
+          <ListEmpty
             detail="It may have been renamed or deleted."
-            ghost="text"
             role="alert"
+            rows={0}
             title="No such loop"
           >
-            <Link className={emptyAction} to="/loops">
+            <Link className={button} to="/loops">
               Loops
             </Link>
-          </EmptyState>
+          </ListEmpty>
         ) : (
-          <EmptyState
+          <ListEmpty
             detail={missing}
-            ghost="text"
             role="alert"
+            rows={0}
             title="Zero can't open this loop"
           >
-            <Link className={emptyAction} to="/loops">
+            <Link className={button} to="/loops">
               Loops
             </Link>
-          </EmptyState>
+          </ListEmpty>
         )}
       </div>
     );
   }
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar back={{ to: "/loops", label: "Loops" }} title={`@${name}`} />
+      <PhoneBar
+        actions={<LoopMenu name={name} />}
+        back={{ to: "/loops", label: "Loops" }}
+        title={`@${name}`}
+      />
       <TopBar
         crumbs={[
           <CrumbLink key="loops" to="/loops">
             Loops
           </CrumbLink>,
         ]}
+        menu={<LoopMenu name={name} />}
         title={`@${name}`}
       />
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={loop} label="Loading the loop" sample={sample}>
           {(l) => (
-            <article className={pageColumn("detail", "gap-4")}>
+            <article
+              className={pageColumn("detail", "md:max-w-[816px] md:pt-3")}
+            >
               <header className="flex flex-col gap-1.5">
-                <div className="flex items-start gap-3">
-                  <h1
-                    className={`${pageTitle} line-clamp-2 min-w-0 flex-1 break-all`}
-                  >
-                    @{l.name}
-                  </h1>
-                  <CopyName name={l.name} />
-                </div>
+                <h1 className="line-clamp-2 min-w-0 text-2xl leading-[29px] font-normal break-all">
+                  @{l.name}
+                </h1>
                 <input
                   aria-label="Description"
-                  className="text-muted placeholder:text-faint h-[22px] min-w-0 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
+                  className="text-muted placeholder:text-faint h-6 min-w-0 bg-transparent text-base outline-none"
                   data-1p-ignore
                   onBlur={write}
                   onChange={changeDescription}
@@ -264,7 +270,7 @@ function LoopView({ name }: { name: string }) {
               </header>
               <textarea
                 aria-label="Markdown"
-                className="placeholder:text-faint field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none md:text-[13px] pointer-coarse:text-base"
+                className="placeholder:text-faint field-sizing-content min-h-60 w-full flex-1 resize-none bg-transparent p-0 pt-2 pb-6 font-mono text-base leading-6 outline-none md:text-sm pointer-coarse:text-base"
                 onBlur={write}
                 onChange={changeText}
                 placeholder="Write in Markdown…"
@@ -287,18 +293,44 @@ function blurOnEnter(e: KeyboardEvent<HTMLInputElement>) {
   return e.key === "Enter" && e.currentTarget.blur();
 }
 
-function CopyName({ name }: { name: string }) {
+// The loop's ⋯ beside its name: Copy name, then Delete (asked first), and Copy name as a button of its own beside it.
+function LoopMenu({ name }: { name: string }) {
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState(false);
   const copyIt = useCallback(() => copyName(name), [name]);
+  const startDeleting = useCallback(() => setDeleting(true), []);
+  const stopDeleting = useCallback(() => setDeleting(false), []);
+  const gone = useCallback(() => navigate({ to: "/loops" }), [navigate]);
   return (
-    <button
-      className={`${ghost} mt-0.5 max-md:hidden`}
-      onClick={copyIt}
-      title={`Copy @${name} to name it in a message`}
-      type="button"
-    >
-      <Icon className="size-4" name="copy" />
-      Copy name
-    </button>
+    <span className="flex items-center gap-1">
+      <BarMenu
+        items={
+          <>
+            <DropdownMenuItem onClick={copyIt}>
+              <Icon name="copy" />
+              Copy name
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={startDeleting}>
+              <Icon name="trash" />
+              Delete
+            </DropdownMenuItem>
+          </>
+        }
+      />
+      <button
+        aria-label="Copy name"
+        className={`${barButton} max-md:hidden`}
+        onClick={copyIt}
+        title={`Copy @${name} to name it in a message`}
+        type="button"
+      >
+        <Icon className="size-[15px]" name="copy" />
+      </button>
+      {deleting ? (
+        <DeleteLoop gone={gone} name={name} onClose={stopDeleting} />
+      ) : null}
+    </span>
   );
 }
 
@@ -306,15 +338,17 @@ function CopyName({ name }: { name: string }) {
 function Footer({ loop }: { loop: Loop }) {
   const hidden = loop.uses.length - 5;
   return (
-    <footer className="border-stroke flex flex-col gap-4 border-t pt-4">
+    <footer className="border-border-subtle flex flex-col gap-5 border-t pt-5">
       {loop.children.length > 0 && (
-        <section className="flex flex-col gap-1.5">
-          <h2 className="text-muted text-[12px] font-medium">Names</h2>
+        <section className="flex flex-col gap-2">
+          <h2 className="text-muted text-sm leading-[18px] font-medium">
+            Names
+          </h2>
           <ul className="flex flex-wrap gap-1.5">
             {loop.children.map((child) => (
               <li className="min-w-0" key={child}>
                 <Link
-                  className="bg-hover block truncate rounded-[5px] px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10"
+                  className="bg-code hover:bg-hover block truncate rounded-xl px-2.5 py-1 text-xs font-medium transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-9"
                   params={{ name: child }}
                   to="/loops/$name"
                 >
@@ -326,9 +360,11 @@ function Footer({ loop }: { loop: Loop }) {
         </section>
       )}
       {loop.uses.length > 0 && (
-        <section className="flex flex-col gap-1.5">
-          <h2 className="text-muted text-[12px] font-medium">Run by</h2>
-          <ul className="flex flex-col gap-2">
+        <section className="flex flex-col gap-1">
+          <h2 className="text-muted text-sm leading-[18px] font-medium">
+            Run by
+          </h2>
+          <ul className="flex flex-col">
             {withKeys(
               [...loop.uses].reverse().slice(0, 5),
               (use) => `${use.session} ${use.role} ${use.at}`
@@ -337,7 +373,7 @@ function Footer({ loop }: { loop: Loop }) {
             ))}
           </ul>
           {hidden > 0 && (
-            <p className="text-faint text-[12px]">
+            <p className="text-faint text-xs">
               {hidden === 1 ? "1 more run" : `${hidden} more runs`}
             </p>
           )}
@@ -361,7 +397,7 @@ function Use({ use }: { use: LoopUse }) {
   const title = taskName(use.session, rows, tasks);
   const state = row ? (row.own ?? row.state) : member?.state;
   return (
-    <li className="flex h-[22px] items-center gap-2 text-[13px]">
+    <li className="flex h-8 items-center gap-3 text-sm">
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {known ? (
           <Link
@@ -372,14 +408,14 @@ function Use({ use }: { use: LoopUse }) {
             {firstLine(title)}
           </Link>
         ) : (
-          <span className="text-muted truncate">{title}</span>
+          <span className="text-faint truncate">{title}</span>
         )}
-        <span className="text-muted shrink-0 text-[12px]">{use.role}</span>
+        <span className="text-faint shrink-0 text-xs">{use.role}</span>
       </span>
       <span className="w-[120px] shrink-0 max-md:hidden">
         {state ? <StatePill state={state} /> : null}
       </span>
-      <span className="text-muted shrink-0 text-[12px] tabular-nums">
+      <span className="text-faint shrink-0 text-xs tabular-nums">
         {stamp(use.at)}
       </span>
     </li>

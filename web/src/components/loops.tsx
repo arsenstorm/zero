@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -13,7 +14,6 @@ import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { useCount } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
-import { EmptyState, emptyAction, type Ghost } from "./empty-state";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
@@ -28,7 +28,9 @@ import { button, field, iconButton, primary } from "./ui/look";
 import { Page } from "./ui/page";
 import { grows, Skeleton } from "./ui/skeleton";
 import {
-  crumbs,
+  ListEmpty,
+  ListHead,
+  listColumn,
   SearchField,
   useSearchWords,
   useView,
@@ -77,8 +79,6 @@ export function LoopsPage() {
   const { all, here, failed } = useLoops();
   const { search, change: type, clear, keys: key } = useSearchWords();
   const [view, setView] = useView();
-  // An empty state draws the view it stands in for: its cards, or its rows.
-  const shape: Ghost = view === "grid" ? "cards" : "rows";
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -98,21 +98,19 @@ export function LoopsPage() {
   let listing: ReactNode = null;
   if (here && !here.length) {
     listing = (
-      <EmptyState
+      <ListEmpty
         detail="A loop is an instruction an agent follows when a message names it as @name."
-        ghost={shape}
         title="No loops yet"
       >
-        <button className={emptyAction} onClick={startNaming} type="button">
+        <button className={button} onClick={startNaming} type="button">
           New loop
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   } else if (failed) {
     listing = (
-      <EmptyState
+      <ListEmpty
         detail={failed}
-        ghost={shape}
         role="alert"
         title="Zero couldn't list the loops"
       />
@@ -138,44 +136,47 @@ export function LoopsPage() {
               ))}
             </ul>
           ) : (
-            <EmptyState
+            <ListEmpty
               detail="No loop's name or description has these words."
-              ghost={shape}
               title="No loops match"
             >
-              <button className={emptyAction} onClick={clear} type="button">
+              <button className={button} onClick={clear} type="button">
                 Clear search
               </button>
-            </EmptyState>
+            </ListEmpty>
           )
         }
       </Skeleton>
     );
   } else {
     // None the last time: until the list is read, its ghost alone, the words held in their place.
-    listing = <EmptyState ghost={shape} title="No loops yet" waiting />;
+    listing = <ListEmpty title="No loops yet" waiting />;
   }
   return (
     <>
-      <Page className="gap-6" width="wide">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-          <h1 className={`${crumbs} max-md:hidden`}>Loops</h1>
+      <Page className={`${listColumn} md:pt-16`} width="list">
+        <ListHead
+          subtitle="Instructions an agent follows when a message names it as @name."
+          title="Loops"
+        />
+        <div className="flex shrink-0 items-center gap-2 pb-3 md:pt-5">
           <SearchField
             disabled={!here?.length}
             label="Search loops"
             onChange={type}
+            onClear={clear}
             onKeyDown={key}
             value={search}
           />
           <ViewToggle set={setView} view={view} />
           <button
             aria-label="New loop"
-            className={`${iconButton} md:-mr-2`}
+            className={cn(iconButton, "text-ink rounded-full md:size-9")}
             onClick={startNaming}
             title="New loop"
             type="button"
           >
-            <Icon className="size-4" name="compose" />
+            <Icon className="size-5" name="compose" />
           </button>
         </div>
         {listing}
@@ -245,14 +246,23 @@ const LoopCard = memo(function LoopCardView({
   return sampled ? row : <RowMenu items={items}>{row}</RowMenu>;
 });
 
-// "Delete @name?": a loop has no trash, so it's asked first.
-function DeleteLoop({ name, onClose }: { name: string; onClose: () => void }) {
+// "Delete @name?": a loop has no trash, so it's asked first. `gone`: where to go once it is (its own page's way out).
+export function DeleteLoop({
+  name,
+  onClose,
+  gone,
+}: {
+  name: string;
+  onClose: () => void;
+  gone?: () => void;
+}) {
   // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
   const run = useCallback(() => {
     zero
       .deleteLoop(name)
       .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
-  }, [name]);
+    gone?.();
+  }, [name, gone]);
   return (
     <Confirm
       action="Delete"
