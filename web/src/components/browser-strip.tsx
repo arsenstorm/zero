@@ -13,13 +13,11 @@ interface Row {
   name: string;
   stopped?: boolean;
 }
-// On the composer: a step in from the tray. On a docked ask: the ask's tab grown upward, its width and corners (the tab
-// sits 38 px in from the tray on a phone, 46 from md; the foot's padding is 12 and 36).
-// Over a card it reaches 36 px down behind the tab, so its grey fills the tab's round top corners: no notch.
+// Paper ComposerStrip: 16 px in from the composer's sides (the foot's padding is 12, 36 from md), its foot 26 px
+// behind the composer's top edge, or the docked ask's in its place (--dock: what of the ask rises above it).
 const insets = {
-  composer:
-    "inset-x-6 bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] md:inset-x-[52px]",
-  card: "ask-strip inset-x-[50px] bottom-[calc(100%-36px+var(--dock,0px))] rounded-t-[30px] pb-6 md:inset-x-[82px]",
+  composer: "",
+  card: "ask-strip",
 };
 
 // While a browser drives the task (job 5): which, and Stop, Take over and Hand back (browserControl, said to the
@@ -85,11 +83,11 @@ export function BrowserStrip({
   return (
     <section
       aria-label="Browser"
-      className={`bg-tray absolute px-0.5 ${insets[over]}`}
+      className={`absolute inset-x-7 bottom-[calc(100%-26px+var(--dock,0px))] rounded-t-[20px] px-1.5 pt-1 pb-[26px] [background:linear-gradient(var(--hover),var(--hover)),var(--page)] md:inset-x-[52px] ${insets[over]}`}
     >
-      <div className="text-muted box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium md:h-7">
+      <div className="text-muted flex h-11 items-center gap-1.5 pr-1 pl-2.5 text-[12px] font-medium md:h-8">
         <Icon
-          className="size-3 shrink-0"
+          className="size-3.5 shrink-0"
           name={driving.stopped ? "media-stop" : "globe"}
         />
         <h2

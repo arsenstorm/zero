@@ -101,12 +101,15 @@ export function AskCard({
   // The dock is there while there are cards: its height told as it changes, and nothing once it goes.
   const docked = useCallback((el: HTMLDivElement) => {
     dock.current = el;
+    // It lies over the composer, in its place (Paper AskTray): the page keeps room for what rises above the composer.
+    const slot = el.parentElement;
+    const foot = el.closest<HTMLElement>(".group\\/foot");
     const tell = () => {
-      const px = Math.max(0, el.offsetHeight - TUCK);
+      const px = Math.max(0, el.offsetHeight - (slot?.offsetHeight ?? 0));
       room.current?.(px);
       // On the foot at once, as the page's state takes a frame: the browser's strip over the card (placed by --dock)
       // moves in the same frame as the card it sits on.
-      el.parentElement?.style.setProperty("--dock", `${px}px`);
+      foot?.style.setProperty("--dock", `${px}px`);
       // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
       // above stays the same and nothing on the page moves as it folds.
       const card = el.querySelector("section > div");
@@ -118,17 +121,20 @@ export function AskCard({
           UNDER
         : FOLDED;
       // On the foot it sits in, so the browser's strip over the card slides with it (styles.css).
-      el.parentElement?.style.setProperty(
+      foot?.style.setProperty(
         "--fold",
         `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - Math.max(FOLDED, shows)) : 0}px`
       );
     };
     const seen = new ResizeObserver(tell);
     seen.observe(el);
+    if (slot) {
+      seen.observe(slot);
+    }
     return () => {
       seen.disconnect();
       room.current?.(0);
-      el.parentElement?.style.removeProperty("--fold");
+      foot?.style.removeProperty("--fold");
       dock.current = null;
     };
   }, []);
@@ -163,55 +169,45 @@ export function AskCard({
     </span>
   );
   return (
-    // Docked on the composer's tray as a tab, its foot tucked behind it (masked). Over the conversation's end, out of
-    // the flow (the page keeps room for it, `onRoom`): scrolled up from the end, it folds to its title line (below).
-    // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least) and its tuck; past it, it scrolls inside.
+    // In the composer's place, over it (the task page hides the composer while it's here), out of the flow: the
+    // page keeps room for what rises above it (`onRoom`). Scrolled up from the end, it folds to its title line,
+    // which stays in the composer's slot (below): what slides past the slot's foot is cut there, nowhere else.
+    // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least); past it, it scrolls inside.
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
-    // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
     <div
-      className={
-        "pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip px-3 md:px-9"
-      }
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 [clip-path:inset(-200px_-200px_0_-200px)]"
+      data-dock
       ref={docked}
     >
-      {/* A tab on the composer's tray, as a folder's: in from its sides by the tray's corner (30) and an inverse curve
-          (16; 8 on a phone, where the tab needs the width), so the corner runs on up to the tab's side in one motion. The curves stay on the tray's top edge (28 px
-          over this box's foot). */}
-      <div className="relative mx-[38px] before:absolute before:bottom-7 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_0_0,transparent_8px,var(--color-tray)_8.5px)] before:content-[''] after:absolute after:-right-2 after:bottom-7 after:size-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_8px,var(--color-tray)_8.5px)] after:content-[''] md:mx-[46px] md:before:-left-4 md:before:size-4 md:before:bg-[radial-gradient(circle_at_0_0,transparent_16px,var(--color-tray)_16.5px)] md:after:-right-4 md:after:size-4 md:after:bg-[radial-gradient(circle_at_100%_0,transparent_16px,var(--color-tray)_16.5px)]">
-        <section
-          aria-label="Ask"
-          // The tab: the tray's fill, the ask on a card of the box's fill inside (24 + 6, concentric), flat with a
-          // hairline, so the box under it stays the raised one to type in. Its tucked foot is masked: behind the
-          // composer it's hidden anyway.
-          className="ask-tab bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7"
-        >
-          {/* Scrolled up from the end, it folds to its title line (styles.css, .ask-tab). */}
-          <div className="ask-card border-stroke bg-composer flex min-h-0 flex-col overflow-hidden rounded-[24px] border">
-            {"ask" in card ? (
-              <One
-                ask={card.ask}
-                docked
-                key={card.id}
-                pager={pager}
-                said={said}
-              />
-            ) : (
-              <Allow
-                approval={card.approval}
-                key={card.id}
-                pager={pager}
-                session={session}
-              />
-            )}
-          </div>
-        </section>
-      </div>
+      <section
+        aria-label="Ask"
+        className="ask-tab pointer-events-auto flex max-h-[max(146px,45dvh)] flex-col"
+      >
+        {/* Paper AskTray: one surface, radius 20, a 1 px border, the composer's shadow. Scrolled up from the end, it
+            folds to its title line (styles.css, .ask-tab). */}
+        <div className="ask-card border-border bg-elevated flex min-h-0 flex-col overflow-hidden rounded-[20px] border shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none">
+          {"ask" in card ? (
+            <One
+              ask={card.ask}
+              docked
+              key={card.id}
+              pager={pager}
+              said={said}
+            />
+          ) : (
+            <Allow
+              approval={card.approval}
+              key={card.id}
+              pager={pager}
+              session={session}
+            />
+          )}
+        </div>
+      </section>
     </div>
   );
 }
 
-// How much of a docked card lies behind the composer's top edge.
-const TUCK = 28;
 // What shows of a folded card: at least its title line (23 px) with 12 px above and under it, and the card's edge;
 // a title on two lines shows whole, with the same room under it.
 const FOLDED = 48;
@@ -219,7 +215,7 @@ const UNDER = 13;
 
 // Docked, a card is as short as what must be read lets it be: its rows closer, its title, "About" and the pager on
 // one line. The inbox's card keeps its room.
-const tight = "ask-body gap-2 px-4 py-3";
+const tight = "ask-body gap-2 p-2 pt-3 *:first:px-2.5";
 // "1 of 3" at the end of the title's line. Its buttons are 24 px to see; their tap area reaches up into the card's
 // padding, not down onto the line under them.
 const turn =
@@ -265,7 +261,7 @@ function useCarried<T extends HTMLElement>(on = true) {
 const useCarriedHeading = (card: Parameters<typeof carriesFocus>[0]) =>
   useCarried<HTMLHeadingElement>(!carriesFocus(card));
 const heading =
-  "rounded-sm text-[15px] font-semibold text-balance outline-offset-2";
+  "rounded-sm text-base leading-6 font-semibold text-balance outline-offset-2";
 
 // A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
 // `id`: the ask's or approval's. Answered, its card goes at once (zero.guess); refused, it comes back, and the store
@@ -481,12 +477,12 @@ function Folded({ title, text }: { title?: string; text: string }) {
 // title's and their corners are the card's less that inset (16 - 8).
 const rows = "flex flex-col gap-1";
 // One row for every answer a card gives: an option, a run's Run or Don't run, an approval's choice, and the box an
-// option that asks for words opens into (Words). A soft shape of its own (34 px at least, 44 on touch), darker under
-// the pointer or the focus, the one picked filled: each answer reads as one to press.
+// option that asks for words opens into (Words). Paper AskTray's option: 36 px at least (44 on touch), radius 12,
+// filled under the pointer or the focus and when picked.
 const row =
-  "flex min-h-[34px] w-full items-start gap-2.5 rounded-xl border border-transparent bg-hover px-2.5 py-2 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
-// An option that asks for words: outlined, no fill, as a box still to type in.
-const open = "!bg-transparent border-dashed !border-stroke";
+  "flex min-h-9 w-full items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left text-sm leading-5 pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
+// An option that asks for words ("Something else…"): the reply field, a hairline round it.
+const open = "!border-border-subtle mt-1 min-h-11 items-center";
 
 // An answer's row; `keyed` false (no digit picks it), its key's room isn't kept, as no row on the card has one.
 function Row({
@@ -512,14 +508,17 @@ function Row({
   const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
-      className={`${row} ${words ? open : ""} enabled:hover:bg-selected focus-visible:bg-selected transition-[background-color,opacity] duration-150 ease-out disabled:cursor-default ${chosen ? "!bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
+      className={`${row} ${words ? open : ""} enabled:hover:bg-hover focus-visible:bg-hover transition-[background-color,opacity] duration-150 ease-out disabled:cursor-default ${chosen ? "!bg-hover" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
       disabled={picked !== null}
       onClick={choose}
       ref={index === 0 ? ref : undefined}
       type="button"
     >
       {keyed ? <Key chosen={chosen} number={index + 1} /> : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-px">{children}</span>
+      {/* The note after the label on one line (cut) on a desktop, under it on a phone (Paper AskTray). */}
+      <span className="flex min-w-0 flex-1 flex-col gap-px md:flex-row md:items-baseline md:gap-2.5 md:*:last:truncate">
+        {children}
+      </span>
     </button>
   );
 }
@@ -937,19 +936,17 @@ function Options({
           <span
             className={
               wantsWords(option)
-                ? "text-muted"
-                : "flex items-center gap-1.5 font-medium"
+                ? "text-faint"
+                : "flex shrink-0 items-center gap-1.5"
             }
           >
             {plain(option)}
             {recommended(ask, index) ? (
-              <span className="bg-green/10 text-green rounded-full px-1.5 text-[11px] leading-4 font-semibold">
-                Recommended
-              </span>
+              <span className="text-muted text-[12px]">Recommended</span>
             ) : null}
           </span>
           {notes(ask, index) ? (
-            <span className="text-muted text-[13px]">{notes(ask, index)}</span>
+            <span className="text-faint">{notes(ask, index)}</span>
           ) : null}
         </Row>
       </li>
@@ -967,11 +964,11 @@ function Options({
           pick={pick}
           picked={picked}
         >
-          <span className="font-medium">
+          <span className="shrink-0">
             Always run commands starting with{" "}
             <code className="font-mono text-[13px]">{always}</code>
           </span>
-          <span className="text-muted text-[13px]">
+          <span className="text-faint">
             In this task's workspace, from now on
           </span>
         </Row>
@@ -1247,7 +1244,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
   return (
     <span
       aria-hidden
-      className="border-stroke bg-composer text-muted flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md border px-1 text-[11px] tabular-nums pointer-coarse:h-6 pointer-coarse:min-w-6"
+      className="bg-chip text-muted flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md px-1.5 text-[12px] leading-4 tabular-nums pointer-coarse:h-6 pointer-coarse:min-w-6"
     >
       {mark}
     </span>
@@ -1400,7 +1397,7 @@ function Words({
   return (
     <form
       // Its edge as the outlined row it opens from, solid now (a box to type in): the same height, nothing moves.
-      className={`${row} !border-stroke has-[textarea:focus]:bg-selected hover:bg-selected relative transition-[background-color] duration-150 ease-out`}
+      className={`${row} ${open} relative transition-[background-color] duration-150 ease-out`}
       onSubmit={submit}
       {...handlers}
     >
@@ -1446,16 +1443,16 @@ function Words({
         ref={picker}
         type="file"
       />
-      {words || files.length ? (
-        <button
-          className="bg-knob text-on-knob relative -my-0.5 h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-[5px] active:brightness-90 disabled:opacity-50 pointer-coarse:-my-1 pointer-coarse:h-8 pointer-coarse:px-3"
-          disabled={busy || waiting}
-          title={waiting ? "Waiting for the files to upload" : undefined}
-          type="submit"
-        >
-          Send
-        </button>
-      ) : null}
+      {/* Paper AskTray's Send: 32 px round, quiet until there's something to send. */}
+      <button
+        aria-label="Send"
+        className="bg-primary text-on-primary disabled:bg-chip disabled:text-faint relative -my-1.5 -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ease-out before:absolute before:-inset-1 active:brightness-90"
+        disabled={!(words || files.length) || busy || waiting}
+        title={waiting ? "Waiting for the files to upload" : "Send"}
+        type="submit"
+      >
+        <Icon className="size-[18px]" name="arrow-up" />
+      </button>
       {dropping ? <DropCover round="rounded-xl" /> : null}
     </form>
   );

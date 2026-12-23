@@ -143,7 +143,7 @@ export function Composer({
   offline?: string;
   // Where a refusal is said instead of a line under the words (the task page draws it out of the flow).
   onProblem?: (problem: string | null) => void;
-  // The tray's band over the box: where it works (a task's folder and branch, New task's picks), as quiet chips.
+  // The place chips under the box: where it works (a task's folder and branch, New task's picks).
   band?: ReactNode;
   // The row's right end, before Send: the model's chip.
   end?: ReactNode;
@@ -668,12 +668,9 @@ export function Composer({
   );
 
   return (
-    // The band of context over the box (a task's folder and branch, New task's picks), quiet, then the box: one pill
-    // (Paper Composer: +, the words, the tools), two rows once the words outgrow one line, or on a phone.
+    // The box: one pill (Paper Composer: +, the words, the tools), two rows once the words outgrow one line, or on a
+    // phone; then the place chips under it (a task's folder and branch, New task's picks), quiet.
     <div className="relative">
-      {band ? (
-        <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
-      ) : null}
       {/* Files dropped anywhere on the card attach (useFileDrop). */}
       <form
         className="bg-composer/95 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 rounded-[26px] p-2 shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] backdrop-blur-md [grid-template-areas:'files_files_files'_'add_text_tools'_'lines_lines_lines'] data-wide:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] max-md:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] dark:shadow-[inset_0_0_1px_rgb(255_255_255/0.2)]"
@@ -797,6 +794,11 @@ export function Composer({
         ) : null}
         {dropping ? <DropCover round="rounded-[26px]" /> : null}
       </form>
+      {band ? (
+        <div className="mt-1.5 flex h-9 items-center gap-1 px-1 md:h-8">
+          {band}
+        </div>
+      ) : null}
     </div>
   );
 }

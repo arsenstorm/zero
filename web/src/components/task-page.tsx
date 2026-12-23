@@ -585,16 +585,6 @@ export function TaskPage({ id }: { id: string }) {
                 session={id}
               />
             )}
-            <AskCard
-              approvals={approvals}
-              asks={open}
-              onRoom={setDockRoom}
-              said={
-                conversation?.items.findLast((i) => i.kind.type === "agent")?.id
-              }
-              session={id}
-            />
-            {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">
               <Over
                 notice={
@@ -625,27 +615,42 @@ export function TaskPage({ id }: { id: string }) {
                   working={busy}
                 />
               </Leaving>
-              <TaskComposer
-                away={away}
-                busy={busy}
-                composer={composer}
-                confirm={askResume}
-                conversation={conversation}
-                draft={draft}
-                failed={setQueueError}
-                id={id}
-                key={id}
-                limited={limited}
-                lost={lost}
-                macName={macName}
-                next={following}
-                paused={paused}
-                problem={setComposerProblem}
-                queue={queue}
-                send={sendPaused}
-                since={since}
-                waiting={waiting}
-              />
+              {/* The docked ask takes the composer's place (Paper AskTray): the composer is kept, hidden, with its draft. */}
+              <div className="relative has-[>[data-dock]]:*:first:invisible">
+                <div>
+                  <TaskComposer
+                    away={away}
+                    busy={busy}
+                    composer={composer}
+                    confirm={askResume}
+                    conversation={conversation}
+                    draft={draft}
+                    failed={setQueueError}
+                    id={id}
+                    key={id}
+                    limited={limited}
+                    lost={lost}
+                    macName={macName}
+                    next={following}
+                    paused={paused}
+                    problem={setComposerProblem}
+                    queue={queue}
+                    send={sendPaused}
+                    since={since}
+                    waiting={waiting}
+                  />
+                </div>
+                <AskCard
+                  approvals={approvals}
+                  asks={open}
+                  onRoom={setDockRoom}
+                  said={
+                    conversation?.items.findLast((i) => i.kind.type === "agent")
+                      ?.id
+                  }
+                  session={id}
+                />
+              </div>
               {asking ? (
                 <Suspense>
                   <ResumeDialog choose={asking} focus={focusComposer} />
