@@ -1,14 +1,13 @@
+import { cn } from "cn";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { foundIn, workerCount } from "../lib/board";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type Archived, useZero, zero } from "../lib/zero";
-import { EmptyState, emptyAction } from "./empty-state";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
-import { Icon } from "./ui/icon";
-import { field, primary, rowList } from "./ui/look";
+import { button, primary } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
-import { useSearchWords } from "./view";
+import { ListEmpty, ListFold, SearchField, useSearchWords } from "./view";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
 // Unarchive, which brings it back with the workers that went with it. A worker archived on its own is folded under its
@@ -50,32 +49,26 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
 
   return (
     <>
-      <input
-        aria-label="Search archived tasks"
-        autoComplete="off"
-        className={field}
-        data-1p-ignore
+      <SearchField
+        className="flex-none"
+        label="Search"
         onChange={type}
-        placeholder="Search"
-        spellCheck={false}
-        type="search"
+        onClear={clear}
         value={search}
       />
       <div
         className={`flex flex-1 flex-col ${fills ? "-mx-1 min-h-0 overflow-y-auto px-1" : ""}`}
       >
         {error ? (
-          <EmptyState
+          <ListEmpty
             detail={error}
-            ghost="lines"
             role="alert"
             title="Zero couldn't list the archived tasks"
           />
         ) : null}
         {!(error || archived || kept) && (
-          <EmptyState
+          <ListEmpty
             detail="Tasks you archive wait here, with their workers, until you unarchive them."
-            ghost="lines"
             title="No archived tasks"
             waiting
           />
@@ -158,25 +151,23 @@ function List({
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
   if (!shown.length) {
     return archived.length ? (
-      <EmptyState
+      <ListEmpty
         detail="No archived task's name has these words."
-        ghost="lines"
         title="No archived task matches"
       >
-        <button className={emptyAction} onClick={clear} type="button">
+        <button className={button} onClick={clear} type="button">
           Clear search
         </button>
-      </EmptyState>
+      </ListEmpty>
     ) : (
-      <EmptyState
+      <ListEmpty
         detail="Tasks you archive wait here, with their workers, until you unarchive them."
-        ghost="lines"
         title="No archived tasks"
       />
     );
   }
   return (
-    <ul aria-label="Archived tasks" className={rowList}>
+    <ul aria-label="Archived tasks" className="flex flex-col">
       {search
         ? shown.map((a) => <Row key={a.id} ops={ops} task={a} />)
         : shown
@@ -187,13 +178,11 @@ function List({
                 <li key={a.id}>
                   <Row bare ops={ops} task={a} />
                   {under.length > 0 && (
-                    <div className="border-stroke border-t">
-                      <Folded
-                        ops={ops}
-                        title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`}
-                        workers={under}
-                      />
-                    </div>
+                    <Folded
+                      ops={ops}
+                      title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`}
+                      workers={under}
+                    />
                   )}
                 </li>
               );
@@ -227,21 +216,10 @@ function Folded({
   const [open, setOpen] = useState(false);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   return (
-    <div>
-      <button
-        aria-expanded={open}
-        className="text-muted hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-1.5 px-4 text-[13px] transition-colors duration-150 md:h-8"
-        onClick={toggle}
-        type="button"
-      >
-        <Icon
-          className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
-          name="chevron-right"
-        />
-        {title}
-      </button>
+    <div className="flex flex-col">
+      <ListFold indent label={title} onToggle={toggle} open={open} />
       {open ? (
-        <ul className="divide-stroke border-stroke divide-y border-t pl-5">
+        <ul className="flex flex-col pl-6">
           {workers.map((w) => (
             <Row key={w.id} ops={ops} task={w} />
           ))}
@@ -273,18 +251,18 @@ const Row = memo(function ArchivedRow({
   const unarchive = useCallback(() => ops.unarchive(task.id), [ops, task.id]);
   const Tag = bare ? "div" : "li";
   return (
-    <Tag className="flex min-h-14 items-center gap-3 px-4 py-2">
+    <Tag className="border-border-subtle flex min-h-[68px] items-center gap-3 border-b px-3 py-2 md:min-h-[60px]">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px] font-medium md:text-sm">
+        <span className="truncate text-base leading-[22px] font-medium md:text-sm md:leading-5">
           {task.task}
         </span>
         {error ? (
-          <span className="text-red text-[13px]" role="alert">
+          <span className="text-danger text-sm" role="alert">
             {error}
           </span>
         ) : (
           <span
-            className="text-muted truncate text-[13px] tabular-nums"
+            className="text-muted truncate text-sm tabular-nums"
             title={task.quiet ? details : undefined}
           >
             {task.quiet && task.quietAt
@@ -295,7 +273,10 @@ const Row = memo(function ArchivedRow({
       </div>
       <button
         aria-label={`Unarchive ${task.task}`}
-        className="border-stroke hover:bg-hover relative flex h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 md:h-7 md:before:-inset-2"
+        className={cn(
+          button,
+          "relative h-8 px-3 before:absolute before:-inset-1.5 md:before:-inset-2"
+        )}
         onClick={unarchive}
         type="button"
       >

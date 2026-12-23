@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArchivedTasks } from "../components/archived";
 import { PhoneBar } from "../components/phone-bar";
 import { Page } from "../components/ui/page";
-import { PageHead } from "../components/view";
+import { ListHead, listColumn } from "../components/view";
 
 export const Route = createFileRoute("/archived")({ component: ArchivedPage });
 
@@ -11,8 +11,8 @@ function ArchivedPage() {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Archived tasks" />
-      <Page className="gap-4" width="list">
-        <PageHead title="Archived tasks" />
+      <Page className={`${listColumn} gap-3 md:gap-5`} width="list">
+        <ListHead title="Archived tasks" />
         <ArchivedTasks />
       </Page>
     </div>
