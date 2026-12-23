@@ -406,11 +406,12 @@ function App() {
           <Places />
           <div className="relative flex min-w-0 flex-1 md:overflow-hidden">
             {side}
-            {/* The drawer's wash: a tap on the page beside it closes it. */}
+            {/* The drawer's wash: a tap on the page beside it closes it. It never lights as a pressed control (styles.css):
+              it covers the whole page. */}
             <button
               aria-hidden={!drawer}
               aria-label="Close the sidebar"
-              className={`bg-wash fixed inset-0 z-40 transition-opacity duration-300 md:hidden ${drawer ? "" : "pointer-events-none opacity-0"}`}
+              className={`bg-wash fixed inset-0 z-40 bg-none! transition-opacity duration-300 md:hidden ${drawer ? "" : "pointer-events-none opacity-0"}`}
               onClick={closeDrawer}
               tabIndex={-1}
               type="button"
