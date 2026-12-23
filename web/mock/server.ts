@@ -13,6 +13,7 @@ import { inTurn } from "../src/lib/in-turn";
 import type { Permissions } from "../src/lib/models";
 import { must } from "../src/lib/must";
 import { sectionsOf } from "../src/lib/pads";
+import type { Server } from "../src/lib/servers";
 import type { Integrations } from "../src/lib/settings";
 import type {
   Approval,
@@ -1382,6 +1383,81 @@ left["s-readme"] = {
       cpu: 0,
     },
   ],
+};
+// Dev servers zerod runs for tasks (servers.rs), one per state: the lead's running and failed ones, a worker's
+// starting one, a port another task exposed, and one being stopped.
+const servers: Server[] = [
+  {
+    id: "srv1",
+    name: "web",
+    task: "s-lead",
+    cwd: "/Users/you/zero/web",
+    command: "bun run dev --port {port}",
+    port: 41_003,
+    link: "http://localhost:41003",
+    hosts: [],
+    state: "running",
+    restarts: 0,
+    since: minutes(38),
+  },
+  {
+    id: "srv2",
+    name: "api",
+    task: "s-lead",
+    cwd: "/Users/you/zero/api",
+    command: "cargo run -- --port {port}",
+    port: 41_004,
+    link: "http://localhost:41004",
+    hosts: [],
+    state: "failed",
+    restarts: 3,
+    since: minutes(12),
+  },
+  {
+    id: "srv3",
+    name: "docs",
+    task: "s-w-ui",
+    cwd: "/Users/you/zero/site",
+    command: "bunx vite --port {port}",
+    port: 41_005,
+    link: "http://localhost:41005",
+    hosts: [],
+    state: "starting",
+    restarts: 0,
+    since: minutes(1),
+  },
+  {
+    id: "srv4",
+    name: "storybook",
+    task: "s-dark",
+    cwd: "/Users/you/zero/web",
+    command: "",
+    port: 6006,
+    link: "http://localhost:6006",
+    hosts: [],
+    state: "exposed",
+    restarts: 0,
+    since: minutes(90),
+  },
+  {
+    id: "srv5",
+    name: "preview",
+    task: "s-spec",
+    cwd: "/Users/you/zero/web",
+    command: "bun run preview --port {port}",
+    port: 41_006,
+    link: "http://localhost:41006",
+    hosts: [],
+    state: "stopping",
+    restarts: 1,
+    since: minutes(5),
+  },
+];
+const serverLog: Record<string, string> = {
+  web: "VITE v7.1.2  ready in 412 ms\n  ➜  Local:   http://localhost:41003/\n  ➜  press h + enter to show help\n12:04:31 [vite] hmr update /src/components/details-pane.tsx",
+  api: 'error[E0425]: cannot find value `grants` in this scope\n  --> src/main.rs:42:9\nerror: could not compile `api` (bin "api") due to 1 previous error\nexited with status 101; failed after 3 exits in 5 minutes',
+  docs: "$ bunx vite --port 41005\nresolving dependencies…",
+  preview: "stopping (SIGTERM to the group)",
 };
 const uses: Record<string, Uses> = {
   "s-lead": {
@@ -5555,6 +5631,37 @@ export const ops: Record<
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });
+    return null;
+  },
+  // Dev servers (server/servers.rs): the list, a server's log's end, Restart (its exits forgotten) and Stop (forgotten).
+  servers: () => servers,
+  serverLogs: (_ws, r) => {
+    const given = fieldsOf(r, "server");
+    const lines = Number(given.lines ?? 100);
+    const log = serverLog[textOf(given, "name")] ?? "";
+    return { log: log.split("\n").slice(-lines).join("\n") };
+  },
+  serverRestart: (_ws, r) => {
+    const restarted = servers.find(
+      (s) => s.name === textOf(fieldsOf(r, "server"), "name")
+    );
+    if (!restarted) {
+      throw new Error("No server: zero server list");
+    }
+    Object.assign(restarted, { state: "starting", restarts: 0, since: now() });
+    setTimeout(() => {
+      restarted.state = "running";
+    }, 4000);
+    return restarted;
+  },
+  serverStop: (_ws, r) => {
+    const at = servers.findIndex(
+      (s) => s.name === textOf(fieldsOf(r, "server"), "name")
+    );
+    if (at < 0) {
+      throw new Error("No server: zero server list");
+    }
+    servers.splice(at, 1);
     return null;
   },
   // The details pane: what a task follows, unfollowed (some, or all); what it left running, stopped (some, or all).

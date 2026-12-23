@@ -897,6 +897,8 @@ const quiet = new Set([
   "worktrees",
   "browserSettings",
   "extensionZip",
+  "servers",
+  "serverLogs",
 ]);
 
 // A try in a drop's first moments: every half second until the blip is over.

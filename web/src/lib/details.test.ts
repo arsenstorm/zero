@@ -2,16 +2,18 @@ import { expect, test } from "bun:test";
 import {
   bytes,
   type Followed,
+  memoryLines,
+  memoryTip,
+  ranFor,
+} from "./details";
+import {
   followTitle,
   followUrl,
   linkGroups,
-  memoryLines,
-  memoryTip,
   mentionedPR,
   ownLinks,
-  ranFor,
   shown,
-} from "./details";
+} from "./follows";
 
 const f = (
   topic: string,

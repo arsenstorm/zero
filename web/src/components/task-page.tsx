@@ -22,6 +22,7 @@ import {
 import { agents, startable } from "../lib/agents";
 import { haptic } from "../lib/app-shell";
 import { shownState, taskGone } from "../lib/board";
+import { useDetailsOpen } from "../lib/details-open";
 import { forTask, type Kept } from "../lib/kept";
 import { reducedMotion } from "../lib/media";
 import {
@@ -88,6 +89,7 @@ import { fact } from "./ui/look";
 import { ChipsSkeleton, fills, Skeleton } from "./ui/skeleton";
 
 // Opened by a send on a paused task: loaded then.
+const DetailsPane = lazy(() => import("./details-pane"));
 const ResumeDialog = lazy(() =>
   import("../components/resume-dialog").then((m) => ({
     default: m.ResumeDialog,
@@ -126,7 +128,7 @@ const sampleConversation: TaskConversation = {
   ],
 };
 
-// No side panes, minimal first (the user, 2026-12-02): Details went (git has it); the folder's changes and files
+// The details pane (details-pane.tsx) beside the page when open (lib/details-open). The folder's changes and files
 // (src/files, FilesPanel) stay in the tree unmounted, as the user is placing the diff elsewhere soon.
 
 // The address as it should read, once the task's code is known: an old /t/ link or stale words replaced, no new entry.
@@ -660,7 +662,32 @@ export function TaskPage({ id }: { id: string }) {
           </div>
         )}
       </div>
+      <Details
+        conversation={conversation}
+        id={id}
+        key={id}
+        member={member}
+        missing={!!missing}
+        row={row}
+        state={state}
+      />
     </div>
+  );
+}
+
+// The details pane, when open (lib/details-open), loaded once first opened: none for a task Zero can't open.
+function Details({
+  missing,
+  ...props
+}: Parameters<typeof DetailsPane>[0] & { missing: boolean }) {
+  const open = useDetailsOpen();
+  if (!open || missing) {
+    return null;
+  }
+  return (
+    <Suspense>
+      <DetailsPane {...props} />
+    </Suspense>
   );
 }
 
