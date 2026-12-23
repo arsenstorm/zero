@@ -165,10 +165,11 @@ const relative = (path: string, cwd?: string | null) =>
     : path;
 
 // At its top or end, the wheel goes on to the page (or the approval's list) around it; sideways it stays in the box,
-// so a swipe at its edge never goes back a page.
+// so a swipe at its edge never goes back a page. In the code fill, as Paper's DiffCard: the diff mixes its washes from
+// --page (diffs.css), so the box sets --page to that fill.
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {
   return (
-    <div className="border-stroke max-h-[420px] shrink-0 overflow-auto overscroll-x-contain rounded-xl border">
+    <div className="border-border-subtle bg-code max-h-[420px] shrink-0 overflow-auto overscroll-x-contain rounded-xl border [--page:var(--code)]">
       <Guarded className="p-3" path={change.path}>
         <Diff
           compact
