@@ -22,7 +22,7 @@ import {
 import { agents, startable } from "../lib/agents";
 import { haptic } from "../lib/app-shell";
 import { shownState, taskGone } from "../lib/board";
-import { useDetailsOpen } from "../lib/details-open";
+import { toggleDetails, useDetailsOpen } from "../lib/details-open";
 import { forTask, type Kept } from "../lib/kept";
 import { reducedMotion } from "../lib/media";
 import {
@@ -675,6 +675,23 @@ export function TaskPage({ id }: { id: string }) {
   );
 }
 
+// Opens and closes the details pane: a 36 px round button at the header's end (44 px to a finger).
+function DetailsToggle() {
+  const open = useDetailsOpen();
+  return (
+    <button
+      aria-label="Details"
+      aria-pressed={open}
+      className="text-muted hover:bg-hover hover:text-ink aria-pressed:text-ink flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 md:size-9"
+      onClick={toggleDetails}
+      title="Details"
+      type="button"
+    >
+      <Icon className="size-[18px]" name="sidebar-right" />
+    </button>
+  );
+}
+
 // The details pane, when open (lib/details-open), loaded once first opened: none for a task Zero can't open.
 function Details({
   missing,
@@ -876,7 +893,16 @@ function TaskBars({
   return (
     <>
       <PhoneBar
-        actions={menu}
+        actions={
+          missing ? (
+            menu
+          ) : (
+            <>
+              <DetailsToggle />
+              {menu}
+            </>
+          )
+        }
         lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
         title={title}
       >
@@ -893,6 +919,7 @@ function TaskBars({
         menu={menu}
         over
         title={title}
+        trail={missing ? undefined : <DetailsToggle />}
       />
     </>
   );
