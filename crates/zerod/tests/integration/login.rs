@@ -19,7 +19,7 @@ fn a_pair_link(given: &Value) {
     let link = given["link"].as_str().unwrap_or_else(|| panic!("{given}"));
     let invite = zerod::tunnel::Invite::parse(link).unwrap();
     assert_eq!(given["code"], json!(invite.code), "{given}");
-    // The console's form for the hosted relay's links (remote.rs checks it); this one's relay is none, so none.
+    // The console's form for the hosted relay's links (remote.rs checks it); this one's relay isn't, so none.
     assert_eq!(given["console"], json!(zerod::tunnel::console_link(link)), "{given}");
     assert!(given["until"].as_i64().is_some_and(|until| until > zerod::now()), "{given}");
 }
@@ -31,7 +31,7 @@ async fn zero_login_gives_a_pair_link_on_either_socket() {
     // The standalone's: no process on its socket is the app.
     zerod.peers = Arc::new(|_| false);
     let key = zerod::images::base64(&zerod::noise::Key::random().bytes());
-    // No relay: nothing reached beyond this machine.
+    // No relay (as pairExtension leaves the tunnel): a link would reach nothing.
     zerod.integrations.adopt_tunnel(zerod::tunnel::Keys { key, token: "t".into(), mac: "m".into(), relay: String::new() }, vec![]).unwrap();
     let (socket, agents) = (home.join("zerod.sock"), home.join("agents.sock"));
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
@@ -39,6 +39,10 @@ async fn zero_login_gives_a_pair_link_on_either_socket() {
     up(&socket).await;
     up(&agents).await;
 
+    let refused = call(&socket, json!({"op": "login"})).await;
+    assert_eq!(refused, Err("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere".into()));
+    // A relay on this machine, so nothing is reached beyond it.
+    zerod.integrations.set_relay("ws://127.0.0.1:9").unwrap();
     a_pair_link(&call(&socket, json!({"op": "login"})).await.expect("a link on zerod.sock"));
 
     let task = zerod.daemon.start(zerod::model::Provider::Claude, "agent", Default::default()).unwrap();
