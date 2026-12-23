@@ -27,7 +27,7 @@ import {
   type Row,
 } from "./model-selector";
 import { Icon } from "./ui/icon";
-import { card, line, radio } from "./ui/look";
+import { card, radio } from "./ui/look";
 
 // The Agents page's Add model step, loaded as Add model is picked.
 const AddModel = lazy(() =>
@@ -173,11 +173,11 @@ export function Picker({
               initialFocus={!coarse}
             >
               <div className="stacked:w-auto stacked:flex-1 flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none">
-                <label className="border-menu-line text-menu-icon flex h-10 shrink-0 items-center gap-2 border-b px-3 pointer-coarse:h-12">
-                  <Icon className="size-3.5" name="magnifier" />
+                <label className="border-menu-line text-menu-icon flex h-12 shrink-0 items-center gap-2.5 border-b pr-4 pl-5">
+                  <Icon className="size-[18px]" name="magnifier" />
                   <Combobox.Input
                     aria-label="Search models"
-                    className="text-menu-text placeholder:text-faint min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
+                    className="text-menu-text placeholder:text-faint min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm pointer-coarse:text-base"
                     placeholder="Search models"
                   />
                 </label>
@@ -185,24 +185,24 @@ export function Picker({
                   No model matches
                 </Combobox.Empty>
                 <Combobox.List
-                  className="beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
+                  className="beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] h-[264px] overflow-y-auto overscroll-contain p-2.5 empty:hidden"
                   onPointerLeave={aim.leave}
                   onPointerMove={aim.move}
                 >
                   {(group: Group) => (
                     <Combobox.Group
-                      className="[&+&]:mt-1.5"
+                      className="flex flex-col gap-px [&+&]:mt-1.5"
                       items={group.items}
                       key={group.value}
                     >
-                      <Combobox.GroupLabel className="text-muted flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium select-none">
+                      <Combobox.GroupLabel className="text-faint flex h-7 items-center gap-1.5 px-2.5 text-[12px] font-medium select-none">
                         <Mark className="size-3" provider={group.provider} />
                         {group.value}
                       </Combobox.GroupLabel>
                       <Combobox.Collection>
                         {(row: Row) => (
                           <Combobox.Item
-                            className="data-shown:bg-menu-hover data-shown:text-menu-hot relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                            className="data-shown:bg-menu-hover data-shown:text-menu-hot relative flex h-9 w-full cursor-default items-center gap-2.5 rounded-xl px-2.5 text-sm whitespace-nowrap outline-none select-none data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
                             data-shown={row.key === shown.key || undefined}
                             disabled={!!off?.(row.provider)}
                             key={row.key}
@@ -211,7 +211,7 @@ export function Picker({
                           >
                             {row.add ? (
                               <Icon
-                                className="text-menu-icon size-3.5 shrink-0"
+                                className="text-menu-icon size-4 shrink-0"
                                 name="plus"
                               />
                             ) : null}
@@ -224,7 +224,7 @@ export function Picker({
                               </span>
                             ) : null}
                             <Combobox.ItemIndicator className="text-menu-icon ml-2 shrink-0">
-                              <Icon className="size-4" name="check" />
+                              <Icon className="size-[18px]" name="check" />
                             </Combobox.ItemIndicator>
                           </Combobox.Item>
                         )}
@@ -338,9 +338,6 @@ function Details({
       ref={ref}
     >
       <ModelAbout note={keyless ? NO_OPENCODE_KEY : undefined} row={row} />
-      {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
-        <div className={`${line} mx-[-16px] mt-3`} />
-      )}
       {levels.length > 0 && (
         <EffortPick
           level={level}
@@ -371,7 +368,7 @@ function Details({
 }
 
 const detailsPane =
-  "beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0";
+  "beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-5 pt-[18px] pb-5 *:shrink-0";
 
 // Add model's details: what it does, in a model's place.
 function AddDetails({
@@ -396,7 +393,7 @@ function ModelAbout({ row, note }: { row: Row; note?: string }) {
   return (
     <>
       <p
-        className="text-menu-hot line-clamp-2 text-[14px] leading-5 font-medium [overflow-wrap:anywhere]"
+        className="text-menu-hot line-clamp-2 text-base leading-6 font-semibold [overflow-wrap:anywhere]"
         title={row.name}
       >
         {row.name}
@@ -412,7 +409,7 @@ function ModelAbout({ row, note }: { row: Row; note?: string }) {
         ) : null}
       </p>
       {(note ?? row.model?.detail) ? (
-        <p className="text-menu-text mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-pretty">
+        <p className="text-muted line-clamp-3 pt-1.5 text-sm leading-5 text-pretty">
           {note ?? row.model?.detail}
         </p>
       ) : null}
@@ -436,13 +433,13 @@ function EffortPick({
   pick: (level: string) => void;
 }) {
   return (
-    <div className="mt-1.5 flex flex-col gap-1.5">
-      <span aria-hidden className="text-menu-text text-[13px]">
+    <div className="flex flex-col gap-1">
+      <span aria-hidden className="text-menu-hot pt-3 text-sm font-medium">
         Effort
       </span>
       <div
         aria-label="Effort"
-        className="bg-menu-hover flex rounded-lg p-0.5"
+        className="bg-menu-hover flex rounded-full p-0.5"
         role="radiogroup"
       >
         {levels.map((l) => (
@@ -473,7 +470,7 @@ function EffortOption({
   const change = useCallback(() => pick(l.id), [pick, l.id]);
   return (
     <label
-      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
       title={l.detail}
     >
       <input
@@ -502,13 +499,13 @@ function AdvisorPick({
   pick: (advisor: string) => void;
 }) {
   return (
-    <div className="mt-2.5 flex flex-col gap-1.5">
-      <span aria-hidden className="text-menu-text text-[13px]">
+    <div className="flex flex-col gap-1">
+      <span aria-hidden className="text-menu-hot pt-3 text-sm font-medium">
         Advisor
       </span>
       <div
         aria-label="Advisor"
-        className="bg-menu-hover flex rounded-lg p-0.5"
+        className="bg-menu-hover flex rounded-full p-0.5"
         role="radiogroup"
         title="A stronger model it consults mid-turn"
       >
@@ -543,7 +540,7 @@ function AdvisorOption({
   const change = useCallback(() => pick(id), [pick, id]);
   return (
     <label
-      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
     >
       <input
         checked={id === advised}
@@ -572,8 +569,8 @@ function AccountsPick({
   provider: Row["provider"];
 }) {
   return (
-    <div className="mt-2.5 flex flex-col gap-1">
-      <span aria-hidden className="text-menu-text text-[13px]">
+    <div className="flex flex-col">
+      <span aria-hidden className="text-menu-hot pt-3 text-sm font-medium">
         Account
       </span>
       <div
@@ -622,7 +619,7 @@ function AccountOption({
   );
   return (
     <label
-      className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2.5 flex h-9 items-center gap-2 rounded-xl px-2.5 text-left text-sm transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
     >
       <input
         checked={a.id === signin}
@@ -639,7 +636,7 @@ function AccountOption({
         ) : null}
       </span>
       {a.id === signin && (
-        <Icon className="text-menu-icon size-3.5" name="check" />
+        <Icon className="text-menu-hot size-[18px]" name="check" />
       )}
     </label>
   );
