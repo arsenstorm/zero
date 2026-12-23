@@ -44,7 +44,7 @@ const pages: [string, ComponentType][] = [
 export function Found() {
   const query = useSettingsQuery();
   return (
-    <div className="filtering flex flex-col gap-10">
+    <div className="filtering flex flex-col">
       {pages.map(([path, Page]) => (
         <PartOf.Provider
           key={path}

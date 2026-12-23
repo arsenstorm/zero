@@ -345,42 +345,49 @@ export function SettingsList({ notice }: { notice?: string }) {
   const query = useSettingsQuery();
   return (
     <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
-      {notice ? <p className="text-muted text-sm">{notice}</p> : null}
-      <div className="flex">
-        <SettingsSearch />
-      </div>
-      {query.trim() ? (
-        <Suspense fallback={null}>
-          <Found />
-        </Suspense>
-      ) : (
-        <>
-          {account !== null && (
-            <ul>
-              <PageLink
-                icon="circle-user"
-                line={account}
-                title={pageTitles[accountPage.to]}
-                to={accountPage.to}
-              />
-            </ul>
-          )}
-          {groups.map((g, i) => (
-            <section aria-label={g.title || undefined} key={g.title || i}>
-              {g.title ? (
-                <h2 className="text-muted px-3 pt-3 pb-1 text-[13px] font-medium">
-                  {g.title}
-                </h2>
-              ) : null}
+      {/* One column, the redesign's: the search, then the pages 1 px apart, a group's name 12 px over its own. */}
+      <div className="flex flex-col gap-3">
+        {notice ? <p className="text-muted text-sm">{notice}</p> : null}
+        <div className="flex">
+          <SettingsSearch />
+        </div>
+        {query.trim() ? (
+          <Suspense fallback={null}>
+            <Found />
+          </Suspense>
+        ) : (
+          <div className="flex flex-col gap-px">
+            {account !== null && (
               <ul>
-                {g.pages.map((p) => (
-                  <PageLink key={p.to} {...p} />
-                ))}
+                <PageLink
+                  icon="circle-user"
+                  line={account}
+                  title={pageTitles[accountPage.to]}
+                  to={accountPage.to}
+                />
               </ul>
-            </section>
-          ))}
-        </>
-      )}
+            )}
+            {groups.map((g, i) => (
+              <section
+                aria-label={g.title || undefined}
+                className={g.title ? "" : "pt-3"}
+                key={g.title || i}
+              >
+                {g.title ? (
+                  <h2 className="text-muted pt-3 pb-1 pl-3 text-sm leading-[18px] font-medium">
+                    {g.title}
+                  </h2>
+                ) : null}
+                <ul className="flex flex-col gap-px">
+                  {g.pages.map((p) => (
+                    <PageLink key={p.to} {...p} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </Frame>
   );
 }
@@ -472,6 +479,43 @@ const found = (part: Part | null, fields: (string | undefined)[]) =>
     fields.filter((f): f is string => !!f)
   );
 
+// A page's title drawn as a part of another. The search names each page it found in, quietly over its sections, a way
+// to it: that h2 stands alone, as the search's filter (styles.css) keeps a part's h2 and sections only. Otherwise (Disk
+// space's two parts) its sections say what they are, so its title is for screen readers, unless it has actions. Apps'
+// parts keep theirs: their rows run on.
+function PartHead({
+  part,
+  title,
+  actions,
+}: {
+  part: Part;
+  title: string;
+  actions?: ReactNode;
+}) {
+  const lit = useLit(slug(title));
+  if (part.query.trim() && !part.depth) {
+    return (
+      <h2 className="text-faint -mb-4 text-sm leading-5 font-medium md:-mb-6">
+        <Link className="hover:text-ink" to={part.path}>
+          {title}
+        </Link>
+      </h2>
+    );
+  }
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 ${part.prefix ? "min-h-9 pb-3" : ""} ${part.prefix || actions ? "" : "sr-only"}`}
+    >
+      <h2
+        className={`${part.depth ? "text-base leading-6" : "text-xl leading-7"} font-medium ${lit ? "lit" : ""}`}
+      >
+        {title}
+      </h2>
+      {actions}
+    </div>
+  );
+}
+
 // `retry`: the page's read was refused and it has nothing to show; Try again makes it again.
 // `actions`: on a wider screen, at the end of the page's heading line (a section's own, when it is untitled).
 export function Frame({
@@ -490,7 +534,6 @@ export function Frame({
   children: ReactNode;
 }) {
   const part = useContext(PartOf);
-  const lit = useLit(part ? slug(title) : undefined);
   if (part) {
     return (
       <div
@@ -499,24 +542,7 @@ export function Frame({
         data-part
         id={slug(title)}
       >
-        {/* A page drawn in another as its part (Disk space's two): its sections say what they are, so its own title is
-          for screen readers, unless the search shows it or it has actions. Apps' parts keep theirs: their rows run on. */}
-        <div
-          className={`flex items-center justify-between gap-3 ${part.prefix ? "min-h-9 pb-3" : ""} ${part.prefix || part.query.trim() || actions ? "" : "sr-only"}`}
-        >
-          <h2
-            className={`${part.depth ? "text-base leading-6" : "text-xl leading-7"} font-medium ${lit ? "lit" : ""}`}
-          >
-            {part.query.trim() ? (
-              <Link className="hover:underline" to={part.path}>
-                {title}
-              </Link>
-            ) : (
-              title
-            )}
-          </h2>
-          {actions}
-        </div>
+        <PartHead actions={actions} part={part} title={title} />
         <Said error={error} retry={retry} />
         {children}
       </div>
