@@ -622,9 +622,10 @@ enum LoginState {
     Waiting,
     /// A browser's handshake took it: the user's Allow may be open.
     Pairing,
-    Paired(String),
-    /// Paired, and its page has left since (it reloads once Add is done).
-    Left(String),
+    /// Its name and key.
+    Paired(String, String),
+    /// Paired, and its page has left since (it reloads once Add is done, or Cancel removed it).
+    Left(String, String),
     Refused,
 }
 
@@ -723,7 +724,7 @@ pub async fn login_wait(zerod: &Zerod, code: &str) -> Result<Value, String> {
         let Some((now, until)) = state() else { return Err("No zero login waits on that code".into()) };
         let until = if now == LoginState::Pairing { until + Duration::from_secs(crate::account::ALLOW_WITHIN as u64) } else { until };
         match now {
-            LoginState::Paired(name) | LoginState::Left(name) => break name,
+            LoginState::Paired(name, key) | LoginState::Left(name, key) => break (name, key),
             LoginState::Refused => {
                 gone();
                 return Err("The pairing was refused in Zero: run zero login again".into());
@@ -737,7 +738,7 @@ pub async fn login_wait(zerod: &Zerod, code: &str) -> Result<Value, String> {
         }
     };
     let adding = tokio::time::Instant::now() + LOGIN_ADDING;
-    while !matches!(state(), Some((LoginState::Left(_), _)) | None) && tokio::time::Instant::now() < adding {
+    while !matches!(state(), Some((LoginState::Left(..), _)) | None) && tokio::time::Instant::now() < adding {
         tokio::time::sleep(tick).await
     }
     let settle = tokio::time::Instant::now() + LOGIN_SETTLE;
@@ -750,6 +751,11 @@ pub async fn login_wait(zerod: &Zerod, code: &str) -> Result<Value, String> {
         }
     }
     let before = tunnel.logins.lock().unwrap().remove(code).map(|l| l.had);
+    let (paired, key) = paired;
+    // The page's Cancel removes the browser it paired.
+    if !zerod.integrations.devices.list().iter().any(|d| d.key == key) {
+        return Err(format!("{paired} paired, then the page was cancelled: it isn't paired with this machine any more"));
+    }
     let came: Vec<&String> = last.signins.iter().filter(|s| before.as_ref().is_none_or(|b| !b.signins.contains(*s))).collect();
     Ok(json!({"paired": paired, "linked": last.linked, "signins": came, "account": last.account}))
 }
@@ -1634,14 +1640,14 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         login_now(tunnel, login_code, LoginState::Refused);
         return refused("it couldn't be saved");
     };
-    login_now(tunnel, login_code, LoginState::Paired(saved.name.clone()));
+    login_now(tunnel, login_code, LoginState::Paired(saved.name.clone(), saved.key.clone()));
     let _ = zerod.notices.send("devices");
     // A device added by a pair link: said by its name, apart from the note of who made the link.
     let what = if kind == Kind::Extension { "Zero for Chrome" } else { "a device" };
     zerod.inbox.note_security("Your devices", format!("{} was added to this Mac as {what}, by a pair link.", saved.name));
     let login_code = login_code.map(String::from);
     serve(zerod.clone(), reader, writer, device, kind, via(direct), here).await;
-    login_now(&zerod.integrations.tunnel, login_code.as_deref(), LoginState::Left(saved.name));
+    login_now(&zerod.integrations.tunnel, login_code.as_deref(), LoginState::Left(saved.name, saved.key));
 }
 
 /// Where a device's link came in, for `answer`.

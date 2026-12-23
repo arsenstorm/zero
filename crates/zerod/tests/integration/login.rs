@@ -220,7 +220,7 @@ async fn a_login_code_is_registered_and_a_browser_pairs_with_it() {
     let relay = Arc::new(crate::tunnel::relay().await);
     let curl = Arc::new(Curl::default());
     let ok = "{\"status\":true}\n200".to_string();
-    *curl.answers.lock().unwrap() = vec![ok.clone(), "{\"message\":\"Too many tries. Wait a minute.\"}\n429".into(), ok.clone(), ok];
+    *curl.answers.lock().unwrap() = vec![ok, "{\"message\":\"Too many tries. Wait a minute.\"}\n429".into()];
     let (zerod, socket, agents, task) = serving_with("login-code", Some(curl.clone())).await;
     zerod::tunnel::start_remote(&zerod, &relay.url).unwrap();
     while zerod::tunnel::op(&zerod, "tunnel", json!({})).await.unwrap()["status"] != "connected" {
@@ -280,6 +280,8 @@ async fn a_login_code_is_registered_and_a_browser_pairs_with_it() {
     // Spent: neither the code nor its wait again.
     assert!(call(&socket, json!({"op": "loginWait", "args": {"code": code}})).await.is_err());
 
+    *curl.answers.lock().unwrap() = vec!["{\"status\":true}\n200".into(); 2];
+
     // In an account, a task's code waits for the user's Allow (4.3); refused, the wait says so.
     std::fs::write(zerod.daemon.home().join("account.json"), r#"{"admit":"a","endorsement":"e","email":"u@example.com"}"#).unwrap();
     let theirs = call(&agents, json!({"op": "loginCode"})).await.unwrap();
@@ -311,6 +313,22 @@ async fn a_login_code_is_registered_and_a_browser_pairs_with_it() {
     zerod.daemon.set_inside(Arc::new(|_, _| false));
     let own = call(&socket, json!({"op": "loginCode"})).await.unwrap();
     assert_eq!(own["allow"], json!(null), "{own}");
+
+    // The page's Cancel removes the browser it paired: the wait says so, never "paired".
+    let code = own["code"].as_str().unwrap().to_string();
+    let waited = {
+        let socket = socket.clone();
+        let code = code.clone();
+        tokio::spawn(async move { call(&socket, json!({"op": "loginWait", "args": {"code": code}})).await })
+    };
+    let hello = json!({"name": "Safari on Mac", "kind": "browser", "code": code});
+    let mut browser = crate::tunnel::phone(&relay, &keys.mac, key_of, &zerod::noise::Key::random(), hello).await.expect("paired");
+    browser.call(json!({"op": "list"})).await.unwrap();
+    let safari = zerod.integrations.devices.list().into_iter().find(|d| d.name == "Safari on Mac").unwrap();
+    zerod.integrations.remove_device(&safari.key).unwrap();
+    drop(browser);
+    let said = waited.await.unwrap();
+    assert!(said.as_ref().is_err_and(|e| e.contains("isn't paired")), "{said:?}");
 }
 
 /// A browser at Work on each of `machines`, by each one's `zero login` link: its links to each, through the relay.
