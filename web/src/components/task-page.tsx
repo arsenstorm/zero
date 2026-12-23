@@ -37,6 +37,7 @@ import {
   machineName,
   openMoved,
   useMacNames,
+  useSpaces,
 } from "../lib/network";
 import { Playback } from "../lib/playback";
 import { branched } from "../lib/rewind";
@@ -834,7 +835,8 @@ function TaskBars({
   macName: string | null;
   place: string;
 }) {
-  const workspaces = useZero((s) => s.workspaces);
+  // The rail's: one only other machines have by its name too.
+  const workspaces = useSpaces();
   // ⌥↓ and ⌥↑ to the next and previous task (no switcher drawn).
   useTaskSteps(id);
   const title = name || (missing ? "No such task" : null);

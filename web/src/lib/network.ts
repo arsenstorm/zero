@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { Machine as AccountMachine } from "./account";
 import type { Device, MacPairing } from "./settings";
+import { keepMachines, keptMachines } from "./shown";
 import { stamp } from "./words";
 import {
   type BoardRow,
@@ -64,11 +65,13 @@ export function openMoved(
 export interface Machine {
   away: boolean;
   key: string;
-  // Its leads, each in this machine's workspace of the same name (homeOf).
+  // Its leads, each in its workspace here (homeOf).
   leads: BoardRow[];
   limitedUntil: number | null;
   name: string;
   since: number | null;
+  // Not answered yet: its leads, if any, are those kept from the last page (withKept), drawn as placeholders.
+  waiting: boolean;
 }
 
 // A Mac's key and name: a device listed, or one a mirrored record names.
@@ -115,27 +118,80 @@ export const onMac = (
 ) => (key ? `${name} · ${machineName(key, devices)}` : name);
 
 /**
+ * A workspace only other machines have, as this page lists it: "@" and its name as zerod makes an id of one ("Better
+ * Stack", "better-stack": "@better-stack"), so the machines' workspaces of one name are one. Never an id zerod makes,
+ * which has no "@".
+ */
+export const apart = (name: string) =>
+  `@${
+    name
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, "-")
+      .replace(/^-+|-+$/gu, "") || "workspace"
+  }`;
+
+/**
  * Where another machine's task is listed here: this machine's workspace of the same name as its own there (letter case
- * aside), else Zero's own. Its workspaces unnamed yet (or it is away and never named them): Zero's own.
+ * aside), else of the same id (linked machines share theirs), else one of its own (apart). Zero's only for Zero's own:
+ * its workspaces unread (a refused read, an empty list), its workspace's id stands for its name.
  */
 export function homeOf(
   workspace: string | null | undefined,
   theirs: Workspace[] | undefined,
   here: Workspace[]
 ): string {
-  const name = theirs
-    ?.find((w) => w.id === (workspace ?? "zero"))
-    ?.name.toLowerCase();
+  const id = workspace ?? "zero";
+  const name = (theirs?.find((w) => w.id === id)?.name ?? id).toLowerCase();
   return (
-    (name !== undefined &&
-      here.find((w) => w.name.toLowerCase() === name)?.id) ||
-    "zero"
+    here.find((w) => w.name.toLowerCase() === name)?.id ??
+    here.find((w) => w.id === id)?.id ??
+    (id === "zero" ? "zero" : apart(name))
   );
 }
 
 /**
- * Each other Mac with its leads, each in this machine's workspace of the same name (homeOf). Its board rows while it
- * streams here; away, its leads as last listed, "offline".
+ * The rail's workspaces: this machine's, then those only other machines have (homeOf), once each by name, with their
+ * glyph and colour as the first machine to give it a glyph has them. Nothing of theirs before this machine's own list is read,
+ * or theirs would come first and then move.
+ */
+export function railSpaces(
+  here: Workspace[],
+  spaces: Record<string, Workspace[]>,
+  leads: BoardRow[]
+): Workspace[] {
+  if (!here.length) {
+    return here;
+  }
+  const theirs = new Map<string, Workspace>();
+  for (const list of Object.values(spaces)) {
+    for (const w of list) {
+      const id = homeOf(w.id, list, here);
+      const had = theirs.get(id);
+      // The first to list it, or the first to give it a look (a glyph): its name and look.
+      if (id.startsWith("@") && !(had && (had.glyph || !w.glyph))) {
+        const { tasks: _order, ...look } = w;
+        theirs.set(id, { ...look, id });
+      }
+    }
+  }
+  // A task of an away machine never read: its workspace by its id.
+  for (const l of leads) {
+    const id = l.workspace ?? "zero";
+    if (id.startsWith("@") && !theirs.has(id)) {
+      theirs.set(id, { id, name: id.slice(1) });
+    }
+  }
+  return theirs.size
+    ? [
+        ...here,
+        ...[...theirs.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      ]
+    : here;
+}
+
+/**
+ * Each other Mac with its leads, each in its workspace here (homeOf). Its board rows while it streams here; away, its
+ * leads as last listed, "offline".
  */
 export function machines(
   rows: BoardRow[],
@@ -169,14 +225,17 @@ export function machines(
       const since = Math.max(0, ...own.map((t) => t.since ?? 0)) || null;
       const limitedUntil =
         own.find((t) => t.limitedUntil)?.limitedUntil ?? null;
+      // Not drawn before its workspaces are read, or a task could jump workspaces on load (an away one answers no
+      // read: drawn by its workspaces' ids).
+      const read = !!spaces[key] || gone;
       return {
         key,
         name: machineName(key, devices),
         away: gone,
         since: gone ? since : null,
         limitedUntil: gone ? null : limitedUntil,
-        // Not drawn before its workspaces are read: drawn in Zero's meanwhile, a task jumped workspaces on load.
-        leads: (spaces[key] ? leads : []).map((l) => ({
+        waiting: !read,
+        leads: (read ? leads : []).map((l) => ({
           ...l,
           workspace: homeOf(l.workspace, spaces[key], here),
         })),
@@ -184,6 +243,48 @@ export function machines(
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+// The other machines' leads as last drawn, by machine, kept in this browser (lib/shown.ts keptMachines): a reload draws
+// them at once, waiting, in their places, until each machine answers (withKept).
+export type Kept = Record<string, { name: string; leads: BoardRow[] }>;
+
+/**
+ * The other machines to draw: each that answered as it answered (fewer rows than kept: those go); one kept that hasn't
+ * answered yet with its kept leads, waiting; none kept for a machine no longer linked (`linked`, the linked machines'
+ * keys once known).
+ */
+export function withKept(
+  live: Machine[],
+  kept: Kept,
+  linked: string[] | null
+): Machine[] {
+  const on = (key: string) => !linked || linked.includes(key);
+  const drawn = live.map((m) =>
+    m.waiting && kept[m.key] && on(m.key)
+      ? { ...m, name: kept[m.key].name, leads: kept[m.key].leads }
+      : m
+  );
+  const rest = Object.entries(kept)
+    .filter(([key]) => on(key) && !live.some((m) => m.key === key))
+    .map(([key, k]) => ({
+      key,
+      name: k.name,
+      away: false,
+      since: null,
+      limitedUntil: null,
+      waiting: true,
+      leads: k.leads,
+    }));
+  return [...drawn, ...rest].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What to keep for the next page: every machine drawn with leads, answered or still waiting. */
+export const toKeep = (drawn: Machine[]): Kept =>
+  Object.fromEntries(
+    drawn
+      .filter((m) => m.leads.length)
+      .map((m) => [m.key, { name: m.name, leads: m.leads }])
+  );
 
 /** What an away or paused machine's tasks say on hover: since when it is offline, or until when it is paused. */
 export function awayLine(mac: Machine) {
@@ -195,27 +296,77 @@ export function awayLine(mac: Machine) {
     : null;
 }
 
+// The kept leads as this page read them once, then as it keeps them: read once, written when they change.
+let keptNow: Kept | null = null;
+let keptText = "";
+function keep(drawn: Machine[]) {
+  keptNow = toKeep(drawn);
+  const text = JSON.stringify(keptNow);
+  if (text !== keptText) {
+    keptText = text;
+    keepMachines(keptNow);
+  }
+}
+
 /**
  * Every machine's leads in one list: this machine's board rows, then each other machine's in its workspace here. One
- * list wherever tasks are listed (the sidebar, All tasks, the keyboard's walk, the rail's dots).
+ * list wherever tasks are listed (the sidebar, All tasks, the keyboard's walk, the rail's dots). `others`: every other
+ * machine, one that hasn't answered yet with its leads kept from the last page (withKept); `kept`, those leads, which
+ * only the sidebar draws (as placeholders, in their places).
  */
 export function useLeads() {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const workspaces = useZero((s) => s.workspaces);
   const spaces = useZero((s) => s.macSpaces);
+  const listed = useZero((s) => s.devices);
   const devices = useMacNames();
-  return useMemo(() => {
-    const others = machines(rows, tasks, devices, spaces, workspaces);
+  const drawn = useMemo(() => {
+    keptNow ??= keptMachines<Kept>();
+    const live = machines(rows, tasks, devices, spaces, workspaces);
+    const linked = listed
+      ? listed.filter((d) => d.kind === "mac").map((d) => d.key)
+      : null;
+    const others = withKept(live, keptNow, linked);
     return {
       others,
       leads: [
         ...rows.filter((r) => !r.device),
-        ...others.flatMap((m) => m.leads),
+        ...live.flatMap((m) => m.leads),
       ],
+      kept: others.filter((m) => m.waiting).flatMap((m) => m.leads),
     };
-  }, [rows, tasks, devices, spaces, workspaces]);
+  }, [rows, tasks, devices, spaces, workspaces, listed]);
+  useEffect(() => keep(drawn.others), [drawn]);
+  return drawn;
 }
+
+// railSpaces as the page has it now, the same list until one of what it's made of changes.
+let railFrom: unknown[] = [];
+let railNow: Workspace[] = [];
+/** The rail's workspaces (railSpaces) from the page's state: for ⌃1 to ⌃9 and the Dock, outside a component too. */
+export function spacesOf(s: {
+  workspaces: Workspace[];
+  macSpaces?: Record<string, Workspace[]>;
+  rows: BoardRow[];
+  tasks: (Summary & Mirrored)[];
+}): Workspace[] {
+  const from = [s.workspaces, s.macSpaces, s.rows, s.tasks];
+  if (from.some((x, n) => x !== railFrom[n])) {
+    railFrom = from;
+    const leads = machines(
+      s.rows,
+      s.tasks,
+      [],
+      s.macSpaces,
+      s.workspaces
+    ).flatMap((m) => m.leads);
+    railNow = railSpaces(s.workspaces, s.macSpaces ?? {}, leads);
+  }
+  return railNow;
+}
+/** The rail's workspaces: this machine's, then those only other machines have. */
+export const useSpaces = () => useZero(spacesOf);
 
 // Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac (on its own page, once another Mac is in the
 // list), the linked Macs by name,

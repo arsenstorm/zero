@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { inApp } from "../lib/app-shell";
+import { spacesOf } from "../lib/network";
 import { plain } from "../lib/plain";
 import { backPressed, listTitles, parentOf } from "../lib/stack";
 import {
@@ -152,7 +153,7 @@ export function PhoneBar({
 function AppBack() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const name = useZero(
-    (s) => s.workspaces.find((w) => w.id === s.workspace)?.name ?? "Zero"
+    (s) => spacesOf(s).find((w) => w.id === s.workspace)?.name ?? "Zero"
   );
   const up = parentOf(path);
   if (!up) {

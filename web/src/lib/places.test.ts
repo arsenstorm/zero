@@ -43,12 +43,13 @@ const lists = {
 };
 const at = (workspace: string, path: string) => ({ workspace, path });
 
-test("a task's workspace: its lead's; another machine's by its workspace's name; none off the board", () => {
+test("a task's workspace: its lead's; another machine's by its workspace's name, else one of its own; none off the board", () => {
   expect(spaceOf("a1", lists)).toBe("alpha");
   expect(spaceOf("w1", lists)).toBe("beta");
   expect(spaceOf("z1", lists)).toBe("zero");
   expect(spaceOf("far@mac", lists)).toBe("alpha");
-  expect(spaceOf("near@mac", lists)).toBe("zero");
+  // A workspace only it has: one of its own, never Zero's.
+  expect(spaceOf("near@mac", lists)).toBe("@elsewhere");
   expect(spaceOf("archived", lists)).toBeNull();
   // Its machine's workspaces not read yet: none known, so the page shown keeps its own.
   expect(spaceOf("far@mac", { ...lists, macSpaces: {} })).toBeNull();

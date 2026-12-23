@@ -9,7 +9,7 @@ import {
 import { shownState } from "../lib/board";
 import { everyTask, find, places, type Target } from "../lib/go-to";
 import { keys, pressed } from "../lib/keys";
-import { useLeads } from "../lib/network";
+import { useLeads, useSpaces } from "../lib/network";
 import { useView } from "../lib/order";
 import { plain } from "../lib/plain";
 import { why, workerState, workersCalling } from "../lib/sidebar";
@@ -27,7 +27,7 @@ export default function GoTo({ onClose }: { onClose: () => void }) {
   const { leads: rows } = useLeads();
   const tasks = useZero((s) => s.tasks);
   const workspace = useZero((s) => s.workspace);
-  const workspaces = useZero((s) => s.workspaces);
+  const workspaces = useSpaces();
   const view = useView();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");

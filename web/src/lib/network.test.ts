@@ -15,7 +15,10 @@ import {
   moveTargets,
   notLinked,
   notSeenLately,
+  railSpaces,
   startMachines,
+  toKeep,
+  withKept,
 } from "./network";
 import type { Device } from "./settings";
 import type { BoardRow, Summary } from "./zero";
@@ -82,13 +85,14 @@ test("through the relay, a Mac named by its mirrored records; the devices list f
   );
 });
 
-test("each Mac by name, its tasks in this machine's workspace of the same name, else Zero's; this Mac's left out", () => {
+test("each Mac by name, its tasks in this machine's workspace of the same name, else of the same id, else one of their own; this Mac's left out", () => {
   const rows = [
     row("here", "zero"),
     row("b@k1", "site", "k1"),
     row("a@k1", "zero", "k1"),
     row("c@k1", "lab", "k1"),
     row("d@k1", "w9", "k1"),
+    row("e@k1", "w2", "k1"),
   ];
   const here = [
     { id: "zero", name: "Zero" },
@@ -102,21 +106,87 @@ test("each Mac by name, its tasks in this machine's workspace of the same name, 
       k1: [
         { id: "zero", name: "Zero" },
         { id: "site", name: "Website" },
-        { id: "lab", name: "Lab" },
+        { id: "lab", name: "Lab Work" },
       ],
     },
     here
   );
   expect(got.map((m) => m.name)).toEqual(["Mac mini"]);
-  // Website there is website here (letter case aside); Lab has none here, and w9 no name: both in Zero.
+  // Website there is website here (letter case aside); w2 is an id here; Lab Work and w9 have neither: each a
+  // workspace of its own, never Zero's.
   expect(got[0].leads.map((l) => [l.session, l.workspace])).toEqual([
     ["b@k1", "w2"],
     ["a@k1", "zero"],
-    ["c@k1", "zero"],
-    ["d@k1", "zero"],
+    ["c@k1", "@lab-work"],
+    ["d@k1", "@w9"],
+    ["e@k1", "w2"],
   ]);
-  expect(homeOf("site", undefined, here)).toBe("zero");
   expect(homeOf(null, [{ id: "zero", name: "WEBSITE" }], here)).toBe("w2");
+  // Their list unread: the id stands for the name.
+  expect(homeOf("w2", undefined, here)).toBe("w2");
+  expect(homeOf("better-stack", undefined, here)).toBe("@better-stack");
+  expect(homeOf("x", [{ id: "x", name: "Better Stack" }], here)).toBe(
+    "@better-stack"
+  );
+});
+
+test("a refused read of their workspaces (an empty list) never puts their tasks in Zero", () => {
+  // As the M1 had it: the same workspaces as the M4, its read refused while the link came up.
+  const here = [
+    { id: "zero", name: "Zero" },
+    { id: "better-stack", name: "Better Stack" },
+  ];
+  const [m4] = machines(
+    [row("t@k1", "better-stack", "k1"), row("z@k1", "zero", "k1")],
+    [],
+    [],
+    { k1: [] },
+    here
+  );
+  expect(m4.leads.map((l) => l.workspace)).toEqual(["better-stack", "zero"]);
+});
+
+test("the rail: this machine's workspaces, then those only other machines have, once each by name", () => {
+  const here = [
+    { id: "zero", name: "Zero" },
+    { id: "w2", name: "Website" },
+  ];
+  const spaces = {
+    k1: [
+      { id: "zero", name: "Zero" },
+      { id: "bs", name: "Better Stack", glyph: "rocket", color: "teal" },
+      { id: "site", name: "website" },
+    ],
+    k2: [
+      { id: "better-stack", name: "better stack" },
+      { id: "kayle", name: "Kayle" },
+    ],
+  };
+  const leads = [row("a@k3", "@lab", "k3")];
+  expect(railSpaces(here, spaces, leads)).toEqual([
+    ...here,
+    {
+      id: "@better-stack",
+      name: "Better Stack",
+      glyph: "rocket",
+      color: "teal",
+    },
+    { id: "@kayle", name: "Kayle" },
+    { id: "@lab", name: "lab" },
+  ]);
+  // A plain name first, a glyph later: the one with the glyph, its name too.
+  expect(
+    railSpaces(
+      here,
+      {
+        k1: [{ id: "lab", name: "lab work" }],
+        k2: [{ id: "x", name: "Lab Work", glyph: "flask" }],
+      },
+      []
+    ).at(-1)
+  ).toEqual({ id: "@lab-work", name: "Lab Work", glyph: "flask" });
+  // This machine's list not read yet: nothing of theirs, or theirs would show first and then move.
+  expect(railSpaces([], spaces, leads)).toEqual([]);
 });
 
 test("an away Mac: its leads from the list, offline, since its last seen; its workers left under them", () => {
@@ -152,7 +222,7 @@ test("away is the Mac's, never a task offline on its own Mac; a Mac linked but n
   expect(mini.away).toBe(false);
 });
 
-test("a Mac over its day's budget says until when; its tasks wait for its workspaces, then go by name or in Zero's", () => {
+test("a Mac over its day's budget says until when; its tasks wait for its workspaces, then go by name or id", () => {
   const rows = [row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")];
   const tasks = [task("a@k1", "docs", "k1", { limitedUntil: 500 })];
   // Its workspaces not read yet (a page loading): none drawn, never drawn in Zero's for a moment first.
@@ -163,8 +233,59 @@ test("a Mac over its day's budget says until when; its tasks wait for its worksp
     away: false,
     limitedUntil: 500,
   });
-  expect(mini.leads.map((l) => l.workspace)).toEqual(["zero", "zero"]);
+  expect(mini.leads.map((l) => l.workspace)).toEqual(["@docs", "zero"]);
   expect(awayLine(mini)).toStartWith("Paused until ");
+});
+
+test("an away Mac never read: its tasks drawn by their workspaces' ids, not held back", () => {
+  const tasks = [task("x@k2", "kayle", "k2", { status: "offline", since: 1 })];
+  const [studio] = machines([], tasks, [], {}, [
+    { id: "kayle", name: "Kayle" },
+  ]);
+  expect(studio.leads.map((l) => l.workspace)).toEqual(["kayle"]);
+});
+
+const kept = (key: string, ...sessions: string[]) => ({
+  [key]: { name: key, leads: sessions.map((s) => row(s, "zero", key)) },
+});
+
+test("kept leads: drawn waiting until their machine answers, then its own rows take their place", () => {
+  const store = { ...kept("k1", "a@k1", "b@k1"), ...kept("k2", "c@k2") };
+  // Nothing has answered yet: every kept lead, waiting, in its kept order.
+  const first = withKept([], store, null);
+  expect(
+    first.map((m) => [m.key, m.waiting, m.leads.map((l) => l.session)])
+  ).toEqual([
+    ["k1", true, ["a@k1", "b@k1"]],
+    ["k2", true, ["c@k2"]],
+  ]);
+  // k1 answers with one row: its rows alone, b@k1 gone; k2 still waits.
+  const [k1] = machines([row("a@k1", "zero", "k1")], [], [device("k1", "k1")], {
+    k1: [],
+  });
+  const next = withKept([k1], store, null);
+  expect(
+    next.map((m) => [m.key, m.waiting, m.leads.map((l) => l.session)])
+  ).toEqual([
+    ["k1", false, ["a@k1"]],
+    ["k2", true, ["c@k2"]],
+  ]);
+  // k1 streams rows but its workspaces aren't read yet: its kept leads still stand, waiting.
+  const [early] = machines([row("a@k1", "zero", "k1")], []);
+  expect(withKept([early], store, null)[0]).toMatchObject({ waiting: true });
+  expect(withKept([early], store, null)[0].leads.map((l) => l.session)).toEqual(
+    ["a@k1", "b@k1"]
+  );
+});
+
+test("kept leads of a machine no longer linked go", () => {
+  const store = { ...kept("k1", "a@k1"), ...kept("k2", "c@k2") };
+  expect(withKept([], store, ["k1"]).map((m) => m.key)).toEqual(["k1"]);
+  // What to keep for next time: the machines that answered, and those still waiting and linked.
+  const [k1] = machines([row("z@k1", "zero", "k1")], [], [], { k1: [] });
+  expect(toKeep(withKept([k1], store, ["k1"]))).toEqual({
+    k1: { name: "The other machine", leads: [row("z@k1", "zero", "k1")] },
+  });
 });
 
 test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, then the browsers, this one first", () => {
@@ -274,6 +395,7 @@ test("New task lists the other machines by name, an offline one off with since w
     away: true,
     since: null,
     limitedUntil: null,
+    waiting: false,
     leads: [],
   };
   const list = startMachines(

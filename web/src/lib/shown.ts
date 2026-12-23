@@ -70,6 +70,29 @@ export function keptShown<R, T, S, C>() {
 export function forgetShown() {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(MACHINES);
+  } catch {
+    // Nothing kept.
+  }
+}
+
+// The other machines' leads as last drawn (lib/network.ts withKept), apart from the list above: kept across reloads
+// until each machine answers, which the list above isn't. Forgotten with it.
+const MACHINES = "zero.machines";
+export function keptMachines<K>(): K | Record<string, never> {
+  try {
+    return JSON.parse(localStorage.getItem(MACHINES) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+export function keepMachines(kept: object) {
+  try {
+    if (Object.keys(kept).length) {
+      localStorage.setItem(MACHINES, JSON.stringify(kept));
+    } else {
+      localStorage.removeItem(MACHINES);
+    }
   } catch {
     // Nothing kept.
   }

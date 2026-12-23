@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useDraft } from "../lib/draft";
 import { mac, workspaceDigit } from "../lib/keys";
-import { useLeads } from "../lib/network";
+import { spacesOf, useLeads, useSpaces } from "../lib/network";
 import { railMark, usePick } from "../lib/places";
 import { useOpenOnPress } from "../lib/press";
 import {
@@ -59,7 +59,8 @@ import { useWorkspaceMenu } from "./workspace-menu";
 export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const openOnPress = useOpenOnPress();
-  const workspaces = useZero((s) => s.workspaces);
+  // This machine's workspaces, then those only other machines have (lib/network.ts railSpaces).
+  const workspaces = useSpaces();
   const status = useZero((s) => s.status);
   const bones = Number(useShape("workspaces", workspaces.length, "3"));
   const current = useZero((s) => s.workspace);
@@ -86,7 +87,7 @@ export function Rail() {
     }
     const key = (e: KeyboardEvent) => {
       const at = workspaceDigit(e);
-      const to = at === null ? null : zero.state.workspaces[at];
+      const to = at === null ? null : spacesOf(zero.state)[at];
       // A place with no workspace: the key is not the rail's.
       if (!to) {
         return;
@@ -128,7 +129,8 @@ export function Rail() {
   const [dropped, setDropped] = useState<string | null>(null);
   const pressAt = useCallback(
     (id: string, e: React.PointerEvent<HTMLElement>) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) {
+      // Only other machines have it: zerod here keeps no place for it, so it stays where it is listed.
+      if (e.pointerType !== "mouse" || e.button !== 0 || id.startsWith("@")) {
         return;
       }
       press.current = { id, y: e.clientY };
@@ -174,7 +176,7 @@ export function Rail() {
             workspaces.map((w) => w.id),
             moving.from,
             to
-          )
+          ).filter((id) => !id.startsWith("@"))
         )
         .catch((e) => setFailed(`Zero couldn't move it: ${errorText(e)}`));
     }
@@ -400,10 +402,13 @@ const RailTile = memo(function WorkspaceTile({
               <Icon name="arrow-up-right" />
               Open
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={editIt}>
-              <Icon name="pen" />
-              Edit workspace
-            </DropdownMenuItem>
+            {/* Only other machines have it: edited there. */}
+            {!id.startsWith("@") && (
+              <DropdownMenuItem onClick={editIt}>
+                <Icon name="pen" />
+                Edit workspace
+              </DropdownMenuItem>
+            )}
           </>
         }
       >
