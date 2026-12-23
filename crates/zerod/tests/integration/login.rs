@@ -22,6 +22,11 @@ fn a_pair_link(given: &Value) {
     // The console's form for the hosted relay's links (remote.rs checks it); this one's relay isn't, so none.
     assert_eq!(given["console"], json!(zerod::tunnel::console_link(link)), "{given}");
     assert!(given["until"].as_i64().is_some_and(|until| until > zerod::now()), "{given}");
+    // A short code against phishing: `zero login` prints it, and the console's Add screen shows it from the fragment.
+    let check = given["check"].as_str().unwrap_or_else(|| panic!("{given}"));
+    let plain = |c: char| "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(c);
+    assert!(check.len() == 7 && check.chars().enumerate().all(|(i, c)| if i == 3 { c == '-' } else { plain(c) }), "{check}");
+    assert!(link.ends_with(&format!("&check={check}")), "{link}");
 }
 
 #[tokio::test]
@@ -43,9 +48,12 @@ async fn zero_login_gives_a_pair_link_on_either_socket() {
     assert_eq!(refused, Err("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere".into()));
     // A relay on this machine, so nothing is reached beyond it.
     zerod.integrations.set_relay("ws://127.0.0.1:9").unwrap();
-    a_pair_link(&call(&socket, json!({"op": "login"})).await.expect("a link on zerod.sock"));
+    let first = call(&socket, json!({"op": "login"})).await.expect("a link on zerod.sock");
+    a_pair_link(&first);
 
     let task = zerod.daemon.start(zerod::model::Provider::Claude, "agent", Default::default()).unwrap();
     zerod.daemon.set_inside(Arc::new(move |_, session| session == task));
-    a_pair_link(&call(&agents, json!({"op": "login"})).await.expect("a link for a task's agent"));
+    let again = call(&agents, json!({"op": "login"})).await.expect("a link for a task's agent");
+    a_pair_link(&again);
+    assert_ne!(first["check"], again["check"], "each link its own code");
 }

@@ -12,8 +12,24 @@ use std::sync::OnceLock;
 const USAGE: &str = include_str!("usage.txt");
 
 /// Flags that take no value.
-const SWITCHES: [&str; 15] =
-    ["async", "blocked", "done", "merged", "completed", "waiting", "any", "mine", "all", "asked", "watch", "block", "ask", "lazy", "lead"];
+const SWITCHES: [&str; 16] = [
+    "async",
+    "blocked",
+    "done",
+    "merged",
+    "completed",
+    "waiting",
+    "any",
+    "mine",
+    "all",
+    "asked",
+    "watch",
+    "block",
+    "ask",
+    "lazy",
+    "lead",
+    "qr",
+];
 
 struct Args {
     flags: HashMap<String, Vec<String>>,

@@ -499,6 +499,24 @@ pub fn console_link(link: &str) -> Option<String> {
     (Invite::parse(link)?.relay == format!("wss://{HOSTED_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
 }
 
+/// `zero login`'s link (connection.rs): pairBrowser's, with a short code in its fragment against phishing, which
+/// `zero login` prints and the console's Add screen shows ("ABC-234": letters and digits not taken for one another).
+pub fn login(zerod: &Zerod) -> Result<Value, String> {
+    // A tunnel with no relay (one pairExtension made) makes a link that reaches nothing.
+    if zerod.integrations.tunnel.keys().is_none_or(|keys| keys.relay.is_empty()) {
+        return Err("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere".into());
+    }
+    let mut given = browsers_pairing(zerod, "", "pairBrowser", None, None)?;
+    const PLAIN: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let mut check: String = crate::noise::random::<6>().iter().map(|b| PLAIN[*b as usize % PLAIN.len()] as char).collect();
+    check.insert(3, '-');
+    let link = format!("{}&check={check}", given["link"].as_str().unwrap_or(""));
+    given["console"] = json!(console_link(&link));
+    given["link"] = json!(link);
+    given["check"] = json!(check);
+    Ok(given)
+}
+
 /// A paired browser's own pairing, in the standalone (devices::OWN_OPS): `pairBrowser` a link for another browser (at
 /// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
 /// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.

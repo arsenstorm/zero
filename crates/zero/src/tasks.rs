@@ -1173,19 +1173,30 @@ fn stamp(seconds: f64) -> String {
 
 /// `zero login`: a one-time link that pairs a browser with this machine (zerod's, once, for 5 minutes), shown to the
 /// caller alone: opened in the default browser where this runs at a screen of the machine's own, else printed to open
-/// on any computer.
+/// on any computer; `--qr` prints it as a QR code too, for a phone's camera. With the short code the console shows
+/// beside it, against phishing.
 pub fn login() -> ! {
     let given = zerod("login", json!({}));
+    let check = text(&given, "check");
     let Some(console) = given["console"].as_str() else {
         // A relay other than Zero's own: the hosted console can't reach it, so the pair link itself.
         println!("A browser pairs with this machine with this link (once, for 5 minutes):\n{}", text(&given, "link"));
         std::process::exit(0)
     };
-    if at_a_screen() && opened(console) {
+    let qr = flag("qr").is_some();
+    if !qr && at_a_screen() && opened(console) {
         println!("zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)");
-    } else {
-        println!("Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.");
+        println!("zero: check that the console shows {check}");
+        std::process::exit(0)
     }
+    if qr {
+        use qrcode::render::unicode::Dense1x2;
+        let code = qrcode::QrCode::new(console).unwrap_or_else(|e| fail(&format!("zero: no QR code for the link: {e}")));
+        // Light modules filled, as qrencode's UTF8 draws them: a dark terminal shows dark modules on light.
+        println!("{}", code.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build());
+    }
+    println!("Open this link in a browser on any computer to pair it with this machine:\n{console}");
+    println!("It works once, for 5 minutes. Check that the console shows {check}.");
     std::process::exit(0)
 }
 

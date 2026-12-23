@@ -1101,13 +1101,15 @@ fn a_loop_saved_waits_for_the_user_and_prints_what_zero_did() {
 }
 
 /// `zero login`: zerod's one-time link, opened in the browser where there's a screen here to open it on, else printed
-/// to open on any computer. The Rust zero alone (the Swift one has no login); stand-ins for `open` and `xdg-open` on
-/// PATH take the browser's place.
+/// to open on any computer; `--qr` prints it as a QR code too, for a phone's camera. Each time with the short code the
+/// console shows, against phishing. The Rust zero alone (the Swift one has no login); stand-ins for `open` and
+/// `xdg-open` on PATH take the browser's place.
 #[test]
 fn login_opens_the_console_or_prints_its_link() {
     use std::os::unix::fs::PermissionsExt;
-    let console = "https://console.withzero.dev/#relay=r&code=c";
-    let zero = daemon("login", json!({"login": {"link": "zero://pair?relay=r&code=c", "console": console, "until": 1}}), json!({}));
+    let console = "https://console.withzero.dev/#relay=r&code=c&check=ABC-234";
+    let given = json!({"link": "zero://pair?relay=r&code=c&check=ABC-234", "console": console, "check": "ABC-234", "until": 1});
+    let zero = daemon("login", json!({"login": given}), json!({}));
     let (bin, opened) = (zero.dir.join("bin"), zero.dir.join("opened"));
     std::fs::create_dir_all(&bin).unwrap();
     for name in ["open", "xdg-open"] {
@@ -1122,17 +1124,28 @@ fn login_opens_the_console_or_prints_its_link() {
     let sent: Vec<Value> = zerod_sent(&ran).into_iter().map(|mut r| r.as_object_mut().unwrap().remove("op").unwrap()).collect();
     assert_eq!(sent, [json!("login")]);
     assert_eq!(std::fs::read_to_string(&opened).unwrap().trim(), console);
-    let said = "zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)\n";
+    let said = "zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)\n\
+                zero: check that the console shows ABC-234\n";
     assert_eq!((ran.stdout.as_str(), ran.code), (said, Some(0)), "{}", ran.stderr);
 
     // Over ssh the screen isn't the caller's, and a task's link is its own: printed, never opened.
     std::fs::remove_file(&opened).unwrap();
+    let printed = format!(
+        "Open this link in a browser on any computer to pair it with this machine:\n{console}\n\
+         It works once, for 5 minutes. Check that the console shows ABC-234.\n"
+    );
     for elsewhere in [("SSH_CONNECTION", "1 2 3 4"), AGENT[1]] {
         let ran = zero.run_with(&program, &["login"], &[screen[0], screen[1], elsewhere], "");
         assert!(!opened.exists(), "opened with {elsewhere:?}");
-        let said = format!(
-            "Open this link in a browser on any computer to pair it with this machine:\n{console}\nIt works once, for 5 minutes.\n"
-        );
-        assert_eq!((ran.stdout.as_str(), ran.code), (said.as_str(), Some(0)), "{}", ran.stderr);
+        assert_eq!((ran.stdout.as_str(), ran.code), (printed.as_str(), Some(0)), "{}", ran.stderr);
     }
+
+    // --qr: the console link as a QR code (light modules filled, as qrencode's UTF8 has them), printed above the link,
+    // and never opened: it is for another device's camera.
+    let ran = zero.run_with(&program, &["login", "--qr"], &screen, "");
+    assert!(!opened.exists(), "opened with --qr");
+    let qr = qrcode::QrCode::new(console).unwrap();
+    use qrcode::render::unicode::Dense1x2;
+    let drawn = qr.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build();
+    assert_eq!((ran.stdout.as_str(), ran.code), (format!("{drawn}\n{printed}").as_str(), Some(0)), "{}", ran.stderr);
 }

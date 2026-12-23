@@ -444,13 +444,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // console form; for whoever runs `zero` here, a task's agent too (the user, 2026-12-23). Answered to the caller
         // alone, never logged. A device's connection pairs browsers with pairBrowser instead.
         if request.op == "login" && bound.get().is_none() {
-            // A tunnel with no relay (one pairExtension made) makes a link that reaches nothing.
-            let relayed = zerod.integrations.tunnel.keys().is_some_and(|keys| !keys.relay.is_empty());
-            let answer = match relayed {
-                true => crate::tunnel::browsers_pairing(&zerod, "", "pairBrowser", None, None),
-                false => Err("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere".into()),
-            };
-            let _ = out.send(match answer {
+            let _ = out.send(match crate::tunnel::login(&zerod) {
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });
