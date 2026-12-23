@@ -103,7 +103,7 @@ export function TailscaleSettings() {
           </button>
         )}
       </Row>
-      <li className="text-muted py-2 text-[13px] text-pretty md:text-xs">
+      <li className="text-faint border-t-0! pb-3 text-sm text-pretty">
         Zero for Chrome on your other machines connects to this Mac over
         Tailscale while this is on, and through the relay when it isn't.
       </li>
@@ -130,7 +130,7 @@ export function TailscaleSettings() {
         </Row>
       ) : null}
       {error ? (
-        <li className="text-red py-2 text-[13px] md:text-xs" role="alert">
+        <li className="text-red py-3 text-sm" role="alert">
           {error}
         </li>
       ) : null}

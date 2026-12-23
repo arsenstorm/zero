@@ -120,8 +120,7 @@ const limits = [
   "A repository that an earlier task left in a folder is trusted when you start a task there.",
   "The lists of shells, build tools and git words hold what Zero knows of, not everything.",
 ];
-const list =
-  "text-muted flex list-disc flex-col gap-1.5 pl-4 text-sm text-pretty";
+const list = "text-faint flex flex-col gap-2 text-sm leading-5 text-pretty";
 
 function Lines({ lines }: { lines: string[] }) {
   return (
@@ -137,13 +136,14 @@ function Lines({ lines }: { lines: string[] }) {
 
 function HowRulesWork() {
   return (
-    <section
-      aria-label="How rules work"
-      className="flex flex-col gap-2 px-1 md:px-0"
-    >
-      <h2 className={headingText}>How rules work</h2>
+    <section aria-label="How rules work" className="flex flex-col">
+      <h2
+        className={`${headingText} border-border mb-3 border-b pb-3 leading-6`}
+      >
+        How rules work
+      </h2>
       <Lines lines={how} />
-      <h3 className="mt-2 text-sm font-medium">Limits</h3>
+      <h3 className="text-muted mt-4 mb-2 text-sm font-medium">Limits</h3>
       <Lines lines={limits} />
     </section>
   );

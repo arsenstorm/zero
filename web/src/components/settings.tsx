@@ -64,7 +64,7 @@ import { useCount, useShape } from "../lib/shape";
 import { type Project, useZero, type Workspace, zero } from "../lib/zero";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
-import { EmptyState, emptyAction } from "./empty-state";
+import { EmptyState } from "./empty-state";
 import { GitSection } from "./git-settings";
 import { NotificationsSection } from "./notification-settings";
 import { PhoneBar } from "./phone-bar";
@@ -494,14 +494,18 @@ export function Frame({
   if (part) {
     return (
       <div
-        className="flex scroll-mt-6 flex-col gap-8 not-first:mt-6 md:gap-10"
+        className={`flex scroll-mt-6 flex-col not-first:mt-10 ${part.prefix ? "" : "gap-8 md:gap-10"}`}
         data-match={found(part, [part.title, title]) || undefined}
         data-part
         id={slug(title)}
       >
-        <div className="flex items-center justify-between gap-3">
+        {/* A page drawn in another as its part (Disk space's two): its sections say what they are, so its own title is
+          for screen readers, unless the search shows it or it has actions. Apps' parts keep theirs: their rows run on. */}
+        <div
+          className={`flex items-center justify-between gap-3 ${part.prefix ? "min-h-9 pb-3" : ""} ${part.prefix || part.query.trim() || actions ? "" : "sr-only"}`}
+        >
           <h2
-            className={`${part.depth ? "text-lg leading-6" : "text-xl leading-7"} font-medium ${lit ? "lit" : ""}`}
+            className={`${part.depth ? "text-base leading-6" : "text-xl leading-7"} font-medium ${lit ? "lit" : ""}`}
           >
             {part.query.trim() ? (
               <Link className="hover:underline" to={part.path}>
@@ -606,6 +610,22 @@ export function Section({
   const part = useContext(PartOf);
   const anchor = slug(part?.prefix ? `${part.title} ${title}` : title);
   const lit = useLit(anchor, hides?.map(slug));
+  // In an app's part (Apps), its rows run on under the app's name: the section's own name is for the search and
+  // screen readers only, unless it has an action to show.
+  const flat = !!part?.prefix && !accessory;
+  let head: ReactNode = (
+    <div className={`${heading} ${lit ? "lit" : ""}`}>
+      <h2 className={headingText}>{title}</h2>
+      {accessory}
+    </div>
+  );
+  if (flat) {
+    head = <h2 className="sr-only">{title}</h2>;
+  } else if (untitled) {
+    head = accessory && (
+      <div className="flex justify-end pb-3 md:hidden">{accessory}</div>
+    );
+  }
   return (
     <section
       aria-label={title}
@@ -613,17 +633,12 @@ export function Section({
       data-match={found(part, [title, ...keywordsOf(title)]) || undefined}
       id={anchor}
     >
-      {untitled ? (
-        accessory && (
-          <div className="flex justify-end pb-3 md:hidden">{accessory}</div>
-        )
-      ) : (
-        <div className={`${heading} ${lit ? "lit" : ""}`}>
-          <h2 className={headingText}>{title}</h2>
-          {accessory}
-        </div>
-      )}
-      <ul aria-label={title} className={rows}>
+      {head}
+      {/* Untitled, its first row has no hairline: the page's title is over it. */}
+      <ul
+        aria-label={title}
+        className={`${rows} ${untitled ? "[&>li:first-child]:border-t-0" : ""}`}
+      >
         <InSection.Provider value={title}>{children}</InSection.Provider>
       </ul>
     </section>
@@ -1443,7 +1458,7 @@ export function ProjectsSettings() {
                   <li className={`${settingRow} pr-2 pl-3`}>
                     <WorkspaceMark selected={false} workspace={w} />
                     <span
-                      className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm"
+                      className="min-w-0 flex-1 truncate text-base font-medium md:text-sm"
                       title={w.name}
                     >
                       {w.name}
@@ -1519,10 +1534,14 @@ function ProjectLine({
   );
   return (
     <RowMenu items={items}>
-      <li className={`${settingRow} pr-2 pl-4`}>
+      <li className={settingRow}>
+        <Icon
+          className="text-muted mx-[3px] size-[18px] shrink-0"
+          name="folder"
+        />
         <div className={rowText}>
           <span className={`${rowName} truncate`}>{p.name}</span>
-          <span className={`${rowDetail} truncate font-mono`} title={p.path}>
+          <span className={`${rowDetail} truncate`} title={p.path}>
             {p.path}
           </span>
         </div>
@@ -1576,7 +1595,8 @@ function useConnections() {
   };
 }
 
-// The card of a service not connected yet: what it's for, and how to connect it.
+// The row of a service not connected yet: what it's for, and how to connect it (its action at the end; a line that
+// says more, `w-full`, goes under the row's words).
 function ConnectCard({
   title,
   pitch,
@@ -1587,9 +1607,15 @@ function ConnectCard({
   children: ReactNode;
 }) {
   return (
-    <EmptyState card detail={pitch} title={`Connect ${title}`}>
-      {children}
-    </EmptyState>
+    <ul className={rows}>
+      <li className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 py-3 [&>p]:order-last">
+        <div className={rowText}>
+          <span className={rowName}>Connect {title}</span>
+          <span className={`${rowDetail} text-pretty`}>{pitch}</span>
+        </div>
+        {children}
+      </li>
+    </ul>
   );
 }
 
@@ -1691,15 +1717,15 @@ export function GitHubSettings() {
                 pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns."
                 title="GitHub"
               >
-                <p className="mb-1 w-full text-[13px]">
+                <p className="text-muted w-full text-sm">
                   Run{" "}
-                  <code className="bg-well rounded px-1.5 py-0.5 font-mono text-[13px]">
+                  <code className="bg-code rounded-md px-1.5 py-0.5 font-mono text-[13px]">
                     gh auth login
                   </code>{" "}
                   in a terminal on Zero's machine.
                 </p>
                 <button
-                  className={emptyAction}
+                  className={button}
                   disabled={checking}
                   onClick={check}
                   type="button"
@@ -1774,12 +1800,12 @@ export function LinearSettings() {
                 pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes."
                 title="Linear"
               >
-                <button className={emptyAction} onClick={connect} type="button">
+                <button className={primary} onClick={connect} type="button">
                   {waiting ? "Open Linear again" : "Connect"}
                 </button>
                 {/* Its line kept, so the card is as high before and while it waits. */}
                 <p
-                  className="text-muted min-h-[18px] w-full text-[13px] leading-[18px]"
+                  className="text-muted min-h-5 w-full text-sm leading-5"
                   role="status"
                 >
                   {waiting ? "Waiting for you to finish in Linear…" : ""}
@@ -1833,7 +1859,7 @@ export function SlackSettings() {
     [disconnecting]
   );
   const connect = (
-    <button className={emptyAction} onClick={openConnect} type="button">
+    <button className={primary} onClick={openConnect} type="button">
       Connect
     </button>
   );

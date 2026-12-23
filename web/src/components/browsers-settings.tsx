@@ -861,7 +861,7 @@ function BlockedSites({
       {sites.map((site) => (
         <BlockedRow key={site} site={site} unblock={unblock} />
       ))}
-      <li className="flex min-h-[60px] items-center px-2 md:min-h-[52px]">
+      <li className="flex min-h-[52px] items-center py-3">
         <form className="flex-1" onSubmit={add}>
           <input
             aria-invalid={wrong}
@@ -963,16 +963,17 @@ function ChromeExtension() {
         title={zip ? `Version ${zip.version}` : offTitle}
       >
         <button
-          className={`${ghost} mr-1`}
+          className={button}
           disabled={!zip}
           onClick={download}
           type="button"
         >
+          <Icon className="size-4" name="download" />
           Download
         </button>
       </Row>
-      <li className="px-4 py-3">
-        <ol className="text-muted flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-pretty">
+      <li className="border-t-0! pb-3">
+        <ol className="text-faint flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-5 text-pretty">
           {here ? null : (
             <li>Download it with the button above, and unzip it.</li>
           )}

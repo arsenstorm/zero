@@ -58,6 +58,7 @@ import { Icon } from "./ui/icon";
 import {
   button,
   control,
+  danger,
   field,
   ghost,
   iconButton,
@@ -364,7 +365,7 @@ function Members({ machines }: { machines: boolean }) {
               <EmptyState detail={words.noneDetail} row title={words.none} />
             )}
             {old.length > 0 && (
-              <li className={`${settingRow} pr-2 pl-4`}>
+              <li className={settingRow}>
                 <button
                   aria-expanded={oldOpen}
                   className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left"
@@ -376,16 +377,16 @@ function Members({ machines }: { machines: boolean }) {
                     name="chevron-right"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-[15px] font-medium md:text-sm">
+                    <span className="truncate text-base font-medium md:text-sm">
                       Not seen lately
                     </span>
-                    <span className="text-muted truncate text-[13px] md:text-xs">
+                    <span className="text-muted truncate text-sm">
                       {old.length === 1 ? "1 device" : `${old.length} devices`},
                       not seen for 30 days
                     </span>
                   </span>
                 </button>
-                <button className={ghost} onClick={removeOld} type="button">
+                <button className={danger} onClick={removeOld} type="button">
                   Remove all
                 </button>
               </li>
@@ -484,7 +485,7 @@ function DeviceLine({
     <DeviceItems d={device} remove={remove} rename={rename} />
   );
   const line = (
-    <li className={`${settingRow} pr-2 pl-4`}>
+    <li className={settingRow}>
       <Icon
         className="text-muted size-[18px] shrink-0"
         name={kindIcons[row.kind]}
@@ -513,7 +514,7 @@ function DeviceLine({
             value={device.ssh ?? ""}
           />
         ) : (
-          <span className="text-muted truncate text-[13px] md:text-xs">
+          <span className="text-muted truncate text-sm">
             {row.detail ?? (row.device ? detail(row.device) : "")}
           </span>
         )}
@@ -1095,8 +1096,7 @@ function KnewKey({ name, mac }: { name: string; mac: boolean }) {
 }
 
 // A device's row for Terminal, allowed or waiting: its words may take two lines.
-const allowRow =
-  "flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]";
+const allowRow = "flex min-h-[52px] items-center gap-4 py-3";
 
 // Terminal (lib/terminal.ts): a shell on this Mac from a browser elsewhere, allowed per device with its passkey. Opened
 // and allowed on its own page; taken back here, no passkey needed.
@@ -1142,7 +1142,7 @@ function TerminalAccess() {
     <Section title="Terminal on this Mac">
       <li className={allowRow}>
         <span className={rowText}>
-          <span className="text-[15px] md:text-sm">{who}</span>
+          <span className="text-base font-medium md:text-sm">{who}</span>
           <span className={rowDetail}>
             {error ??
               (through
@@ -1187,7 +1187,7 @@ function WaitingAllow({
   return (
     <li className={allowRow}>
       <span className={rowText}>
-        <span className="text-[15px] md:text-sm">
+        <span className="text-base font-medium md:text-sm">
           {waiting.name} asks to open terminals on this Mac
         </span>
         <span className={rowDetail}>

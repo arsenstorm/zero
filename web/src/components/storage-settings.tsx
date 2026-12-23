@@ -380,7 +380,7 @@ export function WorktreesSettings() {
                     )
                   }
                   key={project}
-                  title={project.split("/").pop() || project}
+                  title={`Project copies · ${project.split("/").pop() || project}`}
                 >
                   {list.map((w) => (
                     <WorktreeRow
