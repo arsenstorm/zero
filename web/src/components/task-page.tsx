@@ -86,7 +86,7 @@ import { TaskMenu } from "./task-menu";
 import { type Crumb, CrumbLink, TopBar, useTaskSteps } from "./top-bar";
 import { Icon } from "./ui/icon";
 import { fact } from "./ui/look";
-import { ChipsSkeleton, fills, Skeleton } from "./ui/skeleton";
+import { AtOnce, ChipsSkeleton, fills, Skeleton } from "./ui/skeleton";
 
 // Opened by a send on a paused task: loaded then.
 const DetailsPane = lazy(() => import("./details-pane"));
@@ -534,28 +534,30 @@ export function TaskPage({ id }: { id: string }) {
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* One per task: kept across tasks, Skullet measured the last task's whole conversation to draw the next's
               skeleton (264 ms for a day's lead) and faded its words out under the new title. */}
-            <Skeleton
-              className={fills}
-              data={conversation ?? null}
-              key={`conversation ${id}`}
-              label="Loading the conversation"
-              sample={sampleConversation}
-            >
-              {(shown) => (
-                <Quoting.Provider value={quote}>
-                  <Conversation
-                    conversation={shown}
-                    endRoom={dockRoom}
-                    key={shown.id}
-                    onBelow={below}
-                    // The skeleton's sample, drawn beside it as it fades: a read-out of its own.
-                    playback={shown.id === id ? playback : undefined}
-                    rewinds={away ? undefined : rewinds}
-                    sending={mine}
-                  />
-                </Quoting.Provider>
-              )}
-            </Skeleton>
+            <AtOnce>
+              <Skeleton
+                className={fills}
+                data={conversation ?? null}
+                key={`conversation ${id}`}
+                label="Loading the conversation"
+                sample={sampleConversation}
+              >
+                {(shown) => (
+                  <Quoting.Provider value={quote}>
+                    <Conversation
+                      conversation={shown}
+                      endRoom={dockRoom}
+                      key={shown.id}
+                      onBelow={below}
+                      // The skeleton's sample, drawn beside it as it fades: a read-out of its own.
+                      playback={shown.id === id ? playback : undefined}
+                      rewinds={away ? undefined : rewinds}
+                      sending={mine}
+                    />
+                  </Quoting.Provider>
+                )}
+              </Skeleton>
+            </AtOnce>
             <Unanswered onRetry={read} shown={unanswered} />
             {conversation?.issues?.length ? (
               <IssueStrip issues={conversation.issues} key={id} lead={id} />

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SkeletonBox as Box, Skeleton as Skullet } from "skullet/react";
 import { must } from "../../lib/must";
 import { useZero } from "../../lib/zero";
@@ -31,6 +32,14 @@ export const SkeletonBox = ((props) => {
   const [, { SkeletonBox: Drawn }] = loaded();
   return <Drawn {...props} />;
 }) as typeof Box;
+
+// The skeletons inside give way to what they stood for in one frame. Skullet's own reveal fades the bars out over the
+// text as it comes in, and in a long text the two read as one another's ghosts. Held back as long as its own.
+const atOnce = { hold: 150, duration: 0 };
+export function AtOnce({ children }: { children: ReactNode }) {
+  const [, { SkulletProvider }] = loaded();
+  return <SkulletProvider reveal={atOnce}>{children}</SkulletProvider>;
+}
 
 // Whether zerod's first read is in, since the page opened: after it, what was read stays (an empty list says so), not
 // a placeholder again while offline or reconnecting.
