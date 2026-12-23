@@ -144,3 +144,86 @@ async fn a_tasks_link_on_a_machine_in_an_account_pairs_only_after_the_users_allo
     assert!(zerod.inbox.open_asks().iter().all(|a| a.title != ASK || a.state.is_final()));
     assert_eq!(browsers(&zerod), 3);
 }
+
+/// A browser at Work on both `a` and `b`, by each one's `zero login` link: its links to each, through the relay.
+#[cfg(feature = "standalone")]
+async fn on_both(relay: &Arc<Relay>, a: &zerod::server::Zerod, b: &zerod::server::Zerod) -> (crate::tunnel::Phone, crate::tunnel::Phone) {
+    let browser = zerod::noise::Key::random();
+    let mut links = vec![];
+    for zerod in [a, b] {
+        crate::standalone::isolated::on_relay(zerod, relay).await;
+        let given = zerod::tunnel::login(zerod, None).unwrap();
+        let invite = zerod::tunnel::Invite::parse(given["link"].as_str().unwrap()).unwrap();
+        let hello = json!({"name": "Firefox on Linux", "kind": "browser", "code": invite.code});
+        let mut link = crate::tunnel::phone(relay, &invite.mac, invite.key, &browser, hello).await.expect("paired by its login link");
+        link.call(json!({"op": "list"})).await.expect("a browser of this machine's");
+        links.push(link);
+    }
+    let b = links.pop().unwrap();
+    (links.pop().unwrap(), b)
+}
+
+/// The Mac link waiting on the user that `link`'s machine lists, once it does.
+#[cfg(feature = "standalone")]
+async fn waiting(link: &mut crate::tunnel::Phone) -> Value {
+    for _ in 0..400 {
+        let tunnel = link.call(json!({"op": "tunnel"})).await.unwrap();
+        if let Some(pairing) = tunnel["pairings"].as_array().and_then(|p| p.first()) {
+            return pairing.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    panic!("no pairing waiting")
+}
+
+#[cfg(feature = "standalone")]
+fn macs(zerod: &zerod::server::Zerod) -> usize {
+    zerod.integrations.devices.list().iter().filter(|d| d.kind == zerod::devices::Kind::Mac).count()
+}
+
+/// The console's Add (add-machine PLAN.md 3.1 step 4.2), with neither machine's own page: one browser at Work on two
+/// standalones makes a Mac code on A, enters it on B, reads the same check code on both, and says Pair on both. Each
+/// keeps the other at Work.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn one_browser_on_two_standalones_links_them_with_neither_page() {
+    let relay = Arc::new(crate::tunnel::relay().await);
+    let commands = || Arc::new(zerod::integrations::Commands::default());
+    let (_, a) = crate::standalone::served_with("login-link-a", commands()).await;
+    let (_, b) = crate::standalone::served_with("login-link-b", commands()).await;
+    let (mut on_a, mut on_b) = on_both(&relay, &a, &b).await;
+
+    let made = on_a.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.expect("a Mac code on A");
+    let entered = on_b.call(json!({"op": "pairWith", "args": {"link": made["link"]}})).await.expect("entered on B");
+    let pending = waiting(&mut on_a).await;
+    assert_eq!(pending["check"], entered["check"], "one check code: {pending} {entered}");
+    assert_eq!((macs(&a), macs(&b)), (0, 0), "nothing linked before both say Pair");
+    let yes_on_a =
+        tokio::spawn(async move { on_a.call(json!({"op": "pairConfirm", "args": {"pairing": pending["id"], "ok": true}})).await });
+    on_b.call(json!({"op": "pairConfirm", "args": {"pairing": entered["pairing"], "ok": true}})).await.expect("Pair on B");
+    yes_on_a.await.unwrap().expect("Pair on A");
+    let level =
+        |z: &zerod::server::Zerod| z.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Mac).map(|d| d.level);
+    assert_eq!((level(&a), level(&b)), (Some(zerod::devices::Level::Work), Some(zerod::devices::Level::Work)));
+}
+
+/// Check codes that don't agree (the console says no on both; here, Pair on one side only): nothing links on either.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn pair_on_one_side_only_links_nothing() {
+    let relay = Arc::new(crate::tunnel::relay().await);
+    let commands = || Arc::new(zerod::integrations::Commands::default());
+    let (_, a) = crate::standalone::served_with("login-unlinked-a", commands()).await;
+    let (_, b) = crate::standalone::served_with("login-unlinked-b", commands()).await;
+    let (mut on_a, mut on_b) = on_both(&relay, &a, &b).await;
+
+    let made = on_a.call(json!({"op": "pairCode", "args": {"kind": "mac"}})).await.unwrap();
+    let entered = on_b.call(json!({"op": "pairWith", "args": {"link": made["link"]}})).await.unwrap();
+    let pending = waiting(&mut on_a).await;
+    let yes_on_a =
+        tokio::spawn(async move { on_a.call(json!({"op": "pairConfirm", "args": {"pairing": pending["id"], "ok": true}})).await });
+    let _ = on_b.call(json!({"op": "pairConfirm", "args": {"pairing": entered["pairing"], "ok": false}})).await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), yes_on_a).await.expect("A's Pair answered once B said no");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!((macs(&a), macs(&b)), (0, 0), "linked with a Pair on one side only");
+}
