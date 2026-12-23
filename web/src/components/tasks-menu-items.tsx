@@ -1,3 +1,4 @@
+import { narrow as phone } from "../lib/media";
 import type { Machine } from "../lib/network";
 import {
   DropdownMenuContent,
@@ -44,7 +45,8 @@ export function TasksItems({
     choices.push([machine, "The other machine"]);
   }
   // A separator only between groups shown: with one machine and nothing to pause, the menu opens on Archived tasks.
-  const picking = choices.length > 3 || Boolean(machine);
+  // On a wider screen the machine is picked in the sidebar's title menu (sidebar.tsx TitleMenu).
+  const picking = phone() && (choices.length > 3 || Boolean(machine));
   const acting = running.length > 0 || paused.length > 0;
   return (
     <>

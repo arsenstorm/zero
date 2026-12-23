@@ -380,11 +380,10 @@ function App() {
   return (
     <TooltipProvider>
       <TitleSlot.Provider value={band ? slot : null}>
-        {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
-          window's edges; in Zero for Mac right under its band, as ZeroApp's. The Inbox and Settings have sidebars of their
-          own. */}
+        {/* On a wider screen, one flat surface: the outer rail, the sidebar and the page side by side, hairlines between
+          them; in Zero for Mac right under its band. The Inbox and Settings have sidebars of their own. */}
         {/* A phone on its side: clear of the notch and the corners at either end. */}
-        <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
+        <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
           {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
           <button
             className="bg-knob text-on-knob shadow-float sr-only rounded-lg text-sm font-medium focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
@@ -400,7 +399,7 @@ function App() {
           ) : null}
           <Rail />
           <Places />
-          <div className="md:border-stroke band:md:mt-0! relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
+          <div className="relative flex min-w-0 flex-1 md:overflow-hidden">
             {side}
             <main
               className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"

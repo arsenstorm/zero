@@ -108,7 +108,6 @@ import linkGlyph from "virtual:nucleo/link-glyph";
 import link from "virtual:nucleo/link-outline";
 import linkSlashGlyph from "virtual:nucleo/link-slash-glyph";
 import linkSlash from "virtual:nucleo/link-slash-outline";
-import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
 import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
 import mediaPlay from "virtual:nucleo/media-play-outline";
 import mediaStopGlyph from "virtual:nucleo/media-stop-glyph";
@@ -165,7 +164,6 @@ export const icons = {
     arrowRotateClockwiseGlyph,
   ],
   repeat: [null, null, repeatGlyph],
-  "list-checkbox": [null, null, listCheckboxGlyph],
   "link-slash": [Link2Off, linkSlash, linkSlashGlyph],
   "unordered-list": [List, unorderedList, unorderedListGlyph],
   // No Nucleo grid in zero-private yet: Lucide's until it has one.

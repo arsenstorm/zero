@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { openGoTo } from "../lib/app-shell";
 import { shownState } from "../lib/board";
 import {
   bytes,
@@ -22,6 +23,7 @@ import {
   memoryLines,
   memoryTip,
 } from "../lib/details";
+import { type Chord, chordKeys, keys, mac as onMac } from "../lib/keys";
 import { glide } from "../lib/marquee";
 import { reducedMotion } from "../lib/media";
 import { awayLine, type Machine, useLeads, useSpaces } from "../lib/network";
@@ -72,7 +74,7 @@ import { fades } from "./fades";
 import type { Seen } from "./peek";
 import { SideColumn } from "./side-column";
 import { StateIcon } from "./state-icon";
-import { TaskRowMenu } from "./task-menu";
+import { Failed, TaskRowMenu } from "./task-menu";
 import { TasksMenu } from "./tasks-menu";
 import {
   DropdownMenu,
@@ -93,9 +95,12 @@ import {
   SidebarMenuItem,
   SidebarTitle,
   sidebarGroupAction,
+  useSidebar,
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { WorkspaceGlyph, WorkspaceMark } from "./workspace-mark";
+import { useWorkspaceMenu } from "./workspace-menu";
 
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
 // pointer has rested 450 ms on a row.
@@ -239,6 +244,7 @@ export function Sidebar() {
   const pick = usePick();
   const navigate = useNavigate();
   const placeOpens = useOpenOnPress();
+  const { toggleSidebar } = useSidebar();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
@@ -343,14 +349,22 @@ export function Sidebar() {
     >
       {/* In the app, the list's title bar stays as the list scrolls under it, through its blur. */}
       <SidebarHeader className="app:bg-grouped/85 app:sticky app:top-0 app:z-10 app:h-[calc(64px+env(safe-area-inset-top))] app:pt-[env(safe-area-inset-top)] app:backdrop-blur-xl">
-        {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
+        {/* Its name once zerod has listed the workspaces, not "Zero" first; its menu: which machine's tasks show, the
+          workspace's edit, a new one. Then Go to and the sidebar's fold. */}
         <Skeleton
-          className="min-w-0 max-md:hidden"
+          className="mr-auto min-w-0 max-md:hidden"
           data={read || workspaces.length ? name : null}
           label="Loading the workspace"
           sample={nameBone}
         >
-          {(shown) => <SidebarTitle>{shown}</SidebarTitle>}
+          {(shown) => (
+            <TitleMenu
+              machine={machine}
+              machines={others}
+              name={shown}
+              workspace={shownSpace}
+            />
+          )}
         </Skeleton>
         {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
         <Skeleton
@@ -407,6 +421,19 @@ export function Sidebar() {
           )}
         </Skeleton>
         <LinkLine />
+        <TopButton
+          icon="magnifier"
+          label="Go to"
+          onClick={openGoTo}
+          shortcut={chord(keys.goTo.chord)}
+        />
+        <TopButton
+          flip
+          icon="sidebar-right"
+          label="Hide the sidebar"
+          onClick={toggleSidebar}
+          shortcut={chord(keys.sidebar.chord)}
+        />
       </SidebarHeader>
       <SidebarGroup className="app:px-4">
         {/* In the app, an iOS inset group. */}
@@ -422,7 +449,7 @@ export function Sidebar() {
               tooltip="New task"
             >
               <Icon
-                className="size-[17px] md:mx-[1.5px] md:size-[15px]"
+                className="size-[17px] md:mx-px md:size-[18px]"
                 name="compose"
               />
               New task
@@ -474,13 +501,13 @@ export function Sidebar() {
         className="fades fades-always app:flex-none app:overflow-visible app:[mask-image:none] flex min-h-0 flex-1 flex-col overflow-y-auto"
         ref={fades}
       >
-        <SidebarGroup className="icons:my-1 mt-3.5 mb-0.5 shrink-0">
+        <SidebarGroup className="icons:my-1 mt-3.5 mb-0.5 shrink-0 md:my-0">
           <SidebarGroupLabel>Tasks</SidebarGroupLabel>
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu
             className={cn(
               sidebarGroupAction,
-              "data-popup-open:bg-hover data-popup-open:text-ink before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md"
+              "data-popup-open:bg-hover data-popup-open:text-ink md:text-faint before:-inset-2 max-md:before:-inset-3 md:top-3 md:right-2.5 md:size-6 md:rounded-full"
             )}
             machine={machine}
             machines={others}
@@ -499,7 +526,7 @@ export function Sidebar() {
               {(glided) => (
                 <SidebarMenu
                   aria-label="Tasks"
-                  className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]"
+                  className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))] md:px-1.5"
                   ref={glided}
                 >
                   {list.map((lead) => leadRow(lead, elsewhere(lead)))}
@@ -560,11 +587,135 @@ export function Sidebar() {
   );
 }
 
+// The top bar's name (a wider screen): the workspace shown with ⌄, its menu which machine's tasks the list shows (when
+// there are others), Edit workspace (not one only another machine has) and New workspace.
+function TitleMenu({
+  name,
+  workspace,
+  machine,
+  machines,
+}: {
+  name: string;
+  workspace?: Workspace;
+  machine: string | null;
+  machines: Machine[];
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const menu = useWorkspaceMenu(setFailed);
+  const choices: [string | null, string][] = [
+    [null, "All machines"],
+    ["here", "This machine"],
+    ...machines.map((m): [string, string] => [m.key, m.name]),
+  ];
+  if (machine && !choices.some(([key]) => key === machine)) {
+    choices.push([machine, "The other machine"]);
+  }
+  const picking = choices.length > 3 || Boolean(machine);
+  const editable = !!workspace && !workspace.id.startsWith("@");
+  const { edit: editIt } = menu;
+  const edit = useCallback(
+    () => workspace && editIt(workspace),
+    [editIt, workspace]
+  );
+  const clear = useCallback(() => setFailed(null), []);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Workspace: ${name}`}
+          className="hover:bg-hover data-popup-open:bg-hover -ml-2 flex h-9 min-w-0 items-center gap-1 rounded-lg px-2 transition-colors duration-150"
+        >
+          <SidebarTitle>{name}</SidebarTitle>
+          <Icon className="text-faint size-3 shrink-0" name="chevron-down" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-[60dvh] w-60">
+          {picking
+            ? choices.map(([key, label]) => (
+                <MachineChoice
+                  current={machine === key}
+                  key={key ?? "all"}
+                  label={label}
+                  machine={key}
+                />
+              ))
+            : null}
+          {picking ? <DropdownMenuSeparator /> : null}
+          {editable ? (
+            <DropdownMenuItem onClick={edit}>
+              <Icon name="pen" />
+              Edit workspace
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem render={<Link to="/workspaces/new" />}>
+            <Icon name="plus" />
+            New workspace
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {menu.dialogs}
+      <Failed onClose={clear} said={failed} />
+    </>
+  );
+}
+
+// One machine in the title menu: the list shows its tasks alone (null: every machine's).
+function MachineChoice({
+  machine,
+  label,
+  current,
+}: {
+  machine: string | null;
+  label: string;
+  current: boolean;
+}) {
+  const pick = useCallback(() => setMachine(machine), [machine]);
+  return (
+    <DropdownMenuItem data-current={current || undefined} onClick={pick}>
+      <Icon name="monitor" />
+      <span className="truncate">{label}</span>
+      {current ? <Icon className="ml-auto" name="check" /> : null}
+    </DropdownMenuItem>
+  );
+}
+
+const chord = (c: Chord) => chordKeys(c).join(onMac ? "" : "+");
+
+// A 36 px round button at the top bar's end (Go to, the sidebar's fold), its name and key on hover.
+function TopButton({
+  icon,
+  label,
+  shortcut,
+  flip = false,
+  onClick,
+}: {
+  icon: IconName;
+  label: string;
+  shortcut: string;
+  flip?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        aria-label={label}
+        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 max-md:hidden ${flip ? "-scale-x-100" : ""}`}
+        onClick={onClick}
+        type="button"
+      >
+        <Icon className="size-5" name={icon} />
+      </TooltipTrigger>
+      <TooltipContent shortcut={shortcut} side="bottom">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 // The root list's places in the iPhone app: iOS rows in an inset group, the line between them starting past the icon,
 // a chevron where a row opens a page.
 const placeLook =
   "data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold app:h-11 app:gap-3 app:rounded-none app:px-3.5 app:text-[17px] app:font-normal";
-const placeIcon = "size-[15px] max-md:size-6 md:mx-[1.5px] app:size-[22px]";
+const placeIcon = "max-md:size-6 md:mx-px md:size-[18px] app:size-[22px]";
 const placeItem =
   "app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-[50px] app:after:h-px app:after:bg-stroke app:last:after:hidden";
 const placeChevron = (
@@ -1116,7 +1267,7 @@ function Workers({
             <TaskRowMenu id={worker.id} name={named} workers={own}>
               <div className="group/row relative select-none">
                 <SidebarMenuButton
-                  className="data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none"
+                  className="data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none md:pl-1"
                   render={<Link draggable={false} {...taskTo(worker.id)} />}
                   size="task"
                   {...on(worker.id)}
@@ -1254,13 +1405,14 @@ function Branch({
       ))}
       <span aria-hidden className={step}>
         <span className={`${line} ${last ? "h-1/2" : "h-full"}`} />
-        <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5" />
+        <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5 md:hidden" />
       </span>
     </>
   );
 }
 const step = "relative h-full w-7 shrink-0";
-const line = "bg-muted/35 absolute top-0 left-3.5 w-px";
+// A wider screen indents a worker without its lines, as the redesign has it.
+const line = "bg-muted/35 absolute top-0 left-3.5 w-px md:hidden";
 // Room for a chevron before a row's state, outside its link.
 const chevronRoom = (
   <span aria-hidden className="icons:hidden w-5 shrink-0 md:w-[18px]" />

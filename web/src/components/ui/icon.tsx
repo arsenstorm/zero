@@ -31,13 +31,13 @@ import {
   Inbox,
   KeyRound,
   Layers,
-  ListChecks,
   Lock,
   Menu,
   MessageSquareCheck,
   Monitor,
   Moon,
   NotepadText,
+  PanelRight,
   Plus,
   Power,
   Puzzle,
@@ -113,7 +113,6 @@ import keyGlyph from "virtual:nucleo/key-glyph";
 import key from "virtual:nucleo/key-outline";
 import layersGlyph from "virtual:nucleo/layers-glyph";
 import layers from "virtual:nucleo/layers-outline";
-import listCheckbox from "virtual:nucleo/list-checkbox-outline";
 import lockGlyph from "virtual:nucleo/lock-glyph";
 import lock from "virtual:nucleo/lock-outline";
 import magnifierGlyph from "virtual:nucleo/magnifier-glyph";
@@ -145,6 +144,7 @@ import serverGlyph from "virtual:nucleo/server-glyph";
 import server from "virtual:nucleo/server-outline";
 import shieldGlyph from "virtual:nucleo/shield-glyph";
 import shield from "virtual:nucleo/shield-outline";
+import sidebarRight from "virtual:nucleo/sidebar-right-outline";
 import sparkleGlyph from "virtual:nucleo/sparkle-glyph";
 import sparkle from "virtual:nucleo/sparkle-outline";
 import suitcaseGlyph from "virtual:nucleo/suitcase-glyph";
@@ -178,7 +178,6 @@ const drawn = ([tag, props, ...children]: NucleoShape): ReactElement =>
 // outline, glyph].
 const icons = {
   repeat: [Repeat, repeat, null],
-  "list-checkbox": [ListChecks, listCheckbox, null],
   "menu-2": [Menu, menu2, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],
   "bolt-lightning": [Zap, boltLightning, boltLightningGlyph],
@@ -228,6 +227,7 @@ const icons = {
   rocket: [Rocket, rocket, rocketGlyph],
   server: [Server, server, serverGlyph],
   shield: [Shield, shield, shieldGlyph],
+  "sidebar-right": [PanelRight, sidebarRight, null],
   sparkle: [Sparkles, sparkle, sparkleGlyph],
   suitcase: [Briefcase, suitcase, suitcaseGlyph],
   terminal: [Terminal, terminal, terminalGlyph],

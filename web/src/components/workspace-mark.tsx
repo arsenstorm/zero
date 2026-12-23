@@ -95,28 +95,31 @@ export function WorkspaceGlyph({
 export function WorkspaceMark({
   workspace,
   selected,
+  small = false,
 }: {
   workspace: Pick<Workspace, "glyph" | "color">;
   selected: boolean;
+  // The rail's and the sidebar's 20 px tile (radius 6, its glyph 12), else the 30 px one of Settings and the forms.
+  small?: boolean;
 }) {
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
-      className={`relative flex size-[30px] items-center justify-center rounded-lg transition-colors duration-150 ${
+      className={`relative flex items-center justify-center transition-colors duration-150 ${small ? "size-5 rounded-md" : "size-[30px] rounded-lg"} ${
         tint
           ? "text-white"
-          : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
+          : `${small ? "bg-chip" : "bg-stroke"} ${selected ? "text-ink" : "text-muted"}`
       }`}
       style={tint ? { backgroundColor: tint } : undefined}
     >
       {tint ? (
         <span
           aria-hidden
-          className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent"
+          className={`absolute inset-0 bg-linear-to-b from-white/18 to-transparent ${small ? "rounded-md" : "rounded-lg"}`}
         />
       ) : null}
       <WorkspaceGlyph
-        className="relative size-[17px]"
+        className={small ? "relative size-3" : "relative size-[17px]"}
         fill={selected ? "glyph" : "outline"}
         glyph={workspace.glyph}
       />

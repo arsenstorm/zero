@@ -221,7 +221,7 @@ export function Rail() {
   // In Zero for Mac its first item 50 px from the window's top, as ZeroApp's Rail: 12 under the 38 px band.
   return (
     <Sidebar
-      className="band:pt-3! relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden"
+      className="band:pt-3! border-stroke relative w-[52px] shrink-0 items-center gap-1.5 border-r pt-2 pb-3 max-md:hidden"
       ref={rail}
       render={<nav aria-label="Places" />}
     >
@@ -232,7 +232,7 @@ export function Rail() {
         tooltip="Inbox"
       >
         <Icon
-          className={`size-[17px] ${marked === "inbox" ? "text-ink" : "text-muted"}`}
+          className={`size-5 ${marked === "inbox" ? "text-ink" : "text-muted"}`}
           fill={marked === "inbox" ? "glyph" : "outline"}
           name="inbox"
         />
@@ -291,9 +291,9 @@ export function Rail() {
       >
         {/* While New workspace is open: the mark being made, where the workspace will be. */}
         {marked === "new" && draft ? (
-          <WorkspaceMark selected workspace={draft} />
+          <WorkspaceMark selected small workspace={draft} />
         ) : (
-          <Icon className="size-[15px]" name="plus" />
+          <Icon className="size-[18px]" name="plus" />
         )}
       </SidebarMenuButton>
       <span className="flex-1" />
@@ -308,7 +308,7 @@ export function Rail() {
           tooltip="Settings"
         >
           <Icon
-            className={`size-[17px] ${marked === "settings" ? "text-ink" : "text-muted"}`}
+            className={`size-5 ${marked === "settings" ? "text-ink" : "text-muted"}`}
             fill={marked === "settings" ? "glyph" : "outline"}
             name="gear"
           />
@@ -427,7 +427,7 @@ const RailTile = memo(function WorkspaceTile({
           size="rail"
           tooltip={w.name}
         >
-          <WorkspaceMark selected={marking} workspace={w} />
+          <WorkspaceMark selected={marking} small workspace={w} />
           {needsYou ? <Dot /> : null}
         </SidebarMenuButton>
       </RowMenu>
@@ -444,7 +444,7 @@ function Dot() {
   return (
     <span
       aria-hidden
-      className="border-shell bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2 bg-clip-padding"
+      className="border-shell bg-state-blue absolute top-1 right-1 size-3 rounded-full border-2 bg-clip-padding"
     />
   );
 }
@@ -553,19 +553,19 @@ function RailUsage() {
     []
   );
   if (!rows.length) {
-    return <span aria-hidden className="size-8 shrink-0" data-mark="agents" />;
+    return <span aria-hidden className="size-9 shrink-0" data-mark="agents" />;
   }
   const [first] = rows;
   return (
     <div
-      className="relative size-8 shrink-0"
+      className="relative size-9 shrink-0"
       data-mark="agents"
       onPointerEnter={enter}
       onPointerLeave={leave}
     >
       <Link
         aria-label="Agents"
-        className={`flex size-8 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+        className={`flex size-9 items-center justify-center rounded-full transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
         onBlur={close}
         onClick={close}
         onFocus={focused}
@@ -576,7 +576,7 @@ function RailUsage() {
       </Link>
       {open ? (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
-        <div className="absolute bottom-0 left-8 z-40 pl-4">
+        <div className="absolute bottom-0 left-9 z-40 pl-[15px]">
           <div
             className={`${floating} flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 p-3`}
           >
@@ -724,7 +724,7 @@ function Shared({
       tooltip={label}
     >
       <Icon
-        className={`size-[17px] ${on ? "text-ink" : "text-muted"}`}
+        className={`size-5 ${on ? "text-ink" : "text-muted"}`}
         fill={on ? "glyph" : "outline"}
         name={icon}
       />

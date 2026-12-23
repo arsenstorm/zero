@@ -115,7 +115,7 @@ export function TasksMenu({
           ref={trigger}
           title="Filter, pause or unarchive tasks"
         >
-          <Icon className="size-[13px]" name="sliders" />
+          <Icon className="size-[13px] md:size-4" name="sliders" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {loaded ? (

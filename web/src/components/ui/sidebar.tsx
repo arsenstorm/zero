@@ -16,8 +16,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 // shadcn's Sidebar (base-nova, the shape of its sidebar-09 block: an icon rail beside a second sidebar), only the pieces
 // Zero uses, in the Mac's look rather than shadcn's: its provider, its rail to drag and its icon collapsing on a wider
-// screen, no sheet (a phone keeps its own places), Zero's tokens, its 30 px rows (44 to a finger), and one trailing column: a row's state, a group's action and
-// a badge all in a 20 px box whose edge is 20 px in from the sidebar's (the group's 10 and the row's 10).
+// screen, no sheet (a phone keeps its own places), Zero's tokens, its 36 px rows (44 to a finger), and one trailing column: a row's state, a group's action and
+// a badge all in a 20 px box whose edge is 14 px in from the sidebar's on a desk (the group's 6 and the row's 8).
 
 type Render<T extends keyof React.JSX.IntrinsicElements> =
   useRender.ComponentProps<T> & React.ComponentProps<T>;
@@ -28,7 +28,7 @@ type Render<T extends keyof React.JSX.IntrinsicElements> =
 const ICONS = 52;
 const MIN = 200;
 const MAX = 420;
-const WIDTH = 250;
+const WIDTH = 260;
 const KEY = "zero.sidebar";
 
 interface Shape {
@@ -261,7 +261,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "icons:invisible icons:h-2.5 icons:py-0 flex h-14 shrink-0 items-center gap-2 px-5 md:h-[42px] md:pt-2 md:pb-1",
+        "icons:invisible icons:h-2.5 icons:py-0 flex h-14 shrink-0 items-center gap-1 px-5 md:h-[52px] md:pr-2 md:pl-4",
         className
       )}
       data-slot="sidebar-header"
@@ -270,14 +270,11 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-// The sidebar's name in its header (the workspace's, Inbox, Settings): 13 px semibold on a desk, cut to one line.
+// The sidebar's name in its header (the workspace's, Inbox, Settings): 18 px semibold on a desk, cut to one line.
 function SidebarTitle({ className, ...props }: React.ComponentProps<"h1">) {
   return (
     <h1
-      className={cn(
-        "truncate text-[15px] font-semibold md:text-[13px]",
-        className
-      )}
+      className={cn("truncate text-[15px] font-semibold md:text-lg", className)}
       {...props}
     />
   );
@@ -320,7 +317,10 @@ function SidebarSeparator({
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("relative flex w-full min-w-0 flex-col px-2.5", className)}
+      className={cn(
+        "relative flex w-full min-w-0 flex-col px-2.5 md:px-1.5",
+        className
+      )}
       data-slot="sidebar-group"
       {...props}
     />
@@ -334,7 +334,7 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
     props: mergeProps<"h2">(
       {
         className: cn(
-          "text-muted icons:h-3 icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px]",
+          "text-muted icons:h-3 icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px] md:h-9 md:pt-3 md:text-sm md:font-medium",
           className
         ),
       },
@@ -384,19 +384,19 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sizes = {
-  // A place or a list's row: 30 px with a mouse (the Mac's), 44 to a finger; 9 px from its icon to its word.
-  default: "h-11 md:h-[30px] md:gap-[9px]",
+  // A place or a list's row: 36 px with a mouse, 44 to a finger; 10 px from its icon to its word.
+  default: "h-11 md:h-9 md:gap-2.5",
   // A task's row: on a phone two lines (its name, where it is); 6 px between its name, its chevron and its state.
-  task: "h-[60px] md:h-[30px] md:gap-1.5",
+  task: "h-[60px] md:h-9 md:gap-1.5",
 };
 // With its icons, a row is its 32 px icon alone: its words read out but drawn at no size, its name to the side.
 // Its focus ring is drawn inside it: the list it scrolls in clips one around it.
 const button =
-  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover md:text-[13px] icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
+  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover md:pr-2 md:text-row md:text-sm icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
 const rail =
-  "relative flex size-8 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
+  "relative flex size-9 shrink-0 items-center justify-center rounded-full -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
 
 function SidebarMenuButton({
   render,
@@ -468,7 +468,7 @@ function SidebarMenuBadge({
   return (
     <span
       className={cn(
-        "text-muted icons:hidden pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] tabular-nums",
+        "text-muted icons:hidden md:text-faint pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] tabular-nums md:right-2 md:text-xs",
         className
       )}
       data-slot="sidebar-menu-badge"
