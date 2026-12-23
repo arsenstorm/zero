@@ -24,12 +24,6 @@ say: Send the user's words to an agent, as Zero's message box does.
   zero say reviewer "Look at the login page first"
 video: Turn a video into frames an agent can read.
   zero video demo.mov --frames 20
-spawn: Start a worker, or a new task in this folder.
-  zero spawn "Fix the flaky login test" --label login-test
-workspaces: List your workspaces.
-  zero workspaces
-send: Send a message to a task.
-  zero send login-test "Use the new fixture"
 workers: List the workers this task started.
   zero workers
 adopt: Make a task a worker of this one.
@@ -38,8 +32,6 @@ detach: Let a worker go, as a task of its own.
   zero detach login-test
 migrate: Bring a session from outside Zero in, as a task.
   zero migrate 0b7e5c2a-4d1f-4e8a-9c3b-2f6d8a1e5b90 --label old-work
-tasks: List every task, on every linked machine.
-  zero tasks
 board: Print Zero's board as JSON.
   zero board --watch
 result: Print a task's last answer.
@@ -48,16 +40,6 @@ loops: List the loops Zero keeps.
   zero loops
 loop: Show a loop, or ask the user to save or remove one.
   zero loop review
-later: Save work for the user to come back to, or list it.
-  zero later list
-pause: Put tasks on hold.
-  zero pause login-test
-unpause: Take tasks off hold.
-  zero unpause login-test
-open-terminal: Open a task in your terminal app.
-  zero open-terminal login-test
-move: Move a task to another linked machine.
-  zero move login-test --to studio
 close: Take a worker you've read off the board.
   zero close login-test
 table: Show the user a table in your conversation.
@@ -90,12 +72,5 @@ schedule: Wake this task at a time.
   zero schedule "Check the deploy" --in 30m
 remind: Wake this task in some minutes.
   zero remind 30 "Check the deploy"
-usage: Show each provider's limits.
-  zero usage
 mesh: Show this machine's network, or why it isn't open.
   zero mesh
-machines: List the machines in your network.
-  zero machines
-login: Open Zero's console in your browser, paired with this machine.
-  zero login
-  zero login --qr

@@ -1,0 +1,182 @@
+## login
+Open Zero's console in your browser, paired with this machine.
+
+Usage:
+  zero login [--qr]
+
+Opens the console in your browser. Over ssh, it prints the link instead,
+for you to open on any computer. The link works once, for 5 minutes, and
+gives that browser your powers in Zero.
+
+It also prints a short code. Check that the console shows the same code.
+
+Options:
+  --qr   Also show the link as a QR code, for a phone's camera.
+         The link doesn't open on this machine.
+
+Example:
+  zero login --qr
+
+## machines
+List the machines in your network.
+
+Usage:
+  zero machines
+
+Shows each machine, linked or not, and the pairings that wait for you.
+
+Example:
+  zero machines
+
+## tasks
+List every task, on every linked machine.
+
+Usage:
+  zero tasks
+
+Shows each task's id, state, lead, ticket, Claude Code session, name,
+machine and folder. A task on another machine has that machine's name
+at the end of its id. Give that id to zero send.
+
+Example:
+  zero tasks
+
+## spawn
+Start a new task in this folder.
+
+Usage:
+  zero spawn "what to do" [options]
+
+Prints the new task's id. Run from inside a task, it starts a worker of
+that task instead: the task hears when the worker finishes, fails or
+gets stuck.
+
+Options:
+  --label NAME          Name the task
+  --ticket REF          The ticket it works on, such as T-123
+  --brief FILE          Send the words in FILE to it
+  --cwd DIR             Work in DIR
+  --workspace ID        Put it in that workspace (zero workspaces)
+  --provider NAME       Use codex, claude or opencode
+  --model M             Use that model
+  --effort E            Use that effort level
+  --permissions MODE    auto or unrestricted
+  --loop NAME           Give it a loop's instructions (zero loops)
+  --lead                From a task: a task of its own beside it,
+                        not a worker
+  --on MACHINE          Run it on that linked machine (zero tasks)
+
+Example:
+  zero spawn "Fix the flaky login test" --label login-test
+
+## send
+Send a message to a task.
+
+Usage:
+  zero send <task> "message"
+
+<task> is the task's id or name (zero tasks). A task that is offline
+starts again first. From inside a task, the message is marked as that
+task's.
+
+Example:
+  zero send login-test "Use the new fixture"
+
+## open-terminal
+Open a task in your terminal app.
+
+Usage:
+  zero open-terminal [task]
+
+Stops the task's turn, then opens it in its CLI in your terminal app.
+When that CLI exits, Zero takes the task back, with what happened there.
+
+Example:
+  zero open-terminal login-test
+
+## pause
+Put tasks on hold.
+
+Usage:
+  zero pause [task...]
+
+With no task named, every task goes on hold. Each working task gets five
+minutes to end its turn, then it stops. Its workers go on hold with it.
+Messages to a task on hold wait.
+
+Example:
+  zero pause login-test
+
+## unpause
+Take tasks off hold.
+
+Usage:
+  zero unpause [task...]
+
+With no task named, every task comes off hold. A task with messages
+waiting starts again to read them.
+
+Example:
+  zero unpause login-test
+
+## move
+Move a task to another linked machine.
+
+Usage:
+  zero move [task] --to MACHINE [--path DIR] [--folder DIR]...
+
+Copies the task's folders, its conversation and its MCP servers to that
+machine, and the task goes on there. The machine must trust this one.
+A task moves only between its turns.
+
+Options:
+  --to MACHINE    The machine to move to (zero machines)
+  --path DIR      The folder on that machine
+  --folder DIR    A folder to copy, in place of the task's own folder.
+                  Give it again for each folder.
+
+Example:
+  zero move login-test --to studio
+
+## later
+List the work agents saved for you to come back to.
+
+Usage:
+  zero later [list [words]]
+  zero later view <id> [--version N]
+  zero later edit <id> [--note "..."] [--file FILE] [--link URL]
+                       [--attach FILE]
+  zero later done <id> | open <id> | delete <id>
+  zero later save "note" [--asked] [--file FILE] [--link URL]...
+                         [--attach FILE]...
+
+list shows the items, or those with these words. view prints one item
+in full. done, open and delete mark or remove one. An item's link is
+zero://later/<id>.
+
+Agents save items with save. zero help --all says how.
+
+Example:
+  zero later list deploy
+
+## usage
+Show each provider's limits.
+
+Usage:
+  zero usage
+
+Shows how much of each limit you've used, as each CLI last reported it.
+
+Example:
+  zero usage
+
+## workspaces
+List your workspaces.
+
+Usage:
+  zero workspaces
+
+Shows each workspace's id and name. Give an id to zero spawn --workspace.
+
+Example:
+  zero workspaces

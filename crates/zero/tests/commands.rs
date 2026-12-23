@@ -505,14 +505,28 @@ fn help_and_bad_arguments_print_the_usage() {
     let commands: std::collections::BTreeSet<&str> =
         reference.lines().filter_map(|l| l.strip_prefix("  zero ")?.split_whitespace().next()).collect();
     assert!(commands.len() > 40 && commands.contains("login") && commands.contains("open-terminal"));
+    // The commands the short help lists: each one in the reference, its page written for people.
+    let people: Vec<&str> =
+        short.lines().filter_map(|l| l.strip_prefix("  ")?.split_whitespace().next()).filter(|c| *c != "zero").collect();
+    assert!(people.len() >= 10 && people.iter().all(|c| commands.contains(c)), "{people:?}");
     for command in &commands {
         let ran = run(&["help", command]);
         assert_eq!(ran.code, Some(0), "zero help {command}: {}", ran.stderr);
         let page = ran.stdout;
         let summary = page.lines().next().unwrap_or("");
         assert!(summary.ends_with('.') && summary.starts_with(char::is_uppercase), "zero help {command}: {page}");
-        for entry in reference.lines().filter(|l| l.strip_prefix("  zero ").and_then(|r| r.split_whitespace().next()) == Some(command)) {
-            assert!(page.contains(entry), "zero help {command} lacks {entry:?}");
+        let entries: Vec<&str> =
+            reference.lines().filter(|l| l.strip_prefix("  zero ").and_then(|r| r.split_whitespace().next()) == Some(command)).collect();
+        if people.contains(command) {
+            // Written for people: short lines, and every flag of the command's first lines in the reference.
+            assert!(page.lines().all(|l| l.chars().count() <= 80), "zero help {command}: {page}");
+            for flag in entries.iter().flat_map(|e| e.split(|c: char| !(c.is_alphanumeric() || c == '-'))).filter(|w| w.starts_with("--")) {
+                assert!(page.contains(flag), "zero help {command} lacks {flag}");
+            }
+        } else {
+            for entry in entries {
+                assert!(page.contains(entry), "zero help {command} lacks {entry:?}");
+            }
         }
         let example = page.split("\nExample:\n").nth(1).and_then(|e| e.lines().next()).unwrap_or("");
         assert!(example.starts_with(&format!("  zero {command}")), "zero help {command}'s example: {page}");
