@@ -416,7 +416,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if let Some(key) = mac.cloned()
                 && match request.op.as_str() {
                     "peerAgent" => request.args.as_ref().is_some_and(|args| args["op"] == "wait"),
-                    other => matches!(other, "peerBrowser"),
+                    other => matches!(other, "peerBrowser" | "peerStream"),
                 }
             {
                 let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());

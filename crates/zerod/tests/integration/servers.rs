@@ -151,7 +151,9 @@ async fn a_server_starts_on_a_port_of_its_own_answers_and_stops() {
 async fn a_port_given_is_used_and_the_command_gets_it_where_it_says_port() {
     let w = world("servers-port");
     let task = w.task();
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Below the ephemeral ports: one the system handed out could be another test's connection by the time it starts.
+    let free = |p: &u16| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok();
+    let port = (20000 + (std::process::id() % 5000) as u16..30000).find(free).unwrap();
     let command = format!("PORT=0 {} # {{port}}", stand_in_command()).replace("PORT=0 ", "PORT={port} ");
     let server = w.daemon.start_server(&task, Spec { port: Some(port), command, ..spec("web") }, false).unwrap();
     assert_eq!(server.port, port);
@@ -269,4 +271,33 @@ async fn a_port_zero_did_not_start_is_exposed_by_the_user_or_a_full_access_task(
     assert_eq!(w.daemon.servers(Some(&task))[0].hosts, ["defense.betterstack.test"]);
     w.daemon.stop_server(&task, "defense", false).await.unwrap();
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "an exposed port's process is never Zero's to stop");
+}
+
+/// The page's list has every linked machine's servers, each with its machine and its task as `id@machine`; their
+/// logs, restart and stop go to the server's machine, as a remote task's ops do.
+#[tokio::test]
+async fn the_page_lists_every_linked_machines_servers_and_reaches_them_there() {
+    let (a, b, _links) = crate::cross_machine::linked_pair("servers-linked").await;
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let there = b.task().await;
+    b.zerod.daemon.expose_server(&there, "defense", port, vec![], false).unwrap();
+    let here = a.task().await;
+    a.zerod.daemon.expose_server(&here, "web", port, vec![], false).unwrap();
+
+    let listed = crate::tunnel::call(&a.socket, serde_json::json!({"op": "servers"})).await.unwrap();
+    let row = |name: &str| listed.as_array().unwrap().iter().find(|s| s["name"] == name).cloned().unwrap_or_default();
+    assert_eq!(row("web")["task"], here.as_str(), "{listed}");
+    assert!(row("web")["machine"].as_str().is_some_and(|m| !m.is_empty()), "{listed}");
+    let remote = format!("{there}@{}", b.short());
+    assert_eq!(row("defense")["task"], remote.as_str(), "{listed}");
+    assert_eq!(row("defense")["machine"], format!("Mac {}", b.short()), "named as this machine names it");
+    assert_eq!(listed.as_array().unwrap().len(), 2, "each machine's own, once: {listed}");
+
+    let at = |op: &str| serde_json::json!({"op": op, "session": remote, "server": {"name": "defense"}});
+    let logs = crate::tunnel::call(&a.socket, at("serverLogs")).await.unwrap();
+    assert!(logs["log"].is_string(), "{logs}");
+    crate::tunnel::call(&a.socket, at("serverStop")).await.unwrap();
+    assert!(b.zerod.daemon.servers(None).iter().all(|s| s.name != "defense"), "stopped there");
+    assert_eq!(a.zerod.daemon.servers(None).len(), 1, "not here");
 }

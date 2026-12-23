@@ -99,6 +99,10 @@ pub const FORWARD: &[&str] = &[
     // The Move dialog's: the target machine's folders, and the folders the task's machine suggests it takes.
     "browseFolders",
     "moveFolders",
+    // A task's dev servers there (servers.rs): their log, and restarting or stopping one.
+    "serverLogs",
+    "serverRestart",
+    "serverStop",
     // Move itself, on a task there: made by the machine it runs on, to this one or a third (moving.rs).
     "move",
     // A task's folder read (devices::FILES): there only if that Mac grants them to this one, which the standalone alone

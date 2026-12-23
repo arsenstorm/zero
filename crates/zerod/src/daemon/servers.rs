@@ -54,6 +54,9 @@ impl Daemon {
         if from_task && conversation.permissions != crate::model::Permissions::Full {
             return Err("Only the user, or a task with Full access, exposes a port Zero didn't start".into());
         }
+        if crate::local_names::zeros(port) {
+            return Err(format!("Port {port} is Zero's own"));
+        }
         let name = crate::servers::checked_name(name.trim())?;
         let server = Server {
             id: crate::ask::new_id(),

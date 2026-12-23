@@ -212,17 +212,19 @@ async fn main() {
     // zero.test (local_names.rs), for the user's own zerod only: a test's or Zero Dev's would take its ports. A port still
     // held (by the zerod before, in a graceful restart) is tried again; names are never a reason to stop.
     if own && !zerod::own::isolated() {
-        let names = daemon.clone();
+        let named = zerod.clone();
         tokio::spawn(async move {
-            use zerod::local_names::{DNS_PORT, TLS_PORT, dns, https, probe_plain, resolves};
+            use zerod::local_names::{DNS_PORT, TLS_PORT, dns, https, probe_plain, refresh, resolves};
             let at = |port: u16| std::net::SocketAddr::from(([127, 0, 0, 1], port));
             let (mut answering, mut serving) = (false, false);
+            // Every 10 s: the ports if not yet held, whether the setup is done, and the linked machines' servers.
             loop {
-                answering = answering || dns(&names, at(DNS_PORT)).await.is_ok();
-                serving = serving || https(&names, at(TLS_PORT)).await.is_ok();
-                let plain = serving && probe_plain(&names.names).await;
-                names.names.noted(answering && serving && resolves(), plain);
-                tokio::time::sleep(std::time::Duration::from_secs(if answering && serving { 30 } else { 5 })).await
+                answering = answering || dns(&named, at(DNS_PORT)).await.is_ok();
+                serving = serving || https(&named, at(TLS_PORT)).await.is_ok();
+                let names = &named.daemon.names;
+                names.noted(answering && serving && resolves(), serving && probe_plain(names).await);
+                refresh(&named).await;
+                tokio::time::sleep(std::time::Duration::from_secs(10)).await
             }
         });
     }

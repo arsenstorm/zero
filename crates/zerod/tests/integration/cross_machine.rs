@@ -14,7 +14,7 @@ use crate::federation::{Mac, mac, pair, plug};
 use crate::tunnel::call;
 
 /// Two Macs paired zerod to zerod, each linked out to the other (an agent's words go over the sender's own link).
-async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>) {
+pub(crate) async fn linked_pair(name: &str) -> (Mac, Mac, Vec<tokio::task::JoinHandle<()>>) {
     let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
     let links = link(&a, &b).await;
     (a, b, links)

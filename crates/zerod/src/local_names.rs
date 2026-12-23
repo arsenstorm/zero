@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose,
@@ -23,7 +23,9 @@ use tokio_rustls::rustls::server::{ClientHello, ResolvesServerCert};
 use tokio_rustls::rustls::sign::CertifiedKey;
 use tokio_rustls::rustls::{self, ServerConfig};
 
-use crate::daemon::Daemon;
+use serde_json::{Value, json};
+
+use crate::server::Zerod;
 
 /// Where zerod answers DNS for .test, and ends TLS for its names.
 pub const DNS_PORT: u16 = 5354;
@@ -35,18 +37,43 @@ const PROBE: &str = "zero.test";
 /// A request head's most: a bigger one is refused, not read on.
 const HEAD_MAX: usize = 64 * 1024;
 
-/// This machine's names: its CA, made once, and whether the user's setup is done.
+/// This machine's names: its CA, made once, whether the user's setup is done, the linked machines' servers' names
+/// (`refresh`), and the streams other machines have open to servers here (`peer_stream`).
 pub struct Names {
     file: PathBuf,
     ca: Mutex<Option<Arc<Ca>>>,
     resolves: AtomicBool,
     plain: AtomicBool,
+    remote: Mutex<Vec<Remote>>,
+    streams: Mutex<HashMap<String, Arc<Stream>>>,
+}
+
+/// A linked machine's server: its names (its own there and its hosts), the machine's key, and its name there.
+#[derive(Clone)]
+struct Remote {
+    names: Vec<String>,
+    key: String,
+    server: String,
+}
+
+/// Where a name's connection goes: a server's port here, or a server on a linked machine.
+enum Target {
+    Here(u16),
+    There { key: String, server: String },
+}
+
+/// A stream a linked machine has open to a server here: whose it is, and the connection's halves.
+struct Stream {
+    key: String,
+    read: tokio::sync::Mutex<tokio::net::tcp::OwnedReadHalf>,
+    write: tokio::sync::Mutex<tokio::net::tcp::OwnedWriteHalf>,
 }
 
 impl Names {
     pub fn open(home: &Path) -> Names {
         let file = home.join("names-ca.json");
-        Names { file, ca: Mutex::new(None), resolves: AtomicBool::new(false), plain: AtomicBool::new(false) }
+        let (resolves, plain) = (AtomicBool::new(false), AtomicBool::new(false));
+        Names { file, ca: Mutex::new(None), resolves, plain, remote: Mutex::new(vec![]), streams: Mutex::new(HashMap::new()) }
     }
 
     /// This machine's CA: read from its file in zerod's folder, or made and kept there the first time.
@@ -73,6 +100,11 @@ impl Names {
             (true, false) => format!("https://{name}:{TLS_PORT}"),
             (true, true) => format!("https://{name}"),
         }
+    }
+
+    /// Whether .test resolves here: a linked machine's server has a link here only then.
+    pub fn resolving(&self) -> bool {
+        self.resolves.load(Ordering::Relaxed)
     }
 
     fn address(&self) -> [u8; 4] {
@@ -207,17 +239,16 @@ fn ymd(days: i64) -> (i32, u8, u8) {
 
 /// Answers DNS on `at` (UDP): the A record of each name a server has here; no AAAA (::1's 443 is the user's own, not
 /// Zero's); NXDOMAIN for any other name. Where it listens.
-pub async fn dns(daemon: &Arc<Daemon>, at: SocketAddr) -> std::io::Result<SocketAddr> {
+pub async fn dns(zerod: &Zerod, at: SocketAddr) -> std::io::Result<SocketAddr> {
     let socket = UdpSocket::bind(at).await?;
     let at = socket.local_addr()?;
-    let daemon = Arc::downgrade(daemon);
+    let zerod = zerod.clone();
     tokio::spawn(async move {
         let mut query = [0u8; 512];
         loop {
             let Ok((n, from)) = socket.recv_from(&mut query).await else { continue };
-            let Some(daemon) = daemon.upgrade() else { return };
-            let known = |name: &str| daemon.server_at(name).is_some();
-            if let Some(reply) = dns_reply(&query[..n], known, daemon.names.address()) {
+            let known = |name: &str| target(&zerod, name).is_some();
+            if let Some(reply) = dns_reply(&query[..n], known, zerod.daemon.names.address()) {
                 let _ = socket.send_to(&reply, from).await;
             }
         }
@@ -261,27 +292,23 @@ pub fn dns_reply(query: &[u8], known: impl Fn(&str) -> bool, address: [u8; 4]) -
 
 /// Ends TLS on `at` for each server's names, with a certificate of this machine's CA picked by the name asked for
 /// (none for a name no server has), and passes each connection's requests to its server. Where it listens.
-pub async fn https(daemon: &Arc<Daemon>, at: SocketAddr) -> std::io::Result<SocketAddr> {
+pub async fn https(zerod: &Zerod, at: SocketAddr) -> std::io::Result<SocketAddr> {
     let listener = TcpListener::bind(at).await?;
     let at = listener.local_addr()?;
-    let resolver = ByName(Arc::downgrade(daemon));
+    let resolver = ByName(zerod.clone());
     let mut config = ServerConfig::builder().with_no_client_auth().with_cert_resolver(Arc::new(resolver));
     // HTTP/1.1 alone: a connection is one name, never several coalesced as HTTP/2 does.
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let daemon = Arc::downgrade(daemon);
+    let zerod = zerod.clone();
     tokio::spawn(async move {
         loop {
             let Ok((stream, peer)) = listener.accept().await else { continue };
-            if daemon.strong_count() == 0 {
-                return;
-            }
-            let (acceptor, daemon) = (acceptor.clone(), daemon.clone());
+            let (acceptor, zerod) = (acceptor.clone(), zerod.clone());
             tokio::spawn(async move {
                 if let Ok(stream) = acceptor.accept(stream).await {
                     let name = stream.get_ref().1.server_name().unwrap_or_default().to_ascii_lowercase();
-                    let port = daemon.upgrade().and_then(|d| d.server_at(&name));
-                    let _ = proxy(stream, &name, port, peer).await;
+                    let _ = proxy(&zerod, stream, &name, peer).await;
                 }
             });
         }
@@ -289,7 +316,7 @@ pub async fn https(daemon: &Arc<Daemon>, at: SocketAddr) -> std::io::Result<Sock
     Ok(at)
 }
 
-struct ByName(Weak<Daemon>);
+struct ByName(Zerod);
 
 impl std::fmt::Debug for ByName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -300,8 +327,8 @@ impl std::fmt::Debug for ByName {
 impl ResolvesServerCert for ByName {
     fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
         let name = hello.server_name()?.to_ascii_lowercase();
-        let daemon = self.0.upgrade()?;
-        (name == PROBE || daemon.server_at(&name).is_some()).then(|| daemon.names.ca().ok()?.leaf(&name).ok()).flatten()
+        let named = name == PROBE || target(&self.0, &name).is_some();
+        named.then(|| self.0.daemon.names.ca().ok()?.leaf(&name).ok()).flatten()
     }
 }
 
@@ -437,24 +464,31 @@ async fn answer(to: &mut (impl AsyncWrite + Unpin), code: u16, why: &str) -> std
     to.shutdown().await
 }
 
-/// A connection for `name`'s server on `port` (None: no server has the name): one connection to the server for it,
+/// A connection for `name`'s server, here or on a linked machine (none has it: 421): one connection to the server for it,
 /// never pooled, each request head read and passed with Zero's X-Forwarded-*, its body as its head says; the answers
 /// back as they come. After an Upgrade (WebSockets, vite's HMR), bytes both ways.
 async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
-    stream: S, name: &str, port: Option<u16>, peer: SocketAddr,
+    zerod: &Zerod, stream: S, name: &str, peer: SocketAddr,
 ) -> std::io::Result<()> {
     let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
-    let Some(port) = port else { return answer(&mut write, 421, "No server has this name").await };
+    let Some(to) = target(zerod, name) else { return answer(&mut write, 421, "No server has this name").await };
     let Some(raw) = read_head(&mut read).await? else { return Ok(()) };
     let first = match head(&raw, name, peer) {
         Ok(first) => first,
         Err((code, why)) => return answer(&mut write, code, why).await,
     };
-    let Ok(upstream) = TcpStream::connect(("127.0.0.1", port)).await else {
-        return answer(&mut write, 502, "The server isn't answering").await;
+    let upstream: Box<dyn Io> = match to {
+        Target::Here(port) => match TcpStream::connect(("127.0.0.1", port)).await {
+            Ok(tcp) => Box::new(tcp),
+            Err(_) => return answer(&mut write, 502, "The server isn't answering").await,
+        },
+        Target::There { key, server } => match stream_there(zerod, &key, &server).await {
+            Ok(stream) => Box::new(stream),
+            Err(why) => return answer(&mut write, 502, &why).await,
+        },
     };
-    let (mut up_read, mut up_write) = upstream.into_split();
+    let (mut up_read, mut up_write) = tokio::io::split(upstream);
     tokio::spawn(async move {
         let _ = tokio::io::copy(&mut up_read, &mut write).await;
         let _ = write.shutdown().await;
@@ -478,4 +512,142 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         };
     }
     up_write.shutdown().await
+}
+
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+
+/// Where a connection for `name` goes: a server here first, else a linked machine's (`refresh`).
+fn target(zerod: &Zerod, name: &str) -> Option<Target> {
+    if let Some(port) = zerod.daemon.server_at(name) {
+        return Some(Target::Here(port));
+    }
+    let remote = zerod.daemon.names.remote.lock().unwrap();
+    let found = remote.iter().find(|r| r.names.iter().any(|pattern| matches(pattern, name)))?;
+    Some(Target::There { key: found.key.clone(), server: found.server.clone() })
+}
+
+/// The linked machines' servers' names, as they are now: each online machine asked for its own.
+pub async fn refresh(zerod: &Zerod) {
+    let mut remote = vec![];
+    for (device, key) in crate::federation::online(zerod) {
+        let ask = json!({"op": "servers", "server": {"here": true}});
+        let Ok(rows) = crate::federation::ask_within(zerod, &device, ask, std::time::Duration::from_secs(5)).await else { continue };
+        for row in rows.as_array().into_iter().flatten() {
+            let (Some(server), Some(label)) = (row["name"].as_str(), row["label"].as_str()) else { continue };
+            let hosts = row["hosts"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(String::from));
+            let names = std::iter::once(format!("{server}.{label}.zero.test")).chain(hosts).collect();
+            remote.push(Remote { names, key: key.clone(), server: server.to_string() });
+        }
+    }
+    *zerod.daemon.names.remote.lock().unwrap() = remote;
+}
+
+/// How much one write or read over the link carries.
+const CHUNK: usize = 48 * 1024;
+/// How long a read there waits for the server's next bytes before it answers none (the next read waits again).
+const READ_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// A stream to `server` on the linked machine `key`: its id there.
+pub async fn open_there(zerod: &Zerod, key: &str, server: &str) -> Result<String, String> {
+    let opened = ask(zerod, key, json!({"open": server})).await?;
+    opened["id"].as_str().map(String::from).ok_or_else(|| "The other machine opened no stream".into())
+}
+
+async fn ask(zerod: &Zerod, key: &str, args: Value) -> Result<Value, String> {
+    crate::federation::ask_peer(zerod, key, "peerStream", args, READ_WAIT + std::time::Duration::from_secs(10)).await
+}
+
+/// A connection to `server` on the linked machine `key`, as a local stream: what's written to it goes there a chunk
+/// at a time, each written there before the next, and the server's bytes come back a read at a time. A slow reader
+/// here slows the server there, and a big download never fills the link.
+async fn stream_there(zerod: &Zerod, key: &str, server: &str) -> Result<tokio::io::DuplexStream, String> {
+    let id = open_there(zerod, key, server).await?;
+    let (ours, theirs) = tokio::io::duplex(CHUNK * 2);
+    let (mut from, mut to) = tokio::io::split(theirs);
+    let (out_zerod, out_key, out_id) = (zerod.clone(), key.to_string(), id.clone());
+    tokio::spawn(async move {
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let n = from.read(&mut chunk).await.unwrap_or(0);
+            let args = match n {
+                0 => json!({"id": out_id, "shutdown": true}),
+                n => json!({"id": out_id, "write": crate::images::base64(&chunk[..n])}),
+            };
+            if ask(&out_zerod, &out_key, args).await.is_err() || n == 0 {
+                break;
+            }
+        }
+    });
+    let (zerod, key) = (zerod.clone(), key.to_string());
+    tokio::spawn(async move {
+        while let Ok(read) = ask(&zerod, &key, json!({"id": id, "read": true})).await {
+            if read["end"] == true {
+                break;
+            }
+            let data = crate::images::unbase64(read["data"].as_str().unwrap_or("")).unwrap_or_default();
+            if to.write_all(&data).await.is_err() {
+                break;
+            }
+        }
+        let _ = to.shutdown().await;
+        let _ = ask(&zerod, &key, json!({"id": id, "close": true})).await;
+    });
+    Ok(ours)
+}
+
+/// Zero's own ports: never a server's, so no link reaches them through one.
+pub fn zeros(port: u16) -> bool {
+    [crate::own::WEB_PORT, crate::tunnel::PORT, DNS_PORT, TLS_PORT].contains(&port)
+}
+
+/// `peerStream`, from the linked Mac `key` (a phone's or a browser's key never): open a stream to a server here by its name (never
+/// a host or port it names), write to it, read from it, shut its writing, close it. ponytail: a stream whose machine
+/// went away stays until its server ends the connection; add an idle limit if they pile up.
+pub async fn peer_stream(zerod: &Zerod, key: &str, args: &Value) -> Result<Value, String> {
+    let devices = &zerod.integrations.devices;
+    if devices.level(key).is_none() || devices.kind(key) != Some(crate::devices::Kind::Mac) {
+        return Err("Only a linked machine of the user's own reaches its servers".into());
+    }
+    let names = &zerod.daemon.names;
+    if let Some(server) = args["open"].as_str() {
+        let found = zerod.daemon.servers.named(server).ok_or_else(|| format!("No server {server} here"))?;
+        if zeros(found.port) {
+            return Err(format!("Port {} is Zero's own", found.port));
+        }
+        let tcp = TcpStream::connect(("127.0.0.1", found.port)).await.map_err(|e| format!("{server} isn't answering: {e}"))?;
+        let (read, write) = tcp.into_split();
+        let id = crate::ask::new_id();
+        let stream = Stream { key: key.to_string(), read: read.into(), write: write.into() };
+        names.streams.lock().unwrap().insert(id.clone(), Arc::new(stream));
+        return Ok(json!({"id": id}));
+    }
+    let id = args["id"].as_str().unwrap_or_default().to_string();
+    let stream = names.streams.lock().unwrap().get(&id).filter(|s| s.key == key).cloned().ok_or("No such stream")?;
+    let forget = || names.streams.lock().unwrap().remove(&id);
+    if let Some(data) = args["write"].as_str() {
+        let data = crate::images::unbase64(data).ok_or("Not base64")?;
+        stream.write.lock().await.write_all(&data).await.map_err(|e| e.to_string())?;
+        return Ok(Value::Null);
+    }
+    if args["shutdown"] == true {
+        let _ = stream.write.lock().await.shutdown().await;
+        return Ok(Value::Null);
+    }
+    if args["read"] == true {
+        let mut chunk = vec![0; CHUNK];
+        let read = tokio::time::timeout(READ_WAIT, async { stream.read.lock().await.read(&mut chunk).await }).await;
+        return Ok(match read {
+            Err(_) => json!({"data": ""}),
+            Ok(Ok(n)) if n > 0 => json!({"data": crate::images::base64(&chunk[..n])}),
+            Ok(_) => {
+                forget();
+                json!({"end": true})
+            }
+        });
+    }
+    if args["close"] == true {
+        forget();
+    }
+    Ok(Value::Null)
 }

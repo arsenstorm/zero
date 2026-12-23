@@ -2532,6 +2532,8 @@ pub async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result
         "peerBrowsers" => crate::server::browser_peer(zerod, key, op, args).await,
         "peerBrowser" => crate::server::browser_peer(zerod, key, op, args).await,
         "peerBrowserTold" => crate::server::browser_peer(zerod, key, op, args).await,
+        // A stream to a server here (local_names.rs), for zero.test on that machine: a server by its name alone.
+        "peerStream" => crate::local_names::peer_stream(zerod, key, args).await,
         other => Err(format!("Unknown peer op {other}")),
     }
 }

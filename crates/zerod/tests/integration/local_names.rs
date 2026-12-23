@@ -13,10 +13,10 @@ use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use tokio_rustls::rustls::{self, ClientConfig, RootCertStore};
 use zerod::local_names;
 
-use crate::servers::{World, world};
+use crate::federation::{Mac, mac};
 
 struct Named {
-    w: World,
+    m: Mac,
     dns: SocketAddr,
     tls: SocketAddr,
     /// api's own name: api.<this machine>.zero.test.
@@ -27,15 +27,21 @@ struct Named {
 /// A world serving names on ports of its own, with `api` (an echo server, exposed by the user) under its own name,
 /// defense.betterstack.test and *.preview.test.
 async fn named(name: &str) -> Named {
-    let w = world(name);
-    let dns = local_names::dns(&w.daemon, "127.0.0.1:0".parse().unwrap()).await.unwrap();
-    let tls = local_names::https(&w.daemon, "127.0.0.1:0".parse().unwrap()).await.unwrap();
+    let m = mac(name).await;
+    let (dns, tls) = listen(&m).await;
     let upstream = echo();
-    let task = w.task();
+    let task = m.task().await;
     let hosts = vec!["defense.betterstack.test".into(), "*.preview.test".into()];
-    w.daemon.expose_server(&task, "api", upstream, hosts, false).unwrap();
+    m.zerod.daemon.expose_server(&task, "api", upstream, hosts, false).unwrap();
     let api = format!("api.{}.zero.test", local_names::machine());
-    Named { w, dns, tls, api, upstream }
+    Named { m, dns, tls, api, upstream }
+}
+
+/// `m`'s DNS and HTTPS for names, on ports of their own.
+async fn listen(m: &Mac) -> (SocketAddr, SocketAddr) {
+    let dns = local_names::dns(&m.zerod, "127.0.0.1:0".parse().unwrap()).await.unwrap();
+    let tls = local_names::https(&m.zerod, "127.0.0.1:0".parse().unwrap()).await.unwrap();
+    (dns, tls)
 }
 
 /// An upstream that answers each request with what it was sent (its head, then its body read as the head says), on
@@ -95,11 +101,15 @@ fn echo_one(stream: std::net::TcpStream) {
 
 /// A TLS connection to the proxy that trusts this machine's CA alone, for `sni`.
 async fn connect(n: &Named, sni: &str) -> std::io::Result<TlsStream<TcpStream>> {
+    connect_to(&n.m, n.tls, sni).await
+}
+
+async fn connect_to(m: &Mac, tls: SocketAddr, sni: &str) -> std::io::Result<TlsStream<TcpStream>> {
     let mut roots = RootCertStore::empty();
-    roots.add(CertificateDer::from(n.w.daemon.names.ca().unwrap().der().to_vec())).unwrap();
+    roots.add(CertificateDer::from(m.zerod.daemon.names.ca().unwrap().der().to_vec())).unwrap();
     let config = ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-    let tcp = TcpStream::connect(n.tls).await?;
+    let tcp = TcpStream::connect(tls).await?;
     connector.connect(ServerName::try_from(sni.to_string()).unwrap(), tcp).await
 }
 
@@ -246,7 +256,7 @@ async fn a_websocket_passes_both_ways() {
 #[tokio::test]
 async fn the_ca_signs_for_test_names_alone_and_is_kept() {
     let n = named("names-ca").await;
-    let ca = n.w.daemon.names.ca().unwrap();
+    let ca = n.m.zerod.daemon.names.ca().unwrap();
     let mut roots = RootCertStore::empty();
     roots.add(CertificateDer::from(ca.der().to_vec())).unwrap();
     let verifier = rustls::client::WebPkiServerVerifier::builder(Arc::new(roots)).build().unwrap();
@@ -258,7 +268,7 @@ async fn the_ca_signs_for_test_names_alone_and_is_kept() {
     assert!(verify("localhost").is_ok(), "{:?}", verify("localhost"));
     assert!(verify("example.com").is_err(), "the CA's own constraint refuses a name outside .test, whoever asks");
 
-    let again = zerod::local_names::Names::open(&n.w.home);
+    let again = zerod::local_names::Names::open(&n.m.home);
     assert_eq!(again.ca().unwrap().der(), ca.der(), "one CA per machine, kept");
     let _ = n.upstream;
 }
@@ -266,16 +276,16 @@ async fn the_ca_signs_for_test_names_alone_and_is_kept() {
 #[tokio::test]
 async fn hosts_are_test_names_and_no_two_servers_share_one() {
     let n = named("names-hosts").await;
-    let task = n.w.task();
+    let task = n.m.task().await;
     for bad in ["example.com", "evil.zero.test", "zero.test", "*.zero.test", "*.test", "UPPER.test", "a..test"] {
-        let refused = n.w.daemon.expose_server(&task, "other", n.upstream, vec![bad.into()], false);
+        let refused = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec![bad.into()], false);
         assert!(refused.is_err(), "{bad} taken");
     }
-    let taken = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["defense.betterstack.test".into()], false);
+    let taken = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["defense.betterstack.test".into()], false);
     assert!(taken.is_err_and(|e| e.contains("api")), "another server's name");
-    let under = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["pr-1.preview.test".into()], false);
+    let under = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["pr-1.preview.test".into()], false);
     assert!(under.is_err_and(|e| e.contains("api")), "a name under another server's wildcard");
-    let over = n.w.daemon.expose_server(&task, "other", n.upstream, vec!["*.betterstack.test".into()], false);
+    let over = n.m.zerod.daemon.expose_server(&task, "other", n.upstream, vec!["*.betterstack.test".into()], false);
     assert!(over.is_err_and(|e| e.contains("api")), "a wildcard over another server's name");
 }
 
@@ -283,11 +293,11 @@ async fn hosts_are_test_names_and_no_two_servers_share_one() {
 async fn a_servers_link_is_its_name_once_names_resolve() {
     let n = named("names-link").await;
     let link = |d: &zerod::daemon::Daemon| d.servers(None)[0].link.clone();
-    assert_eq!(link(&n.w.daemon), format!("http://localhost:{}", n.upstream), "until the user's setup, the port");
-    n.w.daemon.names.noted(true, false);
-    assert_eq!(link(&n.w.daemon), format!("https://{}:{}", n.api, local_names::TLS_PORT));
-    n.w.daemon.names.noted(true, true);
-    assert_eq!(link(&n.w.daemon), format!("https://{}", n.api), "plain names: 127.0.0.2:443 is Zero's");
+    assert_eq!(link(&n.m.zerod.daemon), format!("http://localhost:{}", n.upstream), "until the user's setup, the port");
+    n.m.zerod.daemon.names.noted(true, false);
+    assert_eq!(link(&n.m.zerod.daemon), format!("https://{}:{}", n.api, local_names::TLS_PORT));
+    n.m.zerod.daemon.names.noted(true, true);
+    assert_eq!(link(&n.m.zerod.daemon), format!("https://{}", n.api), "plain names: 127.0.0.2:443 is Zero's");
     let (_, answers) = tokio::task::spawn_blocking({
         let (dns, api) = (n.dns, n.api.clone());
         move || ask(dns, &api, 1)
@@ -295,4 +305,52 @@ async fn a_servers_link_is_its_name_once_names_resolve() {
     .await
     .unwrap();
     assert_eq!(answers, [[127, 0, 0, 2]], "and its names answer there");
+}
+
+/// A linked machine's server by its name here: this machine's DNS answers it, its proxy ends TLS with this machine's
+/// CA and carries the bytes over the link, both ways, a megabyte at once and a WebSocket too. The other machine opens
+/// only a server it has, never a port of Zero's.
+#[tokio::test]
+async fn a_linked_machines_server_is_reached_by_its_name_here() {
+    let (a, b, _links) = crate::cross_machine::linked_pair("names-linked").await;
+    let (dns, tls) = listen(&a).await;
+    let task = b.task().await;
+    let upstream = echo();
+    b.zerod.daemon.expose_server(&task, "remote", upstream, vec!["defense.betterstack.test".into()], false).unwrap();
+    local_names::refresh(&a.zerod).await;
+    // Both test machines run on this one, so share its label: the name is the other's, as no server here has it.
+    let name = format!("remote.{}.zero.test", local_names::machine());
+    let asked = name.clone();
+    let answers = tokio::task::spawn_blocking(move || (ask(dns, &asked, 1), ask(dns, "defense.betterstack.test", 1))).await.unwrap();
+    assert_eq!(answers, ((0, vec![[127, 0, 0, 1]]), (0, vec![[127, 0, 0, 1]])), "the other machine's names answer here");
+
+    let mut stream = connect_to(&a, tls, &name).await.unwrap();
+    let big = "z".repeat(1 << 20);
+    let post = format!("POST /big HTTP/1.1\r\nHost: {name}\r\nContent-Length: {}\r\n\r\n{big}", big.len());
+    stream.write_all(post.as_bytes()).await.unwrap();
+    let (status, echoed) = response(&mut stream).await;
+    assert_eq!(status, "HTTP/1.1 200 OK", "{echoed}");
+    assert!(echoed.contains("X-Forwarded-Proto: https\r\n") && echoed.ends_with(&big), "{} bytes back", echoed.len());
+    stream.write_all(format!("GET /again HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
+    assert!(response(&mut stream).await.1.starts_with("GET /again"), "the same connection, a second request");
+
+    let mut ws = connect_to(&a, tls, &name).await.unwrap();
+    let upgrade = format!("GET /hmr HTTP/1.1\r\nHost: {name}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+    ws.write_all(upgrade.as_bytes()).await.unwrap();
+    let mut head = vec![];
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        ws.read_exact(&mut byte).await.unwrap();
+        head.push(byte[0]);
+    }
+    assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+    ws.write_all(b"ping").await.unwrap();
+    let mut pong = [0u8; 4];
+    ws.read_exact(&mut pong).await.unwrap();
+    assert_eq!(&pong, b"ping");
+
+    let unknown = local_names::open_there(&a.zerod, &b.device(), "nothing").await;
+    assert!(unknown.is_err(), "only a server the other machine has");
+    let zeros = b.zerod.daemon.expose_server(&task, "console", zerod::own::WEB_PORT, vec![], false);
+    assert!(zeros.is_err(), "Zero's own ports are never a server's");
 }

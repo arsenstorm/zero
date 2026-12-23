@@ -539,6 +539,8 @@ pub const PEER_OPS: &[&str] = &[
     "peerBrowsers",
     "peerBrowser",
     "peerBrowserTold",
+    // A stream to a dev server here, for zero.test on the other machine (local_names.rs).
+    "peerStream",
 ];
 
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
