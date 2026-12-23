@@ -21,7 +21,7 @@ final class HandoffController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = UIColor(named: "page")
         spinner.color = UIColor(Theme.knob)
         label.text = "Opening Zero"
         label.font = .preferredFont(forTextStyle: .body)
