@@ -66,8 +66,6 @@
   --send-idle: var(--chip);
   --raised: var(--code);
   --well: var(--chip);
-  /* The composer's tray. */
-  --tray: var(--elevated);
   --hover: rgb(0 0 0 / 0.05);
   /* The iPhone app's root list, as iOS's grouped lists: a grey ground, its groups' cells white. */
   --grouped: rgb(239 239 239);
@@ -203,7 +201,6 @@
   --color-page: var(--page);
   --color-raised: var(--raised);
   --color-well: var(--well);
-  --color-tray: var(--tray);
   --color-hover: var(--hover);
   --color-row-hover: var(--row-hover);
   --color-sunk: var(--sunk);
