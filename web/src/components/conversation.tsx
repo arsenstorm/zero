@@ -1382,18 +1382,12 @@ function Quiet({
   );
 }
 
-// Something that went wrong, as the Mac's CautionCallout: a shell with the warning mark and a label in its strip, the
-// words on a rounded panel inside, bled out so they line up with the page's. Rose for a failure, amber for trouble
-// that may pass (stuck, out of usage). A notice that names itself ("Blocked: …") gives the label.
+// Something that went wrong (Paper's TroubleCallout): a card at the end of the work, the label with a warning glyph,
+// the words, then its actions as pills. Rose for a failure, amber for trouble that may pass (stuck, out of usage). A
+// notice that names itself ("Blocked: …") gives the label.
 const tones = {
-  rose: [
-    "bg-[#ffe4e6] text-[#4d051a] dark:bg-[#3d081a] dark:text-[#ffe4e6]",
-    "bg-[#fff1f2] dark:bg-[#660f2e]",
-  ],
-  amber: [
-    "bg-[#ffecd5] text-[#5c2e00] dark:bg-[#422405] dark:text-[#ffecd5]",
-    "bg-[#fff4e6] dark:bg-[#66380a]",
-  ],
+  rose: ["bg-danger-soft", "text-danger"],
+  amber: ["bg-state-orange/14", "text-state-orange-text"],
 };
 function Callout({
   text,
@@ -1405,24 +1399,20 @@ function Callout({
   children?: ReactNode;
 }) {
   const [label, words] = labelled(text);
-  const [shell, panel] = tones[tone];
+  const [fill, ink] = tones[tone];
   return (
     <div
-      className={`-mx-4 rounded-xl p-0.5 ${shell}`}
+      className={`flex flex-col items-start gap-1.5 rounded-2xl p-4 text-sm leading-5 wrap-anywhere whitespace-pre-wrap ${fill}`}
       role={tone === "rose" ? "alert" : "status"}
     >
-      <p className="flex items-center gap-1.5 px-3.5 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]">
-        <Icon className="size-[13px]" fill="glyph" name="triangle-warning" />
+      <p className={`flex items-center gap-1.5 font-semibold ${ink}`}>
+        <Icon className="size-3.5" fill="glyph" name="triangle-warning" />
         {label}
       </p>
-      <div
-        className={`flex flex-col items-start gap-3 rounded-[10px] p-3.5 text-[13px] leading-[1.45] wrap-anywhere whitespace-pre-wrap ${panel}`}
-      >
-        <p>
-          <Linked text={words} />
-        </p>
-        {children}
-      </div>
+      <p>
+        <Linked text={words} />
+      </p>
+      {children}
     </div>
   );
 }
@@ -1430,7 +1420,7 @@ function Callout({
 // Stuck or out of usage: a callout where the trouble is, at the end of the work. Out of usage, the task carries on
 // with another provider, the whole conversation with it; a command that looks stuck is ended, so its agent carries on.
 const act =
-  "relative h-7 rounded-md bg-black/[0.07] px-2.5 text-[12px] font-medium transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 hover:bg-black/[0.12] dark:bg-white/10 dark:hover:bg-white/[0.16]";
+  "relative h-8 rounded-full bg-elevated px-3.5 text-sm font-medium transition-[filter] duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:brightness-95 dark:hover:brightness-125";
 function Health({ conversation: c }: { conversation: Held }) {
   const [error, setError] = useState<string | null>(null);
   const said = health(c);
@@ -1470,7 +1460,7 @@ function Health({ conversation: c }: { conversation: Held }) {
   return (
     <Callout text={`${said.label}: ${said.text}`} tone="amber">
       {(others.length > 0 || stuck) && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 pt-1.5">
           {others.map((other) => (
             <CarryOn carryOn={carryOn} key={other} other={other} />
           ))}
@@ -1729,9 +1719,12 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
     givenParts(sender, text, board, tasks);
   const events = zeros && open ? followedEvents(report) : [];
   return (
-    <div className={step}>
+    <div className="text-faint flex flex-col gap-2 text-sm leading-5">
       <div className="flex min-w-0 items-start gap-2">
-        <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
+        <Icon
+          className="text-muted size-4 shrink-0 translate-y-0.5"
+          name={icon}
+        />
         {went ? <span className="shrink-0">{went.says}</span> : null}
         {named ? (
           <Anchor
@@ -1757,14 +1750,14 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                 {line}
               </span>
             )}
-            {opens ? <Chevron className="mt-[3px]" open={open} /> : null}
+            {opens ? <Chevron className="mt-1" open={open} /> : null}
           </button>
         )}
       </div>
       {open && opens && events.length > 0 && (
         // Events on what's followed as cards of their own (their text is written for the agent): a card a thing, its
         // short name and its title opening it, its events under it, each with its words and a link to it.
-        <div className="flex flex-col gap-2 pl-[22px]">
+        <div className="flex flex-col gap-2 pl-6">
           {events.map((group) => (
             <div
               className="bg-selected flex flex-col gap-2.5 rounded-[10px] p-3"
@@ -2130,7 +2123,7 @@ function Bubble({
               </span>
             </p>
             {notAnswered.again ? (
-              <p className="text-muted">{notAnswered.again}</p>
+              <p className="text-faint">{notAnswered.again}</p>
             ) : null}
           </div>
         ) : null}
