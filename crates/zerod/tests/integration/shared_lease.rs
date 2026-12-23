@@ -629,6 +629,30 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert_eq!(b.signins.lease_note(&id), None, "gone everywhere once it renews");
 }
 
+/// Seen 2026-12-23: three linked machines, the holder's renewal refused. A copy (no word of its own on it) gave the
+/// login on without the note, a third machine took that as "renews again", then the holder's as refused, each flip a
+/// change given on to every link: ~1000 flips a minute, and the links too busy with sign-ins to answer anything else.
+/// Only the holder's word counts: a copy's gift leaves the note as it is.
+#[tokio::test(start_paused = true)]
+async fn a_copys_gift_never_undoes_the_holders_refused_renewal() {
+    let (a, b, c, witness) = (machine("lease-flip-a"), machine("lease-flip-b"), machine("lease-flip-c"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    round(&a, &witness).await;
+    give(&a, &c);
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    for _ in 0..3 {
+        assert!(!give(&c, &b), "a copy's gift changes nothing");
+        assert!(!give(&a, &b), "nor the holder's, said again");
+    }
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    a.signins.renewal_worked(&id);
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id), None, "the holder's word that it renews again");
+}
+
 /// The user signs the account in again on a machine that doesn't hold its lease (the holder's refresh token dead): the
 /// new login reaches the holder's folder, which refreshes it from then on, and this machine keeps its new access token.
 #[tokio::test(start_paused = true)]

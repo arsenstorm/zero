@@ -774,8 +774,9 @@ impl SignIns {
                 let lease = self.lease(&s.id).unwrap_or_default();
                 let field = if s.cli == Provider::Codex { "codex" } else { "login" };
                 let mut entry = serde_json::json!({"signin": s, "generation": have, "lease": lease, "changed": changed.get(&s.id)});
-                if refused && self.holds(&s.id) {
-                    entry["refused"] = true.into();
+                // The holder's word alone, either way: a copy says nothing of it (it would undo the holder's).
+                if self.holds(&s.id) {
+                    entry["refused"] = refused.into();
                 }
                 entry[field] = login;
                 Some(entry)
@@ -870,6 +871,12 @@ impl SignIns {
             changed |= give_mcp(&folder, given, &gone);
         }
         changed
+    }
+
+    /// Whether a linked Mac gave a sign-in its Claude Code holds for the MCP server `server` (`take_mcp`).
+    pub fn mcp_from_linked(&self, server: &str) -> bool {
+        let given = self.mcp_given.lock().unwrap();
+        given.values().flat_map(|g| g.keys()).any(|name| name.split('|').next() == Some(server))
     }
 
     /// The Claude folders whose sign-ins Claude Code reads from `.credentials.json`, and none it's running in now (it
@@ -1310,8 +1317,10 @@ impl SignIns {
             changed |= self.take_leased(&signin.id, signin.cli, &whole, generation, &lease);
             // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too.
             let me = self.me.lock().unwrap().clone();
-            if self.lease(&signin.id).is_some_and(|l| l.holder.is_some() && l.holder == lease.holder && l.holder != me) {
-                changed |= self.set_refused(&signin.id, entry["refused"] == true);
+            if let Some(refused) = entry["refused"].as_bool()
+                && self.lease(&signin.id).is_some_and(|l| l.holder.is_some() && l.holder == lease.holder && l.holder != me)
+            {
+                changed |= self.set_refused(&signin.id, refused);
             }
             if self.copy_token(&signin.id) != before {
                 self.signed_out.lock().unwrap().remove(&signin.id);
@@ -2259,9 +2268,11 @@ impl SignIns {
         let own = self.claude.lock().unwrap().clone();
         let user_home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude");
         let own = (own != user_home).then_some(own);
+        // A copy a linked Mac gave (an expiry and nothing to renew it) is never kept as Zero's: it'd outlive the link.
+        let copy = |entry: &serde_json::Value| !entry["refreshToken"].is_string() && !entry["expiresAt"].is_null();
         for service in std::iter::once(claude_keychain(own.as_deref())).chain(folders.iter().map(|f| claude_keychain(Some(f)))) {
             for (name, entry) in item(&service).and_then(|i| i["mcpOAuth"].as_object().cloned()).unwrap_or_default() {
-                if later(&entry, latest.get(&name)) {
+                if !copy(&entry) && later(&entry, latest.get(&name)) {
                     latest.insert(name, entry);
                 }
             }
@@ -2275,6 +2286,14 @@ impl SignIns {
         if kept_names {
             let _ = self.persist(&self.kept.lock().unwrap());
         }
+        // The linked Macs' copies (`take_mcp`), for a folder whose Claude Code reads its Keychain item: each where no
+        // sign-in of this machine's own (a refresh token) is there. Never kept as Zero's: they're given, not given on.
+        let copies: Vec<serde_json::Map<String, serde_json::Value>> = self.mcp_given.lock().unwrap().values().cloned().collect();
+        for (name, entry) in copies.into_iter().flatten() {
+            if latest.get(&name).is_none_or(|e| !e["refreshToken"].is_string()) && later(&entry, latest.get(&name)) {
+                latest.insert(name, entry);
+            }
+        }
         let Some(folder) = into else { return };
         // ponytail: a Claude started in the folder between this look and the write below (milliseconds) isn't seen.
         if (self.in_use.lock().unwrap())(folder) {
@@ -2285,8 +2304,14 @@ impl SignIns {
         let Ok(theirs) = serde_json::from_str::<serde_json::Value>(&text) else { return };
         // An entry's name is "<server>|<hash>".
         let zeros_own = |name: &str| given.contains(&name.split('|').next().unwrap_or_default());
-        let mut renewed: Vec<(String, serde_json::Value)> =
-            latest.into_iter().filter(|(name, entry)| !zeros_own(name) && later(entry, theirs["mcpOAuth"].get(name))).collect();
+        // A copy (no refresh token) never goes over the folder's own sign-in, which its Claude Code renews.
+        let over_own = |entry: &serde_json::Value, name: &String| {
+            !entry["refreshToken"].is_string() && theirs["mcpOAuth"][name.as_str()]["refreshToken"].is_string()
+        };
+        let mut renewed: Vec<(String, serde_json::Value)> = latest
+            .into_iter()
+            .filter(|(name, entry)| !zeros_own(name) && later(entry, theirs["mcpOAuth"].get(name)) && !over_own(entry, name))
+            .collect();
         // The item goes on one line of `security -i`: as many as fit, the servers used last first (Claude Code renews
         // a server's sign-in as it uses it, so the latest to expire); the rest wait for the folder's next start.
         renewed.sort_by_key(|(_, entry)| std::cmp::Reverse(entry["expiresAt"].as_i64().unwrap_or(0)));
