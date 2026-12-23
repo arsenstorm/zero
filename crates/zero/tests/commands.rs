@@ -1156,4 +1156,14 @@ fn login_opens_the_console_or_prints_its_link() {
     let ran = zero.run_with(&program, &["login"], &AGENT, "");
     let waits = "A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.\n";
     assert_eq!((ran.stdout.as_str(), ran.code), (format!("{printed}{waits}").as_str(), Some(0)), "{}", ran.stderr);
+
+    // Off Zero's hosted relay: the pair link itself, with its code, never opened.
+    let mut elsewhere = given.clone();
+    elsewhere["console"] = json!(null);
+    let zero = daemon("login-elsewhere", json!({"login": elsewhere}), json!({}));
+    let ran = zero.run_with(&program, &["login"], &screen, "");
+    let said = "Pair a browser with this machine with this link, in a page that reaches its relay:\n\
+                zero://pair?relay=r&code=c&check=ABC-234\nIt works once, for 5 minutes. Check that the page shows ABC-234.\n";
+    assert_eq!((ran.stdout.as_str(), ran.code), (said, Some(0)), "{}", ran.stderr);
+    assert!(!opened.exists(), "opened off the hosted relay");
 }

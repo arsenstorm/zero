@@ -1178,25 +1178,27 @@ fn stamp(seconds: f64) -> String {
 pub fn login() -> ! {
     let given = zerod("login", json!({}));
     let check = text(&given, "check");
-    let Some(console) = given["console"].as_str() else {
-        // A relay other than Zero's own: the hosted console can't reach it, so the pair link itself.
-        println!("A browser pairs with this machine with this link (once, for 5 minutes):\n{}", text(&given, "link"));
-        std::process::exit(0)
-    };
+    // A relay other than Zero's own: the hosted console can't reach it, so the pair link itself, never opened.
+    let hosted = given["console"].as_str();
+    let link = hosted.map_or_else(|| text(&given, "link"), String::from);
     let qr = flag("qr").is_some();
-    if !qr && at_a_screen() && opened(console) {
+    if hosted.is_some() && !qr && at_a_screen() && opened(&link) {
         println!("zero: opened Zero's console in your browser to pair it with this machine (the link works once, for 5 minutes)");
         println!("zero: check that the console shows {check}");
         std::process::exit(0)
     }
     if qr {
         use qrcode::render::unicode::Dense1x2;
-        let code = qrcode::QrCode::new(console).unwrap_or_else(|e| fail(&format!("zero: no QR code for the link: {e}")));
+        let code = qrcode::QrCode::new(&link).unwrap_or_else(|e| fail(&format!("zero: no QR code for the link: {e}")));
         // Light modules filled, as qrencode's UTF8 draws them: a dark terminal shows dark modules on light.
         println!("{}", code.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build());
     }
-    println!("Open this link in a browser on any computer to pair it with this machine:\n{console}");
-    println!("It works once, for 5 minutes. Check that the console shows {check}.");
+    match hosted {
+        Some(_) => println!("Open this link in a browser on any computer to pair it with this machine:\n{link}"),
+        None => println!("Pair a browser with this machine with this link, in a page that reaches its relay:\n{link}"),
+    }
+    let page = if hosted.is_some() { "the console" } else { "the page" };
+    println!("It works once, for 5 minutes. Check that {page} shows {check}.");
     if given["allow"] == true {
         println!("A browser that pairs with it waits for the user's Allow in Zero: this machine has an account or sign-ins.");
     }
