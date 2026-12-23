@@ -247,3 +247,34 @@ test("linkLater: linked once both answer, dropped when N links it already, kept 
   });
   expect(list).toEqual([{ n: "n", nName: "M1", m: "off", mName: "Studio" }]);
 });
+
+test("both confirms go at once: each side answers only after the other said yes, as zerod's pairConfirm does", async () => {
+  const { n, m } = linkedPair("ABC-234", "ABC-234");
+  let release = () => undefined as void;
+  const bothAsked = new Promise<void>((done) => {
+    release = done;
+  });
+  let asked = 0;
+  for (const side of [n, m]) {
+    const call = side.caller.call;
+    side.caller.call = async (op, fields) => {
+      if (op !== "pairConfirm") {
+        return call(op, fields);
+      }
+      asked += 1;
+      if (asked === 2) {
+        release();
+      }
+      // Never answered until the other side's confirm is asked: a page that awaited one first would hang here.
+      await bothAsked;
+      return call(op, fields);
+    };
+  }
+  const done = await linkPair(
+    n.caller,
+    m.caller,
+    { n: "M1", m: "MacBook" },
+    noWait
+  );
+  expect(done).toEqual({ state: "linked" });
+});
