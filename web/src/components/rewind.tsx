@@ -186,7 +186,7 @@ export default function RewindBar({
   return (
     <fieldset
       aria-label="Rewind"
-      className="border-border bg-elevated my-2 min-w-0 overflow-hidden rounded-[20px] border shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none"
+      className="border-border bg-elevated shadow-composer my-2 min-w-0 overflow-hidden rounded-[20px] border dark:shadow-none"
       data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
       ref={bar}
     >

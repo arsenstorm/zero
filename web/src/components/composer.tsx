@@ -673,7 +673,7 @@ export function Composer({
     <div className="relative">
       {/* Files dropped anywhere on the card attach (useFileDrop). */}
       <form
-        className="bg-composer/95 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 rounded-[26px] p-2 shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] backdrop-blur-md [grid-template-areas:'files_files_files'_'add_text_tools'_'lines_lines_lines'] data-wide:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] max-md:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] dark:shadow-[inset_0_0_1px_rgb(255_255_255/0.2)]"
+        className="bg-composer/95 shadow-composer relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 rounded-[26px] p-2 backdrop-blur-md [grid-template-areas:'files_files_files'_'add_text_tools'_'lines_lines_lines'] data-wide:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] max-md:[grid-template-areas:'files_files_files'_'text_text_text'_'lines_lines_lines'_'add_._tools'] dark:shadow-[inset_0_0_1px_rgb(255_255_255/0.2)]"
         data-wide={wide || shown.length > 0 || undefined}
         {...dropHandlers}
         onSubmit={submit}

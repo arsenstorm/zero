@@ -185,7 +185,7 @@ export function AskCard({
       >
         {/* Paper AskTray: one surface, radius 20, a 1 px border, the composer's shadow. Scrolled up from the end, it
             folds to its title line (styles.css, .ask-tab). */}
-        <div className="ask-card border-border bg-elevated flex min-h-0 flex-col overflow-hidden rounded-[20px] border shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none">
+        <div className="ask-card border-border bg-elevated shadow-composer flex min-h-0 flex-col overflow-hidden rounded-[20px] border dark:shadow-none">
           {"ask" in card ? (
             <One
               ask={card.ask}

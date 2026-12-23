@@ -120,7 +120,7 @@ function SuggestionRow({
 // composer's shadow: these suggestions and the + menu. The docked ask and the rewind bar, in chunks loaded later, write
 // it out: a module shared with them would be a first-load file of its own.
 export const tray =
-  "rounded-[20px] border border-border bg-elevated shadow-[0_0_0_1px_#0000000a,0_2px_8px_#0000000a,0_4px_80px_8px_#00000006] dark:shadow-none";
+  "rounded-[20px] border border-border bg-elevated shadow-composer dark:shadow-none";
 
 const icons = {
   command: "command",

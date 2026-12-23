@@ -244,6 +244,9 @@
   --color-menu-icon: var(--menu-icon);
   --color-menu-hot: var(--menu-hot);
   --shadow-float: var(--float);
+  /* The composer's lift (Paper), and the trays that grow out of it; dark mode drops it in each (dark:shadow-none). */
+  --shadow-composer:
+    0 0 0 1px #0000000a, 0 2px 8px #0000000a, 0 4px 80px 8px #00000006;
   --color-rail-hover: var(--rail-hover);
   --color-chip: var(--chip);
   --color-elevated: var(--elevated);
