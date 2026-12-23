@@ -1,19 +1,22 @@
 import { useNavigate } from "@tanstack/react-router";
+import { cn } from "cn";
 import { useCallback, useState } from "react";
 import { haptic } from "../lib/app-shell";
 import { foundIn } from "../lib/board";
+import { bytes } from "../lib/details";
+import { middle } from "../lib/rail";
 import { drop, handTo, type Item, type Share, useShare } from "../lib/share";
 import { taskTo } from "../lib/task-url";
 import { kindOf } from "../lib/tokens";
 import { type BoardRow, useZero } from "../lib/zero";
-import { AttachedTile } from "./attachments";
 import { StateIcon } from "./state-icon";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
-import { button, field, primary, rowList } from "./ui/look";
+import { Icon } from "./ui/icon";
+import { button, primary } from "./ui/look";
 import { Spinner } from "./ui/spinner";
-import { useSearchWords } from "./view";
+import { SearchField, useSearchWords } from "./view";
 
-// Share to Zero: what the iPhone app's share sheet handed the page (lib/share.ts), as the composer's own tiles, then
+// Share to Zero: what the iPhone app's share sheet handed the page (lib/share.ts), as tiles, then
 // New task with them attached, or a task's box with them attached as a draft, not sent. Cancel drops them.
 // Loaded only in the app (routes/__root.tsx).
 export default function ShareSheet() {
@@ -30,7 +33,7 @@ export default function ShareSheet() {
   );
   return (
     <Dialog onOpenChange={openChange} open={!!share}>
-      <DialogContent className="app:h-[85dvh] h-[min(560px,calc(100dvh-2rem))] w-[min(480px,calc(100vw-2rem))]">
+      <DialogContent className="app:h-[85dvh] h-[min(560px,calc(100dvh-2rem))] w-[min(480px,calc(100vw-2rem))] gap-3 p-5">
         {shown ? <Sheet share={shown} /> : null}
       </DialogContent>
     </Dialog>
@@ -42,7 +45,7 @@ const reading = (items: Item[]) => items.some((i) => !(i.file || i.error));
 function Sheet({ share }: { share: Share }) {
   const navigate = useNavigate();
   const rows = useZero((s) => s.rows);
-  const { search, change: type } = useSearchWords();
+  const { search, change: type, clear } = useSearchWords();
   const { id, items } = share;
   const failed = items.filter((i) => i.error);
   // Off until every file is read (or failed), with why on hover.
@@ -74,7 +77,11 @@ function Sheet({ share }: { share: Share }) {
     <>
       <div className="flex items-center justify-between gap-3">
         <DialogTitle>Share to Zero</DialogTitle>
-        <DialogClose className={button}>Cancel</DialogClose>
+        <DialogClose
+          className={cn(button, "border-border-strong bg-transparent")}
+        >
+          Cancel
+        </DialogClose>
       </div>
       <ul aria-label="Shared" className="flex shrink-0 gap-2 overflow-x-auto">
         {items.map((item) => (
@@ -88,7 +95,10 @@ function Sheet({ share }: { share: Share }) {
         ))}
       </ul>
       <button
-        className={`${primary} shrink-0`}
+        className={cn(
+          primary,
+          "disabled:bg-chip disabled:text-faint h-11 text-base disabled:opacity-100"
+        )}
         disabled={!!off}
         onClick={newTask}
         title={off}
@@ -96,26 +106,23 @@ function Sheet({ share }: { share: Share }) {
       >
         New task
       </button>
-      <input
-        aria-label="Search tasks"
-        autoComplete="off"
-        className={`${field} shrink-0`}
-        data-1p-ignore
+      <SearchField
+        className="h-11 flex-none px-3.5 md:h-11"
+        label="Search tasks"
         onChange={type}
+        onClear={clear}
         placeholder="Or add to a task"
-        spellCheck={false}
-        type="search"
         value={search}
       />
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto">
         {tasks.length ? (
-          <ul aria-label="Tasks" className={rowList}>
+          <ul aria-label="Tasks">
             {tasks.map((row) => (
               <TaskRow key={row.session} off={off} pick={toTask} row={row} />
             ))}
           </ul>
         ) : (
-          <p className="text-muted px-1 py-2 text-[13px]">
+          <p className="text-faint px-2 py-2 text-sm">
             {rows.length ? "No task's name has these words." : "No tasks yet."}
           </p>
         )}
@@ -123,7 +130,7 @@ function Sheet({ share }: { share: Share }) {
       {/* At the foot: a failure said once the files are read shrinks the list, and nothing above it moves. */}
       {failed.map((item) => (
         <p
-          className="text-red shrink-0 text-[13px]"
+          className="text-danger shrink-0 text-sm"
           key={item.name}
           role="alert"
         >
@@ -147,7 +154,7 @@ function TaskRow({
   return (
     <li>
       <button
-        className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-2.5 px-4 text-left text-[15px] transition-colors duration-150 disabled:opacity-40 md:h-9 md:text-sm"
+        className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-base transition-colors duration-150 disabled:pointer-events-none"
         disabled={!!off}
         onClick={picked}
         title={off}
@@ -160,36 +167,51 @@ function TaskRow({
   );
 }
 
-// The composer's own tile: a picture, else the file's name and size; one still being read under a spinner, one that
-// failed edged in red. A movie is a file tile: the console's CSP has no media-src for a blob: video.
-const none = Promise.resolve("");
+// A picture, else the file's name, kind and size; a spinner while it is read, a red edge if that failed. A movie is a
+// file tile: the console's CSP has no media-src for a blob: video.
 function Tile({ item }: { item: Item }) {
-  const image = kindOf(item.type) === "Image";
-  // Not an image: its bytes as a file of no kind, which the tile draws by its name and size.
-  const file =
-    image && item.file
-      ? item.file
-      : new File(item.file ? [item.file] : [], item.name, {
-          type: image ? item.type : "",
-        });
-  return (
-    <>
-      <AttachedTile
-        attached={{
-          id: item.name,
-          file,
-          kept: none,
-          preview: item.preview ?? "",
-        }}
+  const edge = "border-border-subtle bg-code size-full rounded-xl border";
+  const spinner =
+    item.file || item.error ? null : (
+      <Spinner className="text-faint shrink-0" label="Reading" size={16} />
+    );
+  const failed = item.error ? "ring-danger ring-2 ring-inset" : "";
+  if (kindOf(item.type) === "Image") {
+    return item.preview ? (
+      <img
+        alt={item.name}
+        className={cn(edge, "object-cover")}
+        height={72}
+        src={item.preview}
+        width={72}
       />
-      {item.file || item.error ? null : (
-        <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-          <Spinner className="text-white" label="Reading" size={16} />
-        </span>
+    ) : (
+      <span
+        aria-label={item.name}
+        className={cn(edge, "flex items-center justify-center", failed)}
+        role="img"
+      >
+        {spinner}
+      </span>
+    );
+  }
+  const dot = item.name.lastIndexOf(".");
+  const kind =
+    kindOf(item.type) === "Video"
+      ? "Video"
+      : dot > 0 && item.name.slice(dot + 1).toUpperCase();
+  const size = item.file?.size ?? item.size;
+  return (
+    <span className={cn(edge, "flex items-center gap-2.5 px-3", failed)}>
+      {spinner ?? (
+        <Icon className="text-muted size-5 shrink-0" name="file-content" />
       )}
-      {item.error ? (
-        <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
-      ) : null}
-    </>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-sm">{middle(item.name, 18)}</span>
+        <span className="text-faint truncate text-xs tabular-nums">
+          {[kind, size > 0 && bytes(size)].filter(Boolean).join(" · ")}
+        </span>
+      </span>
+    </span>
   );
 }
