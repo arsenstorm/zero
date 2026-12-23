@@ -2467,9 +2467,11 @@ class Zero {
           () => undefined
         );
         return;
-      // A task left here may still come, sent before zerod read the leave: it isn't kept.
+      // A task left here may still come, sent before zerod read the leave: it isn't kept. Nor is a summary (it has its
+      // `attention`), which a linked machine's task not opened here comes as: held, it would read as an empty task.
       case "session":
-        return this.left(message.conversation.id)
+        return "attention" in message.conversation ||
+          this.left(message.conversation.id)
           ? undefined
           : this.fresh(message.conversation, message.earlier ?? 0);
       case "change":

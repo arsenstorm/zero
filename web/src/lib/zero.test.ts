@@ -1677,6 +1677,62 @@ test("the quiet subscriber: summaries for the rest, the open tasks followed, lef
   expect(zero.state.conversations.q1.seq).toBe(9);
 });
 
+// Another machine's task not opened here comes as a `session` event all the same (federation.rs `shown`): a summary,
+// told by its `attention`, and the first ones before hello says what this zerod can do.
+test("a linked machine's summary is never its conversation; an empty one read is", async () => {
+  const z = zero as unknown as {
+    summaries?: boolean;
+    event: (m: Record<string, unknown>) => void;
+  };
+  const talk = (seq: number, items: string[] = []) => ({
+    id: "m1@peer",
+    device: "key",
+    provider: "claude",
+    cwd: "/",
+    status: "idle",
+    approvals: [],
+    seq,
+    items: items.map((id) => ({ id, kind: { type: "user", text: id } })),
+  });
+  const summary = (seq: number) => ({
+    event: "session",
+    conversation: { ...talk(seq), attention: "answer" },
+    earlier: 0,
+  });
+  const held = () =>
+    Object.values(zero.state.conversations).map((c) => c.items.length);
+  truth({ conversations: {}, earlier: {}, newer: {}, rows: [], tasks: [] });
+  z.summaries = undefined;
+  z.event(summary(5));
+  expect(held()).toEqual([]);
+  z.summaries = true;
+  const sent = made();
+  const close = zero.openTask("m1@peer");
+  const read = zero.recent("m1@peer");
+  await tick();
+  // Opened, not answered yet: still nothing read, and what comes next isn't older than it.
+  z.event(summary(9));
+  expect(held()).toEqual([]);
+  sent[0].resolve({ conversation: talk(7, ["a", "b"]), earlier: 0 });
+  await read;
+  expect(held()).toEqual([2]);
+  z.event(summary(9));
+  expect(held()).toEqual([2]);
+  // Read whole and empty: a new task, shown as empty.
+  truth({ conversations: {} });
+  z.event({ event: "session", conversation: talk(1), earlier: 0 });
+  expect(held()).toEqual([0]);
+  // A read refused leaves nothing, and says so: its page shows why in the skeleton's place.
+  truth({ conversations: {} });
+  z.event(summary(10));
+  const refused = zero.recent("m1@peer");
+  await tick();
+  sent[1].reject(new Error("The other Mac went offline"));
+  await expect(refused).rejects.toThrow("went offline");
+  expect(held()).toEqual([]);
+  close();
+});
+
 // A task left keeps its newest page (40 items) to draw at once when opened again: the 8 left last, no more, and none
 // held as a window far up.
 test("the tasks left lately keep their newest page, 8 of them", async () => {

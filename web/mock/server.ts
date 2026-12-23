@@ -5631,6 +5631,16 @@ export const ops: Record<
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });
+    // The other machines' tasks, each a `session` with no items until it's opened (federation.rs `serve`).
+    if (ws.data.macs) {
+      for (const s of macSummaries()) {
+        send(ws, {
+          event: "session",
+          conversation: { ...s, items: [], attention: "idle" },
+          earlier: 0,
+        });
+      }
+    }
     return null;
   },
   // Dev servers (server/servers.rs): the list, a server's log's end, Restart (its exits forgotten) and Stop (forgotten).
