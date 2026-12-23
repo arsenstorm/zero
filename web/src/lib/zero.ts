@@ -802,6 +802,10 @@ export const WAIT = {
   away: 10_000,
   // A drop says nothing this long: an install's restart is back 0-4 s after zerod listens.
   blip: 5000,
+  // An upload's part with no answer this long is sent again (four in flight on a slow phone link take a while), and a
+  // link away this long fails the upload, for its Retry.
+  part: 45_000,
+  back: 120_000,
 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (
@@ -3272,40 +3276,136 @@ class Zero {
     return { id, started };
   }
 
-  // A file kept on the Mac for a message, its path back: whole up to about 10 MB, past that in parts, as one socket
-  // message holds 16 MB at most (web/PROTOCOL.md).
+  // A file kept on the Mac for a message, its path back: whole when it fits in one part, past that in parts, UPLOAD.flight
+  // at once (zerod takes them in any order, one sent again the same bytes again). `progress`: the share answered, 0 to 1.
+  // `signal`: Remove, which stops it. A part unanswered, or its link lost, is sent again (sendPart); a link away past
+  // WAIT.back fails it, and the same file sent again (Retry) sends only the parts not yet answered.
   // For another Mac's task (`device`, its key), kept on that Mac.
-  async upload(file: File, device?: string | null): Promise<string> {
+  async upload(
+    file: File,
+    device?: string | null,
+    { progress, signal }: UploadWatch = {}
+  ): Promise<string> {
     const bytes = async (from = 0, to = file.size) =>
       base64(await file.slice(from, to).arrayBuffer());
     const there = device ? { device } : {};
-    if (file.size <= 10_000_000) {
-      return (await this.call("upload", {
-        name: file.name,
-        data: await bytes(),
-        ...there,
-      })) as string;
+    if (file.size <= PART) {
+      const fields = { name: file.name, data: await bytes(), ...there };
+      return (await this.sendPart("upload", fields, signal)) as string;
     }
-    const upload = crypto.randomUUID();
-    // The parts in order, one at a time.
-    const starts = Array.from(
+    const before = sending.get(file);
+    const kept =
+      before && before.device === (device ?? null)
+        ? before
+        : {
+            device: device ?? null,
+            upload: crypto.randomUUID(),
+            done: new Set<number>(),
+          };
+    sending.set(file, kept);
+    const { upload, done } = kept;
+    const told = () => progress?.(Math.min(1, (done.size * PART) / file.size));
+    told();
+    const left = Array.from(
       { length: Math.ceil(file.size / PART) },
       (_, i) => i * PART
-    );
-    await inTurn(starts, async (at) =>
-      this.call("uploadPart", {
+    )
+      .filter((at) => !done.has(at))
+      .values();
+    // When any part was last answered: the others wait their turn on a slow link, which isn't a link gone.
+    const heard = { at: Date.now() };
+    // Each lane takes the next part left, until none is; one failing stops the others taking more.
+    let failed = false;
+    const lane = async (): Promise<void> => {
+      const at = left.next();
+      if (at.done || failed) {
+        return;
+      }
+      const fields = {
         upload,
-        at,
-        data: await bytes(at, at + PART),
+        at: at.value,
+        data: await bytes(at.value, at.value + PART),
         ...there,
-      })
-    );
-    return (await this.call("uploadDone", {
-      upload,
-      size: file.size,
-      name: file.name,
-      ...there,
-    })) as string;
+      };
+      await this.sendPart("uploadPart", fields, signal, heard).catch((e) => {
+        failed = true;
+        throw e;
+      });
+      heard.at = Date.now();
+      done.add(at.value);
+      told();
+      return lane();
+    };
+    await Promise.all(Array.from({ length: UPLOAD.flight }, lane));
+    // Forgotten if refused too: Retry then sends the whole file anew.
+    // ponytail: an uploadDone whose answer is lost is refused when sent again ("No such upload": zerod moved the file).
+    sending.delete(file);
+    return (await this.sendPart(
+      "uploadDone",
+      { upload, size: file.size, name: file.name, ...there },
+      signal
+    )) as string;
+  }
+
+  // An upload's request until it's answered: one with no answer to it or its fellows (`heard`) in WAIT.part has the link asked whether it's there
+  // (check, which gives up a link that doesn't answer), and is sent again once the link is in; a link lost is waited
+  // for, WAIT.back at most. zerod's own refusal (a quota) fails at once, as does Remove (`signal`).
+  private async sendPart(
+    op: string,
+    fields: Record<string, unknown>,
+    signal?: AbortSignal,
+    heard = { at: 0 },
+    tries = 1
+  ): Promise<unknown> {
+    signal?.throwIfAborted();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sent = Date.now();
+    const late = new Promise<never>((_, fail) => {
+      const look = () => {
+        const left = Math.max(sent, heard.at) + WAIT.part - Date.now();
+        if (left > 0) {
+          timer = setTimeout(look, left);
+        } else {
+          fail(new Error(UNANSWERED));
+        }
+      };
+      look();
+    });
+    try {
+      return await Promise.race([this.call(op, fields), late]);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      if (!linkFailed(why) || tries >= UPLOAD.tries) {
+        throw e;
+      }
+      if (why === UNANSWERED) {
+        this.check().catch(() => undefined);
+      }
+      await this.linkIn(signal, e);
+      return this.sendPart(op, fields, signal, heard, tries + 1);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // The link in again (past a blip too), or `why` once it has been away WAIT.back.
+  private linkIn(signal: AbortSignal | undefined, why: unknown) {
+    const until = Date.now() + WAIT.back;
+    return new Promise<void>((resolve, reject) => {
+      const look = () => {
+        if (signal?.aborted) {
+          return reject(signal.reason);
+        }
+        if (this.truth.status === "ready" && !this.truth.blip) {
+          return resolve();
+        }
+        if (Date.now() >= until) {
+          return reject(why);
+        }
+        setTimeout(look, 10);
+      };
+      look();
+    });
   }
 
   // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
@@ -4250,6 +4350,18 @@ export function seeAgain(
 
 // An upload's part, as zerod takes them.
 const PART = 192_512;
+// An upload's parts in flight at once, and how many times a part is sent before the upload fails.
+export const UPLOAD = { flight: 4, tries: 6 };
+// What upload() is told: how far it got, and Remove.
+export interface UploadWatch {
+  progress?: (share: number) => void;
+  signal?: AbortSignal;
+}
+// Each file's upload so far, by the file: the same file sent again (Retry) sends only its parts not yet answered.
+const sending = new WeakMap<
+  File,
+  { device: string | null; upload: string; done: Set<number> }
+>();
 // A message's image, fetched at this side: 200 px high at 1.6 times as wide, at 2x.
 export const MESSAGE_SIDE = 640;
 

@@ -18,7 +18,13 @@ import {
 import { useBrowsersRead } from "../lib/on-browsers";
 import { taskIn } from "../lib/task-path";
 import { taskTo } from "../lib/task-url";
-import { errorText, type Provider, useZero, zero } from "../lib/zero";
+import {
+  errorText,
+  type Provider,
+  type UploadWatch,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { AccountCard } from "./account-card";
 import { Composer } from "./composer";
 import { ProjectPick } from "./folders";
@@ -164,7 +170,10 @@ export function NewTask({ home }: { home?: boolean }) {
     keep("project", path);
   }, []);
   // The first message's files go up to the machine it runs on.
-  const upload = useCallback((file: File) => zero.upload(file, on), [on]);
+  const upload = useCallback(
+    (file: File, sending?: UploadWatch) => zero.upload(file, on, sending),
+    [on]
+  );
   const browserPick: Choice = {
     label: "Browser",
     icon: "globe",

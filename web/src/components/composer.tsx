@@ -57,6 +57,8 @@ import {
   openPreview,
   pastedFiles,
   takeFiles,
+  type Upload,
+  uploading,
   useFileDrop,
 } from "./attachments";
 import { Suggestions, tray } from "./suggestions";
@@ -134,7 +136,7 @@ export function Composer({
     setImages?: (paths: string[]) => void;
   };
   // Where given, files of any kind come in by paste, drop or the attach button, each kept on the Mac at once.
-  upload?: (file: File) => Promise<string>;
+  upload?: Upload;
   // A task's box: its folder's files and folders can go in by path (the + menu).
   session?: string;
   // Off in place, its placeholder saying why (no line of its own: nothing moves).
@@ -304,17 +306,30 @@ export function Composer({
     };
   }, []);
 
+  const settle = useCallback(
+    (id: string, change: Partial<Attached>) =>
+      setFiles((current) =>
+        current.map((a) => (a.id === id ? { ...a, ...change } : a))
+      ),
+    []
+  );
+  // A failed upload's Retry: the same file again, from the parts not yet kept.
+  const retry = useCallback(
+    (id: string) => {
+      const failed = files.find((a) => a.id === id);
+      if (upload && failed) {
+        settle(id, uploading(failed.file, id, upload, settle));
+      }
+    },
+    [files, upload, settle]
+  );
   // Whether any files were taken; one too large or not a kind taken is left, and said so.
   const attach = useCallback(
     (list: Iterable<File>) => {
       if (!upload) {
         return false;
       }
-      const { added, refused: why } = takeFiles(list, upload, (id, change) =>
-        setFiles((current) =>
-          current.map((a) => (a.id === id ? { ...a, ...change } : a))
-        )
-      );
+      const { added, refused: why } = takeFiles(list, upload, settle);
       if (why !== null || added.length) {
         setRefused(why);
       }
@@ -330,7 +345,7 @@ export function Composer({
       );
       return true;
     },
-    [upload, files, insert]
+    [upload, files, insert, settle]
   );
   // Files handed in from outside (the iPhone app's share sheet): attached as soon as the box can upload them.
   const takeHandedFiles = useEffectEvent(() => {
@@ -350,6 +365,7 @@ export function Composer({
   const remove = useCallback(
     (id: string) => {
       const gone = files.find((a) => a.id === id);
+      gone?.stop?.abort();
       if (gone?.preview) {
         URL.revokeObjectURL(gone.preview);
       }
@@ -688,7 +704,12 @@ export function Composer({
           <span className="sr-only">{label}</span>
         </label>
         <div className="[grid-area:files] empty:hidden">
-          <Attachments click={tileClick} remove={remove} shown={shown} />
+          <Attachments
+            click={tileClick}
+            remove={remove}
+            retry={retry}
+            shown={shown}
+          />
         </div>
         <textarea
           aria-activedescendant={activeOption}

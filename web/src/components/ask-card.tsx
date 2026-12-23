@@ -28,6 +28,7 @@ import {
   type Ask,
   askTask,
   knownSpace,
+  type UploadWatch,
   useZero,
   zero,
 } from "../lib/zero";
@@ -39,6 +40,8 @@ import {
   openPreview,
   pastedFiles,
   takeFiles,
+  type Upload,
+  uploading,
   useFileDrop,
 } from "./attachments";
 import { LinearCall, LinearChange, LinearTitle } from "./linear-write";
@@ -889,7 +892,7 @@ function Options({
   const { id, device } = ask;
   // Its files kept on the machine the ask's task runs on.
   const upload = useCallback(
-    (file: File) => zero.upload(file, device),
+    (file: File, sending?: UploadWatch) => zero.upload(file, device, sending),
     [device]
   );
   const sendTyped = useTyped(id, typing, act);
@@ -1271,7 +1274,7 @@ function Words({
   busy: boolean;
   onSend: (text: string) => void;
   fold?: () => void;
-  upload: (file: File) => Promise<string>;
+  upload: Upload;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attached[]>([]);
@@ -1282,25 +1285,41 @@ function Words({
   const box = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const words = text.trim();
+  const settle = useCallback(
+    (id: string, change: Partial<Attached>) =>
+      setFiles((all) =>
+        all.map((a) => (a.id === id ? { ...a, ...change } : a))
+      ),
+    []
+  );
+  // A failed upload's Retry: the same file again, from the parts not yet kept.
+  const retry = useCallback(
+    (id: string) => {
+      const failed = files.find((a) => a.id === id);
+      if (failed) {
+        settle(id, uploading(failed.file, id, upload, settle));
+      }
+    },
+    [files, upload, settle]
+  );
   const attach = useCallback(
     (list: Iterable<File>) => {
-      const { added, refused: why } = takeFiles(list, upload, (id, change) =>
-        setFiles((all) =>
-          all.map((a) => (a.id === id ? { ...a, ...change } : a))
-        )
-      );
+      const { added, refused: why } = takeFiles(list, upload, settle);
       setRefused(why);
       setFiles((all) => [...all, ...added]);
       box.current?.focus();
       return added.length > 0;
     },
-    [upload]
+    [upload, settle]
   );
   const remove = useCallback((id: string) => {
     setFiles((all) =>
       all.filter((a) => {
-        if (a.id === id && a.preview) {
-          URL.revokeObjectURL(a.preview);
+        if (a.id === id) {
+          a.stop?.abort();
+          if (a.preview) {
+            URL.revokeObjectURL(a.preview);
+          }
         }
         return a.id !== id;
       })
@@ -1419,7 +1438,12 @@ function Words({
           rows={1}
           value={text}
         />
-        <Attachments click={tileClick} remove={remove} shown={files} />
+        <Attachments
+          click={tileClick}
+          remove={remove}
+          retry={retry}
+          shown={files}
+        />
         {problem ? (
           <p className="text-red text-[13px]" role="alert">
             {problem}

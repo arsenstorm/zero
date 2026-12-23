@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { kindOf, LARGEST, nameOf, takes, typeOf } from "../lib/tokens";
+import type { UploadWatch } from "../lib/zero";
 import { FileTile, PlayMark } from "./file-tile";
 
 import { Icon } from "./ui/icon";
@@ -13,7 +14,12 @@ import { Spinner } from "./ui/spinner";
 
 // What attaches files to words, wherever they are written: the composer, and an ask's box for words. One look.
 
-// A file taken: an image's or video's preview at once, its path once kept on the machine.
+// What keeps a file on the machine (zero.upload, for the box's task): how far it got told, Remove its signal.
+export type Upload = (file: File, sending?: UploadWatch) => Promise<string>;
+type Settle = (id: string, change: Partial<Attached>) => void;
+
+// A file taken: an image's or video's preview at once, its path once kept on the machine. `progress`: the share sent
+// so far, 0 to 1; `stop`: Remove's, which stops its upload.
 export interface Attached {
   error?: string;
   file: File;
@@ -21,6 +27,8 @@ export interface Attached {
   kept: Promise<string>;
   path?: string;
   preview: string;
+  progress?: number;
+  stop?: AbortController;
 }
 
 export const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
@@ -40,12 +48,32 @@ const ONLY = "Only images and videos";
 const tooLarge = (name: string) =>
   `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
 
+// A file's upload started: `settle` told how far it got, then its path or its failure. Sent again (Retry), the same
+// file sends only the parts not yet kept (zero.upload).
+export function uploading(
+  file: File,
+  id: string,
+  upload: Upload,
+  settle: Settle
+) {
+  const stop = new AbortController();
+  const kept = upload(file, {
+    progress: (progress) => settle(id, { progress }),
+    signal: stop.signal,
+  });
+  kept.then(
+    (path) => settle(id, { path }),
+    (e) => settle(id, { error: e instanceof Error ? e.message : String(e) })
+  );
+  return { kept, stop, error: undefined };
+}
+
 // The files taken, each uploading from now (`settle` told its path or its failure), and why any was left out: too
 // large, or not a kind taken.
 export function takeFiles(
   list: Iterable<File>,
-  upload: (file: File) => Promise<string>,
-  settle: (id: string, change: Partial<Attached>) => void
+  upload: Upload,
+  settle: Settle
 ) {
   const all = [...list];
   const large = all.find((file) => file.size > LARGEST);
@@ -56,16 +84,11 @@ export function takeFiles(
     .filter((file) => file.size <= LARGEST && takes(file.type))
     .map((file): Attached => {
       const id = crypto.randomUUID();
-      const kept = upload(file);
-      kept.then(
-        (path) => settle(id, { path }),
-        (e) => settle(id, { error: e instanceof Error ? e.message : String(e) })
-      );
       return {
         id,
         file,
         preview: kindOf(file.type) === "File" ? "" : URL.createObjectURL(file),
-        kept,
+        ...uploading(file, id, upload, settle),
       };
     });
   return { added, refused: all.length ? refused || null : null };
@@ -129,15 +152,17 @@ export function pastedFiles(data: DataTransfer) {
     : pasted;
 }
 
-// The attachments shown, each with its upload's spinner or failure, and its Remove.
+// The attachments shown, each with its upload's spinner and how far it got, or its failure and Retry, and its Remove.
 export function Attachments({
   shown,
   remove,
   click,
+  retry,
 }: {
   shown: Attached[];
   remove: (id: string) => void;
   click: (id: string, withAlt: boolean) => void;
+  retry: (id: string) => void;
 }) {
   if (shown.length === 0) {
     return null;
@@ -145,7 +170,13 @@ export function Attachments({
   return (
     <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
       {shown.map((a) => (
-        <AttachedItem attached={a} click={click} key={a.id} remove={remove} />
+        <AttachedItem
+          attached={a}
+          click={click}
+          key={a.id}
+          remove={remove}
+          retry={retry}
+        />
       ))}
     </ul>
   );
@@ -155,13 +186,16 @@ function AttachedItem({
   attached: a,
   remove,
   click,
+  retry,
 }: {
   attached: Attached;
   remove: (id: string) => void;
   click: (id: string, withAlt: boolean) => void;
+  retry: (id: string) => void;
 }) {
   const { id } = a;
   const drop = useCallback(() => remove(id), [remove, id]);
+  const again = useCallback(() => retry(id), [retry, id]);
   const opened = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => click(id, e.altKey),
     [click, id]
@@ -181,12 +215,24 @@ function AttachedItem({
         <AttachedTile attached={a} />
       </button>
       {!(a.path || a.error) && (
-        <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/30">
+        <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-2xl bg-black/30">
           <Spinner className="text-white" label="Uploading" size={16} />
+          <span className="h-[13px] text-[10px] leading-[13px] font-semibold text-white tabular-nums">
+            {a.progress ? `${Math.floor(a.progress * 100)}%` : ""}
+          </span>
         </span>
       )}
       {a.error ? (
-        <span className="ring-red absolute inset-0 rounded-2xl ring-2 ring-inset" />
+        <button
+          aria-label={`Retry ${a.file.name}: ${a.error}`}
+          className="ring-red absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-2xl bg-black/45 text-[10px] font-semibold text-white ring-2 ring-inset"
+          onClick={again}
+          title={a.error}
+          type="button"
+        >
+          <Icon className="size-4" name="arrow-rotate-clockwise" />
+          Retry
+        </button>
       ) : null}
       <button
         aria-label={`Remove ${a.file.name}`}

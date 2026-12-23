@@ -1333,28 +1333,246 @@ test("a conversation held as a window: changes past it count below, a far jump a
   ]);
 });
 
-test("a file past 10 MB goes up in parts, in order, one at a time, then is done", async () => {
+// A stand-in for zerod's upload ops: each answered after `delay` ms unless `answer` says otherwise; what was sent,
+// and the most parts in flight at once.
+function uploads(
+  answer?: (op: string, at?: number, tries?: number) => unknown
+) {
   const sent: [string, number | undefined][] = [];
-  let open = 0;
+  const most = { open: 0, now: 0 };
   (zero as { call?: unknown }).call = async (
     op: string,
     fields: { at?: number }
   ) => {
-    open += 1;
-    expect(open).toBe(1);
     sent.push([op, fields.at]);
-    await new Promise((done) => setTimeout(done, 1));
-    open -= 1;
-    return op === "uploadDone" ? "/tmp/big.bin" : null;
+    const tries = sent.filter(([o, at]) => o === op && at === fields.at).length;
+    most.now += 1;
+    most.open = Math.max(most.open, most.now);
+    try {
+      await new Promise((done) => setTimeout(done, 1));
+      const said = answer?.(op, fields.at, tries);
+      if (said instanceof Promise || said instanceof Error) {
+        return await (said instanceof Error ? Promise.reject(said) : said);
+      }
+      const paths: Record<string, string> = {
+        upload: "/tmp/small.bin",
+        uploadDone: "/tmp/big.bin",
+      };
+      return paths[op] ?? null;
+    } finally {
+      most.now -= 1;
+    }
   };
-  const size = 10_000_001;
-  const path = await zero.upload(new File([new Uint8Array(size)], "big.bin"));
-  const parts = sent.filter(([op]) => op === "uploadPart").map(([, at]) => at);
-  expect(parts.length).toBe(Math.ceil(size / 192_512));
-  expect(parts).toEqual(parts.map((_, i) => i * 192_512));
-  expect(sent.at(-1)?.[0]).toBe("uploadDone");
-  expect(path).toBe("/tmp/big.bin");
+  return { sent, most };
+}
+const PART = 192_512;
+const parts = (sent: [string, number | undefined][]) =>
+  sent.filter(([op]) => op === "uploadPart").map(([, at]) => at as number);
+const restore = () => {
   (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+};
+
+test("a file up to one part goes whole", async () => {
+  const { sent } = uploads();
+  try {
+    expect(await zero.upload(new File([new Uint8Array(PART)], "a.jpg"))).toBe(
+      "/tmp/small.bin"
+    );
+    expect(sent.map(([op]) => op)).toEqual(["upload"]);
+  } finally {
+    restore();
+  }
+});
+
+test("a larger file goes up four parts at a time, says how far it got, then is done", async () => {
+  const { sent, most } = uploads();
+  const shares: number[] = [];
+  const size = 3_000_001;
+  try {
+    const path = await zero.upload(
+      new File([new Uint8Array(size)], "big.bin"),
+      null,
+      {
+        progress: (share) => shares.push(share),
+      }
+    );
+    expect(path).toBe("/tmp/big.bin");
+    expect(parts(sent).toSorted((a, b) => a - b)).toEqual(
+      Array.from({ length: Math.ceil(size / PART) }, (_, i) => i * PART)
+    );
+    expect(most.open).toBe(4);
+    expect(sent.at(-1)?.[0]).toBe("uploadDone");
+    expect(shares.at(-1)).toBe(1);
+    expect(shares).toEqual(shares.toSorted((a, b) => a - b));
+  } finally {
+    restore();
+  }
+});
+
+// The phone's upload of 2026-12-23: part 59's answer never came and its spinner spun for good.
+test("a part whose answer never comes is sent again, and the file is still kept", async () => {
+  const was = { ...WAIT };
+  WAIT.part = 20;
+  truth({ status: "ready", blip: false });
+  const { sent } = uploads((op, at, tries) =>
+    op === "uploadPart" && at === 2 * PART && tries === 1
+      ? new Promise(() => undefined)
+      : undefined
+  );
+  // The link is asked whether it's there (a hello), as a late read asks it.
+  let asked = 0;
+  zero.check = () => {
+    asked += 1;
+    return Promise.resolve();
+  };
+  try {
+    const path = await zero.upload(
+      new File([new Uint8Array(5 * PART)], "big.bin")
+    );
+    expect(path).toBe("/tmp/big.bin");
+    expect(parts(sent).filter((at) => at === 2 * PART).length).toBe(2);
+    expect(asked).toBe(1);
+  } finally {
+    Reflect.deleteProperty(zero, "check");
+    restore();
+    Object.assign(WAIT, was);
+  }
+});
+
+test("a link lost mid-upload is waited for, and only the parts not yet answered go again", async () => {
+  const was = { ...WAIT };
+  truth({ status: "ready", blip: false });
+  const { sent } = uploads((op, at, tries) => {
+    if (op === "uploadPart" && at === 3 * PART && tries === 1) {
+      truth({ status: "connecting" });
+      setTimeout(() => truth({ status: "ready" }), 30);
+      return new Error("Zero closed the connection");
+    }
+  });
+  try {
+    expect(
+      await zero.upload(new File([new Uint8Array(8 * PART)], "big.bin"))
+    ).toBe("/tmp/big.bin");
+    const sentParts = parts(sent);
+    expect(sentParts.filter((at) => at === 3 * PART).length).toBe(2);
+    expect(sentParts.length).toBe(9);
+  } finally {
+    restore();
+    Object.assign(WAIT, was);
+  }
+});
+
+test("a link that stays away fails the upload, and its Retry sends only what didn't arrive", async () => {
+  const was = { ...WAIT };
+  WAIT.back = 30;
+  truth({ status: "ready", blip: false });
+  let down = true;
+  const { sent } = uploads((op, at) => {
+    if (down && op === "uploadPart" && at === 5 * PART) {
+      truth({ status: "offline" });
+      return new Error("Zero closed the connection");
+    }
+  });
+  const file = new File([new Uint8Array(6 * PART)], "big.bin");
+  try {
+    await expect(zero.upload(file)).rejects.toThrow(
+      "Zero closed the connection"
+    );
+    down = false;
+    truth({ status: "ready" });
+    const before = sent.length;
+    expect(await zero.upload(file)).toBe("/tmp/big.bin");
+    expect(parts(sent.slice(before))).toEqual([5 * PART]);
+  } finally {
+    restore();
+    Object.assign(WAIT, was);
+  }
+});
+
+// Four parts in flight on a slow link each wait for those before them: an answer to any says the link is there.
+test("a slow link's parts are not sent twice while answers still come", async () => {
+  const was = { ...WAIT };
+  WAIT.part = 60;
+  truth({ status: "ready", blip: false });
+  let line = Promise.resolve();
+  const { sent } = uploads((op) => {
+    if (op === "uploadPart") {
+      line = line.then(() => sleep(25));
+      return line;
+    }
+  });
+  try {
+    await zero.upload(new File([new Uint8Array(8 * PART)], "big.bin"));
+    expect(parts(sent).length).toBe(8);
+  } finally {
+    restore();
+    Object.assign(WAIT, was);
+  }
+});
+
+test("Retry starts anew for another machine, and after a refused uploadDone", async () => {
+  truth({ status: "ready", blip: false });
+  let refuse = true;
+  const { sent } = uploads((op) =>
+    refuse && op === "uploadDone" ? new Error("No such upload") : undefined
+  );
+  const file = new File([new Uint8Array(3 * PART)], "big.bin");
+  try {
+    await expect(zero.upload(file)).rejects.toThrow("No such upload");
+    refuse = false;
+    expect(await zero.upload(file)).toBe("/tmp/big.bin");
+    expect(parts(sent).length).toBe(6);
+  } finally {
+    restore();
+  }
+  let down = true;
+  const more = uploads((op, at) =>
+    down && op === "uploadPart" && at === 2 * PART
+      ? new Error("This device has 4 GiB of uploads on this Mac")
+      : undefined
+  );
+  try {
+    await expect(zero.upload(file, "mac-a")).rejects.toThrow("4 GiB");
+    down = false;
+    const before = more.sent.length;
+    await zero.upload(file, "mac-b");
+    expect(parts(more.sent.slice(before)).length).toBe(3);
+  } finally {
+    restore();
+  }
+});
+
+test("zerod's own refusal fails the upload at once, and Remove stops it", async () => {
+  const { sent } = uploads((op) =>
+    op === "uploadPart"
+      ? new Error("This device has 4 GiB of uploads on this Mac")
+      : undefined
+  );
+  try {
+    await expect(
+      zero.upload(new File([new Uint8Array(3 * PART)], "big.bin"))
+    ).rejects.toThrow("4 GiB");
+    expect(parts(sent).length).toBeLessThanOrEqual(3);
+  } finally {
+    restore();
+  }
+  const stop = new AbortController();
+  const more = uploads((_op, at) => {
+    if (at === PART) {
+      stop.abort();
+    }
+  });
+  try {
+    await expect(
+      zero.upload(new File([new Uint8Array(40 * PART)], "big.bin"), null, {
+        signal: stop.signal,
+      })
+    ).rejects.toThrow();
+    expect(parts(more.sent).length).toBeLessThan(10);
+    expect(more.sent.some(([op]) => op === "uploadDone")).toBe(false);
+  } finally {
+    restore();
+  }
 });
 
 // zerod's quiet subscriber (hello names "summary"): a task not open here comes as its summary; one open is followed

@@ -1357,7 +1357,9 @@ function TaskComposer({
       }
       takes={id}
       upload={
-        away ? undefined : (file) => zero.upload(file, conversation?.device)
+        away
+          ? undefined
+          : (file, sending) => zero.upload(file, conversation?.device, sending)
       }
     >
       {chips.start}
