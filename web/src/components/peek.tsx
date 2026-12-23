@@ -41,7 +41,7 @@ export default function Peek({
   return (
     <div
       aria-hidden
-      className={`${floating} fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 px-3.5 py-3 max-md:hidden`}
+      className={`${floating} fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[320px] cursor-default flex-col gap-2 px-4 pt-3.5 pb-4 max-md:hidden`}
       data-peek
       onClick={onOpen}
       onPointerEnter={onEnter}
@@ -55,7 +55,7 @@ export default function Peek({
       <div className="flex items-start gap-2">
         <div className={rowText}>
           <span
-            className="truncate text-[13px] font-semibold"
+            className="truncate text-sm leading-5 font-semibold"
             // One line, as in the sidebar: a long name glides to its end while the card shows, from its start again
             // as it changes.
             key={seen.title}
@@ -64,19 +64,21 @@ export default function Peek({
             {plain(seen.title)}
           </span>
           {seen.calling ? (
-            <span className="text-muted text-[12px]">{seen.calling}</span>
+            <span className="text-faint text-[12px] leading-4">
+              {seen.calling}
+            </span>
           ) : null}
         </div>
         <StatePill state={seen.state} />
       </div>
       {seen.state === "handed" && seen.needs ? (
-        <p className="text-muted line-clamp-3 text-[13px]">
+        <p className="text-muted line-clamp-3 text-sm leading-5">
           For you: {plain(seen.needs)}
         </p>
       ) : (
         <>
           {seen.now ? (
-            <p className="text-muted line-clamp-3 text-[13px]">
+            <p className="text-muted line-clamp-3 text-sm leading-5">
               {plain(seen.now)}
             </p>
           ) : null}
@@ -124,9 +126,9 @@ function Line({
   children: ReactNode;
 }) {
   return (
-    <span className="text-muted flex items-start gap-1.5 text-[13px]">
+    <span className="text-muted flex items-start gap-2 text-sm leading-5">
       <Icon
-        className="mt-[3.5px] size-3"
+        className="mt-0.5 size-4 shrink-0"
         fill={glyph ? "glyph" : undefined}
         name={icon}
       />
