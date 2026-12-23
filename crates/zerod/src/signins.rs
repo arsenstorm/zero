@@ -873,10 +873,12 @@ impl SignIns {
         changed
     }
 
-    /// Whether a linked Mac gave a sign-in its Claude Code holds for the MCP server `server` (`take_mcp`).
+    /// Whether a linked Mac gave a sign-in its Claude Code holds for the MCP server `server` (`take_mcp`) that hasn't
+    /// run out.
     pub fn mcp_from_linked(&self, server: &str) -> bool {
         let given = self.mcp_given.lock().unwrap();
-        given.values().flat_map(|g| g.keys()).any(|name| name.split('|').next() == Some(server))
+        let live = |entry: &serde_json::Value| entry["expiresAt"].as_i64().is_none_or(|at| at > crate::now_ms());
+        given.values().flatten().any(|(name, entry)| name.split('|').next() == Some(server) && live(entry))
     }
 
     /// The Claude folders whose sign-ins Claude Code reads from `.credentials.json`, and none it's running in now (it

@@ -2229,6 +2229,10 @@ fn take_tokens(zerod: &Zerod, given: &Value) {
 fn take_claude_mcp(zerod: &Zerod, given: &Value) {
     for name in given.as_object().into_iter().flat_map(|g| g.keys()) {
         let server = name.split('|').next().unwrap_or_default();
+        // Zero's own server: tasks get Zero's sign-in in place of the CLI's, so this copy is none of theirs.
+        if zerod.daemon.mcp_auth.zero_owns(server) {
+            continue;
+        }
         zerod.daemon.mcp_auth.arrived(server, "Signed in on a linked machine: tasks have it as they next start", false)
     }
 }

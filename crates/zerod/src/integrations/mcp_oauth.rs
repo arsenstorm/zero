@@ -38,6 +38,13 @@ impl Integrations {
         tokens.get(id).filter(|t| t.resource == url).map(|t| t.access.clone())
     }
 
+    /// Whether `id` has a sign-in for `url` that works now: this machine's own (it refreshes it), or a linked machine's
+    /// copy not yet run out (its holder gives the next one before it does, unless it's away).
+    pub fn mcp_live(&self, id: &str, url: &str) -> bool {
+        let tokens = self.mcp.lock().unwrap();
+        tokens.get(id).filter(|t| t.resource == url && t.access.is_some()).is_some_and(|t| t.refresh.is_some() || t.expires > now())
+    }
+
     /// The server at `url` answers without a token with a Bearer challenge: it's signed in to.
     pub async fn mcp_needs_sign_in(&self, url: &str) -> bool {
         let config = curl_config(url, None, r#"{"jsonrpc":"2.0","id":0,"method":"ping"}"#, "application/json")

@@ -381,32 +381,32 @@ impl Daemon {
         listed.collect()
     }
 
-    /// Whether Zero has a token for a server it keeps, for its URL.
+    /// Whether Zero has a token that works now for a server it keeps, for its URL: a linked machine's copy that ran out
+    /// (its holder away, or its sign-in lost there) isn't one.
     pub fn mcp_signed_in(&self, id: &str) -> bool {
         let (Some(tokens), Some(url)) =
             (self.integrations.get(), self.mcp_servers.list().into_iter().find(|s| s.id == id).and_then(|s| s.url))
         else {
             return false;
         };
-        tokens.mcp_access(id, &url).is_some_and(|access| access.is_some())
+        tokens.mcp_live(id, &url)
     }
 
-    /// A server Zero signs in to (at a URL, no Authorization of its own) that has no token here: held, its tasks not
-    /// given it until one comes (a linked machine's copy, or a sign-in from Settings). Whether it's held.
+    /// A server Zero signs in to (at a URL, no Authorization of its own) with no token here that works: held, its tasks
+    /// not given it until one comes (a linked machine's copy, or a sign-in from Settings). Whether it's held.
     pub fn hold_mcp(&self, id: &str) -> bool {
         let Some(tokens) = self.integrations.get() else { return false };
         let Some(server) = self.mcp_servers.list().into_iter().find(|s| s.id == id) else { return false };
         let Some(url) = server.url.filter(|_| !server.headers.iter().any(|h| h.name.eq_ignore_ascii_case("authorization"))) else {
             return false;
         };
-        match tokens.mcp_access(id, &url) {
-            Some(Some(_)) => false,
-            Some(None) => true,
-            None => {
-                tokens.mcp_waiting(id, &url);
-                true
-            }
+        if tokens.mcp_live(id, &url) {
+            return false;
         }
+        if tokens.mcp_access(id, &url).is_none() {
+            tokens.mcp_waiting(id, &url)
+        }
+        true
     }
 
     /// A server's config changed: no stale "needs signing in" (Claude's cache in every home, this zerod's ended

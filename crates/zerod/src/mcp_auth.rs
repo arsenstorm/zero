@@ -509,8 +509,9 @@ pub fn start(daemon: Arc<crate::daemon::Daemon>, inbox: Arc<Inbox>) {
                 if kept && !daemon.mcp_servers.for_workspace(&workspace).iter().any(|s| s.id == server) {
                     return;
                 }
-                // A linked Mac's Claude Code is signed in to it: its copy reaches this machine's tasks as they start.
-                if daemon.signins.mcp_from_linked(&server) {
+                // A linked Mac's Claude Code is signed in to the CLI's own server: its copy reaches this machine's
+                // Claude tasks as they start (never one of Zero's, which Zero gives in its place).
+                if !kept && conversation.provider == Provider::Claude && daemon.signins.mcp_from_linked(&server) {
                     return;
                 }
                 // Zero's, set up on a linked machine and signed in to on none: held until it is there (its copy comes)

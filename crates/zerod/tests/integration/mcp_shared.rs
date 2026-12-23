@@ -100,13 +100,15 @@ async fn a_server_signed_in_on_a_linked_machine_is_never_asked_for_and_an_ask_ma
 }
 
 /// A server set up on A for every workspace, signed in to on no machine: it reaches B with A's scope, and B's tasks
-/// neither get it nor ask for it (it waits for a sign-in, Settings' Sign in); A, where it was set up, still asks.
+/// neither get it nor ask for it (it waits for a sign-in, Settings' Sign in), nor for one whose copy from A ran out
+/// (A lost its sign-in, or is away); A, where it was set up, still asks, whatever copy of the CLI's own it has.
 #[tokio::test]
 async fn a_server_from_a_linked_machine_signed_in_to_nowhere_keeps_its_scope_and_asks_nothing_there() {
     let url = "https://trends.example/mcp";
     let a = mac("mcp-shared-nowhere-a").await;
     a.zerod.daemon.mcp_servers.save(remote("trends", url, &[])).unwrap();
     a.zerod.daemon.mcp_servers.save(remote("scoped", "https://scoped.example/mcp", &["personal"])).unwrap();
+    a.zerod.daemon.mcp_servers.save(remote("stale", "https://stale.example/mcp", &[])).unwrap();
     let b = mac("mcp-shared-nowhere-b").await;
     let (b_runs, _) = signing_in(&b);
     let (a_runs, _) = signing_in(&a);
@@ -124,6 +126,18 @@ async fn a_server_from_a_linked_machine_signed_in_to_nowhere_keeps_its_scope_and
     assert!(sign_in_asks(&b, "trends").is_empty(), "{:?}", sign_in_asks(&b, "trends"));
     assert_eq!(b_runs.load(Ordering::SeqCst), 0);
 
+    let ran_out =
+        json!({"mcp/stale": {"value": {"resource": "https://stale.example/mcp", "access": "old", "expires": 1}, "at": zerod::now_ms()}});
+    until("B has the stale one", || listed(&b, "stale").is_some()).await;
+    assert!(!b.zerod.integrations.take_tokens(&ran_out).is_empty());
+    wants(&b, &task, "stale");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(sign_in_asks(&b, "stale").is_empty(), "{:?}", sign_in_asks(&b, "stale"));
+    assert_eq!(b_runs.load(Ordering::SeqCst), 0);
+
+    // A linked Mac's Claude Code copy of a server Zero keeps never stands in for Zero's sign-in.
+    let far = zerod::now_ms() + 3_600_000;
+    a.zerod.daemon.signins.take_shared("holder-key", &json!({"mcp": {"trends|zz": {"accessToken": "cli", "expiresAt": far}}}));
     let theirs = a.task().await;
     wants(&a, &theirs, "trends");
     until("A, where it was set up, asks", || !sign_in_asks(&a, "trends").is_empty()).await;
@@ -189,6 +203,10 @@ async fn a_linked_macs_claude_mcp_sign_in_reaches_a_keychain_folder_at_its_tasks
     let given = |access: &str, ends: i64| json!({"mcp": {"docs|aa": {"accessToken": access, "expiresAt": ends}, "tracker|11": {"accessToken": "theirs", "expiresAt": ends}}});
     signins.take_shared("holder-key", &given("docs-access", later));
     assert!(signins.mcp_from_linked("docs") && !signins.mcp_from_linked("other"));
+    let mut ran_out = given("docs-access", later);
+    ran_out["mcp"]["gone|bb"] = json!({"accessToken": "gone-access", "expiresAt": 1});
+    signins.take_shared("other-key", &ran_out);
+    assert!(!signins.mcp_from_linked("gone"), "a copy that ran out is no sign-in");
 
     signins.task_environment(&signin, &[]).unwrap();
     let mcp = &item(&values, &name)["mcpOAuth"];
