@@ -1,13 +1,21 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { cn } from "cn";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
-import { field, ghost, iconButton, rowList } from "../components/ui/look";
+import { button, ghost, iconButton } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { grows, Skeleton } from "../components/ui/skeleton";
-import { PageHead, SearchField, useSearchWords } from "../components/view";
+import {
+  ListEmpty,
+  ListFold,
+  ListHead,
+  listColumn,
+  SearchField,
+  useSearchWords,
+  views,
+} from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -49,12 +57,7 @@ function LaterPage() {
   let listing: ReactNode = null;
   if (error) {
     listing = (
-      <EmptyState
-        detail={error}
-        ghost="lines"
-        role="alert"
-        title="Zero couldn't list Later"
-      />
+      <ListEmpty detail={error} role="alert" title="Zero couldn't list Later" />
     );
   } else if (items || kept) {
     listing = (
@@ -78,47 +81,37 @@ function LaterPage() {
     );
   } else {
     // None the last time: until the list is read, its ghost alone, the words held in their place.
-    listing = <EmptyState ghost="lines" title="No notes yet" waiting />;
+    listing = <ListEmpty title="No notes yet" waiting />;
   }
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" />
-      <Page className="gap-4" width="list">
-        <PageHead title="Later">
+      <Page className={`${listColumn} gap-2 md:gap-5`} width="list">
+        <ListHead title="Later">
           <button className={ghost} onClick={write} type="button">
-            <Icon className="size-4" name="compose" />
+            <Icon name="compose" />
             New note
           </button>
-        </PageHead>
+        </ListHead>
         {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2">
           <SearchField
             label="Search Later"
             onChange={type}
+            onClear={clear}
             onKeyDown={key}
             value={search}
           />
           <button
             aria-label="New note"
-            className={iconButton}
+            className={`${iconButton} text-ink rounded-full md:hidden`}
             onClick={write}
             title="New note"
             type="button"
           >
-            <Icon className="size-4" name="compose" />
+            <Icon className="size-5" name="compose" />
           </button>
         </div>
-        <input
-          aria-label="Search Later"
-          autoComplete="off"
-          className={`${field} max-md:hidden`}
-          data-1p-ignore
-          onChange={type}
-          placeholder="Search"
-          spellCheck={false}
-          type="search"
-          value={search}
-        />
         {listing}
       </Page>
       <NewNote onOpenChange={setWriting} onSaved={saved} open={writing} />
@@ -161,53 +154,41 @@ function Listed({
   const kept = found.filter((i) => !i.suggested || i.done);
   if (!items.length) {
     return (
-      <EmptyState
+      <ListEmpty
         detail="Tasks you save for later wait here, paused, with the notes agents save for you."
-        ghost="lines"
         title="No notes yet"
       >
-        <button className={emptyAction} onClick={onWrite} type="button">
+        <button className={button} onClick={onWrite} type="button">
           New note
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   }
   if (!found.length) {
     return (
-      <EmptyState
+      <ListEmpty
         detail="No note or task in Later has these words."
-        ghost="lines"
         title="Nothing in Later matches"
       >
-        <button className={emptyAction} onClick={onClear} type="button">
+        <button className={button} onClick={onClear} type="button">
           Clear search
         </button>
-      </EmptyState>
+      </ListEmpty>
     );
   }
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2 md:gap-5">
       {kept.length > 0 && <Items items={kept} label="Later" />}
       {suggested.length > 0 && (
-        <section
-          aria-label="Suggested by agents"
-          className="flex flex-col gap-2"
-        >
-          <button
-            aria-expanded={unfolded}
-            className="text-muted hover:text-ink flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
-            onClick={onUnfold}
+        <section aria-label="Suggested by agents" className="flex flex-col">
+          <ListFold
+            count={suggested.length}
+            label="Suggested by agents"
+            onToggle={onUnfold}
+            open={unfolded}
             title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
-            type="button"
-          >
-            <Icon
-              className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`}
-              name="chevron-down"
-            />
-            <span className="flex-1 text-left">Suggested by agents</span>
-            <span className="tabular-nums">{suggested.length}</span>
-          </button>
+          />
           {unfolded ? (
             <Items items={suggested} label="Suggested by agents" />
           ) : null}
@@ -228,28 +209,38 @@ function laterLine(item: LaterItem) {
 }
 
 function Items({ label, items }: { label: string; items: LaterItem[] }) {
+  const look = views.list;
   return (
-    <ul aria-label={label} className={rowList}>
+    <ul aria-label={label} className={look.list}>
       {items.map((item) => (
-        <li key={item.id}>
-          <LaterRowMenu item={item}>
-            <Link
-              className={`hover:bg-hover active:bg-hover flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 md:h-[52px] ${item.done ? "opacity-55" : ""}`}
-              params={{ id: item.id }}
-              to="/later/$id"
+        <LaterRowMenu bare={sample.includes(item)} item={item} key={item.id}>
+          <Link
+            aria-label={item.note}
+            className={look.cover}
+            params={{ id: item.id }}
+            to="/later/$id"
+          />
+          <span className={`${look.words} pr-9`}>
+            <span
+              className={cn(
+                look.title,
+                item.done && "text-faint decoration-faint line-through"
+              )}
             >
-              <span
-                className={`truncate text-[15px] md:text-sm ${item.done ? "decoration-muted line-through" : ""}`}
-              >
-                {item.note}
-              </span>
-              <span className="text-muted truncate text-[13px] leading-4 tabular-nums md:text-xs">
-                {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
-                {laterLine(item)}
-              </span>
-            </Link>
-          </LaterRowMenu>
-        </li>
+              {item.note}
+            </span>
+            <span
+              className={cn(
+                look.detail,
+                "tabular-nums",
+                item.done && "text-faint"
+              )}
+            >
+              {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
+              {laterLine(item)}
+            </span>
+          </span>
+        </LaterRowMenu>
       ))}
     </ul>
   );

@@ -2,7 +2,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type KeyboardEvent,
-  type ReactElement,
   type ReactNode,
   useCallback,
   useState,
@@ -25,12 +24,16 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
   ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { area, button, danger, field, fieldLabel, primary } from "./ui/look";
+import { views } from "./view";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
 export function NewNote({
@@ -183,19 +186,39 @@ export function resume(
 export const pickUp = (item: LaterItem) =>
   `Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`;
 
-/** A Later row's right-click: Resume or Start a task, Keep, Done, Copy link, then Dismiss, Put back or Delete…. A
- *  refusal said in a dialog, as the list has no line for it. */
+/** A Later row: its words (`children`), its ⋯ and its right-click: Resume or Start a task, Keep, Done, Copy link, then
+ *  Dismiss, Put back or Delete…. A refusal said in a dialog, as the list has no line for it. `bare`: a loading row's,
+ *  without its ⋯. */
 export function LaterRowMenu({
   item,
+  bare,
   children,
 }: {
   item: LaterItem;
-  children: ReactElement;
+  bare?: boolean;
+  children: ReactNode;
 }) {
   const menu = useLaterMenu(item);
   return (
     <>
-      <RowMenu items={menu.items}>{children}</RowMenu>
+      <RowMenu items={menu.items}>
+        <li className={views.list.item}>
+          {children}
+          {bare ? null : (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`More for ${item.note}`}
+                className={views.list.dots}
+              >
+                <Icon name="dots" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {menu.items}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </li>
+      </RowMenu>
       {menu.dialogs}
     </>
   );

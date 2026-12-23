@@ -1,15 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterMenu, pickUp, resume } from "../components/later";
 import { startFrom } from "../components/new-task";
 import { PhoneBar } from "../components/phone-bar";
 import { Prose } from "../components/prose";
 import { CrumbLink, TopBar } from "../components/top-bar";
 import { Anchor } from "../components/ui/anchor";
-import { pageTitle, primary } from "../components/ui/look";
+import { Icon } from "../components/ui/icon";
+import { button, primary, tag } from "../components/ui/look";
 import { Page } from "../components/ui/page";
 import { Skeleton } from "../components/ui/skeleton";
+import { ListEmpty } from "../components/view";
 import { taskTo } from "../lib/task-url";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -31,9 +32,6 @@ const sample: LaterItem = {
   suggested: false,
   link: "",
 };
-
-const pill =
-  "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[12px] font-medium text-muted";
 
 // One item in full, as the Mac's: its note, the task it came from and when, its one main action (Resume task for a task
 // saved whole, else Start a task from this), Keep for a suggestion, Done, and its removal: Dismiss a suggestion, Put back
@@ -96,18 +94,18 @@ function Item({ id }: { id: string }) {
         menu={menu}
         title={missing ? "Note" : (item?.note ?? null)}
       />
-      <Page className="gap-4" width="detail">
+      <Page className="gap-6 md:max-w-[816px] md:pt-5" width="detail">
         {missing ? (
-          <EmptyState
+          <ListEmpty
             detail={missing}
-            ghost="text"
             role="alert"
+            rows={0}
             title="Zero can't open this note"
           >
-            <Link className={emptyAction} to="/later">
+            <Link className={button} to="/later">
               Later
             </Link>
-          </EmptyState>
+          </ListEmpty>
         ) : (
           // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
           <Skeleton data={item} label="Loading the note" sample={sample}>
@@ -151,23 +149,24 @@ function Note({
     navigate({ to: "/new" });
   }, [shown, navigate]);
   return (
-    <article aria-label={shown.note} className="flex flex-col gap-4">
-      <NoteHead
-        done={done}
-        shown={shown}
-        suggested={suggested}
-        waiting={waiting}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        {waiting ? (
-          <button className={primary} onClick={resumeIt} type="button">
-            Resume task
+    <article aria-label={shown.note} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
+        <NoteHead
+          done={done}
+          shown={shown}
+          suggested={suggested}
+          waiting={waiting}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className={primary}
+            onClick={waiting ? resumeIt : start}
+            type="button"
+          >
+            <Icon className="size-[18px]" name="media-play" />
+            {waiting ? "Resume task" : "Start a task from this"}
           </button>
-        ) : (
-          <button className={primary} onClick={start} type="button">
-            Start a task from this
-          </button>
-        )}
+        </div>
       </div>
       <NoteLinks links={shown.links} />
       {shown.files.length > 0 && (
@@ -183,7 +182,7 @@ function Note({
         </ul>
       )}
       {shown.artifact?.trim() && (
-        <div className="prose-zero border-stroke border-t pt-4 text-[15px]">
+        <div className="prose-zero border-border-subtle border-t pt-6 text-base">
           <Prose text={shown.artifact} />
         </div>
       )}
@@ -197,11 +196,11 @@ function NoteHead({ shown, done, suggested, waiting }: Shown) {
   return (
     <div className="flex flex-col gap-2">
       <h1
-        className={`${pageTitle} text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
+        className={`text-2xl leading-[30px] font-normal text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
       >
         {shown.note}
       </h1>
-      <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+      <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         {shown.from && shown.task && !waiting && (
           <>
             <Link
@@ -212,7 +211,9 @@ function NoteHead({ shown, done, suggested, waiting }: Shown) {
               {/* A resumed task's name is the title: the link says what became of it (C-3). */}
               {shown.resume ? "Resumed" : shown.task}
             </Link>
-            <span aria-hidden>·</span>
+            <span aria-hidden className="text-faint">
+              ·
+            </span>
           </>
         )}
         <time
@@ -222,8 +223,8 @@ function NoteHead({ shown, done, suggested, waiting }: Shown) {
           {suggested && !done ? "Suggested" : "Saved"}{" "}
           {stamp(shown.created * 1000)}
         </time>
-        {done && !shown.resume && <span className={pill}>Done</span>}
-        {waiting ? <span className={pill}>Task</span> : null}
+        {done && !shown.resume && <span className={tag}>Done</span>}
+        {waiting ? <span className={tag}>Task</span> : null}
       </p>
     </div>
   );
