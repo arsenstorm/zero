@@ -54,6 +54,10 @@ struct WebShell: View {
         view.evaluateJavaScript("window.dispatchEvent(new CustomEvent('zero-shell',{detail:\(text)}))")
     }
 
+    /// The edge swipe on a page with no level above: the page opens its drawer, the app's root (open already, it does
+    /// nothing). Not kept for a page still loading, which would open it on its own later.
+    func drawer() { if ready { tell(["type": "drawer"]) } }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == Self.home.host,
             message.frameInfo.securityOrigin.protocol == "https", let body = message.body as? [String: Any]
@@ -178,6 +182,9 @@ private struct ShellView: UIViewRepresentable {
         // The page's sign it runs in the app, before any script (the bridge, `zero`, is there from the start too).
         configuration.applicationNameForUserAgent = "Mobile/15E148 ZeroApp/1"
         let view = WKWebView(frame: .zero, configuration: configuration)
+        // The launch screen's colour until the page paints, not WebKit's white.
+        view.isOpaque = false
+        view.backgroundColor = UIColor(named: "page")
         view.navigationDelegate = shell
         view.uiDelegate = shell
         // No browser history gestures (no forward at all): back is the app's own, up its hierarchy (BackSwipe).
@@ -230,8 +237,9 @@ private struct ShellView: UIViewRepresentable {
 /// above shows beneath, sliding in from a little to the left under a fading shade; let go past half way (or flicked)
 /// and it's there, else the screen springs back. The screen that leaves is a still picture of the page; under it the
 /// page shows its parent at once ("peek"), changes route only once the swipe is through ("commit"), or shows the task
-/// again as it was ("cancel", then "shown"). Only where the page said it has a parent, and not while typing.
-final class BackSwipe: UIView {
+/// again as it was ("cancel", then "shown"). On a page with no parent, the same swipe opens the page's drawer. Never
+/// while typing.
+final class BackSwipe: UIView, UIGestureRecognizerDelegate {
     let web: WKWebView
     private let shade = UIView()
     private var picture: UIView?
@@ -246,6 +254,9 @@ final class BackSwipe: UIView {
         shade.isUserInteractionEnabled = false
         let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(panned))
         pan.edges = .left
+        // iOS 27 never asks the recognizer's own view whether it should begin, only a delegate: without this every edge
+        // swipe slid the page, parent or none.
+        pan.delegate = self
         addGestureRecognizer(pan)
         web.scrollView.panGestureRecognizer.require(toFail: pan)
         NotificationCenter.default.addObserver(
@@ -265,19 +276,28 @@ final class BackSwipe: UIView {
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture is UIScreenEdgePanGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
-        return Shell.shared.hasParent && !typing && picture == nil
+        return !typing && picture == nil
     }
 
     @objc private func panned(_ pan: UIScreenEdgePanGestureRecognizer) {
         let width = max(bounds.width, 1)
         switch pan.state {
         case .began:
+            guard Shell.shared.hasParent else { return Shell.shared.drawer() }
             guard let still = web.snapshotView(afterScreenUpdates: false) else { return pan.state = .cancelled }
             still.frame = bounds
             still.layer.shadowColor = UIColor.black.cgColor
             still.layer.shadowOpacity = 0.25
             still.layer.shadowRadius = 10
             still.layer.shadowPath = UIBezierPath(rect: still.bounds).cgPath
+            // In dark, a black page over a black page has no shadow to see: a hairline at its edge (--border).
+            // The page's own colour asked, not the system's: Settings can hold the page dark.
+            var white: CGFloat = 1
+            if web.underPageBackgroundColor.resolvedColor(with: traitCollection).getWhite(&white, alpha: nil), white < 0.5 {
+                let edge = UIView(frame: CGRect(x: -1, y: 0, width: 1, height: bounds.height))
+                edge.backgroundColor = UIColor(white: 1, alpha: 0.15)
+                still.addSubview(edge)
+            }
             shade.frame = bounds
             addSubview(shade)
             addSubview(still)
@@ -286,6 +306,7 @@ final class BackSwipe: UIView {
             UISelectionFeedbackGenerator().selectionChanged()
             slide(0)
         case .changed:
+            guard picture != nil else { return }
             slide(min(max(pan.translation(in: self).x / width, 0), 1))
         case .ended, .cancelled, .failed:
             guard picture != nil else { return }
