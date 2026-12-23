@@ -99,6 +99,33 @@ impl Codes {
         code
     }
 
+    /// `zero login`'s code on offer (login_code): 8 symbols of the Secret Key's alphabet, as `gh auth login`'s, which the
+    /// page takes typed and pairs with.
+    pub fn offer_link(&mut self, now: i64) -> String {
+        self.offers.retain(|_, (until, _, _)| *until > now);
+        self.asked.retain(|code, _| self.offers.contains_key(code));
+        let code = loop {
+            // 248 = 8 × 31: the bytes above it are dropped, so each symbol is as likely.
+            let code: String = crate::noise::random::<32>()
+                .iter()
+                .filter(|b| **b < 248)
+                .take(8)
+                .map(|b| LINK_ALPHABET[*b as usize % LINK_ALPHABET.len()] as char)
+                .collect();
+            if code.len() == 8 && !self.offers.contains_key(&code) {
+                break code;
+            }
+        };
+        self.offers.insert(code.clone(), (now + CODE_LIFE, Level::Work, Some(Kind::Browser)));
+        code
+    }
+
+    /// A code taken back: it pairs nothing from now on.
+    pub fn withdraw_code(&mut self, code: &str) {
+        self.offers.remove(code);
+        self.asked.remove(code);
+    }
+
     /// The codes on offer for `kind` taken back: none of them pairs from now on.
     pub fn withdraw(&mut self, kind: Kind) {
         self.offers.retain(|_, (_, _, meant)| *meant != Some(kind));
@@ -257,6 +284,8 @@ pub struct Tunnel {
     pub(crate) links: Mutex<HashMap<String, &'static str>>,
     /// Every device link's lines, for what the app tells them all (tellDevices).
     told: Mutex<Vec<mpsc::Sender<Vec<u8>>>>,
+    /// `zero login`'s codes waited on (login_wait), by code.
+    logins: Mutex<HashMap<String, Login>>,
     app: Mutex<App>,
     /// What only the app knows (appState), as it last said it: read from zerod's home once (device_ops.rs).
     pub(crate) app_state: Mutex<Option<Value>>,
@@ -291,6 +320,7 @@ impl Tunnel {
             status: Mutex::new("off".into()),
             links: Mutex::default(),
             told: Mutex::default(),
+            logins: Mutex::default(),
             app: Mutex::default(),
             app_state: Mutex::default(),
             alerting: Mutex::default(),
@@ -533,13 +563,195 @@ pub fn login(zerod: &Zerod, task: Option<String>) -> Result<Value, String> {
     given["console"] = json!(console_link(&link));
     given["link"] = json!(link);
     given["check"] = json!(check);
-    let something = crate::account::kept_account(zerod.daemon.home()).is_some() || !zerod.daemon.signins.list().is_empty();
-    if let Some(task) = task.filter(|_| something) {
-        let named = zerod.daemon.get(&task).and_then(|t| t.label.or(t.title)).map_or(task.clone(), |name| format!("{name} ({task})"));
+    if let Some(named) = asks_first(zerod, task) {
         tunnel_codes(zerod).ask_first(given["code"].as_str().unwrap_or(""), named);
         given["allow"] = json!(true);
     }
     Ok(given)
+}
+
+/// Who made a code a browser pairs with only after the user's Allow: a task, on a machine with something to take (in
+/// an account, or with sign-ins). The user's own terminal never asks (add-machine PLAN.md 4.3).
+fn asks_first(zerod: &Zerod, task: Option<String>) -> Option<String> {
+    let something = crate::account::kept_account(zerod.daemon.home()).is_some() || !zerod.daemon.signins.list().is_empty();
+    let task = task.filter(|_| something)?;
+    Some(zerod.daemon.get(&task).and_then(|t| t.label.or(t.title)).map_or(task.clone(), |name| format!("{name} ({task})")))
+}
+
+/// `zero login`'s code's symbols: the Secret Key's alphabet (no 0, 1, I, O or U), as the account server and the page
+/// take them.
+pub const LINK_ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTVWXYZ";
+/// After a browser paired by a code, how long its page has to run Add and reload (its link ending) before the wait
+/// says what came anyway.
+pub const LOGIN_ADDING: Duration = Duration::from_secs(2 * 60);
+/// Then what came (links, sign-ins) is settled once it's unchanged this long, or after `LOGIN_SETTLE` at most.
+pub const LOGIN_QUIET: Duration = Duration::from_secs(2);
+pub const LOGIN_SETTLE: Duration = Duration::from_secs(30);
+
+/// The machine's row the account server keeps for a code (apps/account `/zero/link/register`).
+pub struct LinkRow<'a> {
+    pub relay: &'a str,
+    pub mac: &'a str,
+    pub noise: &'a str,
+    pub name: &'a str,
+    pub kind: &'a str,
+}
+
+/// The register's body, signed by `key` at `at` (ms): the one place its format lives. Over the account server's
+/// message (sig.ts): "zero link v1", SHA-256 of the origin, then [hex SHA-256 of the code, relay, mac, noise, signing,
+/// name, kind, at]. The code itself never leaves this machine but to the caller.
+pub fn link_signed(key: &ed25519_dalek::SigningKey, origin: &str, code: &str, row: &LinkRow, at: i64) -> Value {
+    let signing = base64(key.verifying_key().as_bytes());
+    let hash: String = crate::integrations::sha256(code.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let at_text = at.to_string();
+    let body = crate::account::fields(&[&hash, row.relay, row.mac, row.noise, &signing, row.name, row.kind, &at_text]);
+    let signature = base64(&crate::mesh::sign(key, crate::mesh::Context::Link, &crate::account::scope(origin), &body));
+    json!({"code": hash, "relay": row.relay, "mac": row.mac, "noise": row.noise, "signing": signing, "name": row.name,
+           "kind": row.kind, "at": at, "signature": signature})
+}
+
+/// A `zero login` code's way, for its wait: what this machine had when it was made, then the browser that came.
+struct Login {
+    had: Had,
+    until: tokio::time::Instant,
+    state: LoginState,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum LoginState {
+    Waiting,
+    /// A browser's handshake took it: the user's Allow may be open.
+    Pairing,
+    Paired(String),
+    /// Paired, and its page has left since (it reloads once Add is done).
+    Left(String),
+    Refused,
+}
+
+/// What the wait reports: the Macs this one is linked to, its sign-ins, its account.
+#[derive(Clone, PartialEq, Eq)]
+struct Had {
+    linked: std::collections::BTreeSet<String>,
+    signins: std::collections::BTreeSet<String>,
+    account: Option<String>,
+}
+
+fn had(zerod: &Zerod) -> Had {
+    let devices = zerod.integrations.devices.list();
+    let linked = devices.into_iter().filter(|d| d.kind == Kind::Mac && d.level != Level::Never).map(|d| d.name).collect();
+    let cli = |p: crate::model::Provider| match p {
+        crate::model::Provider::Claude => "Claude Code",
+        crate::model::Provider::Codex => "Codex",
+        crate::model::Provider::Opencode => "OpenCode",
+    };
+    let signins = zerod.daemon.signins.list().into_iter().filter(|s| !s.pending).map(|s| format!("{}: {}", cli(s.cli), s.label)).collect();
+    Had { linked, signins, account: crate::account::kept_account(zerod.daemon.home()) }
+}
+
+/// The handshake's word on a code, when it's one a `zero login` waits on.
+fn login_now(tunnel: &Tunnel, code: Option<&str>, state: LoginState) {
+    if let Some(code) = code
+        && let Some(login) = tunnel.logins.lock().unwrap().get_mut(code)
+    {
+        login.state = state;
+    }
+}
+
+/// `zero login`'s code (connection.rs `loginCode`): offered as a pair code here, its hash registered with the account
+/// server with this machine's row, signed by its key, so the page that redeems it dials this machine and pairs with the
+/// code. A task's code waits for the user's Allow as `login`'s link does (`allow`). Answers the code (8 symbols), the
+/// page and its end; the code goes to the caller alone, never to a log.
+pub async fn login_code(zerod: &Zerod, task: Option<String>) -> Result<Value, String> {
+    let tunnel = &zerod.integrations.tunnel;
+    let keys = tunnel
+        .keys()
+        .filter(|keys| !keys.relay.is_empty())
+        .ok_or("Zero isn't on a relay: start zerod with --relay to pair a browser elsewhere")?;
+    let noise = base64(&keys.key().ok_or("This Mac's tunnel has no key")?.public());
+    let key = crate::account::signing(zerod)?;
+    let name: String = mac_name().chars().filter(|c| !c.is_control()).take(64).collect();
+    let name = if name.trim().is_empty() { "Zero".to_string() } else { name };
+    let kind = if cfg!(target_os = "macos") {
+        "mac"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "linux"
+    };
+    let code = tunnel_codes(zerod).offer_link(crate::now());
+    let row = LinkRow { relay: &keys.relay, mac: &keys.mac, noise: &noise, name: &name, kind };
+    let body = link_signed(&key, crate::lease::ORIGIN, &code, &row, crate::now_ms());
+    let url = format!("{}/api/auth/zero/link/register", crate::lease::ORIGIN);
+    let config = crate::integrations::curl_config(&url, None, &body.to_string(), "application/json")
+        + "max-time = 15\nwrite-out = \"\\n%{http_code}\"\n";
+    let printed = zerod.integrations.fetch(["curl", "-sS", "-K", "-"].map(String::from).to_vec(), Some(config)).await;
+    let refused = |why: String| {
+        tunnel_codes(zerod).withdraw_code(&code);
+        Err(why)
+    };
+    let printed = match printed {
+        Ok(printed) => printed,
+        Err(_) => return refused("Zero couldn't reach the account server".into()),
+    };
+    let (answer, status) = printed.trim_end_matches('\n').rsplit_once('\n').unwrap_or(("", ""));
+    if status.trim() != "200" {
+        let said = serde_json::from_str::<Value>(answer).ok().and_then(|a| a["message"].as_str().map(String::from));
+        return refused(format!("The account server refused the code: {}", said.unwrap_or_else(|| format!("HTTP {}", status.trim()))));
+    }
+    let mut given = json!({"code": code, "url": format!("{}/link", crate::lease::ORIGIN), "until": crate::now() + CODE_LIFE});
+    if let Some(named) = asks_first(zerod, task) {
+        tunnel_codes(zerod).ask_first(&code, named);
+        given["allow"] = json!(true);
+    }
+    let until = tokio::time::Instant::now() + Duration::from_secs(CODE_LIFE as u64);
+    tunnel.logins.lock().unwrap().insert(code, Login { had: had(zerod), until, state: LoginState::Waiting });
+    Ok(given)
+}
+
+/// `zero login`'s wait on its code (connection.rs `loginWait`): until a browser paired by it (or was refused, or the
+/// code ended), then until its page left (it reloads once Add is done; `LOGIN_ADDING` at most) and what came settled
+/// (`LOGIN_QUIET`, `LOGIN_SETTLE` at most). Answers the browser's name, the Macs this one is linked to, the sign-ins
+/// that came, and its account.
+pub async fn login_wait(zerod: &Zerod, code: &str) -> Result<Value, String> {
+    let tunnel = &zerod.integrations.tunnel;
+    let tick = Duration::from_millis(250);
+    let state = || tunnel.logins.lock().unwrap().get(code).map(|l| (l.state.clone(), l.until));
+    let gone = || {
+        tunnel.logins.lock().unwrap().remove(code);
+    };
+    let paired = loop {
+        let Some((now, until)) = state() else { return Err("No zero login waits on that code".into()) };
+        let until = if now == LoginState::Pairing { until + Duration::from_secs(crate::account::ALLOW_WITHIN as u64) } else { until };
+        match now {
+            LoginState::Paired(name) | LoginState::Left(name) => break name,
+            LoginState::Refused => {
+                gone();
+                return Err("The pairing was refused in Zero: run zero login again".into());
+            }
+            _ if tokio::time::Instant::now() >= until => {
+                gone();
+                tunnel_codes(zerod).withdraw_code(code);
+                return Err("No browser paired in 5 minutes: run zero login again".into());
+            }
+            _ => tokio::time::sleep(tick).await,
+        }
+    };
+    let adding = tokio::time::Instant::now() + LOGIN_ADDING;
+    while !matches!(state(), Some((LoginState::Left(_), _)) | None) && tokio::time::Instant::now() < adding {
+        tokio::time::sleep(tick).await
+    }
+    let settle = tokio::time::Instant::now() + LOGIN_SETTLE;
+    let (mut last, mut since) = (had(zerod), tokio::time::Instant::now());
+    while since.elapsed() < LOGIN_QUIET && tokio::time::Instant::now() < settle {
+        tokio::time::sleep(tick).await;
+        let now = had(zerod);
+        if now != last {
+            (last, since) = (now, tokio::time::Instant::now());
+        }
+    }
+    let before = tunnel.logins.lock().unwrap().remove(code).map(|l| l.had);
+    let came: Vec<&String> = last.signins.iter().filter(|s| before.as_ref().is_none_or(|b| !b.signins.contains(*s))).collect();
+    Ok(json!({"paired": paired, "linked": last.linked, "signins": came, "account": last.account}))
 }
 
 fn tunnel_codes(zerod: &Zerod) -> std::sync::MutexGuard<'_, Codes> {
@@ -1329,6 +1541,9 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         None => (None, None),
     };
+    // A `zero login` code's wait hears how its pairing goes.
+    let login_code = hello.code.as_deref().filter(|_| offer.is_some());
+    login_now(tunnel, login_code, LoginState::Pairing);
     // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
     // Over the tailnet, Zero for Chrome alone.
     let allowed = |kind: Kind| (!crate::own::isolated() || kind != Kind::Phone) && (!paired_only || kind == Kind::Extension);
@@ -1412,16 +1627,21 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     if let Some(task) = asked
         && !user_allows(&zerod, &saving.name, &task).await
     {
+        login_now(tunnel, login_code, LoginState::Refused);
         return refused("the user didn't allow a task's zero login link");
     }
     let Ok(saved) = zerod.integrations.save_device(saving) else {
+        login_now(tunnel, login_code, LoginState::Refused);
         return refused("it couldn't be saved");
     };
+    login_now(tunnel, login_code, LoginState::Paired(saved.name.clone()));
     let _ = zerod.notices.send("devices");
     // A device added by a pair link: said by its name, apart from the note of who made the link.
     let what = if kind == Kind::Extension { "Zero for Chrome" } else { "a device" };
     zerod.inbox.note_security("Your devices", format!("{} was added to this Mac as {what}, by a pair link.", saved.name));
-    serve(zerod, reader, writer, device, kind, via(direct), here).await
+    let login_code = login_code.map(String::from);
+    serve(zerod.clone(), reader, writer, device, kind, via(direct), here).await;
+    login_now(&zerod.integrations.tunnel, login_code.as_deref(), LoginState::Left(saved.name));
 }
 
 /// Where a device's link came in, for `answer`.

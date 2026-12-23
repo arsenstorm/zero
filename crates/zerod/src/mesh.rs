@@ -51,6 +51,9 @@ pub enum Context {
     SecretKeyJoin,
     /// A machine's ask of the lease witness (lease.rs): its mesh id is the account server's origin, hashed.
     Lease,
+    /// A machine's register of its `zero login` code (tunnel.rs `link_signed`): its mesh id is the account server's
+    /// origin, hashed.
+    Link,
 }
 
 impl Context {
@@ -65,6 +68,7 @@ impl Context {
             Context::JoinMachine => b"zero join machine",
             Context::SecretKeyJoin => b"zero secret key join",
             Context::Lease => b"zero lease v1",
+            Context::Link => b"zero link v1",
         }
     }
 }

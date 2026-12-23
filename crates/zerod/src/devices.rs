@@ -767,6 +767,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserCode", Never),
     // `zero login`'s link (connection.rs): on this machine's sockets alone; a device pairs a browser with pairBrowser.
     ("login", Never),
+    ("loginCode", Never),
+    ("loginWait", Never),
     // A browser's link for another browser (tunnel::browsers_pairing): OWN_OPS's, in an isolated build only.
     ("pairBrowser", Never),
     // An extension's link (tunnel::browsers_pairing), and the extension's own ops (EXTENSION): no level's.

@@ -117,6 +117,8 @@ pub(crate) const AGENT_OPS: &[&str] = &[
     "pad",
     "desktopCall",
     "login",
+    "loginCode",
+    "loginWait",
 ];
 
 /// `request` as the agents' socket answers it for `task` (serve_agents): one of the agents' ops; a message to any task,
@@ -448,6 +450,24 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let _ = out.send(match crate::tunnel::login(&zerod, by) {
                 Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
+            continue;
+        }
+        // `zero login`'s code, as `gh auth login` gives one (tunnel::login_code), and its wait (tunnel::login_wait): for
+        // whoever runs `zero` here, as `login`. Both answered later (the account server, then a browser), off this loop.
+        if (request.op == "loginCode" || request.op == "loginWait") && bound.get().is_none() {
+            let by = task.clone().or_else(|| zerod.daemon.task_of(token));
+            let (zerod, out, id, op) = (zerod.clone(), out.clone(), request.id.clone(), request.op.clone());
+            let code = request.args.as_ref().and_then(|a| a["code"].as_str()).unwrap_or("").to_string();
+            tokio::spawn(async move {
+                let answer = match op.as_str() {
+                    "loginCode" => crate::tunnel::login_code(&zerod, by).await,
+                    _ => crate::tunnel::login_wait(&zerod, &code).await,
+                };
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
             });
             continue;
         }
