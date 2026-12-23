@@ -12,7 +12,14 @@ export const linkLook =
 
 // A dev server on its task's row: its state as a pill with its name (red when failed), then its link. 22 px tall in
 // every state, so a row never moves as a server starts, runs or fails; the words cut before the row's edge.
-export function ServerChip({ server: s }: { server: Server }) {
+export function ServerChip({
+  server: s,
+  machine,
+}: {
+  server: Server;
+  // The machine it runs on, when not the one this page is on.
+  machine?: string;
+}) {
   const look = stateLook(s.state);
   return (
     <span className="flex h-[22px] min-w-0 items-center gap-1.5 text-[12px] leading-4">
@@ -38,6 +45,9 @@ export function ServerChip({ server: s }: { server: Server }) {
           {linkShown(s.link)}
         </a>
       )}
+      {machine ? (
+        <span className="text-faint min-w-0 truncate">on {machine}</span>
+      ) : null}
     </span>
   );
 }
@@ -45,7 +55,13 @@ export function ServerChip({ server: s }: { server: Server }) {
 // The chips of the servers these tasks run (a row's task; a lead with its workers folded, theirs too), one under the
 // other; nothing when they run none. Polls while drawn. The default export, so the sidebar loads it (and the poll) with
 // `lazy(() => import("./server-chip"))`, off the first load.
-export default function ServerChips({ tasks }: { tasks: string[] }) {
+export default function ServerChips({
+  tasks,
+  machine,
+}: {
+  tasks: string[];
+  machine?: string;
+}) {
   const all = useServers();
   const mine = serversOf(all, tasks);
   if (!mine.length) {
@@ -54,7 +70,7 @@ export default function ServerChips({ tasks }: { tasks: string[] }) {
   return (
     <span className="flex min-w-0 flex-col gap-1">
       {mine.map((s) => (
-        <ServerChip key={s.id} server={s} />
+        <ServerChip key={s.id} machine={machine} server={s} />
       ))}
     </span>
   );

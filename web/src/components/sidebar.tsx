@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
+  type CSSProperties,
   type FocusEvent,
   lazy,
   memo,
@@ -106,6 +107,8 @@ import { useWorkspaceMenu } from "./workspace-menu";
 // pointer has rested 450 ms on a row.
 const peekCard = () => import("./peek");
 const Peek = lazy(peekCard);
+// A row's dev servers, with their poll: loaded once the list draws, off the first load.
+const ServerChips = lazy(() => import("./server-chip"));
 if (typeof window !== "undefined") {
   (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
     () => {
@@ -1200,10 +1203,16 @@ const Lead = memo(function LeadRow({
           )}
         </div>
       </TaskRowMenu>
+      <Servers
+        className="pl-2.5"
+        machine={mac?.name}
+        tasks={shown ? [session] : [session, ...within(tasks, session)]}
+      />
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       <Workers
         hover={on}
         lead={lead}
+        machine={mac?.name}
         name={lead.task}
         opened={opened}
         parent={session}
@@ -1231,8 +1240,11 @@ function Workers({
   toggle,
   hover: on,
   seen,
+  machine,
 }: {
   lead: BoardRow;
+  // The lead's machine, when another's: on its servers' chips.
+  machine?: string;
   parent: string;
   name: string;
   tasks: Summary[];
@@ -1291,9 +1303,20 @@ function Workers({
                 )}
               </div>
             </TaskRowMenu>
+            {all ? (
+              <Servers
+                className="pl-[calc(var(--steps)*40px)] md:pl-[calc(4px+var(--steps)*34px)]"
+                machine={machine}
+                steps={rails.length + 1}
+                tasks={
+                  shown ? [worker.id] : [worker.id, ...within(tasks, worker.id)]
+                }
+              />
+            ) : null}
             <Workers
               hover={on}
               lead={lead}
+              machine={machine}
               name={named}
               opened={opened}
               parent={worker.id}
@@ -1307,6 +1330,35 @@ function Workers({
         );
       })}
     </SidebarMenu>
+  );
+}
+
+// A task's workers at every depth: a folded row's servers include theirs.
+const within = (tasks: Summary[], id: string): string[] =>
+  workersOf(tasks, id).flatMap((w) => [w.id, ...within(tasks, w.id)]);
+
+// A row's servers under its title, outside its link and its press (a chip's link opens a page of its own). Nothing,
+// and no room, while it runs none.
+function Servers({
+  className,
+  machine,
+  steps,
+  tasks,
+}: {
+  className: string;
+  machine?: string;
+  steps?: number;
+  tasks: string[];
+}) {
+  return (
+    <div
+      className={`${className} icons:hidden pr-2 pb-1.5 empty:hidden`}
+      style={steps ? ({ "--steps": steps } as CSSProperties) : undefined}
+    >
+      <Suspense fallback={null}>
+        <ServerChips machine={machine} tasks={tasks} />
+      </Suspense>
+    </div>
   );
 }
 
