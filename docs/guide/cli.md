@@ -173,7 +173,7 @@ The command exits with `0` when you answered, `2` when you declined and `3` when
 
 ## Commands only hooks run
 
-Three commands aren't in `zero help`. Zero's Claude Code plugin runs them, so you never need to:
+Three commands aren't in `zero help --all`. Zero's Claude Code plugin runs them, so you never need to:
 
 - `zero permission` turns Claude Code's permission prompt into an ask in your inbox, and sends your answer back. **Always allow** also saves the rule Claude Code suggested. When Claude Code can't reach Zero, or the ask expires, Claude Code asks in its terminal as usual.
 - `zero question` turns Claude Code's own multiple-choice questions into asks, with **Something else…** added for your own answer.
