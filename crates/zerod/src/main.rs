@@ -91,9 +91,11 @@ async fn main() {
     if mcp {
         return zerod::mcp::serve(&args.socket).await;
     }
-    #[cfg(unix)]
     if restart {
+        #[cfg(unix)]
         std::process::exit(zerod::carried::restart(&args.socket).await);
+        #[cfg(not(unix))]
+        return eprintln!("zerod restart: a graceful restart is for macOS and Linux");
     }
     if launchd {
         log_to(&args.beside.join("zerod.log"));
