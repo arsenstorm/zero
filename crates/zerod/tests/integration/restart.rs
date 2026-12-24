@@ -1597,3 +1597,29 @@ async fn the_askpass_helper_asks_again_when_a_restart_cuts_it_off() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "typed\n", "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "asked again once");
 }
+
+/// A turn whose agent looked ready to hand over, but whose hand-off failed after all (its pipes not duplicated: here
+/// descriptors that aren't open), is paused as one that couldn't be handed: neither handed nor paused, it was cut off
+/// at the exec.
+#[tokio::test(start_paused = true)]
+async fn a_turn_a_restart_couldnt_hand_over_after_all_is_paused() {
+    let home = temp_dir("restart-hand-off-failed");
+    let runtime: Runtime = Arc::new(|_, _, _| {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        std::mem::forget(theirs);
+        let child = tokio::process::Command::new("sleep").arg("60").kill_on_drop(true).spawn()?;
+        Ok(zerod::session::Transport::new(ours, tokio::io::sink()).with_child(child).with_pipes(-1, -1))
+    });
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let options = zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() };
+    let id = daemon.start(Provider::Claude, "build it", options).unwrap();
+    crate::common::attached(&daemon, &id).await;
+    let session = daemon.session(&id).unwrap();
+    assert!(session.can_hand_off(), "it looks ready to hand over");
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    let (handed, paused) = tokio::time::timeout(Duration::from_secs(30), daemon.ready_for_restart(false)).await.unwrap();
+    assert!(handed.is_empty(), "its pipes couldn't be handed: {handed:?}");
+    assert_eq!(paused, vec![id.clone()], "paused instead");
+    let words = std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("pending.json")).unwrap();
+    assert!(words.contains("carry on"), "kept for the new zerod to give it: {words}");
+}
