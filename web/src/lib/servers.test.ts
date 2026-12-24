@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  asShown,
+  linkOpens,
   linkShown,
   poller,
   type Server,
@@ -177,6 +179,34 @@ describe("a server's state", () => {
   });
   test("an unknown state reads as starting", () => {
     expect(stateLook("new" as Server["state"]).word).toBe("Starting");
+  });
+});
+
+describe("a server asleep", () => {
+  const named = { state: "starting", link: "https://web.mac.zero.test" };
+  // zerod says starting, with `asleep`: a page that read the state alone said it was starting for as long as it slept.
+  test("is asleep, not starting", () => {
+    const [slept, up] = asShown([
+      { ...named, asleep: true },
+      { ...named, asleep: false },
+    ] as Server[]);
+    expect(slept.state).toBe("asleep");
+    expect(up.state).toBe("starting");
+    expect(stateLook("asleep")).toMatchObject({
+      word: "Asleep",
+      tint: "text-muted",
+    });
+  });
+  test("opens by its name, which wakes it, not by its port, which nothing answers", () => {
+    const asleep = { ...named, state: "asleep" } as Server;
+    expect(linkOpens(asleep)).toBe(true);
+    expect(linkOpens({ ...asleep, link: "http://localhost:41000" })).toBe(
+      false
+    );
+    expect(
+      linkOpens({ ...asleep, state: "running", link: "http://localhost:41000" })
+    ).toBe(true);
+    expect(linkOpens({ ...asleep, state: "stopping" })).toBe(false);
   });
 });
 

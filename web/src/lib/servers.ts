@@ -5,6 +5,7 @@ import { useZero, zero } from "./zero";
 // something on screen shows them and the page is in sight, as zerod sends no event for them yet.
 
 export type ServerState =
+  | "asleep"
   | "starting"
   | "running"
   | "failed"
@@ -13,6 +14,8 @@ export type ServerState =
 
 // One server as zerod lists it: `task` the session it's for, `since` in ms, `link` where the user opens it.
 export interface Server {
+  // Stopped for going unused (Settings › Machines): zerod's state says starting meanwhile (asShown).
+  asleep?: boolean;
   command: string;
   cwd: string;
   hosts: string[];
@@ -48,8 +51,18 @@ const looks: Record<ServerState, { word: string; tint: string; text: string }> =
     },
     stopping: { word: "Stopping", tint: "text-muted", text: "text-muted" },
     exposed: { word: "Exposed", tint: "text-muted", text: "text-muted" },
+    asleep: { word: "Asleep", tint: "text-muted", text: "text-muted" },
   };
 export const stateLook = (state: ServerState) => looks[state] ?? looks.starting;
+
+/** The servers as the page shows them: one asleep says so, not zerod's starting. */
+export const asShown = (all: Server[]) =>
+  all.map((s): Server => (s.asleep ? { ...s, state: "asleep" } : s));
+
+const LOCALHOST = /^https?:\/\/localhost[:/]/u;
+/** Whether its link has something to answer: asleep, only its name wakes it (daemon/servers.rs), never its port. */
+export const linkOpens = ({ state, link }: Server) =>
+  state === "asleep" ? !LOCALHOST.test(link) : state !== "stopping";
 
 const SCHEME = /^https?:\/\//u;
 const TRAILING_SLASHES = /\/+$/u;
@@ -121,12 +134,13 @@ const subscribe = (l: () => void) => {
 };
 
 export async function readServers() {
-  const got = ((await zero.call("servers").catch(() => null)) ?? null) as
+  const listed = ((await zero.call("servers").catch(() => null)) ?? null) as
     | Server[]
     | null;
-  if (!got) {
+  if (!listed) {
     return;
   }
+  const got = asShown(listed);
   reads += 1;
   // Kept as it was when nothing changed: the rows drawing it don't draw again every few seconds.
   if (JSON.stringify(got) !== JSON.stringify(list)) {

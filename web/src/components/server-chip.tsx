@@ -1,4 +1,5 @@
 import {
+  linkOpens,
   linkShown,
   type Server,
   serversOf,
@@ -34,7 +35,7 @@ export function ServerChip({
         <span className={`truncate ${look.text}`}>{s.name}</span>
         <span className="sr-only">{look.word}</span>
       </span>
-      {s.state === "stopping" ? null : (
+      {linkOpens(s) ? (
         <a
           className={`${linkLook} text-ink min-w-0 truncate`}
           href={s.link}
@@ -44,7 +45,7 @@ export function ServerChip({
         >
           {linkShown(s.link)}
         </a>
-      )}
+      ) : null}
       {machine ? (
         <span className="text-faint min-w-0 truncate">on {machine}</span>
       ) : null}

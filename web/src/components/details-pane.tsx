@@ -23,6 +23,7 @@ import {
 import { boardState, counts, sorted } from "../lib/issues";
 import { plain } from "../lib/plain";
 import {
+  linkOpens,
   linkShown,
   type Server,
   serverDo,
@@ -497,14 +498,14 @@ const serverFacts = (s: Server, now: number) =>
     s.state === "exposed"
       ? "Not started by Zero"
       : s.command.replace("{port}", String(s.port)),
-    s.since ? ranFor(s.since, now) : "",
+    s.since && s.state !== "asleep" ? ranFor(s.since, now) : "",
     s.restarts ? `${s.restarts} restart${s.restarts === 1 ? "" : "s"}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
 
 // A dev server: its state, name and link; its port, command and how long it has run; its log's last lines; Restart
-// (not for a port it only names) and Stop.
+// (Wake for one asleep; not for a port it only names) and Stop.
 function ServerRow({
   server: s,
   now,
@@ -544,15 +545,17 @@ function ServerRow({
         <span className="text-ink min-w-0 truncate" title={s.cwd}>
           {s.name}
         </span>
-        <a
-          className={`${linkLook} text-ink ml-auto min-w-0 truncate`}
-          href={s.link}
-          rel="noreferrer"
-          target="_blank"
-          title={s.link}
-        >
-          {linkShown(s.link)}
-        </a>
+        {linkOpens(s) || s.state === "stopping" ? (
+          <a
+            className={`${linkLook} text-ink ml-auto min-w-0 truncate`}
+            href={s.link}
+            rel="noreferrer"
+            target="_blank"
+            title={s.link}
+          >
+            {linkShown(s.link)}
+          </a>
+        ) : null}
       </div>
       <span className="text-faint truncate text-[12px] leading-4 tabular-nums">
         {serverFacts(s, now)}
@@ -572,7 +575,7 @@ function ServerRow({
             onClick={restart}
             type="button"
           >
-            Restart
+            {s.state === "asleep" ? "Wake" : "Restart"}
           </button>
         )}
         <button

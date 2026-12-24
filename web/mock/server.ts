@@ -1392,7 +1392,7 @@ left["s-readme"] = {
   ],
 };
 // Dev servers zerod runs for tasks (servers.rs), one per state: the lead's running and failed ones, a worker's
-// starting one, a port another task exposed, and one being stopped.
+// starting one, a port another task exposed, one being stopped, and one asleep.
 const servers: Server[] = [
   {
     id: "srv1",
@@ -1458,6 +1458,20 @@ const servers: Server[] = [
     state: "stopping",
     restarts: 1,
     since: minutes(5),
+  },
+  {
+    id: "srv6",
+    name: "shop",
+    task: "s-dark",
+    cwd: "/Users/you/zero/web",
+    command: "bun run dev --port {port}",
+    port: 41_007,
+    link: "http://localhost:41007",
+    hosts: [],
+    state: "starting",
+    asleep: true,
+    restarts: 0,
+    since: minutes(60),
   },
 ];
 const serverLog: Record<string, string> = {
@@ -5684,7 +5698,12 @@ export const ops: Record<
     if (!restarted) {
       throw new Error("No server: zero server list");
     }
-    Object.assign(restarted, { state: "starting", restarts: 0, since: now() });
+    Object.assign(restarted, {
+      state: "starting",
+      asleep: false,
+      restarts: 0,
+      since: now(),
+    });
     setTimeout(() => {
       restarted.state = "running";
     }, 4000);
