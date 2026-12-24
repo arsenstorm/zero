@@ -210,7 +210,9 @@ pub fn move_uploads(zero: &Path) {
         eprintln!("zerod: couldn't make {}: {error}", new.display());
         return;
     }
-    if !std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir()) {
+    // A folder not named as a hidden one (a test's, a copy run by hand) keeps its uploads in place: nothing to move,
+    // and a link left there would point at itself.
+    if old == new || !std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir()) {
         return;
     }
     let moved = move_files(&old, &new).and_then(|_| std::fs::remove_dir_all(&old)).and_then(|_| crate::sys::symlink(&new, &old));
