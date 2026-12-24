@@ -104,6 +104,8 @@ pub mod handed {
     pub const VARIABLE: &str = "ZERO_LISTENING";
 
     static LISTENING: Mutex<Vec<(String, RawFd)>> = Mutex::new(Vec::new());
+    /// The agents' pipes handed over (Session::hand_off): open across the exec alone, named in handoff.json.
+    static ACROSS: Mutex<Vec<RawFd>> = Mutex::new(Vec::new());
     static HOLD: LazyLock<tokio::sync::watch::Sender<bool>> = LazyLock::new(|| tokio::sync::watch::Sender::new(false));
 
     pub(super) fn keep(name: String, fd: RawFd) {
@@ -152,10 +154,16 @@ pub mod handed {
         let _ = hold.wait_for(|held| *held).await;
     }
 
-    /// Just before the exec: every listening socket left open across it, and the variable that names them.
+    /// A descriptor to leave open across the restart's exec, and only that.
+    pub fn across(fd: RawFd) {
+        ACROSS.lock().unwrap().push(fd)
+    }
+
+    /// Just before the exec: every listening socket and handed pipe left open across it, and the variable that names
+    /// the sockets.
     pub fn for_exec() -> String {
         let listening = LISTENING.lock().unwrap();
-        for (_, fd) in listening.iter() {
+        for fd in listening.iter().map(|(_, fd)| fd).chain(ACROSS.lock().unwrap().iter()) {
             // Safety: clears close-on-exec on a descriptor this process listens on.
             unsafe {
                 let flags = libc::fcntl(*fd, libc::F_GETFD);

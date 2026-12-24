@@ -252,6 +252,10 @@ impl Session {
             if fds.0 < 0 || fds.1 < 0 {
                 return None;
             }
+            #[cfg(unix)]
+            for fd in [fds.0, fds.1] {
+                crate::ipc::handed::across(fd)
+            }
             // Nothing more goes to it from here, and the end of this attach is no longer its end.
             inner.keep_pieces();
             inner.out = None;
@@ -751,6 +755,11 @@ impl Transport {
     pub fn adopt(handoff: Handoff) -> std::io::Result<Transport> {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         use tokio::net::unix::pipe;
+        // Closed on exec again: open across the restart's alone, they'd go to every process started after it.
+        for fd in [handoff.stdin, handoff.stdout] {
+            // Safety: sets a flag on descriptors handed to this process.
+            unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+        }
         // Safety: the descriptors were duplicated for this process by the one before it, and nothing else owns them.
         let writer = pipe::Sender::from_owned_fd(unsafe { OwnedFd::from_raw_fd(handoff.stdin) })?;
         let reader = pipe::Receiver::from_owned_fd(unsafe { OwnedFd::from_raw_fd(handoff.stdout) })?;

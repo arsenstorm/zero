@@ -268,8 +268,9 @@ pub fn reaped(pid: i32) -> bool {
 /// `dup(2)` of a descriptor a restart hands over. Windows hands nothing over (plan 1.7): -1, so its turns pause.
 pub fn dup(fd: i32) -> i32 {
     #[cfg(unix)]
-    // Safety: dup only duplicates a descriptor this process holds.
-    return unsafe { libc::dup(fd) };
+    // Safety: duplicates a descriptor this process holds, closed on exec as Rust's own are: only the restart's exec
+    // leaves it open (ipc::handed::across), never a process zerod starts meanwhile.
+    return unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
     #[cfg(windows)]
     {
         let _ = fd;
