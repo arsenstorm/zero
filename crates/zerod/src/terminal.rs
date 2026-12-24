@@ -237,6 +237,15 @@ fn output(at: u64, bytes: &[u8]) -> Value {
     json!({"event": "terminalOutput", "at": at, "data": base64(bytes)})
 }
 
+/// Every terminal ended, for `why` ("restart": zerod becoming a new build, whose exec would close their ptys with no
+/// word to their pages).
+pub fn end_all(zerod: &Zerod, why: &str) {
+    let open: Vec<Arc<Terminal>> = zerod.terminals.open.lock().unwrap().values().cloned().collect();
+    for terminal in open {
+        end(zerod, &terminal, why, None, None)
+    }
+}
+
 /// A terminal ended, once: its page told, what it kept wiped, its shell and the shell's jobs hung up (killed 5 s
 /// later), the inbox noted. `by`: who ended it, when someone did.
 fn end(zerod: &Zerod, terminal: &Arc<Terminal>, why: &str, code: Option<i32>, by: Option<&str>) {
@@ -270,6 +279,7 @@ fn end(zerod: &Zerod, terminal: &Arc<Terminal>, why: &str, code: Option<i32>, by
         "ended" => format!("ended by {}", by.unwrap_or("the user")),
         "detached" => "no page had it for too long".to_string(),
         "idle" => "nothing was typed for too long".to_string(),
+        "restart" => "Zero restarted as a new build".to_string(),
         _ => "the device or its Terminal access was removed".to_string(),
     };
     zerod.inbox.note_security("Your devices", format!("{}'s terminal on this Mac ended: {why}, after {minutes} min.", terminal.name));

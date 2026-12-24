@@ -421,6 +421,23 @@ async fn a_terminal_waits_detached_then_ends() {
     gone(shell).await;
 }
 
+/// zerod restarting as a new build ends every terminal (its pty closes at the exec): the page is told why, and the
+/// inbox notes it, as for any other end. Before, the page lost its connection and was told nothing.
+#[tokio::test]
+async fn a_restart_ends_a_terminal_and_says_why() {
+    let mut setup = set_up("terminal-restart").await;
+    let passkey = Passkey::new();
+    let (mut laptop, _) = setup.elsewhere("Laptop").await;
+    allow(&mut setup.local, &mut laptop, &passkey).await;
+    open(&mut laptop, &passkey).await.unwrap();
+    let shell = pid(&mut laptop).await;
+    zerod::terminal::end_all(&setup.zerod, "restart");
+    assert_eq!(ended(&mut laptop).await["why"], "restart");
+    gone(shell).await;
+    let said = notes(&setup.zerod);
+    assert!(said.iter().any(|n| n.contains("Zero restarted as a new build")), "{said:?}");
+}
+
 /// The device removed, its access taken back, or End from any browser: its shell ends.
 #[tokio::test]
 async fn removing_the_device_or_its_access_ends_its_terminal() {

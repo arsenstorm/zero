@@ -77,6 +77,8 @@ export function endedWhy(why: string, code?: number | null): string {
       return "The terminal ended: nothing was typed for 30 minutes.";
     case "elsewhere":
       return "The terminal is open in another page now.";
+    case "restart":
+      return "The terminal ended: Zero restarted as a new build. Open it again.";
     default:
       return "The terminal ended: this device's Terminal access was taken back.";
   }

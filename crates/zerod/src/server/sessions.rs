@@ -512,6 +512,7 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
     let _ = zerod.notices.send("restarting");
     let check = crate::ask::new_id();
     let id = check.clone();
+    let server = zerod.clone();
     tokio::spawn(async move {
         // A zerod launchd didn't start leaves for the LaunchAgent's: the one-time move to it. That one has another pid,
         // and ends what's handed to this one: so nothing is, and each turn is paused between steps to carry on there.
@@ -528,6 +529,8 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         // Nothing accepted from here: connections wait in the kernel's queue for the new build (ipc::handed). What was
         // accepted is answered first, up to IN_FLIGHT_WAIT, and a moment lets the answers be written. ponytail: a
         // request slower than that is cut off (its client sees the connection close).
+        // The terminals end (their ptys would close at the exec): their pages told why while they're still served.
+        crate::terminal::end_all(&server, "restart");
         #[cfg(unix)]
         crate::ipc::handed::hold();
         if !crate::ipc::IN_FLIGHT.idle(IN_FLIGHT_WAIT).await {

@@ -43,4 +43,7 @@ test("an ending is said in words", () => {
   expect(endedWhy("exited", 0)).toBe("The shell exited.");
   expect(endedWhy("exited", 2)).toBe("The shell exited (2).");
   expect(endedWhy("access")).toContain("taken back");
+  expect(endedWhy("restart")).toBe(
+    "The terminal ended: Zero restarted as a new build. Open it again."
+  );
 });
