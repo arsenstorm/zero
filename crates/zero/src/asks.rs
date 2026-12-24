@@ -443,6 +443,8 @@ fn create(ask: Map<String, Value>, finish: impl Fn(&Value)) -> ! {
 /// `finish` ends the program; returning, it ends with 0.
 fn follow(mut socket: Socket, id: &str, finish: impl Fn(&Value)) -> ! {
     let mut lost: Option<std::time::Instant> = None;
+    // What it printed of a run's output: waiting again, only the rest comes, never a line twice.
+    let mut printed = 0;
     loop {
         let Some(response) = socket.reply() else {
             let since = *lost.get_or_insert_with(std::time::Instant::now);
@@ -452,7 +454,7 @@ fn follow(mut socket: Socket, id: &str, finish: impl Fn(&Value)) -> ! {
             std::thread::sleep(std::time::Duration::from_secs(2));
             if let Ok(again) = Socket::connect(&wire::ask_socket()) {
                 socket = again;
-                socket.send(&json!({"op": "wait", "id": id}));
+                socket.send(&json!({"op": "wait", "id": id, "from": printed}));
             }
             continue;
         };
@@ -464,6 +466,7 @@ fn follow(mut socket: Socket, id: &str, finish: impl Fn(&Value)) -> ! {
                     let mut out = std::io::stdout();
                     let _ = out.write_all(chunk.as_bytes());
                     let _ = out.flush();
+                    printed += chunk.len();
                 }
             }
             Some("done") if response["ask"].is_object() => {

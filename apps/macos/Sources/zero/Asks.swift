@@ -34,6 +34,8 @@ func shortDetail(_ text: String?, flag name: String) {
 func follow(_ first: UnixSocket, id: String, finish: (Ask) -> Never = outcome) -> Never {
     var socket = first
     var lost: Date?
+    // What it printed of a run's output: waiting again, only the rest comes, never a line twice.
+    var printed = 0
     while true {
         guard let response = socket.receive(Response.self) else {
             let since = lost ?? Date()
@@ -42,13 +44,16 @@ func follow(_ first: UnixSocket, id: String, finish: (Ask) -> Never = outcome) -
             Thread.sleep(forTimeInterval: 2)
             guard let again = try? UnixSocket.connect(path: Paths.socket) else { continue }
             socket = again
-            try? socket.send(Request(op: "wait", id: id))
+            try? socket.send(Request(op: "wait", id: id, from: printed))
             continue
         }
         lost = nil
         switch response.op {
         case "output":
-            if let chunk = response.chunk { FileHandle.standardOutput.write(Data(chunk.utf8)) }
+            if let chunk = response.chunk {
+                FileHandle.standardOutput.write(Data(chunk.utf8))
+                printed += chunk.utf8.count
+            }
         case "done":
             guard let ask = response.ask else { fail("zero: malformed reply") }
             finish(ask)

@@ -28,6 +28,9 @@ struct Request {
     /// For `create`: asked by Claude Code's hooks (its own question picker, a tool's permission), whose answer goes
     /// back to the CLI: the user's, even from a worker.
     hook: Option<bool>,
+    /// For `wait`: how much of a run's output (bytes) the client printed on its connection before (one a restart of
+    /// zerod closed): only the rest is sent, never what it has twice.
+    from: Option<usize>,
 }
 
 #[derive(Serialize, Default)]
@@ -161,7 +164,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), message, ..Default::default() }).await || !waits {
                 return;
             }
-            park(&inbox, events, &ask.id, out, lines).await;
+            park(&inbox, events, &ask.id, None, out, lines).await;
         }
         "wait" => {
             let Some(id) = request.id else {
@@ -169,7 +172,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 return;
             };
             let events = inbox.subscribe();
-            park(&inbox, events, &id, out, lines).await;
+            park(&inbox, events, &id, request.from, out, lines).await;
         }
         "status" => {
             let id = request.id.unwrap_or_default();
@@ -261,32 +264,35 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
 /// Holds the connection until the ask is final, streaming a run's output. A client that hangs up first (or can't be
 /// told) isn't waiting any more: the answer goes to its task as an --async one does (Inbox::on_the_line).
 async fn park(
-    inbox: &Inbox, events: broadcast::Receiver<InboxEvent>, id: &str, mut out: OwnedWriteHalf,
+    inbox: &Inbox, events: broadcast::Receiver<InboxEvent>, id: &str, from: Option<usize>, mut out: OwnedWriteHalf,
     lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
 ) {
-    if !wait_on(inbox, events, id, &mut out, lines).await {
+    if !wait_on(inbox, events, id, from, &mut out, lines).await {
         inbox.on_the_line(id, false)
     }
 }
 
 /// Whether the client read the ask's end on its connection.
 async fn wait_on(
-    inbox: &Inbox, mut events: broadcast::Receiver<InboxEvent>, id: &str, out: &mut OwnedWriteHalf,
+    inbox: &Inbox, mut events: broadcast::Receiver<InboxEvent>, id: &str, from: Option<usize>, out: &mut OwnedWriteHalf,
     mut lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
 ) -> bool {
     let Some(ask) = inbox.ask(id) else {
         send(out, error(format!("no such ask {id}"))).await;
         return true;
     };
+    // Waiting again (`from`: what the client printed before its link went, a restart's say), it has the rest first,
+    // the run ended meanwhile or not. ponytail: an output Zero kept only the end of, or an offset inside a character,
+    // is sent whole again.
+    let rest = ask.output.get(from.unwrap_or(0)..).unwrap_or(&ask.output).to_string();
+    let rest_first = (from.is_some() || !ask.state.is_final()) && !rest.is_empty();
+    if rest_first && !send(out, Response { op: "output", id: Some(id.into()), chunk: Some(rest), ..Default::default() }).await {
+        return false;
+    }
     if ask.state.is_final() {
         return send(out, Response { op: "done", ask: Some(ask), ..Default::default() }).await;
     }
     inbox.on_the_line(id, true);
-    if !ask.output.is_empty()
-        && !send(out, Response { op: "output", id: Some(id.into()), chunk: Some(ask.output), ..Default::default() }).await
-    {
-        return false;
-    }
     loop {
         tokio::select! {
             event = events.recv() => match event {

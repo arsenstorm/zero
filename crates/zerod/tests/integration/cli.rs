@@ -105,6 +105,26 @@ async fn a_run_streams_its_output_to_the_waiting_agent() {
     assert!(streamed.contains("one") && streamed.contains("two"), "{streamed}");
 }
 
+/// The CLI waiting again after its link went (a restart): from what it printed, it has the rest of the run's output
+/// before its end, even when the run ended meanwhile; a plain wait on an ended run is its end alone, as before.
+#[tokio::test]
+async fn waiting_again_from_what_was_printed_gives_the_rest_then_the_end() {
+    let (inbox, socket) = serve("rest").await;
+    let mut run = ask("run", "Count", &["Run", "Reject"]);
+    run["command"] = json!("echo one; echo two; exit 4");
+    run["cwd"] = json!("/tmp");
+    let mut cli = Line::open(&socket, json!({"op": "create", "ask": run, "wait": false})).await;
+    let id = cli.next().await.unwrap()["id"].as_str().unwrap().to_string();
+    inbox.choose(&id, 0);
+    crate::common::eventually("the run ended", || inbox.ask(&id).is_some_and(|a| a.state.is_final())).await;
+    let mut again = Line::open(&socket, json!({"op": "wait", "id": id, "from": "one\n".len()})).await;
+    let rest = again.next().await.unwrap();
+    assert_eq!((&rest["op"], &rest["chunk"]), (&json!("output"), &json!("two\n")), "{rest}");
+    assert_eq!(again.next().await.unwrap()["ask"]["exitCode"], 4);
+    let mut plain = Line::open(&socket, json!({"op": "wait", "id": id})).await;
+    assert_eq!(plain.next().await.unwrap()["op"], "done");
+}
+
 #[tokio::test]
 async fn waiting_again_reconnects_to_the_same_ask() {
     let (inbox, socket) = serve("rewait").await;

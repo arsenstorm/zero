@@ -324,10 +324,14 @@ public struct Request: Codable, Sendable {
     public var open: Bool?
     /// For `create`: asked by Claude Code's hooks, whose answer goes back to the CLI: the user's, even from a worker.
     public var hook: Bool?
+    /// For `wait`: the bytes of a run's output printed already, on a connection that closed (zerod restarted).
+    public var from: Int?
     public init(
-        op: String, ask: Ask? = nil, id: String? = nil, wait: Bool? = nil, agent: String? = nil, text: String? = nil, hook: Bool? = nil
+        op: String, ask: Ask? = nil, id: String? = nil, wait: Bool? = nil, agent: String? = nil, text: String? = nil, hook: Bool? = nil,
+        from: Int? = nil
     ) {
         self.op = op; self.ask = ask; self.id = id; self.wait = wait; self.agent = agent; self.text = text; self.hook = hook
+        self.from = from
     }
 }
 
