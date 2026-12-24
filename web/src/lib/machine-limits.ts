@@ -57,7 +57,7 @@ export const budgetChoices = (budget: number | null): [string, number][] => [
 export const idleChoices = (minutes: number): [string, number][] => [
   ...[...new Set([5, 15, 30, 60, minutes].filter((m) => m > 0))]
     .sort((a, b) => a - b)
-    .map((m): [string, number] => [`Unused servers sleep after ${m} min`, m]),
+    .map((m): [string, number] => [`Servers sleep after ${m} min`, m]),
   ["Servers never sleep", 0],
 ];
 

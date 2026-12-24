@@ -79,7 +79,7 @@ export function MachineLimits() {
         role={error ? "alert" : undefined}
       >
         {error ??
-          "Heavy work is browsers, test suites, builds and dev servers. Agents are told where to run it."}
+          "Heavy work is browsers, test suites, builds and dev servers. Agents are told where to run it. A dev server that no one uses sleeps, and its next request wakes it."}
       </li>
     </Section>
   );
@@ -108,8 +108,8 @@ function Machine({
   );
   return (
     <Row detail={limitsLine(row.limits)} title={row.name}>
-      {/* On a phone, a line of their own under the name. */}
-      <div className="flex flex-wrap gap-2 max-md:w-full">
+      {/* A line of their own under the name: beside it, three leave it and its limit no room. */}
+      <div className="flex w-full flex-wrap gap-2">
         <Choice
           choices={budgetChoices(row.limits.memoryBudget)}
           label={`Memory for tasks on ${row.name}`}
