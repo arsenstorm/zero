@@ -144,6 +144,9 @@ struct Meta {
     /// not as its CLI's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signin: Option<String>,
+    /// Whether `signin` says it: false for a task from before Zero kept it, whose account memory alone had.
+    #[serde(default)]
+    signin_kept: bool,
 }
 
 impl Session {
@@ -163,6 +166,7 @@ impl Session {
                     thread: conversation.thread.clone(),
                     git_start: conversation.git_start.clone(),
                     signin: conversation.signin.clone(),
+                    signin_kept: true,
                 };
                 std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta)?)?;
                 Some(append(dir)?)
@@ -248,6 +252,26 @@ impl Session {
         }
         self.attach(transport);
         Ok(())
+    }
+
+    /// Whether its sign-in is kept with it (meta.json): false for a task from before Zero kept it.
+    pub fn signin_kept(&self) -> bool {
+        self.meta().is_none_or(|(_, meta)| meta.signin_kept)
+    }
+
+    /// Its sign-in kept with it from now on (meta.json), as a task's start keeps it.
+    pub fn keep_signin(&self, signin: Option<String>) {
+        let Some((file, mut meta)) = self.meta() else { return };
+        (meta.signin, meta.signin_kept) = (signin, true);
+        if let Ok(data) = serde_json::to_vec(&meta) {
+            let _ = std::fs::write(file, data);
+        }
+    }
+
+    fn meta(&self) -> Option<(PathBuf, Meta)> {
+        let file = self.lock().dir.as_ref()?.join("meta.json");
+        let meta = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
+        Some((file, meta))
     }
 
     /// Whether its conversation is in memory.

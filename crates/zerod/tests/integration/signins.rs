@@ -280,6 +280,29 @@ fn a_codex_thread_goes_with_its_task_to_another_account() {
     assert!(error.contains("conversation") && !error.contains("rollout"), "{error}");
 }
 
+/// The account a CLI runs as, told from its environment: an account's folder (Claude Code's, or a Codex home in any
+/// mode), or its token. For a task from before Zero kept its sign-in with it.
+#[test]
+fn the_account_a_cli_runs_as_is_told_by_its_environment() {
+    let home = temp_dir("signins-of-environment");
+    let store = SignIns::open(&home);
+    store.set_secrets(secrets());
+    let claude = store.save(signin(Provider::Claude, Kind::ClaudeHome, "a@example.com")).unwrap();
+    let token = store.save(signin(Provider::Claude, Kind::Token, "b@example.com")).unwrap();
+    let codex = store.save(signin(Provider::Codex, Kind::CodexHome, "c@example.com")).unwrap();
+    let of = |cli, name: &str, value: String| store.of_environment(cli, &[("PATH".into(), "/bin".into()), (name.into(), value)]);
+    let folder = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+    assert_eq!(of(Provider::Claude, "CLAUDE_CONFIG_DIR", folder(home.join("claude-homes").join(&claude.id))), Some(claude.id.clone()));
+    assert_eq!(of(Provider::Claude, "CLAUDE_CODE_OAUTH_TOKEN", format!("secret-for-{}", token.id)), Some(token.id.clone()));
+    for codex_home in [home.join("codex-homes").join(&codex.id).join(CODEX_AUTO), home.join("codex-full").join(&codex.id)] {
+        assert_eq!(of(Provider::Codex, "CODEX_HOME", folder(codex_home)), Some(codex.id.clone()));
+    }
+    // Another CLI's account, a folder elsewhere, a token no account has: none.
+    assert_eq!(of(Provider::Codex, "CLAUDE_CONFIG_DIR", folder(home.join("claude-homes").join(&claude.id))), None);
+    assert_eq!(of(Provider::Claude, "CLAUDE_CONFIG_DIR", folder(home.join("elsewhere").join(&claude.id))), None);
+    assert_eq!(of(Provider::Claude, "CLAUDE_CODE_OAUTH_TOKEN", "someone else's".into()), None);
+}
+
 /// A task writes its account's home, but zerod copies its thread outside every profile: it follows no link a task put
 /// there, to a file or a folder, at either end, and copies only a plain file, never through one.
 #[test]

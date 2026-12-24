@@ -29,6 +29,13 @@ struct Kept {
     start: u64,
 }
 
+impl Kept {
+    /// Whether the very process kept is still there: started when it was, leading its own group, not a zombie.
+    fn there(&self) -> bool {
+        crate::uses::info(self.pid).is_some_and(|i| i.start_sec == self.start && i.pgid == self.pid as u32 && i.status != SZOMB)
+    }
+}
+
 const KEPT: &str = "agent.json";
 /// Its CLI's errors, in its folder (daemon.rs real_runtime).
 const STDERR: &str = "stderr.log";
@@ -93,6 +100,15 @@ impl Session {
     /// Once zerod is up: ends the process an earlier zerod left running for this session (its group), unless it's the
     /// one attached now. Only the very process kept: still there, started when it was, leading its own group. True
     /// when it ended one.
+    /// The process an earlier zerod left running for this session (as end_left finds it), and whether it's still
+    /// there. None when nothing is kept, or the process kept is the one attached now.
+    pub fn left(&self) -> Option<(i32, bool)> {
+        let inner = self.lock();
+        let file = inner.dir.as_ref()?.join(KEPT);
+        let kept = serde_json::from_slice::<Kept>(&std::fs::read(file).ok()?).ok()?;
+        (inner.pid != Some(kept.pid)).then(|| (kept.pid, kept.pid > 1 && kept.there()))
+    }
+
     pub fn end_left(&self) -> bool {
         // Read under its lock, as attach writes it: a process attached meanwhile is never taken for one left.
         let kept = {
@@ -105,8 +121,7 @@ impl Session {
             let _ = std::fs::remove_file(&file);
             kept
         };
-        let there =
-            || crate::uses::info(kept.pid).is_some_and(|i| i.start_sec == kept.start && i.pgid == kept.pid as u32 && i.status != SZOMB);
+        let there = || kept.there();
         if kept.pid <= 1 || !there() {
             return false;
         }

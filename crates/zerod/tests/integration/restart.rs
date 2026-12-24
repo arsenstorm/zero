@@ -541,6 +541,98 @@ async fn a_task_taken_over_without_its_own_variables_says_so() {
     );
 }
 
+/// A task started on an account (not its CLI's default), as before its sign-in was kept with it: meta.json without it.
+async fn on_an_account_from_before(home: &std::path::Path) -> (Arc<Daemon>, String, String) {
+    let daemon = Daemon::open(&home.join("zerod"), echoing(home, Arc::default())).unwrap();
+    daemon.signins.set_secrets(crate::signins::secrets());
+    let _default = daemon.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "a@example.com")).unwrap();
+    let account = daemon.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "b@example.com")).unwrap();
+    let options =
+        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), signin: Some(account.id.clone()), ..Default::default() };
+    let id = daemon.start(Provider::Claude, "build it", options).unwrap();
+    says(&daemon, &id, "echo 1").await;
+    let file = home.join("zerod/sessions").join(&id).join("meta.json");
+    let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    meta.as_object_mut().unwrap().retain(|key, _| key != "signin" && key != "signin_kept");
+    std::fs::write(&file, meta.to_string()).unwrap();
+    (daemon, id, account.id)
+}
+
+fn token_of(id: &str) -> Option<String> {
+    zerod::process::environment(std::iter::empty(), id).into_iter().find(|(k, _)| k == "CLAUDE_CODE_OAUTH_TOKEN").map(|(_, v)| v)
+}
+
+fn kept_signin(home: &std::path::Path, id: &str) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(home.join("zerod/sessions").join(id).join("meta.json")).unwrap()).unwrap()
+}
+
+/// A task from before, handed over: its account is read once from its CLI's environment, and kept with it from then on.
+#[tokio::test]
+async fn a_task_from_before_handed_over_gets_its_account_back_from_its_cli() {
+    let home = temp_dir("restart-recover-handed");
+    let (old, id, account) = on_an_account_from_before(&home).await;
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    zerod::process::SESSION_ENV.lock().unwrap().remove(&id);
+
+    let new = Daemon::open(&home.join("zerod"), echoing(&home, Arc::default())).unwrap();
+    new.signins.set_secrets(crate::signins::secrets());
+    assert_eq!(new.get(&id).unwrap().signin, None, "nothing kept said which");
+    assert_eq!(new.take_over(), vec![id.clone()]);
+    assert_eq!(new.get(&id).unwrap().signin, Some(account.clone()), "the one its CLI runs as");
+    assert_eq!(token_of(&id), Some(format!("secret-for-{account}")));
+    assert_eq!(kept_signin(&home, &id)["signin"], serde_json::json!(account), "kept from now on");
+}
+
+/// A task from before whose CLI a zerod that went down left running: read before that CLI is ended.
+#[tokio::test]
+async fn a_task_from_before_left_running_gets_its_account_back_before_its_cli_ends() {
+    let home = temp_dir("restart-recover-left");
+    let (old, id, account) = on_an_account_from_before(&home).await;
+    std::mem::forget(old);
+
+    let new = Daemon::open(&home.join("zerod"), echoing(&home, Arc::default())).unwrap();
+    new.signins.set_secrets(crate::signins::secrets());
+    assert!(new.take_over().is_empty(), "nothing was handed over");
+    assert_eq!(new.get(&id).unwrap().signin, Some(account.clone()), "resumed, it runs as it again");
+    assert_eq!(kept_signin(&home, &id)["signin"], serde_json::json!(account));
+}
+
+/// A task from before whose CLI is gone: nothing says which account it ran as. It stays on the default, and says so,
+/// once.
+#[tokio::test]
+async fn a_task_from_before_whose_cli_is_gone_says_it_runs_on_the_default() {
+    let home = temp_dir("restart-recover-gone");
+    let (old, id, _) = on_an_account_from_before(&home).await;
+    let file = home.join("zerod/sessions").join(&id).join("agent.json");
+    let kept = std::fs::read(&file).unwrap();
+    let pid = serde_json::from_slice::<serde_json::Value>(&kept).unwrap()["pid"].as_i64().unwrap() as i32;
+    std::mem::forget(old);
+    // Safety: a signal to the agent's own group, which this test started.
+    unsafe { libc::kill(-pid, libc::SIGKILL) };
+    // Gone, or a zombie: either is no CLI to read (Session::end_left's `there`). Its record as a zerod that went down
+    // left it: the one forgotten here still saw its end.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    std::fs::write(&file, kept).unwrap();
+
+    let unknown = |daemon: &Daemon| {
+        daemon
+            .get(&id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| matches!(&i.kind, ItemKind::Notice { text, .. } if text.contains("default account")))
+            .count()
+    };
+    let new = Daemon::open(&home.join("zerod"), echoing(&home, Arc::default())).unwrap();
+    new.take_over();
+    assert_eq!(new.get(&id).unwrap().signin, None);
+    assert_eq!(unknown(&new), 1, "said");
+    drop(new);
+    let again = Daemon::open(&home.join("zerod"), echoing(&home, Arc::default())).unwrap();
+    again.take_over();
+    assert_eq!(unknown(&again), 1, "once");
+}
+
 #[tokio::test]
 async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors() {
     // The app starts a zerod when the socket is quiet, as it is mid-restart: that one can win the lock and find the

@@ -2102,6 +2102,31 @@ impl SignIns {
         })
     }
 
+    /// The sign-in of `cli` that a CLI started with `env` runs as, by what `environment` gave it: its account's folder
+    /// (a Claude Code folder, a Codex home in any mode), or its token or key. For a task from before Zero kept its
+    /// sign-in with it (session.rs Meta).
+    pub fn of_environment(&self, cli: Provider, env: &[(String, String)]) -> Option<String> {
+        let ours: Vec<SignIn> = self.list().into_iter().filter(|s| s.cli == cli && !s.pending).collect();
+        let homes = [self.home.join(format!("{}-homes", name(cli))), self.home.join(CODEX_FULL)];
+        let in_home = |folder: &str| {
+            let folder = Path::new(folder);
+            homes.iter().find_map(|home| folder.strip_prefix(home).ok()?.components().next()?.as_os_str().to_str().map(String::from))
+        };
+        let folders: Vec<String> = env
+            .iter()
+            .filter(|(name, _)| ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "ZERO_AGENT_HOME"].contains(&name.as_str()))
+            .filter_map(|(_, folder)| in_home(folder))
+            .collect();
+        if let Some(by_folder) = ours.iter().find(|s| folders.contains(&s.id)) {
+            return Some(by_folder.id.clone());
+        }
+        let values = |s: &&SignIn| matches!(s.kind, Kind::Token | Kind::ApiKey);
+        ours.iter()
+            .filter(values)
+            .find(|s| self.environment(s).is_ok_and(|given| given.iter().all(|pair| env.contains(pair))))
+            .map(|s| s.id.clone())
+    }
+
     /// An account's own folder for its CLI (a Codex home, a Claude Code folder): everything of the user's own linked
     /// in (config, plugins, conversations, so they resume under any account) but the sign-in, which the CLI writes
     /// there itself as it signs in and refreshes. Claude Code's state file starts as a copy of the user's, without

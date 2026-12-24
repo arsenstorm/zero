@@ -6,6 +6,10 @@ use super::*;
 const WITHOUT_ITS_OWN: &str = "Zero restarted as a new build and couldn't give this task its settings again. What Zero starts \
 for it runs without its account until its CLI starts again";
 
+/// Said once in a task from before Zero kept its sign-in with it, whose CLI is gone: nothing says which account it ran as.
+const ON_THE_DEFAULT: &str = "Zero couldn't tell which account this task ran on: it started before Zero kept that with the \
+task, and its CLI has ended. It now runs on its CLI's default account. If that's the wrong one, switch the account.";
+
 impl Daemon {
     /// Before zerod becomes a new build: every session's running process is handed over (Session::hand_off), kept in
     /// handoff.json for the new zerod to take over, so turns, background commands and subagents run on through the
@@ -53,6 +57,7 @@ impl Daemon {
                 self.tell(&id, CARRY_ON.into());
                 continue;
             }
+            self.recover_signin(&session, Some(pid));
             // Its own variables (process::SESSION_ENV) computed again with its servers: memory alone had them, and
             // what zerod starts for it (a watch, a server, a run's review) runs with them. Never kept in a file.
             let own = self.get(&id).ok_or_else(|| "it isn't here".to_string()).and_then(|c| self.mcp_for(&c));
@@ -76,11 +81,42 @@ impl Daemon {
         }
         // And those no one handed over: left by a zerod that was killed or crashed, ended before anything is resumed.
         for session in self.sessions() {
+            if let Some((pid, there)) = session.left() {
+                self.recover_signin(&session, there.then_some(pid));
+            }
             if session.end_left() {
                 eprintln!("zerod: ended the agent an earlier zerod left running for {}", session.id())
             }
         }
         taken
+    }
+
+    /// A task from before Zero kept its sign-in with it (session.rs Meta): the account its CLI runs as, read once from
+    /// that CLI's environment (`pid`), and kept from then on. With no CLI to read, it stays on its CLI's default, said
+    /// once in its conversation.
+    fn recover_signin(&self, session: &Session, pid: Option<i32>) {
+        if session.signin_kept() {
+            return;
+        }
+        let id = session.id().to_string();
+        let Some(conversation) = self.get(&id) else { return };
+        let mut signin = conversation.signin.clone();
+        if signin.is_none() {
+            let env: Option<Vec<(String, String)>> = pid.and_then(crate::uses::arguments).map(|(_, env)| {
+                env.iter().filter_map(|pair| pair.split_once('=')).map(|(name, value)| (name.into(), value.into())).collect()
+            });
+            match env {
+                Some(env) => {
+                    signin = self.signins.of_environment(conversation.provider, &env);
+                    if signin.is_some() {
+                        session.change(Change::SignedIn { signin: signin.clone() })
+                    }
+                }
+                None if self.signins.list().iter().any(|s| s.cli == conversation.provider) => self.notice(&id, ON_THE_DEFAULT),
+                None => {}
+            }
+        }
+        session.keep_signin(signin);
     }
 
     /// zerod is ending, not becoming a new build: every agent's process ends with it, and everything under it (its
