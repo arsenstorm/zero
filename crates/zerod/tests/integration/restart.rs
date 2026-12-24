@@ -486,6 +486,61 @@ async fn agents_to_hand_over_are_read_while_the_restart_waits_on_another_task() 
     assert!(!paused.contains(&talking), "handed, not paused");
 }
 
+/// A task taken over has its own variables again (process::SESSION_ENV: its account, as its CLI was started with), for
+/// what zerod starts for it after: computed again by the new zerod, never kept in a file (a token can be one).
+#[tokio::test]
+async fn a_task_taken_over_has_its_own_variables_again() {
+    let home = temp_dir("restart-env");
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let old = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    old.signins.set_secrets(crate::signins::secrets());
+    let account = old.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "a@example.com")).unwrap();
+    let options =
+        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), signin: Some(account.id.clone()), ..Default::default() };
+    let id = old.start(Provider::Claude, "build it", options).unwrap();
+    says(&old, &id, "echo 1").await;
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    // The exec: nothing the zerod before kept in memory is there.
+    zerod::process::SESSION_ENV.lock().unwrap().remove(&id);
+
+    let new = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    new.signins.set_secrets(crate::signins::secrets());
+    assert_eq!(new.take_over(), vec![id.clone()]);
+    assert_eq!(new.get(&id).unwrap().signin, Some(account.id.clone()), "kept with it, not only in memory");
+    let token =
+        zerod::process::environment(std::iter::empty(), &id).into_iter().find(|(k, _)| k == "CLAUDE_CODE_OAUTH_TOKEN").map(|(_, v)| v);
+    assert_eq!(token, Some(format!("secret-for-{}", account.id)), "its account, as before the restart");
+    assert!(!crate::common::all_text(&home).contains("secret-for-"), "never in a file");
+}
+
+/// A task whose variables can't be computed again (its sign-in gone from the Keychain meanwhile) runs on, and says
+/// why what zerod starts for it runs without its account: never silently.
+#[tokio::test]
+async fn a_task_taken_over_without_its_own_variables_says_so() {
+    let home = temp_dir("restart-env-gone");
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let old = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    old.signins.set_secrets(crate::signins::secrets());
+    let account = old.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "a@example.com")).unwrap();
+    let options =
+        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), signin: Some(account.id.clone()), ..Default::default() };
+    let id = old.start(Provider::Claude, "build it", options).unwrap();
+    says(&old, &id, "echo 1").await;
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    zerod::process::SESSION_ENV.lock().unwrap().remove(&id);
+
+    let new = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    new.signins.set_secrets(Arc::new(|_: &str, _: &str| None));
+    assert_eq!(new.take_over(), vec![id.clone()], "taken over all the same");
+    let conversation = new.get(&id).unwrap();
+    assert_eq!(conversation.status, Status::Working, "its turn goes on");
+    assert!(
+        conversation.items.iter().any(|i| matches!(&i.kind, ItemKind::Notice { text, .. } if text.contains("without its account"))),
+        "said: {:?}",
+        conversation.items
+    );
+}
+
 #[tokio::test]
 async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors() {
     // The app starts a zerod when the socket is quiet, as it is mid-restart: that one can win the lock and find the

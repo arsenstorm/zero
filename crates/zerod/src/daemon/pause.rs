@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Said in a task taken over whose own variables couldn't be computed again (its sign-in gone, say).
+const WITHOUT_ITS_OWN: &str = "Zero restarted as a new build and couldn't give this task its settings again. What Zero starts \
+for it runs without its account until its CLI starts again";
+
 impl Daemon {
     /// Before zerod becomes a new build: every session's running process is handed over (Session::hand_off), kept in
     /// handoff.json for the new zerod to take over, so turns, background commands and subagents run on through the
@@ -49,13 +53,20 @@ impl Daemon {
                 self.tell(&id, CARRY_ON.into());
                 continue;
             }
-            if let Ok(conversation) = self.get(&id).ok_or(())
-                && let Ok(servers) = self.mcp_for(&conversation)
-            {
-                session.set_mcp(servers)
+            // Its own variables (process::SESSION_ENV) computed again with its servers: memory alone had them, and
+            // what zerod starts for it (a watch, a server, a run's review) runs with them. Never kept in a file.
+            let own = self.get(&id).ok_or_else(|| "it isn't here".to_string()).and_then(|c| self.mcp_for(&c));
+            if let Ok(servers) = &own {
+                session.set_mcp(servers.clone())
             }
             match session.adopt(handoff) {
-                Ok(()) => taken.push(id),
+                Ok(()) => {
+                    if let Err(why) = own {
+                        eprintln!("zerod: took over {id} without its own variables: {why}");
+                        self.notice(&id, &format!("{WITHOUT_ITS_OWN} ({why})."));
+                    }
+                    taken.push(id)
+                }
                 Err(error) => {
                     eprintln!("zerod: couldn't take over {id}'s process: {error}");
                     stop_group(pid);

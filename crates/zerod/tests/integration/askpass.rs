@@ -4,13 +4,13 @@
 //! No test can run sudo, so xargs stands in for it here (Inbox::stand_in_for_sudo): a program that starts the helper
 //! and reads its answer, as sudo does.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::json;
 use zerod::ask::{AgentIdentity, Ask, AskKind, AskState};
 
-use crate::common::temp_dir;
+use crate::common::{all_text, temp_dir};
 use crate::server::{Client, Harness, harness_logged};
 
 const SECRET: &str = "hunter2-not-for-logs";
@@ -47,20 +47,6 @@ async fn running(name: &str, command: &str) -> (Harness, Client, String, PathBuf
     h.inbox.choose(&id, 0);
     let client = Client::connect(&h.socket).await;
     (h, client, id, log)
-}
-
-/// Every file under `dir`, read as text.
-fn all_text(dir: &Path) -> String {
-    let mut text = String::new();
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            text += &all_text(&path);
-        } else {
-            text += &String::from_utf8_lossy(&std::fs::read(&path).unwrap_or_default());
-        }
-    }
-    text
 }
 
 #[tokio::test]

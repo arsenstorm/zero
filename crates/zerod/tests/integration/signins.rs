@@ -7,7 +7,7 @@ use std::sync::Arc;
 use zerod::model::Provider;
 use zerod::signins::*;
 
-fn secrets() -> Secrets {
+pub(crate) fn secrets() -> Secrets {
     Arc::new(|service: &str, account: &str| (service == KEYCHAIN).then(|| format!("secret-for-{account}")))
 }
 
@@ -317,6 +317,26 @@ fn a_codex_thread_is_carried_through_no_link() {
     // A link to a folder above (a loop): no endless walk.
     symlink("..", a_home.join("sessions/loop")).unwrap();
     assert!(store.carry_thread(Some(&a_home), &b_home, "t4").is_err());
+}
+
+/// The account a task started as is kept with it: once zerod opens again (a restart, a crash), the task resumes as it,
+/// not as its CLI's default. Memory alone had it before (2026-12-24).
+#[tokio::test]
+async fn a_task_keeps_its_sign_in_when_zerod_opens_again() {
+    let home = temp_dir("signins-kept");
+    let project = home.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let runtime = || -> zerod::daemon::Runtime { Arc::new(|_, _, _| Ok(crate::common::play(vec![]).0)) };
+    let daemon = zerod::daemon::Daemon::open(&home, runtime()).unwrap();
+    daemon.signins.set_secrets(secrets());
+    let _default = daemon.signins.save(signin(Provider::Claude, Kind::Token, "a@example.com")).unwrap();
+    let chosen = daemon.signins.save(signin(Provider::Claude, Kind::Token, "b@example.com")).unwrap();
+    let options =
+        zerod::daemon::Options { cwd: Some(project.to_str().unwrap().into()), signin: Some(chosen.id.clone()), ..Default::default() };
+    let id = daemon.start(Provider::Claude, "hi", options).unwrap();
+    drop(daemon);
+    let again = zerod::daemon::Daemon::open(&home, runtime()).unwrap();
+    assert_eq!(again.get(&id).unwrap().signin, Some(chosen.id.clone()));
 }
 
 #[tokio::test]

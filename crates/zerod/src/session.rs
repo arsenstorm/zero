@@ -140,6 +140,10 @@ struct Meta {
     /// The repository it started in, as found when it was made (model::GitStart).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     git_start: Option<crate::model::GitStart>,
+    /// The sign-in it started as (a later one is a SignedIn change in its transcript): replayed, it runs as it again,
+    /// not as its CLI's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signin: Option<String>,
 }
 
 impl Session {
@@ -158,6 +162,7 @@ impl Session {
                     branch: conversation.branch.clone(),
                     thread: conversation.thread.clone(),
                     git_start: conversation.git_start.clone(),
+                    signin: conversation.signin.clone(),
                 };
                 std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta)?)?;
                 Some(append(dir)?)
@@ -761,6 +766,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, Option<Cut>)
     conversation.reports_to = meta.reports_to;
     conversation.branch = meta.branch;
     conversation.git_start = meta.git_start;
+    conversation.signin = meta.signin;
     let mut core = Core::new(conversation);
     let (mut lines, mut ended, mut reserved) = (0, false, 0);
     if let Ok(file) = File::open(dir.join("transcript.jsonl")) {

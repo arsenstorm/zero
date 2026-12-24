@@ -306,6 +306,20 @@ impl std::ops::DerefMut for Started {
     }
 }
 
+/// Every file under `dir`, read as text.
+pub fn all_text(dir: &std::path::Path) -> String {
+    let mut text = String::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            text += &all_text(&path);
+        } else {
+            text += &String::from_utf8_lossy(&std::fs::read(&path).unwrap_or_default());
+        }
+    }
+    text
+}
+
 /// A folder of its own in the test program's temporary folder (`temp.rs`: removed as the program exits), empty.
 pub fn temp_dir(name: &str) -> std::path::PathBuf {
     let dir = temp::root().join(name);
