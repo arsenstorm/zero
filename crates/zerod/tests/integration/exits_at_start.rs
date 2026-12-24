@@ -29,8 +29,8 @@ struct World {
 }
 
 /// A daemon whose Claude starts each live, or (`dies` says with which line) write that line to the task's stderr.log
-/// a moment after they start and exit without a word, as Claude Code does on an option it refuses (a JSON line: say it
-/// on stdout and exit).
+/// and exit a moment later without a word, as Claude Code does on an option it refuses (a JSON line: say it on stdout
+/// and exit). The line is there before Zero attaches the start: a real process may write it as soon as it runs.
 fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send + Sync + 'static) -> World {
     let home = temp_dir(name);
     let project = home.join("project");
@@ -44,7 +44,11 @@ fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send +
             kept.lock().unwrap().push((argv, None));
             let (zero_side, runtime_side) = tokio::io::duplex(1 << 16);
             let (read, write) = tokio::io::split(zero_side);
-            let log = dir.join("stderr.log");
+            if !line.starts_with('{') {
+                use std::io::Write;
+                let mut file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("stderr.log")).unwrap();
+                writeln!(file, "{line}").unwrap();
+            }
             tokio::spawn(async move {
                 let mut runtime_side = runtime_side;
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -52,12 +56,7 @@ fn world(name: &str, dies: impl Fn(usize, &str) -> Option<&'static str> + Send +
                 if line.starts_with('{') {
                     use tokio::io::AsyncWriteExt;
                     runtime_side.write_all(format!("{line}\n").as_bytes()).await.unwrap();
-                    return;
                 }
-                use std::io::Write;
-                let mut file = std::fs::OpenOptions::new().create(true).append(true).open(log).unwrap();
-                writeln!(file, "{line}").unwrap();
-                drop(runtime_side);
             });
             return Ok(Transport::new(read, write));
         }

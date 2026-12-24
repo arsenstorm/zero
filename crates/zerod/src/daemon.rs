@@ -1015,6 +1015,13 @@ impl Daemon {
 }
 
 impl Daemon {
+    /// A task's CLI started in its folder `dir` in the daemon's home: its stderr.log measured first, so all the process
+    /// writes there is its own (Session::ended), its words as it dies too, however late the session attaches it.
+    fn start_cli(&self, conversation: &Conversation, dir: &Path, argv: &[String]) -> io::Result<Transport> {
+        let from = crate::session::stderr_len(dir);
+        Ok((self.runtime)(conversation, dir, argv)?.said_from(from))
+    }
+
     /// The branch a task's folder is on now; none outside a repository or on a detached HEAD.
     pub fn branch_now(&self, id: &str) -> Result<Option<String>, String> {
         Ok(branch(Path::new(&self.get(id).ok_or("No such task")?.cwd)))

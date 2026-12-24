@@ -33,7 +33,12 @@ const KEPT: &str = "agent.json";
 /// Its CLI's errors, in its folder (daemon.rs real_runtime).
 const STDERR: &str = "stderr.log";
 
-/// The last line of error its process wrote (to its stderr.log, since it attached), if it wrote any.
+/// How long a session's stderr.log in `dir` is now: what a process started after writes there is its own.
+pub fn stderr_len(dir: &std::path::Path) -> u64 {
+    std::fs::metadata(dir.join(STDERR)).map_or(0, |m| m.len())
+}
+
+/// The last line of error its process wrote (to its stderr.log, since it started), if it wrote any.
 fn last_error(inner: &Inner) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut file = std::fs::File::open(inner.dir.as_ref()?.join(STDERR)).ok()?;
@@ -158,7 +163,7 @@ impl Session {
 
     /// Connects a runtime's stdio to the session and starts reading it.
     pub fn attach(&self, transport: Transport) {
-        let Transport { mut reader, mut writer, child, pid, fds, leftover } = transport;
+        let Transport { mut reader, mut writer, child, pid, fds, leftover, said_from } = transport;
         let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
         let (stop, mut stopped) = oneshot::channel::<oneshot::Sender<Vec<u8>>>();
         let writing = tokio::spawn(async move {
@@ -187,7 +192,7 @@ impl Session {
             inner.answered.clear();
             inner.heard = Instant::now();
             inner.spoke = false;
-            inner.said_from = inner.dir.as_ref().and_then(|dir| std::fs::metadata(dir.join(STDERR)).ok()).map_or(0, |m| m.len());
+            inner.said_from = said_from.or_else(|| inner.dir.as_deref().map(stderr_len)).unwrap_or(0);
             inner.compact = crate::adapter::compact_window();
             inner.generation
         };
@@ -695,16 +700,33 @@ pub struct Transport {
     pid: Option<i32>,
     fds: Option<(i32, i32)>,
     leftover: Vec<u8>,
+    /// Its stderr.log's length before its process started, else (not known) taken as it attaches.
+    said_from: Option<u64>,
 }
 
 impl Transport {
     pub fn new(reader: impl AsyncRead + Send + Unpin + 'static, writer: impl AsyncWrite + Send + Unpin + 'static) -> Self {
-        Transport { reader: Box::new(reader), writer: Box::new(writer), child: None, pid: None, fds: None, leftover: vec![] }
+        Transport {
+            reader: Box::new(reader),
+            writer: Box::new(writer),
+            child: None,
+            pid: None,
+            fds: None,
+            leftover: vec![],
+            said_from: None,
+        }
     }
 
     pub fn with_child(mut self, child: Child) -> Self {
         self.pid = child.id().and_then(|pid| i32::try_from(pid).ok());
         self.child = Some(child);
+        self
+    }
+
+    /// Its process started when its stderr.log was `len` long: what's after is that process's, however late it attaches
+    /// (a CLI that refuses an option says why and exits before then on a busy machine).
+    pub fn said_from(mut self, len: u64) -> Self {
+        self.said_from = Some(len);
         self
     }
 
@@ -740,6 +762,7 @@ impl Transport {
             pid: Some(handoff.pid),
             fds: Some(fds),
             leftover: handoff.leftover,
+            said_from: None,
         })
     }
 }

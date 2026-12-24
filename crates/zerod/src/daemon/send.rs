@@ -295,7 +295,8 @@ impl Daemon {
         conversation.plain_answers = self.plain_answers(&conversation);
         session.prepare(&conversation);
         let argv = conversation.provider.command(&conversation, false, model.as_deref(), effort.as_deref());
-        let transport = (self.runtime)(&conversation, &self.home.join("sessions").join(&conversation.id), &argv)
+        let transport = self
+            .start_cli(&conversation, &self.home.join("sessions").join(&conversation.id), &argv)
             .map_err(|e| format!("{} didn't start: {e}", conversation.provider.title()))?;
         session
             .start(
@@ -362,7 +363,8 @@ impl Daemon {
         conversation.plain_answers = self.plain_answers(&conversation);
         session.prepare(&conversation);
         let argv = conversation.provider.command(&conversation, true, conversation.model.as_deref(), conversation.effort.as_deref());
-        let transport = (self.runtime)(&conversation, &self.home.join("sessions").join(id), &argv)
+        let transport = self
+            .start_cli(&conversation, &self.home.join("sessions").join(id), &argv)
             .map_err(|e| format!("{} didn't start: {e}", conversation.provider.title()))?;
         let resumed = session.resume(transport).await;
         // A process that didn't get the thread lets go of it; it would otherwise hold it from whoever does.

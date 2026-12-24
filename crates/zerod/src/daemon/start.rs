@@ -98,7 +98,7 @@ impl Daemon {
             session.change(Change::Thread { thread: thread.clone(), model: model.map(Into::into), effort: effort.map(Into::into) });
         }
         let argv = provider.command(&conversation, false, model, effort);
-        let transport = match (self.runtime)(&conversation, &dir, &argv) {
+        let transport = match self.start_cli(&conversation, &dir, &argv) {
             Ok(transport) => transport,
             Err(error) => {
                 let _ = std::fs::remove_dir_all(&dir);
