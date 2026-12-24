@@ -653,6 +653,63 @@ async fn a_copys_gift_never_undoes_the_holders_refused_renewal() {
     assert_eq!(b.signins.lease_note(&id), None, "the holder's word that it renews again");
 }
 
+/// Codex account `id` signed in again on `m` (signins.rs `signed_in_again`): a pending sign-in's login goes into it.
+fn codex_signed_in_again(m: &Machine, id: &str, login: &Value) {
+    let pending = m.signins.save(SignIn { id: String::new(), pending: true, ..m.signins.get(id).unwrap() }).unwrap().id;
+    let folder = m.signins.folder(Provider::Codex, &pending).unwrap();
+    std::fs::write(folder.join("auth.json"), login.to_string()).unwrap();
+    m.signins.signed_in_again(&pending, id, None, None).unwrap();
+}
+
+/// Seen 2026-12-24: the user signed a refused account in again on the holder; its row said "couldn't be renewed" here
+/// and on every linked machine until its next due read, minutes later. A new sign-in takes the note away at once,
+/// everywhere, and its usage is read now; a refusal after it says so again.
+#[tokio::test(start_paused = true)]
+async fn a_new_sign_in_takes_a_refused_renewals_note_away_at_once_everywhere() {
+    let (a, b, witness) = (machine("lease-codex-again-a"), machine("lease-codex-again-b"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    let _ = tokio::time::timeout(Duration::from_millis(10), a.signins.read_now.notified()).await;
+    let read = tokio::time::timeout(Duration::from_millis(200), a.signins.read_now.notified());
+    codex_signed_in_again(&a, &id, &codex_auth("crt-2", 10));
+    assert!(read.await.is_ok(), "its usage read now");
+    assert_eq!(a.signins.lease_note(&id), None, "gone here at once");
+    assert_eq!(a.signins.choose(Provider::Codex, zerod::now(), None).map(|s| s.id), Some(id.clone()), "chosen again");
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id), None, "and on the linked machine");
+    a.signins.set_codex_login(&id, &codex_auth("crt-2", -2)).unwrap();
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"), "refused again");
+    assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+}
+
+/// The same signed in again on a machine that doesn't hold its lease: the note goes there at once and the holder's
+/// word on the old login doesn't bring it back; the holder, given the new login, takes its note away too.
+#[tokio::test(start_paused = true)]
+async fn a_new_sign_in_where_the_lease_isnt_isnt_undone_by_the_holders_word_on_the_old_login() {
+    let (a, b, witness) = (machine("lease-codex-again-elsewhere-a"), machine("lease-codex-again-elsewhere-b"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    round(&b, &witness).await;
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    codex_signed_in_again(&b, &id, &codex_auth("crt-2", 10));
+    assert_eq!(b.signins.lease_note(&id), None, "gone here at once");
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id), None, "the holder's word on the old login doesn't bring it back");
+    give(&b, &a);
+    assert_eq!(a.signins.lease_note(&id), None, "the holder, given the new login, says so too");
+    give(&a, &b);
+    assert_eq!(b.signins.lease_note(&id), None);
+}
+
 /// The user signs the account in again on a machine that doesn't hold its lease (the holder's refresh token dead): the
 /// new login reaches the holder's folder, which refreshes it from then on, and this machine keeps its new access token.
 #[tokio::test(start_paused = true)]

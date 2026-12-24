@@ -438,7 +438,7 @@ impl SignIns {
             self.persist(&kept)?;
             saved
         };
-        self.signed_out.lock().unwrap().remove(account);
+        self.signed_in_anew(account);
         self.delete(pending)?;
         let mut replaced = self.replaced.lock().unwrap();
         replaced.retain(|_, (_, at)| crate::now() - *at < 600);
@@ -1007,6 +1007,7 @@ impl SignIns {
     /// Account `id` was signed in anew (a /login finished in its folder): its item read again at the next link round,
     /// whenever its token ends, and the links told.
     pub fn login_changed(&self, id: &str) {
+        self.signed_in_anew(id);
         if self.get(id).is_none_or(|s| s.kind != Kind::ClaudeHome || s.pending) || self.is_copy(id) {
             return;
         }
@@ -1317,9 +1318,11 @@ impl SignIns {
         if let Some((generation, lease)) = leased {
             let before = self.copy_token(&signin.id);
             changed |= self.take_leased(&signin.id, signin.cli, &whole, generation, &lease);
-            // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too.
+            // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too: not on an
+            // older login than this machine's (signed in again here, the holder not given it yet).
             let me = self.me.lock().unwrap().clone();
             if let Some(refused) = entry["refused"].as_bool()
+                && self.whole(&signin.id).is_none_or(|(_, have, _)| generation >= have)
                 && self.lease(&signin.id).is_some_and(|l| l.holder.is_some() && l.holder == lease.holder && l.holder != me)
             {
                 changed |= self.set_refused(&signin.id, refused);
@@ -1379,6 +1382,15 @@ impl SignIns {
         }
         self.signed_out(id);
         self.set_refused(id, true)
+    }
+
+    /// Account `id` signed in anew (any CLI, here or given by the machine that did): what a refused renewal or a task's
+    /// sign-out said of its old login goes, here and with the login, and its usage is read now. A refusal then says so
+    /// again.
+    fn signed_in_anew(&self, id: &str) {
+        self.signed_out.lock().unwrap().remove(id);
+        self.set_refused(id, false);
+        self.read_now.notify_one();
     }
 
     /// A usage read of `id` here worked: a refused renewal's note goes, here and with the login.
@@ -1739,6 +1751,7 @@ impl SignIns {
             // Held here: a later login (signed in again on another machine) is the one its CLI refreshes from now on.
             if self.holds(id) {
                 self.write_folder(id, login);
+                self.signed_in_anew(id);
             }
             changed = true;
         }
