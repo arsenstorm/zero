@@ -102,6 +102,7 @@ pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::mode
         // A review whose time ran out (run_rules.rs) leaves nothing running. ponytail: the shell alone; a CLI it
         // started as a child of its own lives on.
         .kill_on_drop(true);
+    expendable(shell.as_std_mut());
     match shell.output().await {
         Ok(output) => {
             let printed = String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr);
@@ -121,11 +122,13 @@ pub fn expendable(command: &mut std::process::Command) {
     {
         use std::os::unix::process::CommandExt;
         static SCORE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-        // ponytail: 300 above zerod's own; a setting if a machine wants its tasks ranked otherwise.
+        // 100 above zerod's own (about 3 GB of 30 in the kernel's count): enough to rank its tasks above zerod, and
+        // small beside what the unit's own score already puts them above the machine's other work.
+        // ponytail: fixed; a setting if a machine wants its tasks ranked otherwise.
         let Some(score) = SCORE
             .get_or_init(|| {
                 let own: i32 = std::fs::read_to_string("/proc/self/oom_score_adj").ok()?.trim().parse().ok()?;
-                (own < 1000).then(|| (own + 300).min(1000).to_string())
+                (own < 1000).then(|| (own + 100).min(1000).to_string())
             })
             .as_deref()
         else {
