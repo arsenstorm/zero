@@ -228,7 +228,7 @@ export function SettingsSearch() {
       {query ? (
         <button
           aria-label="Clear"
-          className="text-faint hover:text-ink flex size-5 items-center justify-center rounded-full transition-colors duration-150"
+          className="text-faint hover:text-ink flex size-5 items-center justify-center rounded-full"
           onClick={clear}
           title="Clear"
           type="button"
@@ -407,7 +407,7 @@ function PageLink({
   return (
     <li>
       <Link
-        className="active:bg-hover flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5 transition-colors duration-150"
+        className="active:bg-hover flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5"
         to={to}
       >
         <PageIcon icon={icon} />

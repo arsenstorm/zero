@@ -236,7 +236,7 @@ function AttachedItem({
       ) : null}
       <button
         aria-label={`Remove ${a.file.name}`}
-        className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
+        className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
         onClick={drop}
         type="button"
       >

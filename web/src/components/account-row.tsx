@@ -47,7 +47,7 @@ function Row({ machines }: { machines: number }) {
   return (
     <div className="border-stroke flex h-[calc(56px+env(safe-area-inset-bottom))] shrink-0 items-center gap-1 border-t pr-3 pb-[env(safe-area-inset-bottom)] pl-1.5 md:hidden">
       <DropdownMenu>
-        <DropdownMenuTrigger className="hover:bg-hover data-popup-open:bg-hover flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors duration-150">
+        <DropdownMenuTrigger className="hover:bg-hover data-popup-open:bg-hover flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 text-left">
           <span
             aria-hidden
             className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
@@ -87,7 +87,7 @@ function Row({ machines }: { machines: number }) {
       </DropdownMenu>
       <Link
         aria-label="Settings"
-        className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1"
+        className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-1"
         to="/settings"
       >
         <Icon className="size-5" name="gear" />

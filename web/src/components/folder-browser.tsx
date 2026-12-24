@@ -206,7 +206,7 @@ function FolderRow({
   return (
     <li>
       <button
-        className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+        className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] pointer-coarse:h-11 pointer-coarse:text-[15px]"
         onClick={open}
         type="button"
       >

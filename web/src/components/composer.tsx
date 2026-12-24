@@ -745,7 +745,7 @@ export function Composer({
         <Popover onOpenChange={setAdding} open={adding}>
           <PopoverTrigger
             aria-label="Add"
-            className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center self-end rounded-full transition-colors duration-150 [grid-area:add] before:absolute before:-inset-1"
+            className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center self-end rounded-full [grid-area:add] before:absolute before:-inset-1"
             disabled={disabled}
             title="Add files, folders or a scratchpad"
           >
@@ -944,7 +944,7 @@ function SendOrStop({
       <Tooltip>
         <TooltipTrigger
           aria-label="Stop"
-          className="bg-primary text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90"
+          className="bg-primary text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1 active:brightness-90"
           onClick={stop}
           type="button"
         >
@@ -960,7 +960,7 @@ function SendOrStop({
     <Tooltip>
       <TooltipTrigger
         aria-label={button.label}
-        className="bg-primary text-on-primary disabled:bg-chip disabled:text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[filter] duration-150 ease-out before:absolute before:-inset-1 active:brightness-90"
+        className="bg-primary text-on-primary disabled:bg-chip disabled:text-on-primary relative flex size-9 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1 active:brightness-90"
         // The button's own disabled: the trigger's prop would only keep the tip shut.
         render={
           <button

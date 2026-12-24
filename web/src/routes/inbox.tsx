@@ -54,7 +54,7 @@ export const Route = createFileRoute("/inbox")({
 // A row (the redesign's InboxRow): the ask's kind, the ask over the task that asks and its Mac, the time at the right;
 // 56 px, radius 12, a fill under the pointer, where its ⋯ takes the time's place. No lines between rows.
 const row =
-  "relative flex min-h-14 w-full items-center gap-3 rounded-xl py-2 pr-2 pl-3 text-left transition-colors duration-150 group-hover/row:bg-hover active:bg-hover group-has-data-popup-open/row:bg-hover";
+  "relative flex min-h-14 w-full items-center gap-3 rounded-xl py-2 pr-2 pl-3 text-left group-hover/row:bg-hover active:bg-hover group-has-data-popup-open/row:bg-hover";
 
 // Every task's open asks in one place, as the Mac's Inbox: the first opened to answer in place (until another is
 // picked), the rest folded to their lines. Answered, it leaves and the next one opens. Its chips pick the list.
@@ -250,7 +250,7 @@ function AskRow({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${ask.title}`}
-            className="text-muted hover:text-ink absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
+            className="text-muted hover:text-ink absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
           >
             <Icon className="size-[18px]" name="dots" />
           </DropdownMenuTrigger>
@@ -319,7 +319,7 @@ function Chip({
   return (
     <Link
       aria-current={current ? "page" : undefined}
-      className="text-muted hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:text-ink flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors duration-150"
+      className="text-muted hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:text-ink flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium"
       search={search}
       to="/inbox"
     >

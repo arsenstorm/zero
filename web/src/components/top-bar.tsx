@@ -137,7 +137,7 @@ export function TopBar({
 }
 
 // A crumb that goes somewhere: muted, ink under the pointer.
-export const crumb = "rounded-sm transition-colors duration-150 hover:text-ink";
+export const crumb = "rounded-sm hover:text-ink";
 
 // The name on one line: a long one is cut with "…", as the Mac's title, never wraps, never pushes the menu out.
 function Name({ text, heading }: { text: string; heading?: boolean }) {
@@ -233,7 +233,7 @@ export function CrumbLink({
 }) {
   return (
     <Link
-      className="hover:bg-hover hover:text-ink band:rounded-[7px] band:leading-7 -ml-2 block min-w-0 truncate rounded-lg px-2 leading-9 transition-colors duration-150"
+      className="hover:bg-hover hover:text-ink band:rounded-[7px] band:leading-7 -ml-2 block min-w-0 truncate rounded-lg px-2 leading-9"
       params={params}
       to={to}
     >

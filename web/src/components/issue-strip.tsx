@@ -180,7 +180,7 @@ function Strip({
   return (
     <button
       aria-expanded={opened}
-      className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-[12.5px] transition-colors duration-150 md:h-9"
+      className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-[12.5px] md:h-9"
       onClick={toggle}
       ref={button}
       type="button"
@@ -272,7 +272,7 @@ function Row({
     >
       {/* The whole row opens it: its ticket's button stretched over the row, its links and named fields above that. */}
       <div
-        className={`hover:bg-hover relative flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] transition-colors duration-150 ${quiet ? "opacity-60" : ""} ${
+        className={`hover:bg-hover relative flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] ${quiet ? "opacity-60" : ""} ${
           solo
             ? "h-11 flex-nowrap items-center pr-4 pl-2 md:h-9"
             : "px-4 py-[11px] md:grid"
@@ -452,7 +452,7 @@ function Steps({
       </ol>
       {worker ? (
         <Link
-          className={`text-muted hover:text-ink mb-3.5 ml-4 inline-block text-[12.5px] transition-colors duration-150 ${solo ? "md:ml-[198px]" : "md:ml-[344px]"}`}
+          className={`text-muted hover:text-ink mb-3.5 ml-4 inline-block text-[12.5px] ${solo ? "md:ml-[198px]" : "md:ml-[344px]"}`}
           {...taskTo(worker)}
         >
           Open its worker

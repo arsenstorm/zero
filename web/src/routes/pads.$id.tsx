@@ -392,7 +392,7 @@ function PadView({ id }: { id: string }) {
           {p.folder ? (
             <>
               <Link
-                className="hover:text-ink flex min-w-0 items-center gap-1.5 transition-colors duration-150"
+                className="hover:text-ink flex min-w-0 items-center gap-1.5"
                 search={{ folder: p.folder }}
                 to="/pads"
               >
@@ -658,7 +658,7 @@ function ToolButton({
         render={
           <button
             aria-label={tool.name}
-            className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-8 md:after:hidden"
+            className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-full after:absolute after:inset-x-0 after:-inset-y-1 md:size-8 md:after:hidden"
             onClick={use}
             onMouseDown={keepCaret}
             type="button"

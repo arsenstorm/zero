@@ -200,7 +200,7 @@ function Alone({
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
           {back ? (
             <Link
-              className="text-muted hover:text-ink flex h-11 items-center gap-1.5 self-start text-sm transition-colors duration-150 md:h-7"
+              className="text-muted hover:text-ink flex h-11 items-center gap-1.5 self-start text-sm md:h-7"
               to={back.to}
             >
               <Icon className="size-4" name="arrow-left" />
@@ -632,7 +632,7 @@ const intro: Record<Mode, string> = {
 
 // Sign up, sign in (a password or a passkey), ask for a reset link, or sign in with the backup code. None needs a Mac.
 const quiet =
-  "h-11 self-start text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
+  "h-11 self-start text-sm text-muted hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
 
 function SignedOut({
   first,

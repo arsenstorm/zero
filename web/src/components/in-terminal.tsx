@@ -90,7 +90,7 @@ export function InTerminal({
         {said}
       </p>
       <button
-        className="text-muted hover:bg-hover active:bg-hover flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors duration-150 md:h-[26px] md:px-[9px]"
+        className="text-muted hover:bg-hover active:bg-hover flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium md:h-[26px] md:px-[9px]"
         onClick={back}
         type="button"
       >

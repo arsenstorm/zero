@@ -65,9 +65,9 @@ const service: Record<string, string> = {
 };
 // A section's end action and a row's Stop or Restart (Paper's DetailsPane): words, and a 28 px outlined pill.
 const endAction =
-  "-mr-1.5 rounded-md px-1.5 text-[14px] font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:min-h-11";
+  "-mr-1.5 rounded-md px-1.5 text-[14px] font-medium text-muted hover:bg-hover hover:text-ink pointer-coarse:min-h-11";
 const pillButton =
-  "flex h-7 shrink-0 items-center rounded-full border border-border px-2.5 text-[12px] font-medium text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-50 pointer-coarse:h-9";
+  "flex h-7 shrink-0 items-center rounded-full border border-border px-2.5 text-[12px] font-medium text-ink hover:bg-hover disabled:opacity-50 pointer-coarse:h-9";
 const SERVER_LINES = 4;
 type Fail = (e: unknown) => void;
 
@@ -108,7 +108,7 @@ export default function DetailsPane({
         <h2 className="text-ink flex-1 text-[15px] font-[510]">Details</h2>
         <button
           aria-label="Close the details"
-          className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-full transition-colors duration-150 md:size-9"
+          className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-full md:size-9"
           onClick={pane.close}
           type="button"
         >
@@ -246,7 +246,7 @@ function WorkersSection({ id, row }: { id: string; row?: BoardRow }) {
           return (
             <li className={quiet ? "opacity-60" : ""} key={m.session}>
               <Link
-                className="hover:bg-hover flex min-h-8 items-center gap-2 rounded-lg px-2 transition-colors duration-150 pointer-coarse:min-h-11"
+                className="hover:bg-hover flex min-h-8 items-center gap-2 rounded-lg px-2 pointer-coarse:min-h-11"
                 onClick={closeOnPhone}
                 params={{ id: m.session }}
                 title={plain(m.needs ?? m.now ?? "")}
@@ -886,7 +886,7 @@ function Fold({
   return (
     <button
       aria-expanded={open}
-      className="text-faint hover:text-ink -mx-2 flex min-h-8 items-center gap-2 self-start rounded-lg px-2 transition-colors duration-150 pointer-coarse:min-h-11"
+      className="text-faint hover:text-ink -mx-2 flex min-h-8 items-center gap-2 self-start rounded-lg px-2 pointer-coarse:min-h-11"
       onClick={toggle}
       type="button"
     >

@@ -344,7 +344,7 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
 
 // On the trailing column, level with the label; its look for a menu's trigger there (the tasks' sort and filter).
 const sidebarGroupAction =
-  "text-muted hover:bg-hover hover:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2.5";
+  "text-muted hover:bg-hover hover:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] before:absolute before:-inset-2.5";
 function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
   return useRender({
     defaultTagName: "button",
@@ -389,11 +389,11 @@ const sizes = {
 // With its icons, a row is its 32 px icon alone: its words read out but drawn at no size, its name to the side.
 // Its focus ring is drawn inside it: the list it scrolls in clips one around it.
 const button =
-  "flex w-full min-w-0 items-center rounded-lg pr-2 pl-2.5 text-left text-row text-sm -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
+  "flex w-full min-w-0 items-center rounded-lg pr-2 pl-2.5 text-left text-row text-sm -outline-offset-2 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
 const rail =
-  "relative flex size-9 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
+  "relative flex size-9 shrink-0 items-center justify-center rounded-lg -outline-offset-2 hover:bg-rail-hover";
 
 function SidebarMenuButton({
   render,
@@ -446,7 +446,7 @@ function SidebarMenuAction({ className, render, ...props }: Render<"button">) {
     props: mergeProps<"button">(
       {
         className: cn(
-          "text-muted hover:bg-hover icons:hidden absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2",
+          "text-muted hover:bg-hover icons:hidden absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] before:absolute before:-inset-2",
           className
         ),
       },

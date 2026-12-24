@@ -225,7 +225,7 @@ function Comment({ text, name = "Comment" }: { text: string; name?: string }) {
       {cut || all || hasFolds(text) ? (
         <button
           aria-expanded={all}
-          className="text-muted hover:text-ink relative shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+          className="text-muted hover:text-ink relative shrink-0 self-start text-xs font-medium before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
           onClick={toggle}
           type="button"
         >

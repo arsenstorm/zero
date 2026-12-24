@@ -46,7 +46,7 @@ function DialogContent({
         {closer ? (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="text-faint hover:bg-hover hover:text-ink app:hidden absolute top-[22px] right-[18px] flex size-7 items-center justify-center rounded-full transition-colors duration-150"
+            className="text-faint hover:bg-hover hover:text-ink app:hidden absolute top-[22px] right-[18px] flex size-7 items-center justify-center rounded-full"
           >
             <Icon className="size-[18px]" name="xmark" />
           </DialogPrimitive.Close>

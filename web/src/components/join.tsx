@@ -293,7 +293,7 @@ export function useKeeps() {
 }
 
 const quietLink =
-  "h-11 items-center gap-1.5 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
+  "h-11 items-center gap-1.5 text-sm text-muted hover:text-ink disabled:opacity-40 md:h-7";
 // Another way to join, under a hairline (Ask, a pair link).
 const part = "border-border flex max-w-md flex-col gap-3 border-t pt-6";
 

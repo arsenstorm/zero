@@ -11,20 +11,20 @@ export const row =
 export const line = "mx-2.5 my-1 h-px bg-menu-line";
 // A selector's button in a toolbar (the composer's row): a quiet pill, its value and a chevron.
 export const pill =
-  "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";
+  "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";
 
 // The context over the composer's box, in its tray: a quiet chip, its icon and its name (`fact`), and as a pick (`chip`)
 // a small chevron after them and a fill on hover.
 export const fact =
   "flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-[13px] text-muted select-none md:h-6";
-export const chip = `${fact} transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink [&>.inline-block:last-child]:size-2.5`;
+export const chip = `${fact} hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink [&>.inline-block:last-child]:size-2.5`;
 
 // Buttons and fields, one of each role, for every page and dialog: the redesign's pills, 36 px, round. On a phone 44
 // px to hit around the same look. Their hover is a tint laid over their own fill (`tint`), so it reads on any fill.
 const hit44 =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden";
 const tint =
-  "before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 data-[popup-open]:before:opacity-100 disabled:before:opacity-0";
+  "before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 hover:before:opacity-100 data-[popup-open]:before:opacity-100 disabled:before:opacity-0";
 const pillBase = `${hit44} ${tint} inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm select-none active:brightness-95 disabled:opacity-40`;
 // A plain button (a dialog's Cancel): the code fill, a 1 px border, ink words.
 export const button = `${pillBase} border border-border bg-code text-ink`;
@@ -35,7 +35,7 @@ export const danger = `${pillBase} bg-danger-soft text-danger`;
 export const dangerSoft = danger;
 // A secondary action in a row or a heading (a section's Add): no fill, ink words, an icon before them; a fill on hover.
 export const ghost =
-  "relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden flex h-8 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-sm text-ink transition-colors duration-150 hover:bg-hover active:brightness-95 disabled:opacity-40 data-[popup-open]:bg-hover [&_svg]:size-4";
+  "relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden flex h-8 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-sm text-ink hover:bg-hover active:brightness-95 disabled:opacity-40 data-[popup-open]:bg-hover [&_svg]:size-4";
 // A pick of a few drawn as buttons: a radio, hidden in its label, which shows the pick (has-checked:) and the focus.
 export const radio =
   "cursor-default select-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)";
@@ -43,16 +43,16 @@ export const radio =
 export const hit =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 // A section's or a row's action in words, as the Mac's plain buttons: a fill on hover.
-export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`;
+export const textAction = `${hit} rounded-md px-1.5 text-muted hover:bg-hover hover:text-ink`;
 // A button that is only its icon, in a row or at a page's top (a row's ⋯, Copy, New scratchpad): what it does on hover.
 export const iconButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color] duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
 // A page's top bar's icon button (its ⋯, a task's menu): 28 px on a desk, its hit 40 around it.
 export const barButton =
-  "text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5";
+  "text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5";
 // A strip's action in words over the composer (Open, Stop): 24 px on a desk, 44 to hit on a phone.
 export const stripAction =
-  "text-ink hover:bg-hover relative h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5";
+  "text-ink hover:bg-hover relative h-11 rounded-md px-2.5 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5";
 // A list of rows on a page or a sheet, bordered, its rows divided by hairlines.
 export const rowList =
   "divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border";
@@ -101,7 +101,7 @@ export const searchInput =
 
 // A link in a property's words (AGENTS.md): medium weight on a dashed underline, no icon, no blue.
 export const propertyLink =
-  "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+  "font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted";
 // The same in a conversation's or a card's smaller words: ink, its underline closer and darker.
 export const wordLink =
-  "text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150";
+  "text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px]";

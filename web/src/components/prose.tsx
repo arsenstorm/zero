@@ -80,7 +80,7 @@ function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
   if (kind === "image" && open) {
     return (
       <button
-        className={`${PILL} hover:bg-ink/15 cursor-pointer transition-colors duration-150`}
+        className={`${PILL} hover:bg-ink/15 cursor-pointer`}
         onClick={open}
         type="button"
         value={Number.parseInt(rest.href.slice(TOKEN.length), 10)}
@@ -583,7 +583,7 @@ function CodeCard({
         </span>
         <button
           aria-label={copied ? "Copied" : "Copy the code"}
-          className="text-muted hover:bg-hover hover:text-ink flex size-8 items-center justify-center rounded-lg transition-colors duration-150"
+          className="text-muted hover:bg-hover hover:text-ink flex size-8 items-center justify-center rounded-lg"
           onClick={copyIt}
           title="Copy the code"
           type="button"

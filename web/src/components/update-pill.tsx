@@ -31,7 +31,7 @@ export function UpdateCard() {
     >
       <button
         aria-label="Not now"
-        className="text-muted hover:bg-hover hover:text-ink absolute top-2 right-2 flex size-6 items-center justify-center rounded-md transition-colors duration-150"
+        className="text-muted hover:bg-hover hover:text-ink absolute top-2 right-2 flex size-6 items-center justify-center rounded-md"
         onClick={dismiss}
         title="Not now"
         type="button"
@@ -47,7 +47,7 @@ export function UpdateCard() {
         </p>
       </div>
       <button
-        className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[opacity] duration-150 hover:opacity-90 active:brightness-90"
+        className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium hover:opacity-90 active:brightness-90"
         disabled={busy}
         onClick={go}
         title={title}

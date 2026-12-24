@@ -1201,7 +1201,7 @@ function WayDown({
   return (
     <button
       aria-label={back ? undefined : "Go to the latest"}
-      className={`way-down arrive border-stroke bg-composer text-ink hover:bg-selected absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      className={`way-down arrive border-stroke bg-composer text-ink hover:bg-selected absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
       data-docked={docked || undefined}
       onClick={onClick}
       title={back ? undefined : "Go to the latest"}
@@ -1298,7 +1298,7 @@ function ReplyChip({
   }
   return (
     <button
-      className="border-stroke bg-composer text-ink shadow-float hover:bg-selected absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
+      className="border-stroke bg-composer text-ink shadow-float hover:bg-selected absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium"
       onClick={reply}
       // The selection stays as the pointer comes down on it.
       onPointerDown={keepSelection}
@@ -1354,7 +1354,7 @@ function Quiet({
     <div className="flex flex-col" data-given>
       <button
         aria-expanded={open}
-        className="text-muted hover:text-ink relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
+        className="text-muted hover:text-ink relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm before:absolute before:-inset-x-2 before:-inset-y-2"
         onClick={flip}
         title={open ? "Hide them" : "Show what they said"}
         type="button"
@@ -1420,7 +1420,7 @@ function Callout({
 // Stuck or out of usage: a callout where the trouble is, at the end of the work. Out of usage, the task carries on
 // with another provider, the whole conversation with it; a command that looks stuck is ended, so its agent carries on.
 const act =
-  "relative h-8 rounded-full bg-elevated px-3.5 text-sm font-medium transition-[filter] duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:brightness-95 dark:hover:brightness-125";
+  "relative h-8 rounded-full bg-elevated px-3.5 text-sm font-medium before:absolute before:-inset-y-1.5 before:inset-x-0 hover:brightness-95 dark:hover:brightness-125";
 function Health({ conversation: c }: { conversation: Held }) {
   const [error, setError] = useState<string | null>(null);
   const said = health(c);
@@ -1738,7 +1738,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         {!went && (
           <button
             aria-expanded={opens ? open : undefined}
-            className="enabled:hover:text-ink relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2"
+            className="enabled:hover:text-ink relative flex min-w-0 flex-1 items-start gap-1.5 text-left before:absolute before:inset-x-0 before:-inset-y-2"
             disabled={!opens}
             onClick={flip}
             type="button"
@@ -1924,7 +1924,7 @@ function AskLine({
     <div className="text-muted flex flex-col gap-1.5 text-sm">
       <button
         aria-expanded={output ? open : undefined}
-        className="enabled:hover:text-ink relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1"
+        className="enabled:hover:text-ink relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left before:absolute before:-inset-x-2 before:-inset-y-1"
         disabled={!output}
         onClick={flip}
         type="button"
@@ -2147,7 +2147,7 @@ function Sent({
 }) {
   const shown = last
     ? ""
-    : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
+    : "opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
   return (
     <time
       className={`text-faint shrink-0 text-[13px] tabular-nums ${shown} ${className}`}
@@ -2199,7 +2199,7 @@ function Queued({
       </span>
       {waiting.command ? (
         <button
-          className={`${hit} hover:text-ink shrink-0 font-medium transition-colors duration-150`}
+          className={`${hit} hover:text-ink shrink-0 font-medium`}
           onClick={stop}
           title="Stop this command so the model reads your message. The turn goes on."
           type="button"
@@ -2251,7 +2251,7 @@ function Delivered({ said }: { said: Said[] }) {
         }
         return (
           <Anchor
-            className="hover:text-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
+            className="hover:text-ink font-medium underline decoration-dashed underline-offset-[3px]"
             href={href}
             key={key}
           >
@@ -2684,7 +2684,7 @@ function Work({
     <div className="flex flex-col gap-2.5" data-work>
       <button
         aria-expanded={open}
-        className="text-faint enabled:hover:text-muted relative flex h-6 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1.5"
+        className="text-faint enabled:hover:text-muted relative flex h-6 items-center gap-1.5 self-start rounded-md text-sm tabular-nums before:absolute before:-inset-x-2 before:-inset-y-1.5"
         disabled={!steps.length}
         onClick={flip}
         // About to open: its diffs' code view read now, so they draw at once.
@@ -2784,7 +2784,7 @@ function StepRow({
         <button
           aria-expanded={open}
           aria-label={open ? "Hide it" : "Show all of it"}
-          className="hover:text-ink flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+          className="hover:text-ink flex h-4 shrink-0 items-center before:absolute before:inset-x-0 before:-inset-y-1.5"
           onClick={flip}
           type="button"
         >
@@ -2934,7 +2934,7 @@ function Thought({
     <div className={step}>
       <button
         aria-expanded={open}
-        className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+        className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left before:absolute before:inset-x-0 before:-inset-y-1.5"
         onClick={flip}
         type="button"
       >
@@ -3224,7 +3224,7 @@ function CommandOutput({
         ) : null}
         <button
           aria-label={copied ? "Copied" : copyWhat}
-          className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
+          className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md`}
           onClick={copy}
           title={copyWhat}
           type="button"

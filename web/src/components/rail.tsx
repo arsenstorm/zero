@@ -277,7 +277,7 @@ export function Rail() {
         )}
       </Skeleton>
       <SidebarMenuButton
-        className="text-muted hover:text-ink data-[status=active]:text-ink transition-colors duration-150"
+        className="text-muted hover:text-ink data-[status=active]:text-ink"
         onPointerDown={openOnPress}
         render={
           <Link
@@ -428,7 +428,7 @@ const RailTile = memo(function WorkspaceTile({
           tooltip={w.name}
         >
           <WorkspaceMark selected={marking} small workspace={w} />
-          {needsYou ? <Dot /> : null}
+          {needsYou ? <Dot className="top-0 right-0" /> : null}
         </SidebarMenuButton>
       </RowMenu>
     </SidebarMenuItem>
@@ -440,11 +440,11 @@ const railSample: Workspace[] = Array.from({ length: 12 }, (_, i) => i + 1).map(
 );
 
 // Something waits on the user: a blue dot cut out of the rail, as the Dock's badges.
-function Dot() {
+function Dot({ className = "top-1 right-1" }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className="border-shell bg-state-blue absolute top-1 right-1 size-3 rounded-full border-2 bg-clip-padding"
+      className={`border-shell bg-state-blue absolute size-3 rounded-full border-2 bg-clip-padding ${className}`}
     />
   );
 }
@@ -566,7 +566,7 @@ function RailUsage() {
     >
       <Link
         aria-label="Agents"
-        className={`flex size-9 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+        className={`flex size-9 items-center justify-center rounded-lg ${open ? "bg-rail-hover" : ""}`}
         onBlur={close}
         onClick={close}
         onFocus={focused}

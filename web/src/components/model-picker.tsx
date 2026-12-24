@@ -470,7 +470,7 @@ function EffortOption({
   const change = useCallback(() => pick(l.id), [pick, l.id]);
   return (
     <label
-      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
       title={l.detail}
     >
       <input
@@ -540,7 +540,7 @@ function AdvisorOption({
   const change = useCallback(() => pick(id), [pick, id]);
   return (
     <label
-      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-7 flex-auto items-center justify-center rounded-full px-1.5 text-[12px] whitespace-nowrap has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
     >
       <input
         checked={id === advised}
@@ -619,7 +619,7 @@ function AccountOption({
   );
   return (
     <label
-      className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2.5 flex h-9 items-center gap-2 rounded-xl px-2.5 text-left text-sm transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2.5 flex h-9 items-center gap-2 rounded-xl px-2.5 text-left text-sm has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
     >
       <input
         checked={a.id === signin}

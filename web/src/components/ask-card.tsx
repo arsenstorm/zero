@@ -241,7 +241,7 @@ const tight = "ask-body gap-2 p-2 pt-3 *:first:px-2.5";
 // "1 of 3" at the end of the title's line. Its buttons are 24 px to see; their tap area reaches up into the card's
 // padding, not down onto the line under them.
 const turn =
-  "relative flex size-6 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-x-2 before:-top-3 before:-bottom-1 hover:bg-hover disabled:opacity-30";
+  "relative flex size-6 items-center justify-center rounded-md before:absolute before:-inset-x-2 before:-top-3 before:-bottom-1 hover:bg-hover disabled:opacity-30";
 
 // An answer given from inside a card (its row focused): the next ask's first row takes the focus as it comes, so the
 // next answer doesn't start again from the top of the page. When: a card that comes later has nothing to do with it.
@@ -484,7 +484,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
       </pre>
       {lines.length > fold && (
         <button
-          className="text-muted hover:text-ink relative mx-3.5 shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+          className="text-muted hover:text-ink relative mx-3.5 shrink-0 self-start text-xs font-medium before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
           onClick={toggle}
           type="button"
         >
@@ -530,7 +530,7 @@ function Row({
   const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
-      className={`${row} ${words ? open : ""} enabled:hover:bg-hover focus-visible:bg-hover transition-[background-color,opacity] duration-150 ease-out disabled:cursor-default ${chosen ? "!bg-hover" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
+      className={`${row} ${words ? open : ""} enabled:hover:bg-hover focus-visible:bg-hover transition-opacity duration-150 ease-out disabled:cursor-default ${chosen ? "!bg-hover" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
       disabled={picked !== null}
       onClick={choose}
       ref={index === 0 ? ref : undefined}
@@ -817,7 +817,7 @@ function Call({ text }: { text: string }) {
     <>
       <button
         aria-expanded={shown}
-        className="text-muted hover:text-ink relative flex shrink-0 items-center gap-1 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+        className="text-muted hover:text-ink relative flex shrink-0 items-center gap-1 self-start text-xs font-medium before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
         onClick={toggle}
         type="button"
       >
@@ -1060,7 +1060,7 @@ function Why({ text }: { text: string }) {
       {cut || all ? (
         <button
           aria-expanded={all}
-          className="text-muted hover:text-ink relative shrink-0 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2"
+          className="text-muted hover:text-ink relative shrink-0 text-[13px] font-medium before:absolute before:-inset-x-3 before:-top-px before:-bottom-2"
           onClick={toggle}
           type="button"
         >
@@ -1233,8 +1233,8 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
         aria-disabled={stopping || undefined}
         className={
           quiet
-            ? "text-danger hover:bg-hover relative h-8 shrink-0 rounded-full px-3 text-sm font-medium transition-[background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-1.5 aria-disabled:opacity-50"
-            : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[background-color,opacity] duration-150 ease-out aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
+            ? "text-danger hover:bg-hover relative h-8 shrink-0 rounded-full px-3 text-sm font-medium transition-opacity duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-1.5 aria-disabled:opacity-50"
+            : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-opacity duration-150 ease-out aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         }
         onClick={stop}
         ref={carry}
@@ -1435,7 +1435,7 @@ function Words({
   return (
     <form
       // Its edge as the outlined row it opens from, solid now (a box to type in): the same height, nothing moves.
-      className={`${row} ${open} relative transition-[background-color] duration-150 ease-out`}
+      className={`${row} ${open} relative`}
       onSubmit={submit}
       {...handlers}
     >
@@ -1471,7 +1471,7 @@ function Words({
       </div>
       <button
         aria-label="Attach files"
-        className="text-muted hover:text-ink hover:bg-hover relative -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-x-1 before:-inset-y-[5px] pointer-coarse:-my-1 pointer-coarse:size-8"
+        className="text-muted hover:text-ink hover:bg-hover relative -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-md before:absolute before:-inset-x-1 before:-inset-y-[5px] pointer-coarse:-my-1 pointer-coarse:size-8"
         onClick={choose}
         title="Attach files"
         type="button"

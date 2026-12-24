@@ -167,7 +167,7 @@ export default function RewindBar({
         {told.list ? (
           <button
             aria-expanded={open}
-            className="hover:bg-hover aria-expanded:bg-hover -ml-0.5 flex h-7 items-center gap-1 rounded-full px-2 font-medium transition-colors duration-150"
+            className="hover:bg-hover aria-expanded:bg-hover -ml-0.5 flex h-7 items-center gap-1 rounded-full px-2 font-medium"
             onClick={toggle}
             type="button"
           >
@@ -272,7 +272,7 @@ export default function RewindBar({
 
 // The bar's buttons, as Paper's: 36 px pills, 44 px to hit on a phone.
 const pill =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-[background-color,filter] duration-150 not-[.bg-primary]:hover:bg-hover active:brightness-90 disabled:opacity-40";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium not-[.bg-primary]:hover:bg-hover active:brightness-90 disabled:opacity-40";
 
 const said = (e: unknown) => `Zero couldn't do that: ${errorText(e)}`;
 

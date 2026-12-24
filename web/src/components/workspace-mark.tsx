@@ -75,7 +75,7 @@ export function WorkspaceGlyph({
   }
   if (emoji(glyph)) {
     return (
-      <span aria-hidden className="text-[16px] leading-none">
+      <span aria-hidden className="text-[18px] leading-none">
         {glyph}
       </span>
     );
@@ -91,7 +91,7 @@ export function WorkspaceGlyph({
 
 // A workspace in the rail (the Mac's WorkspaceMark): with a colour, its glyph in white on a tile of that colour, lit from
 // the top; without, a grey tile (the stroke's grey as a fill: no outline, the user's call), its glyph darker when shown.
-// The rail's small tile always has the filled glyph, which reads at 12 px; the 30 px one, the filled one when shown.
+// The rail's small tile always has the filled glyph; the 30 px one, the filled one when shown.
 export function WorkspaceMark({
   workspace,
   selected,
@@ -99,13 +99,14 @@ export function WorkspaceMark({
 }: {
   workspace: Pick<Workspace, "glyph" | "color">;
   selected: boolean;
-  // The rail's and the sidebar's 20 px tile (radius 6, its glyph 12), else the 30 px one of Settings and the forms.
+  // The rail's and the drawer's 28 px tile, its glyph the 18 px of the icons beside it, else the 30 px one of Settings
+  // and the forms.
   small?: boolean;
 }) {
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
-      className={`relative flex items-center justify-center transition-colors duration-150 ${small ? "size-5 rounded-md" : "size-[30px] rounded-lg"} ${
+      className={`relative flex items-center justify-center rounded-lg ${small ? "size-7" : "size-[30px]"} ${
         tint
           ? "text-white"
           : `${small ? "bg-chip" : "bg-stroke"} ${selected ? "text-ink" : "text-muted"}`
@@ -115,11 +116,11 @@ export function WorkspaceMark({
       {tint ? (
         <span
           aria-hidden
-          className={`absolute inset-0 bg-linear-to-b from-white/18 to-transparent ${small ? "rounded-md" : "rounded-lg"}`}
+          className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent"
         />
       ) : null}
       <WorkspaceGlyph
-        className={small ? "relative size-3" : "relative size-[17px]"}
+        className={small ? "relative size-[18px]" : "relative size-[17px]"}
         fill={selected || small ? "glyph" : "outline"}
         glyph={workspace.glyph}
       />
@@ -133,4 +134,4 @@ WorkspaceMark.Skeleton = () => (
 
 // A pick of a workspace's icon or colour (New workspace, Edit): a square that rises when it's the one picked.
 export const pickCell =
-  "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
+  "flex size-11 items-center justify-center rounded-lg hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";

@@ -30,7 +30,7 @@ export function useView() {
 
 // A row's or a card's ⋯: a round 32 px button, shown under the pointer (always on a touch screen).
 const dots =
-  "after:absolute after:-inset-1.5 md:after:hidden absolute flex size-8 items-center justify-center rounded-full text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-[18px]";
+  "after:absolute after:-inset-1.5 md:after:hidden absolute flex size-8 items-center justify-center rounded-full text-muted opacity-0 group-hover/row:opacity-100 hover:bg-hover hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-[18px]";
 const focus =
   "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]:focus-visible]:ring-2";
 
@@ -42,7 +42,7 @@ const focus =
 export const views = {
   grid: {
     list: "grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3",
-    item: `group/row relative flex h-[132px] flex-col gap-3 rounded-2xl border border-border p-4 transition-[background-color] duration-150 hover:bg-hover active:bg-hover ${focus}`,
+    item: `group/row relative flex h-[132px] flex-col gap-3 rounded-2xl border border-border p-4 hover:bg-hover active:bg-hover ${focus}`,
     icon: "size-[18px] text-muted",
     words: "flex min-w-0 flex-col gap-0.5",
     title: "line-clamp-2 text-sm font-medium text-pretty",
@@ -53,7 +53,7 @@ export const views = {
   },
   list: {
     list: "flex flex-col",
-    item: `group/row relative flex h-[68px] shrink-0 items-center gap-3 border-b border-border-subtle px-3 transition-[background-color] duration-150 last:border-b-0 hover:rounded-xl hover:border-transparent hover:bg-hover active:bg-hover has-data-popup-open:rounded-xl has-data-popup-open:border-transparent has-data-popup-open:bg-hover md:h-[60px] ${focus}`,
+    item: `group/row relative flex h-[68px] shrink-0 items-center gap-3 border-b border-border-subtle px-3 last:border-b-0 hover:rounded-xl hover:border-transparent hover:bg-hover active:bg-hover has-data-popup-open:rounded-xl has-data-popup-open:border-transparent has-data-popup-open:bg-hover md:h-[60px] ${focus}`,
     icon: "size-5 text-muted",
     words: "flex min-w-0 flex-1 flex-col",
     title:
@@ -100,7 +100,7 @@ function ViewButton({
     <button
       aria-label={v === "grid" ? "Grid" : "List"}
       aria-pressed={view === v}
-      className="text-faint hover:text-ink aria-pressed:bg-elevated-2 aria-pressed:text-ink relative flex h-9 w-10 items-center justify-center rounded-full transition-colors duration-150 aria-pressed:shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_1px_2px_rgb(0_0_0/0.08)] md:h-7 md:w-8"
+      className="text-faint hover:text-ink aria-pressed:bg-elevated-2 aria-pressed:text-ink relative flex h-9 w-10 items-center justify-center rounded-full aria-pressed:shadow-[0_0_0_0.5px_rgb(0_0_0/0.1),0_1px_2px_rgb(0_0_0/0.08)] md:h-7 md:w-8"
       onClick={pick}
       title={v === "grid" ? "Grid" : "List"}
       type="button"
@@ -159,7 +159,7 @@ export function SearchField({
       {onClear && input.value ? (
         <button
           aria-label="Clear search"
-          className="hover:text-ink -mr-1 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150"
+          className="hover:text-ink -mr-1 flex size-7 shrink-0 items-center justify-center rounded-full"
           onClick={onClear}
           type="button"
         >
@@ -173,8 +173,7 @@ export function SearchField({
 // A page's name where its heading was, as the first of a trail.
 export const crumbs =
   "flex h-8 min-w-0 items-center gap-1.5 text-[15px] font-medium";
-export const crumb =
-  "truncate rounded text-muted transition-colors duration-150 hover:text-ink";
+export const crumb = "truncate rounded text-muted hover:text-ink";
 
 // A page's heading, the same on every page, as Scratchpads': small and quiet, "Place › Page" (a top-level page its name
 // alone), the page's h1. `up`: the place it is in, a link. `children`: the page's actions at the line's end. A phone's
@@ -258,7 +257,7 @@ export function ListFold({
   return (
     <button
       aria-expanded={open}
-      className={`text-muted hover:text-ink flex h-11 shrink-0 items-center gap-1.5 pr-3 text-sm leading-[18px] font-medium transition-colors duration-150 md:h-10 ${indent ? "pl-3" : ""}`}
+      className={`text-muted hover:text-ink flex h-11 shrink-0 items-center gap-1.5 pr-3 text-sm leading-[18px] font-medium md:h-10 ${indent ? "pl-3" : ""}`}
       onClick={onToggle}
       title={title}
       type="button"

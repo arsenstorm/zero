@@ -43,7 +43,7 @@ function Step({ by }: { by: -1 | 1 }) {
     <button
       aria-disabled={!on}
       aria-label={label}
-      className="text-muted hover:bg-hover hover:text-ink aria-disabled:hover:text-muted flex size-7 items-center justify-center rounded-[7px] transition-colors duration-150 aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+      className="text-muted hover:bg-hover hover:text-ink aria-disabled:hover:text-muted flex size-7 items-center justify-center rounded-[7px] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
       data-key={back ? "⌘[" : "⌘]"}
       onClick={go}
       title={on ? label : `Nothing to go ${back ? "back" : "forward"} to`}

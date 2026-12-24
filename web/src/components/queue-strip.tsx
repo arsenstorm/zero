@@ -174,7 +174,7 @@ function Controls({
       {!paused && (
         <button
           aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-          className="bg-chip hover:bg-primary hover:text-on-primary relative flex h-8 items-center gap-1 rounded-full pr-2 pl-2.5 text-[13px] font-medium transition-[background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] md:h-7 md:text-[12px] md:before:-inset-y-[6px]"
+          className="bg-chip hover:bg-primary hover:text-on-primary relative flex h-8 items-center gap-1 rounded-full pr-2 pl-2.5 text-[13px] font-medium before:absolute before:-inset-y-[7px] md:h-7 md:text-[12px] md:before:-inset-y-[6px]"
           onClick={send}
           title={working ? "Send it now, mid-turn" : "Send it now"}
           type="button"
@@ -201,7 +201,7 @@ function RowButton({
   return (
     <button
       aria-label={label}
-      className="text-faint hover:bg-hover hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7"
+      className="text-faint hover:bg-hover hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg md:size-7"
       onClick={onClick}
       title={title}
       type="button"

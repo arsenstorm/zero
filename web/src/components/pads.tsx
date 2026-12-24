@@ -285,7 +285,7 @@ export function PadsPage({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Folders between"
-                    className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover relative flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden"
+                    className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover relative flex size-7 shrink-0 items-center justify-center rounded-md after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden"
                   >
                     <Icon className="size-4" name="dots" />
                   </DropdownMenuTrigger>
@@ -353,7 +353,7 @@ export function PadsPage({
             <span className="min-w-0 flex-1">{problem}</span>
             <button
               aria-label="Dismiss"
-              className="hover:text-ink transition-colors duration-150"
+              className="hover:text-ink"
               onClick={dismiss}
               type="button"
             >

@@ -8,7 +8,7 @@ import {
 
 // Zero's link rule: medium weight on a dashed underline, no icon, no blue.
 export const linkLook =
-  "font-medium underline decoration-dashed decoration-faint underline-offset-[3px] transition-colors duration-150 hover:decoration-muted";
+  "font-medium underline decoration-dashed decoration-faint underline-offset-[3px] hover:decoration-muted";
 
 // A dev server on its task's row: its state as a pill with its name (red when failed), then its link. 22 px tall in
 // every state, so a row never moves as a server starts, runs or fails; the words cut before the row's edge.

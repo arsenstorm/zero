@@ -680,7 +680,7 @@ function DetailsToggle() {
     <button
       aria-label="Details"
       aria-pressed={open}
-      className="text-muted hover:bg-hover hover:text-ink aria-pressed:text-ink band:size-7! band:rounded-[7px] flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 md:size-9"
+      className="text-muted hover:bg-hover hover:text-ink aria-pressed:text-ink band:size-7! band:rounded-[7px] flex size-11 shrink-0 items-center justify-center rounded-full md:size-9"
       onClick={toggleDetails}
       title="Details"
       type="button"

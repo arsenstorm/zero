@@ -1308,7 +1308,7 @@ function MoveFolderRow({
   const toggle = useCallback(() => flip(f.path), [flip, f.path]);
   return (
     <li>
-      <label className="hover:bg-hover flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-colors duration-150 pointer-coarse:h-11">
+      <label className="hover:bg-hover flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] pointer-coarse:h-11">
         <input
           checked={f.on}
           className="accent-knob size-4 shrink-0"

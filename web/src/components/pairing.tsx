@@ -467,7 +467,7 @@ function Command({ text, label }: { text: string; label: string }) {
       </code>
       <button
         aria-label={label}
-        className="text-muted hover:bg-hover hover:text-ink relative flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-1.5 md:after:hidden"
+        className="text-muted hover:bg-hover hover:text-ink relative flex size-8 shrink-0 items-center justify-center rounded-md after:absolute after:-inset-1.5 md:after:hidden"
         onClick={copyIt}
         title={copied ? "Copied" : "Copy"}
         type="button"

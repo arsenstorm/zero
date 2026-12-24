@@ -586,7 +586,7 @@ function TitleMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`Workspace: ${name}`}
-          className="hover:bg-hover data-popup-open:bg-hover -ml-2 flex h-9 min-w-0 items-center gap-1 rounded-lg px-2 transition-colors duration-150"
+          className="hover:bg-hover data-popup-open:bg-hover -ml-2 flex h-9 min-w-0 items-center gap-1 rounded-lg px-2"
         >
           <SidebarTitle>{name}</SidebarTitle>
           <Icon className="text-faint size-3 shrink-0" name="chevron-down" />
@@ -662,7 +662,7 @@ function TopButton({
     <Tooltip>
       <TooltipTrigger
         aria-label={label}
-        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-8 ${flip ? "-scale-x-100" : ""}`}
+        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-lg md:size-8 ${flip ? "-scale-x-100" : ""}`}
         onClick={onClick}
         type="button"
       >
@@ -1384,7 +1384,8 @@ function WorkspaceRow({
   const flip = useCallback(() => toggle(id), [toggle, id]);
   const row = (
     <SidebarMenuButton aria-expanded={open} onClick={flip}>
-      <span className="relative flex shrink-0">
+      {/* Its glyph in the places' icon column, its tile wider than that by 4 on each side. */}
+      <span className="relative -mx-1 flex shrink-0">
         <WorkspaceMark selected={open} small workspace={w} />
         {needsYou ? (
           <span

@@ -154,7 +154,7 @@ function TaskRow({
   return (
     <li>
       <button
-        className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-base transition-colors duration-150 disabled:pointer-events-none"
+        className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-base disabled:pointer-events-none"
         disabled={!!off}
         onClick={picked}
         title={off}

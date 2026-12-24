@@ -26,7 +26,7 @@ export const Quoting = createContext<((text: string) => void) | null>(null);
 // 32 px, radius 8, an 18 px icon (Paper Reply). On a phone 44 px tall to hit, around the same look. The row sets the
 // icons' colour; the pointer's button (or the open menu's) fills and darkens.
 const tile =
-  "relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden flex size-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink";
+  "relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden flex size-8 items-center justify-center rounded-lg hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink";
 
 // Under a message, as ChatGPT's. Under a reply: Copy and "…" (Quote in reply, Save to a scratchpad, Copy link to
 // message, Share, Rewind to here), at rest faint on every reply, darker under the pointer, then its time
@@ -78,9 +78,7 @@ export function MessageActions({
     : "-ml-[7px] text-faint group-hover/message:text-muted focus-within:text-muted has-data-popup-open:text-muted";
   return (
     <>
-      <span
-        className={`flex items-center transition-[opacity,color] duration-150 ${shown}`}
-      >
+      <span className={`flex items-center ${shown}`}>
         <button
           aria-label={copied ? "Copied" : "Copy message"}
           className={tile}
@@ -142,7 +140,7 @@ export function MessageActions({
         )}
       </span>
       {time && !mine ? (
-        <span className="text-faint shrink-0 pl-1.5 text-[13px] leading-[18px] whitespace-nowrap tabular-nums opacity-0 transition-opacity duration-150 group-focus-within/message:opacity-100 group-hover/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100">
+        <span className="text-faint shrink-0 pl-1.5 text-[13px] leading-[18px] whitespace-nowrap tabular-nums opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100">
           {time}
         </span>
       ) : null}

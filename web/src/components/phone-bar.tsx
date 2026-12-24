@@ -171,7 +171,7 @@ export function PhoneBar({
 
 // The header's 36 px round buttons, 44 px to a finger.
 const round =
-  "hover:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1";
+  "hover:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-1";
 
 // In the iPhone app: up the app's hierarchy (lib/stack.ts) in place of this page in history, sliding the page back out.
 // The chevron alone, as the browser's: beside a centred title, the list's name was cut to a letter.

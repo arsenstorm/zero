@@ -348,7 +348,7 @@ function Footer({ loop }: { loop: Loop }) {
             {loop.children.map((child) => (
               <li className="min-w-0" key={child}>
                 <Link
-                  className="bg-code hover:bg-hover block truncate rounded-xl px-2.5 py-1 text-xs font-medium transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-9"
+                  className="bg-code hover:bg-hover block truncate rounded-xl px-2.5 py-1 text-xs font-medium pointer-coarse:h-11 pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-9"
                   params={{ name: child }}
                   to="/loops/$name"
                 >

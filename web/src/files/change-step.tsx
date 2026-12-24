@@ -20,7 +20,7 @@ type Status = "running" | "done" | "failed" | "declined";
 export const step = "text-muted flex flex-col gap-2 text-[12px] leading-4";
 // A step's line as the button that opens it; a step with nothing more to show is disabled, and doesn't light.
 export const stepButton =
-  "group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5";
+  "group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left before:absolute before:inset-x-0 before:-inset-y-1.5";
 
 // A step's mark in its 14 px column, on the line's first 16 px.
 export function Mark({

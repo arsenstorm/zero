@@ -69,7 +69,7 @@ export function CantUsePasskey({
 }) {
   return (
     <button
-      className="text-muted hover:text-ink min-h-11 self-start text-sm transition-colors duration-150 disabled:opacity-40 md:min-h-7"
+      className="text-muted hover:text-ink min-h-11 self-start text-sm disabled:opacity-40 md:min-h-7"
       disabled={disabled}
       onClick={onClick}
       type="button"

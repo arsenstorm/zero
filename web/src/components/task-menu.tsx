@@ -126,7 +126,7 @@ TaskMenu.titles = true;
 // A page's title that opens its menu (the redesign's Header): 36 px, a fill on hover and while open. In Zero for Mac's
 // 38 px band, 28 px with Back and Forward's corners (mac-band-view.tsx), so the fill keeps clear of the band's edges.
 const titleButton =
-  "hover:bg-hover data-popup-open:bg-hover flex h-9 min-w-0 items-center gap-1.5 rounded-lg px-3 transition-colors duration-150 md:px-2 band:h-7 band:rounded-[7px]";
+  "hover:bg-hover data-popup-open:bg-hover flex h-9 min-w-0 items-center gap-1.5 rounded-lg px-3 md:px-2 band:h-7 band:rounded-[7px]";
 
 // A Skeleton's walk can hand the row on as an array of one: the first child is cloned, as RowMenu reads it.
 /** The same menu on a task's row (the sidebar's, a lead's workers): right-click, Shift+F10, a long press. */
