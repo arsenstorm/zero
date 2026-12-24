@@ -793,25 +793,32 @@ impl Daemon {
         if let Some(taken) = entries.iter().find(|name| new.join(name).symlink_metadata().is_ok()) {
             return Err(format!("{} is in {folder} already: nothing moved", taken.to_string_lossy()));
         }
-        // Before the old folder goes: its Claude Code folder is named from its real path.
-        let thread = conversation.thread.as_ref().filter(|_| conversation.provider == Provider::Claude).map(|thread| {
-            let file = format!("{thread}.jsonl");
-            (crate::handoff::claude_folder(&self.user_home(), &conversation.cwd).join(&file), file)
-        });
         self.take_offline(&session).await;
         for name in &entries {
             std::fs::rename(old.join(name), new.join(name)).map_err(|e| format!("{} didn't move: {e}", name.to_string_lossy()))?;
         }
-        if let Some((from, file)) = thread.filter(|(from, _)| from.exists()) {
-            let to = crate::handoff::claude_folder(&self.user_home(), folder);
-            std::fs::create_dir_all(&to).and_then(|_| std::fs::copy(&from, to.join(file))).map_err(|e| e.to_string())?;
-        }
+        // Before the old folder goes: its Claude Code folder is named from its real path.
+        self.carry_claude(&conversation, folder)?;
         // All that's left is the empty repo zerod made, and the rewind points kept in it.
         let _ = std::fs::remove_dir_all(old);
         session.change(Change::Moved { cwd: folder.into(), git: Some(crate::run_rules::start_repo(folder)) });
         let moved =
             if entries.is_empty() { String::new() } else { format!(", with the {} files from {}", entries.len(), conversation.cwd) };
         self.notify(id, &format!("Your folder is now {folder}{moved}. Work there from now on."))
+    }
+
+    /// Claude Code's session of the task and its memory of the project, copied to `folder`'s place: it keeps them by
+    /// the folder's real path. A memory file there already stays as it is.
+    pub(super) fn carry_claude(&self, conversation: &Conversation, folder: &str) -> Result<(), String> {
+        if conversation.provider != Provider::Claude {
+            return Ok(());
+        }
+        let home = self.user_home();
+        let (from, to) = (crate::handoff::claude_folder(&home, &conversation.cwd), crate::handoff::claude_folder(&home, folder));
+        if let Some(file) = conversation.thread.as_ref().map(|t| format!("{t}.jsonl")).filter(|file| from.join(file).exists()) {
+            std::fs::create_dir_all(&to).and_then(|_| std::fs::copy(from.join(&file), to.join(file))).map_err(|e| e.to_string())?;
+        }
+        crate::moving::take_memory(&to.join("memory"), &crate::moving::memory_of(&home, conversation))
     }
 }
 

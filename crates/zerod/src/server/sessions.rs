@@ -23,12 +23,27 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             start(zerod, &request, elsewhere)
         }
         // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
+        // On this machine (no `to`, or this one), pointed at another clone of its repo: a task's own, for itself or a
+        // worker under it, as nothing is copied and nothing leaves.
         "move" => {
             if request.agent_asked == Some(true) {
                 return Err("A move from another machine is the user's: ask them there (zero ask)".into());
             }
             let args = request.args.clone().unwrap_or_default();
             let task = args["task"].as_str().map(String::from).map_or_else(|| request.session(), Ok)?;
+            if crate::moving::here(zerod, args["to"].as_str().unwrap_or("")) {
+                let id = daemon.resolve(&task)?;
+                if request.task {
+                    let asker = request.session()?;
+                    if id != asker && !daemon.under(&asker, &id) {
+                        return Err("An agent points its own task or a worker under it only".into());
+                    }
+                }
+                let folder = args["path"].as_str().filter(|p| !p.is_empty()).ok_or("Point it at which folder? Name it with --path")?;
+                let folder = std::path::Path::new(folder).components().collect::<std::path::PathBuf>().to_string_lossy().into_owned();
+                daemon.repoint(&id, &folder).await?;
+                return Ok(json!({"session": id, "said": format!("Pointed it at {folder}")}));
+            }
             match request.task {
                 true => crate::moving::propose(zerod, &request.session()?, &task, &args),
                 false => crate::moving::op(zerod, &task, &args).await,

@@ -120,6 +120,15 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
     Ok(json!({"session": session, "device": device.key, "said": format!("Moved to {}{with}{reused}", device.name)}))
 }
 
+/// Whether `to` names this machine: nothing, "here" (the page's), or its own key, short id or name.
+pub(crate) fn here(zerod: &Zerod, to: &str) -> bool {
+    let own = zerod.integrations.tunnel.keys().and_then(|keys| keys.key()).map(|key| key.public());
+    to.is_empty()
+        || to == "here"
+        || own.is_some_and(|key| to == crate::images::base64(&key) || to == crate::federation::short_of(&key))
+        || to.eq_ignore_ascii_case(&crate::tunnel::mac_name())
+}
+
 /// The linked machine `to` names: by its key, its short id or its name.
 pub(crate) fn machine(zerod: &Zerod, to: &str) -> Result<crate::devices::Device, String> {
     if to.is_empty() {

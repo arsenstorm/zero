@@ -103,6 +103,10 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                --path is the folder itself when one folder moves, else the folder they go in. A folder there already is
                refused, unless it's a clone of the same repo at the same commit with no changes of its own: then the
                task's changes and new files are written over it, nothing there deleted)
+  zero move    [session] --path DIR
+               (the idle task, else yours, pointed at DIR on this machine: the same repo at the same commit as its
+               folder. Nothing copied; Claude Code's session goes with it. An agent's own, for itself or a worker under
+               it, no card)
   zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)
   zero table   "Title" --column NAME... --row "cell | cell | …"...   [--session ID]
                (a table for the user, drawn by Zero in your conversation: a cell that is a state (working, waiting,

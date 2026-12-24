@@ -124,10 +124,11 @@ Example:
   zero unpause login-test
 
 ## move
-Move a task to another linked machine.
+Move a task to another machine, or to another clone of its repo here.
 
 Usage:
   zero move [task] --to MACHINE [--path DIR] [--folder DIR]...
+  zero move [task] --path DIR
 
 Copies the task's folders, its conversation and its MCP servers to that
 machine, and the task goes on there. The machine must trust this one.
@@ -137,6 +138,11 @@ If a folder is there already, the move is refused. One exception: a
 clone of the same repo at the same commit, with no changes of its own.
 Then the task lands on it. Its changes and new files are written over
 the clone, and nothing there is deleted.
+
+With no --to (or --to this machine), --path DIR points the task at DIR
+on this machine. DIR must be the same repo at the same commit as the
+task's folder. Nothing is copied, and Claude Code's session goes with
+it. An agent can do this for its own task or a worker under it.
 
 Options:
   --to MACHINE    The machine to move to (zero machines)
@@ -149,6 +155,7 @@ Options:
 Example:
   zero move login-test --to studio
   zero move login-test --to studio --path /Users/me/Work/login
+  zero move login-test --path ~/Work/login-clone
 
 ## later
 List the work agents saved for you to come back to.

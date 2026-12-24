@@ -228,16 +228,26 @@ pub fn close() -> ! {
 }
 
 /// `zero move [task] --to MACHINE [--path DIR] [--folder DIR]...`: the task (else this one) to another machine. An
-/// agent's makes a card; the user's Yes moves it.
+/// agent's makes a card; the user's Yes moves it. With no --to, `--path DIR` points it at another clone here.
 pub fn move_task() -> ! {
-    let Some(to) = flag("to") else { usage() };
+    let (to, path) = (flag("to"), flag("path"));
+    if to.is_none() && path.is_none() {
+        usage()
+    }
+    // A folder here: as the shell has it. On another machine it's that machine's, so absolute already.
+    let path = match to {
+        None => path.map(|p| std::path::absolute(&p).map_or(p, |a| a.to_string_lossy().into_owned())),
+        Some(_) => path,
+    };
     let own = env("ZERO_SESSION");
     let Some(task) = positional().first().cloned().or_else(|| own.clone()) else { usage() };
-    let args = json!({"task": task, "to": to, "path": flag("path"), "folders": flags("folder")});
+    let args = json!({"task": task, "to": to, "path": path, "folders": flags("folder")});
     let answer = zerod("move", json!({"session": own.unwrap_or_else(|| task.clone()), "args": args}));
-    match answer["id"].as_str() {
-        Some(ask) => println!("Asked the user (ask {ask}): it moves on their Yes. End your turn [zero: asked {ask}]."),
-        None => println!("{}: the task there is {}", answer["said"].as_str().unwrap_or("Moved"), answer["session"].as_str().unwrap_or("")),
+    let said = answer["said"].as_str().unwrap_or("Moved");
+    match (answer["id"].as_str(), answer["device"].is_string()) {
+        (Some(ask), _) => println!("Asked the user (ask {ask}): it moves on their Yes. End your turn [zero: asked {ask}]."),
+        (None, true) => println!("{said}: the task there is {}", answer["session"].as_str().unwrap_or("")),
+        (None, false) => println!("{said}"),
     }
     std::process::exit(0)
 }

@@ -813,3 +813,102 @@ async fn a_move_never_lands_on_the_same_repo_with_changes_of_its_own_or_at_anoth
     let names: Vec<_> = std::fs::read_dir(b.home.join("Work")).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(names, vec![std::ffi::OsString::from("tiktok-data")], "nothing left beside it");
 }
+
+/// Re-pointing on one machine (`zero move --path DIR`, no --to): an idle task pointed at another clone of its repo at
+/// the same commit. Nothing is copied; Claude Code's session file and memory go with it.
+#[tokio::test]
+async fn a_task_is_pointed_at_another_clone_of_its_repo_on_this_machine() {
+    let a = mac("repoint").await;
+    let nested = a.home.join("Work/tiktok-data/tiktok-data");
+    repo(&nested);
+    let home = a.home.join("Work/clone");
+    clone(&nested, &home);
+    let id = task_in(&a, &nested).await;
+    let thread = a.zerod.daemon.get(&id).unwrap().thread.expect("a Claude Code session");
+    let old = zerod::handoff::claude_folder(&a.home, nested.to_str().unwrap());
+    std::fs::create_dir_all(old.join("memory")).unwrap();
+    std::fs::write(old.join(format!("{thread}.jsonl")), "the session").unwrap();
+    std::fs::write(old.join("memory/MEMORY.md"), "the index").unwrap();
+    std::fs::write(nested.join("draft.md"), "uncommitted").unwrap();
+
+    let pointed = call(&a.socket, json!({"op": "move", "session": id, "args": {"path": home}})).await.unwrap();
+
+    assert_eq!(pointed["session"], id.as_str(), "the same task: {pointed}");
+    assert_eq!(a.zerod.daemon.get(&id).unwrap().cwd, home.to_str().unwrap());
+    let new = zerod::handoff::claude_folder(&a.home, home.to_str().unwrap());
+    assert_eq!(std::fs::read_to_string(new.join(format!("{thread}.jsonl"))).unwrap(), "the session");
+    assert_eq!(std::fs::read_to_string(new.join("memory/MEMORY.md")).unwrap(), "the index");
+    assert!(!home.join("draft.md").exists(), "nothing copied");
+    assert!(nested.join("draft.md").is_file(), "its old folder kept");
+    let told = texts(&a, &id);
+    assert!(told.contains(home.to_str().unwrap()) && told.contains("draft.md"), "{told}");
+}
+
+#[tokio::test]
+async fn a_task_is_pointed_elsewhere_only_between_turns_and_at_the_same_repo_and_commit() {
+    let a = mac("repoint-no").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let other = a.home.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("else.md"), "another repo").unwrap();
+    git(&other, &["init", "-q"]);
+    commit(&other, "else");
+    let ahead = a.home.join("ahead");
+    clone(&project, &ahead);
+    std::fs::write(ahead.join("more.md"), "more").unwrap();
+    commit(&ahead, "ahead");
+    let same = a.home.join("same");
+    clone(&project, &same);
+    let point = |to: &Path| json!({"op": "move", "session": id, "args": {"path": to}});
+
+    a.change(&id, Change::Status { status: Status::Working, turn: Some("t".into()), error: None });
+    let refused = call(&a.socket, point(&same)).await.unwrap_err();
+    assert!(refused.contains("turn"), "{refused}");
+    a.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
+    for wrong in [&other, &ahead] {
+        let refused = call(&a.socket, point(wrong)).await.unwrap_err();
+        assert!(refused.contains("same"), "{refused}");
+    }
+    assert_eq!(a.zerod.daemon.get(&id).unwrap().cwd, project.to_str().unwrap());
+
+    // --to this machine is the same as none.
+    let request = json!({"op": "move", "session": id, "args": {"to": a.device(), "path": same}});
+    call(&a.socket, request).await.unwrap();
+    assert_eq!(a.zerod.daemon.get(&id).unwrap().cwd, same.to_str().unwrap());
+}
+
+/// An agent's own op, no card: a lead points its idle worker; a task with no say over it is refused.
+#[tokio::test]
+async fn a_lead_points_its_idle_worker_elsewhere_with_no_card() {
+    let a = mac("repoint-agent").await;
+    a.zerod.inbox.configure(std::time::Duration::ZERO, 3600);
+    let project = a.home.join("defense");
+    repo(&project);
+    let same = a.home.join("same");
+    clone(&project, &same);
+    let lead = task_in(&a, &project).await;
+    let worker = task_in(&a, &project).await;
+    a.zerod.daemon.set_parent(&worker, Some(&lead), None).unwrap();
+    let stranger = task_in(&a, &a.home).await;
+    let inside = |task: &str| {
+        let task = task.to_string();
+        a.zerod.daemon.set_inside(std::sync::Arc::new(move |_, session| session == task));
+    };
+    let agents = a.home.join("agents.sock");
+    tokio::spawn(zerod::server::serve_agents(a.zerod.clone(), agents.clone()));
+    while tokio::net::UnixStream::connect(&agents).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let point = |by: &str| json!({"op": "move", "session": by, "args": {"task": worker, "path": same}});
+
+    inside(&stranger);
+    let refused = call(&agents, point(&stranger)).await.unwrap_err();
+    assert!(refused.contains("under"), "{refused}");
+    inside(&lead);
+    call(&agents, point(&lead)).await.unwrap();
+
+    assert_eq!(a.zerod.daemon.get(&worker).unwrap().cwd, same.to_str().unwrap());
+    assert!(a.zerod.inbox.open_asks().is_empty(), "no card");
+}

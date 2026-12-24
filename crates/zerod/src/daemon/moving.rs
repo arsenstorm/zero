@@ -42,6 +42,50 @@ impl Daemon {
         Ok(conversation)
     }
 
+    /// The idle task `id` pointed at `folder` on this machine (`zero move --path` with no machine): the same repo at the
+    /// same commit as its own folder, so nothing is copied. Claude Code's session and memory go with it (`carry_claude`).
+    pub async fn repoint(&self, id: &str, folder: &str) -> Result<(), String> {
+        let session = self.session(id)?;
+        let conversation = session.snapshot();
+        let (old, new) = (Path::new(&conversation.cwd), Path::new(folder));
+        if !new.is_absolute() || !new.is_dir() {
+            return Err(format!("{folder} isn't a folder here"));
+        }
+        if std::fs::canonicalize(old).ok() == std::fs::canonicalize(new).ok() {
+            return Err(format!("It's in {folder} already"));
+        }
+        if busy_turn(&conversation) {
+            return Err("It's in a turn: point it elsewhere once the turn ends".into());
+        }
+        if has_background(&session) {
+            return Err("A command of its own is still running: point it elsewhere once that ends".into());
+        }
+        let head = crate::moving::head_of(old);
+        if head.is_none() || crate::moving::head_of(new) != head {
+            return Err(format!("{folder} isn't the same repo at the same commit as {}: nothing changed", conversation.cwd));
+        }
+        let left: Vec<String> = crate::moving::changed(old).unwrap_or_default().into_iter().collect();
+        self.take_offline(&session).await;
+        self.carry_claude(&conversation, folder)?;
+        session.change(Change::Moved { cwd: folder.into(), git: Some(crate::run_rules::start_repo(folder)) });
+        let left = match left.len() {
+            0 => String::new(),
+            n => format!(
+                " Its {n} uncommitted change(s) stay in {}, not copied: {}{}.",
+                conversation.cwd,
+                left[..n.min(5)].join(", "),
+                if n > 5 { ", …" } else { "" }
+            ),
+        };
+        self.notify(
+            id,
+            &format!(
+                "Your folder is now {folder}, the same repo at the same commit as {}.{left} Work there from now on.",
+                conversation.cwd
+            ),
+        )
+    }
+
     /// `lead` and the workers under it, at any depth: the lead first, each worker after the one it works for.
     pub fn team(&self, lead: &str) -> Vec<Conversation> {
         let mut team: Vec<Conversation> = self.get(lead).into_iter().collect();
