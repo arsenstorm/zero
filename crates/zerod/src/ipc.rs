@@ -34,20 +34,137 @@ pub struct Listener(tokio::net::UnixListener);
 
 #[cfg(unix)]
 impl Listener {
-    /// Listening at `path`, in place of anything there before.
+    /// Listening at `path`, in place of anything there before; or, in the build a graceful restart became, on the very
+    /// socket the zerod before listened on (handed).
     pub async fn bind(path: &Path) -> std::io::Result<Listener> {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::remove_file(path);
-        let listener = tokio::net::UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        let name = format!("unix:{}", path.display());
+        let listener = match handed::take(&name) {
+            Some(fd) => {
+                let listener = std::os::unix::net::UnixListener::from(fd);
+                listener.set_nonblocking(true)?;
+                tokio::net::UnixListener::from_std(listener)?
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+                let listener = tokio::net::UnixListener::bind(path)?;
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+                listener
+            }
+        };
+        handed::keep(name, std::os::fd::AsRawFd::as_raw_fd(&listener));
         Ok(Listener(listener))
     }
 
-    /// The next connection, with what the kernel says of its peer.
+    /// The next connection, with what the kernel says of its peer. None once a restart holds the sockets (handed::hold):
+    /// what comes then waits in the kernel's queue for the build after this one.
     pub async fn accept(&mut self) -> std::io::Result<(Stream, Token)> {
-        let (stream, _) = self.0.accept().await?;
+        let (stream, _) = tokio::select! {
+            biased;
+            _ = handed::held() => std::future::pending().await,
+            accepted = self.0.accept() => accepted?,
+        };
         let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
         Ok((stream, token))
+    }
+}
+
+/// Listening on TCP `address` (127.0.0.1:47000, [::]:47443), or in the build a graceful restart became, on the socket
+/// the zerod before listened on there (handed).
+pub async fn tcp(address: &str) -> std::io::Result<tokio::net::TcpListener> {
+    #[cfg(unix)]
+    {
+        let name = format!("tcp:{address}");
+        let listener = match handed::take(&name) {
+            Some(fd) => {
+                let listener = std::net::TcpListener::from(fd);
+                listener.set_nonblocking(true)?;
+                tokio::net::TcpListener::from_std(listener)?
+            }
+            None => tokio::net::TcpListener::bind(address).await?,
+        };
+        handed::keep(name, std::os::fd::AsRawFd::as_raw_fd(&listener));
+        Ok(listener)
+    }
+    #[cfg(windows)]
+    tokio::net::TcpListener::bind(address).await
+}
+
+/// The listening sockets a graceful restart hands to the build after it (process::replace_self), by what each listens
+/// on ("unix:<path>", "tcp:<address>"). The kernel goes on queueing connections on them while one zerod becomes the
+/// next, so nobody asking meanwhile is turned away: an agent's `zero`, the app, a page. Before, every one was refused
+/// until the new build had bound them again, seconds later.
+#[cfg(unix)]
+pub mod handed {
+    use std::os::fd::{FromRawFd, OwnedFd, RawFd};
+    use std::sync::{LazyLock, Mutex};
+
+    /// Set by replace_self: each socket's descriptor and name, `fd=name` a line. Under ZERO_, so no agent's environment
+    /// carries it (process::environment).
+    pub const VARIABLE: &str = "ZERO_LISTENING";
+
+    static LISTENING: Mutex<Vec<(String, RawFd)>> = Mutex::new(Vec::new());
+    static HOLD: LazyLock<tokio::sync::watch::Sender<bool>> = LazyLock::new(|| tokio::sync::watch::Sender::new(false));
+
+    pub(super) fn keep(name: String, fd: RawFd) {
+        let mut listening = LISTENING.lock().unwrap();
+        listening.retain(|(kept, _)| *kept != name);
+        listening.push((name, fd));
+    }
+
+    /// The socket listening on `name` the zerod before handed over: only in that zerod's next build (REPLACED is this
+    /// pid), and only a descriptor that is a socket listening still.
+    pub(super) fn take(name: &str) -> Option<OwnedFd> {
+        if std::env::var(crate::process::REPLACED).ok()? != std::process::id().to_string() {
+            return None;
+        }
+        let list = std::env::var(VARIABLE).ok()?;
+        let fd: RawFd = list.lines().find_map(|line| line.split_once('=').filter(|(_, n)| *n == name)?.0.parse().ok())?;
+        let option = |which: libc::c_int| {
+            let (mut value, mut size) = (0i32, std::mem::size_of::<i32>() as libc::socklen_t);
+            // Safety: one socket option of the descriptor, into locals of the right size.
+            let got = unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, which, (&raw mut value).cast(), &mut size) };
+            (got == 0).then_some(value).ok_or_else(std::io::Error::last_os_error)
+        };
+        // Listening, or a socket where the kernel won't say (macOS answers SO_ACCEPTCONN for TCP alone, ENOPROTOOPT
+        // for a Unix socket): the name came from the zerod before, by this very pid.
+        let listening = match option(libc::SO_ACCEPTCONN) {
+            Ok(listens) => listens != 0,
+            Err(error) => error.raw_os_error() == Some(libc::ENOPROTOOPT) && option(libc::SO_TYPE).is_ok(),
+        };
+        if !listening {
+            return None;
+        }
+        // Safety: handed to this process by the one before for this name, and taken once (bind is called once per name).
+        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+        // Closed on any exec but the next restart's again.
+        unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&fd), libc::F_SETFD, libc::FD_CLOEXEC) };
+        Some(fd)
+    }
+
+    /// Stops accepting: connections from now on wait in the kernel's queue for the next build.
+    pub fn hold() {
+        HOLD.send_replace(true);
+    }
+
+    pub(super) async fn held() {
+        let mut hold = HOLD.subscribe();
+        let _ = hold.wait_for(|held| *held).await;
+    }
+
+    /// Just before the exec: every listening socket left open across it, and the variable that names them.
+    pub fn for_exec() -> String {
+        let listening = LISTENING.lock().unwrap();
+        for (_, fd) in listening.iter() {
+            // Safety: clears close-on-exec on a descriptor this process listens on.
+            unsafe {
+                let flags = libc::fcntl(*fd, libc::F_GETFD);
+                if flags >= 0 {
+                    libc::fcntl(*fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC);
+                }
+            }
+        }
+        listening.iter().map(|(name, fd)| format!("{fd}={name}")).collect::<Vec<_>>().join("\n")
     }
 }
 

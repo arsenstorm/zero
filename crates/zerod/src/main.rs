@@ -607,7 +607,7 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     if let Some(relay) = &web.relay {
         serve_remote(&zerod, relay).await
     }
-    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", web.port)).await {
+    let listener = match zerod::ipc::tcp(&format!("127.0.0.1:{}", web.port)).await {
         Ok(listener) => listener,
         Err(error) => {
             eprintln!("zerod: can't listen on 127.0.0.1:{}: {error}", web.port);

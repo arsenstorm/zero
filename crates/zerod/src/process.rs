@@ -300,7 +300,12 @@ pub fn replace_self() -> ! {
 pub fn replace_self() -> ! {
     use std::os::unix::process::CommandExt;
     let exe = on_disk(std::env::current_exe().unwrap_or_else(|_| "zerod".into()));
-    let error = std::process::Command::new(&exe).args(std::env::args_os().skip(1)).env(REPLACED, std::process::id().to_string()).exec();
+    // Its listening sockets go across the exec, still queueing connections (ipc::handed).
+    let error = std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .env(REPLACED, std::process::id().to_string())
+        .env(crate::ipc::handed::VARIABLE, crate::ipc::handed::for_exec())
+        .exec();
     eprintln!("zerod: couldn't restart as {}: {error}", exe.display());
     std::process::exit(1)
 }

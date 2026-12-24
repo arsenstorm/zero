@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::devices::{Device, Kind, Level};
@@ -1225,7 +1225,7 @@ async fn read_frame(read: &mut (impl AsyncRead + Unpin)) -> Option<Vec<u8>> {
 /// The direct path: devices on the same network or tailnet connect here without the relay. Anyone else is closed
 /// before a byte is read, and a key this Mac doesn't know after the handshake, before any op.
 pub async fn listen(zerod: Zerod, address: &str) -> std::io::Result<SocketAddr> {
-    let listener = TcpListener::bind(address).await?;
+    let listener = crate::ipc::tcp(address).await?;
     let local = listener.local_addr()?;
     *zerod.integrations.tunnel.listening.lock().unwrap() = Some(local);
     tokio::spawn(async move {

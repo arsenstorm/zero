@@ -515,6 +515,12 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         if fresh || crate::launchd::should_hand_over(daemon.home()) {
             crate::launchd::leave_for_fresh(daemon.home());
         }
+        // Nothing accepted from here: connections wait in the kernel's queue for the new build (ipc::handed), and a
+        // moment lets what was accepted be answered. ponytail: a request slower than that is cut off (its client sees
+        // the connection close); count requests in flight if one is.
+        #[cfg(unix)]
+        crate::ipc::handed::hold();
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         crate::process::replace_self();
     });
     json!({"restarting": true})
