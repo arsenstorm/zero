@@ -1239,6 +1239,33 @@ fn put_last<T>(list: &mut Vec<T>, new: T, id: impl Fn(&T) -> &str) {
     list.push(new);
 }
 
+/// A change picked while a turn runs, for the turns after it: another provider, model or effort, other permissions.
+/// Kept with the task (next.json) and applied as the turn ends, before what's queued goes.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Next {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The advisor to change to; empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<Permissions>,
+    /// Its process started again (a new compact window, which the CLIs read as they start).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restart: bool,
+}
+
+impl Next {
+    pub fn is_empty(&self) -> bool {
+        *self == Next::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1308,32 +1335,5 @@ mod tests {
         let json = serde_json::to_value(item).unwrap();
         assert_eq!(json["kind"]["type"], "command");
         assert_eq!(json["kind"]["exitCode"], 0);
-    }
-}
-
-/// A change picked while a turn runs, for the turns after it: another provider, model or effort, other permissions.
-/// Kept with the task (next.json) and applied as the turn ends, before what's queued goes.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Next {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<Provider>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effort: Option<String>,
-    /// The advisor to change to; empty for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advisor: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub permissions: Option<Permissions>,
-    /// Its process started again (a new compact window, which the CLIs read as they start).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub restart: bool,
-}
-
-impl Next {
-    pub fn is_empty(&self) -> bool {
-        *self == Next::default()
     }
 }

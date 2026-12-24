@@ -1009,7 +1009,7 @@ fn unsuffixed(request: &mut Value, device: &str) -> Result<(), String> {
         Ok(())
     };
     request["sessions"].as_array_mut().into_iter().flatten().try_for_each(&own)?;
-    ["/args/parent", "/args/other"].into_iter().try_for_each(|at| request.pointer_mut(at).map_or(Ok(()), &own))
+    ["/args/parent", "/args/other"].into_iter().try_for_each(|at| request.pointer_mut(at).map_or(Ok(()), own))
 }
 
 fn suffix(value: &mut Value, device: &str) {

@@ -1684,20 +1684,6 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sha256_and_base64url_match_the_published_vectors() {
-        let hex: String = sha256(b"abc").iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-        // RFC 7636's own PKCE example.
-        assert_eq!(base64url(&sha256(b"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-        assert_eq!(decode_form("a=1%202&b=x+y")["a"], "1 2");
-    }
-}
-
 /// The kinds a linked machine is given (`shared_devices`): browsers and phones. A Mac pairs zerod to zerod, and Zero for
 /// Chrome links to its own machine alone.
 fn carried_kind(kind: crate::devices::Kind) -> bool {
@@ -1717,4 +1703,18 @@ struct GivenDevice {
     push: Option<String>,
     #[serde(default)]
     note: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_and_base64url_match_the_published_vectors() {
+        let hex: String = sha256(b"abc").iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        // RFC 7636's own PKCE example.
+        assert_eq!(base64url(&sha256(b"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assert_eq!(decode_form("a=1%202&b=x+y")["a"], "1 2");
+    }
 }
