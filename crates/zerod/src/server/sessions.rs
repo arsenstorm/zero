@@ -24,7 +24,8 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
         }
         // To another machine (moving.rs): the user's alone. A task asking makes a card, and their click moves it.
         // On this machine (no `to`, or this one), pointed at another clone of its repo: a task's own, for itself or a
-        // worker under it, as nothing is copied and nothing leaves.
+        // worker under it, as nothing is copied and nothing leaves. Security note: so a lead may give its worker a
+        // folder outside its own, though only a clone of the same repo at the same commit and place.
         "move" => {
             if request.agent_asked == Some(true) {
                 return Err("A move from another machine is the user's: ask them there (zero ask)".into());

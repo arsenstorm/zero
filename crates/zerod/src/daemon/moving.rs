@@ -60,10 +60,19 @@ impl Daemon {
         if has_background(&session) {
             return Err("A command of its own is still running: point it elsewhere once that ends".into());
         }
-        let head = crate::moving::head_of(old);
-        if head.is_none() || crate::moving::head_of(new) != head {
-            return Err(format!("{folder} isn't the same repo at the same commit as {}: nothing changed", conversation.cwd));
+        // The same place in the repo too: a folder inside it is pointed at the same folder inside the other.
+        let place = crate::moving::in_repo(old);
+        if place.is_none() || crate::moving::in_repo(new) != place {
+            return Err(format!("{folder} isn't the same repo at the same commit and place as {}: nothing changed", conversation.cwd));
         }
+        let branch = match (crate::moving::branch_of(old), crate::moving::branch_of(new)) {
+            (ours, theirs) if ours == theirs => String::new(),
+            (ours, theirs) => format!(
+                " It has {} checked out, not {}: check out the branch you need.",
+                theirs.unwrap_or_default(),
+                ours.unwrap_or_default()
+            ),
+        };
         let left: Vec<String> = crate::moving::changed(old).unwrap_or_default().into_iter().collect();
         self.take_offline(&session).await;
         self.carry_claude(&conversation, folder)?;
@@ -80,7 +89,7 @@ impl Daemon {
         self.notify(
             id,
             &format!(
-                "Your folder is now {folder}, the same repo at the same commit as {}.{left} Work there from now on.",
+                "Your folder is now {folder}, the same repo at the same commit as {}.{branch}{left} Work there from now on.",
                 conversation.cwd
             ),
         )

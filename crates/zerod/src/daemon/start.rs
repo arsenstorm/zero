@@ -808,7 +808,8 @@ impl Daemon {
     }
 
     /// Claude Code's session of the task and its memory of the project, copied to `folder`'s place: it keeps them by
-    /// the folder's real path. A memory file there already stays as it is.
+    /// the folder's real path, in `~/.claude/projects` (an account's folder links its `projects` there, signins.rs).
+    /// A memory file there already stays as it is; memory that doesn't copy is left behind, never a failure.
     pub(super) fn carry_claude(&self, conversation: &Conversation, folder: &str) -> Result<(), String> {
         if conversation.provider != Provider::Claude {
             return Ok(());
@@ -818,7 +819,8 @@ impl Daemon {
         if let Some(file) = conversation.thread.as_ref().map(|t| format!("{t}.jsonl")).filter(|file| from.join(file).exists()) {
             std::fs::create_dir_all(&to).and_then(|_| std::fs::copy(from.join(&file), to.join(file))).map_err(|e| e.to_string())?;
         }
-        crate::moving::take_memory(&to.join("memory"), &crate::moving::memory_of(&home, conversation))
+        let _ = crate::moving::take_memory(&to.join("memory"), &crate::moving::memory_of(&home, conversation));
+        Ok(())
     }
 }
 

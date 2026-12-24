@@ -814,6 +814,28 @@ async fn a_move_never_lands_on_the_same_repo_with_changes_of_its_own_or_at_anoth
     assert_eq!(names, vec![std::ffi::OsString::from("tiktok-data")], "nothing left beside it");
 }
 
+/// A folder inside a repo isn't that repo: its clone there is never landed on, as git would see none of the folder's
+/// changes in what's copied.
+#[tokio::test]
+async fn a_move_of_a_folder_inside_a_repo_never_lands_on_a_clone_of_that_repo() {
+    let (a, b, _link) = trusted_pair("move-reuse-inside").await;
+    let project = a.home.join("tiktok-data");
+    repo(&project);
+    std::fs::create_dir_all(project.join("app")).unwrap();
+    std::fs::write(project.join("app/main.rs"), "fn main() {}").unwrap();
+    commit(&project, "app");
+    let there = b.home.join("Work/tiktok-data");
+    clone(&project, &there);
+    std::fs::write(project.join("app/main.rs"), "changed").unwrap();
+    let id = task_in(&a, &project.join("app")).await;
+
+    let refused = call(&a.socket, moving(&id, &b.device(), &there.join("app"))).await.unwrap_err();
+
+    assert!(refused.contains(there.join("app").to_str().unwrap()), "{refused}");
+    assert_eq!(std::fs::read_to_string(there.join("app/main.rs")).unwrap(), "fn main() {}");
+    assert!(a.zerod.daemon.get(&id).is_some() && b.zerod.daemon.list().is_empty());
+}
+
 /// Re-pointing on one machine (`zero move --path DIR`, no --to): an idle task pointed at another clone of its repo at
 /// the same commit. Nothing is copied; Claude Code's session file and memory go with it.
 #[tokio::test]
@@ -861,13 +883,15 @@ async fn a_task_is_pointed_elsewhere_only_between_turns_and_at_the_same_repo_and
     commit(&ahead, "ahead");
     let same = a.home.join("same");
     clone(&project, &same);
+    // The same commit, but another place in it.
+    std::fs::create_dir_all(same.join("sub")).unwrap();
     let point = |to: &Path| json!({"op": "move", "session": id, "args": {"path": to}});
 
     a.change(&id, Change::Status { status: Status::Working, turn: Some("t".into()), error: None });
     let refused = call(&a.socket, point(&same)).await.unwrap_err();
     assert!(refused.contains("turn"), "{refused}");
     a.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
-    for wrong in [&other, &ahead] {
+    for wrong in [&other, &ahead, &same.join("sub")] {
         let refused = call(&a.socket, point(wrong)).await.unwrap_err();
         assert!(refused.contains("same"), "{refused}");
     }

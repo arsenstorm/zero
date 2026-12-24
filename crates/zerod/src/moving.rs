@@ -120,13 +120,14 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
     Ok(json!({"session": session, "device": device.key, "said": format!("Moved to {}{with}{reused}", device.name)}))
 }
 
-/// Whether `to` names this machine: nothing, "here" (the page's), or its own key, short id or name.
+/// Whether `to` names this machine: nothing, "here" (the page's), or its own key, short id or name (the name only when
+/// no linked machine has it too).
 pub(crate) fn here(zerod: &Zerod, to: &str) -> bool {
     let own = zerod.integrations.tunnel.keys().and_then(|keys| keys.key()).map(|key| key.public());
     to.is_empty()
         || to == "here"
         || own.is_some_and(|key| to == crate::images::base64(&key) || to == crate::federation::short_of(&key))
-        || to.eq_ignore_ascii_case(&crate::tunnel::mac_name())
+        || (to.eq_ignore_ascii_case(&crate::tunnel::mac_name()) && machine(zerod, to).is_err())
 }
 
 /// The linked machine `to` names: by its key, its short id or its name.
@@ -262,10 +263,25 @@ async fn send(
     Ok((session, ids, serde_json::from_value(done["reused"].clone()).unwrap_or_default()))
 }
 
-/// The commit `dir`'s repo is at; None when it isn't one.
+/// Where `dir` is in its repo (its path from the repo's top folder, "" at the top) and the commit the repo is at. None
+/// when it isn't in a repo, or the repo has no commit.
+pub(crate) fn in_repo(dir: &Path) -> Option<(String, String)> {
+    let out = crate::git::on_task_tree(dir, &["rev-parse", "--show-prefix", "HEAD"]).stdin(std::process::Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines = text.lines();
+    let (prefix, head) = (lines.next()?, lines.next()?);
+    (out.status.success() && !head.is_empty()).then(|| (prefix.to_string(), head.to_string()))
+}
+
+/// The commit `dir`'s repo is at, when `dir` is that repo's top folder: a folder inside a repo isn't one.
 pub(crate) fn head_of(dir: &Path) -> Option<String> {
-    let out = crate::git::on_task_tree(dir, &["rev-parse", "--verify", "-q", "HEAD"]).stdin(std::process::Stdio::null()).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|h| !h.is_empty())
+    in_repo(dir).filter(|(prefix, _)| prefix.is_empty()).map(|(_, head)| head)
+}
+
+/// The branch `dir`'s repo has checked out; "HEAD" when none is.
+pub(crate) fn branch_of(dir: &Path) -> Option<String> {
+    let out = crate::git::on_task_tree(dir, &["rev-parse", "--abbrev-ref", "HEAD"]).stdin(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// The paths git sees changed or new in `dir`, each file of a new folder (`git status`); None when it isn't a repo.
@@ -615,7 +631,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     let to_all = to.clone();
     let landing = |from: &str| folders.iter().zip(&to_all).find(|(f, _)| f.from == from).map(|(_, to)| to.clone());
     // Each unpacked beside where it lands, then put there whole: a failure leaves no half a folder in its place.
-    let (mut unpacked, mut onto) = (vec![], vec![]);
+    let (mut unpacked, mut onto, mut branches) = (vec![], vec![], vec![]);
     let gone = |all: &[(String, &String)], also: &[(String, &String, Vec<String>)]| {
         all.iter().map(|(beside, _)| beside).chain(also.iter().map(|(beside, _, _)| beside)).for_each(|b| drop(std::fs::remove_dir_all(b)))
     };
@@ -646,12 +662,18 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             continue;
         }
         // Landed on only while it's still at the same commit, its own changes all ones the move brings.
-        let brought = changed(Path::new(&beside)).unwrap_or_default();
+        let brought = changed(Path::new(&beside));
         let same = head_of(Path::new(to)).is_some_and(|h| head_of(Path::new(&beside)) == Some(h));
-        if !same || !changed(Path::new(to)).is_some_and(|own| own.is_subset(&brought)) {
+        let Some(brought) = brought.filter(|brought| same && changed(Path::new(to)).is_some_and(|own| own.is_subset(brought))) else {
             let _ = std::fs::remove_dir_all(&beside);
             gone(&unpacked, &onto);
             return Err(taken(to));
+        };
+        // The same commit can be on another branch: the task is told, before it commits there.
+        let (theirs, ours) = (branch_of(Path::new(to)), branch_of(Path::new(&beside)));
+        if theirs != ours {
+            let (theirs, ours) = (theirs.unwrap_or_default(), ours.unwrap_or_default());
+            branches.push(format!("{to} has {theirs} checked out, not {ours} as the task had: check out the branch you need."));
         }
         onto.push((beside, to, brought.into_iter().collect()));
     }
@@ -763,6 +785,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
                  Nothing there was deleted, and files it had ignored are this machine's own."
             ));
         }
+        branches.iter().for_each(|line| first.push_str(&format!("\n{line}")));
         let first = [first].into_iter().chain(missed).collect::<Vec<_>>().join("\n");
         // Its workers told where their paths went, for when their lead next writes to them.
         for worker in &workers {
