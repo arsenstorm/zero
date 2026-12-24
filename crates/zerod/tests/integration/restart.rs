@@ -542,14 +542,41 @@ async fn a_task_taken_over_without_its_own_variables_says_so() {
 }
 
 /// A task started on an account (not its CLI's default), as before its sign-in was kept with it: meta.json without it.
+/// An agent that says its first words, then becomes a zerod reading on (`zerod mcp`), whose environment the kernel gives
+/// to another process, as a real CLI's: macOS keeps the environment of one of Apple's own programs (`/bin/sh`) from
+/// every other, and recovery read nothing there.
+fn readable(home: &std::path::Path) -> Runtime {
+    let script = home.join("readable.sh");
+    let first = r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"echo 1"}]}}"#;
+    let (zerod, mcp, socket) = (env!("CARGO_BIN_EXE_zerod"), home.join("mcp"), home.join("none.sock"));
+    let run =
+        format!("read -r line\nprintf '%s\\n' '{first}'\nexec '{zerod}' mcp --home '{}' --socket '{}'\n", mcp.display(), socket.display());
+    std::fs::write(&script, run).unwrap();
+    Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        zerod::process::spawn(
+            &["/bin/sh".into(), script.to_str().unwrap().into()],
+            std::path::Path::new(&conversation.cwd),
+            &conversation.id,
+            None,
+        )
+    })
+}
+
+/// A task on an account (not the first, which a fallback would give), whose meta.json says nothing of it, as before Zero
+/// kept it there; beside it a task on the other account, whose CLI read by mistake would give the wrong one, not none.
 async fn on_an_account_from_before(home: &std::path::Path) -> (Arc<Daemon>, String, String) {
-    let daemon = Daemon::open(&home.join("zerod"), echoing(home, Arc::default())).unwrap();
+    let daemon = Daemon::open(&home.join("zerod"), readable(home)).unwrap();
     daemon.signins.set_secrets(crate::signins::secrets());
-    let _default = daemon.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "a@example.com")).unwrap();
+    let other = daemon.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "a@example.com")).unwrap();
     let account = daemon.signins.save(crate::signins::signin(Provider::Claude, zerod::signins::Kind::Token, "b@example.com")).unwrap();
-    let options =
-        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), signin: Some(account.id.clone()), ..Default::default() };
-    let id = daemon.start(Provider::Claude, "build it", options).unwrap();
+    let on = |signin: &str| zerod::daemon::Options {
+        cwd: Some(home.to_str().unwrap().into()),
+        signin: Some(signin.into()),
+        ..Default::default()
+    };
+    let beside = daemon.start(Provider::Claude, "and this", on(&other.id)).unwrap();
+    says(&daemon, &beside, "echo 1").await;
+    let id = daemon.start(Provider::Claude, "build it", on(&account.id)).unwrap();
     says(&daemon, &id, "echo 1").await;
     let file = home.join("zerod/sessions").join(&id).join("meta.json");
     let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
@@ -571,13 +598,13 @@ fn kept_signin(home: &std::path::Path, id: &str) -> serde_json::Value {
 async fn a_task_from_before_handed_over_gets_its_account_back_from_its_cli() {
     let home = temp_dir("restart-recover-handed");
     let (old, id, account) = on_an_account_from_before(&home).await;
-    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    assert!(old.hand_off().await.contains(&id));
     zerod::process::SESSION_ENV.lock().unwrap().remove(&id);
 
     let new = Daemon::open(&home.join("zerod"), echoing(&home, Arc::default())).unwrap();
     new.signins.set_secrets(crate::signins::secrets());
     assert_eq!(new.get(&id).unwrap().signin, None, "nothing kept said which");
-    assert_eq!(new.take_over(), vec![id.clone()]);
+    assert!(new.take_over().contains(&id));
     assert_eq!(new.get(&id).unwrap().signin, Some(account.clone()), "the one its CLI runs as");
     assert_eq!(token_of(&id), Some(format!("secret-for-{account}")));
     assert_eq!(kept_signin(&home, &id)["signin"], serde_json::json!(account), "kept from now on");
