@@ -639,12 +639,12 @@ impl Daemon {
         if let Some(held) = self.notify_from(id, from, text)? {
             return Ok(Some(held));
         }
-        let session = self.session(id)?;
-        if session.is_attached() || session.summary().terminal.is_some() || self.is_paused(id) {
+        if self.session(id)?.summary().terminal.is_some() || self.is_paused(id) {
             return Ok(None);
         }
         // The resume its words started, or this one after it fails: one at a time, and an agent already there is Ok. One
-        // that can't start is an error, so `zero send` says so and exits non-zero: the words were not heard.
+        // that can't start is an error, so `zero send` says so and exits non-zero: the words were not heard. Asked even
+        // with a process attached: that may be the start under way, not yet known to take (CI, 2026-12-23).
         match tokio::time::timeout(START_WAIT, self.resume(id)).await {
             Ok(Err(why)) => Err(format!("{id} can't start: {why}. Your words wait in its queue, for when it can")),
             _ => Ok(None),

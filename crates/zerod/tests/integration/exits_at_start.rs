@@ -284,6 +284,29 @@ async fn words_for_a_task_whose_first_start_died_start_it_fresh() {
     assert_eq!(prompts, 1, "{:#?}", now.items);
 }
 
+/// `zero send` to a parked task its words already started: it waits on that start, which may yet fail (here a
+/// `--resume` of a conversation Claude Code never had, which then starts fresh), rather than taking a process that is
+/// only starting as one that took the words (CI, 2026-12-23: it said they went while the start was still failing).
+#[tokio::test]
+async fn words_for_a_task_already_starting_wait_on_that_start() {
+    let can_start = Arc::new(Mutex::new(false));
+    let can = can_start.clone();
+    let w = world("exits-already-starting", move |_, argv| match *can.lock().unwrap() {
+        false => Some(BROKE),
+        true => argv.contains("--resume").then_some(NOT_FOUND),
+    });
+    let id = w.daemon.start(Provider::Claude, "do the work", w.options()).unwrap();
+    w.until(&id, |c| c.attention() == Attention::Failed).await;
+    *can_start.lock().unwrap() = true;
+    w.daemon.notify_from(&id, "lead", "first").unwrap();
+    // Its `--resume`, attached, its answer yet to come.
+    assert!(w.start(1).await.0.contains("--resume"));
+    assert_eq!(w.daemon.notify_and_start(&id, "zero", "carry on").await, Ok(None));
+    let (argv, seen) = w.starts.lock().unwrap().last().cloned().unwrap();
+    assert!(!argv.contains("--resume"), "it said the words went while its start was failing: {argv}");
+    assert_eq!(hears(&seen.expect("the fresh start"), "do the work").await, "do the work");
+}
+
 /// The incident's whole shape: a task its lead or spawner started, on a model that takes no advisor. Its way back
 /// (refused, then a `--resume` Claude Code can't make, then a fresh start) says nothing to them on the way; only that
 /// fresh start's own end, once, if it too dies.
