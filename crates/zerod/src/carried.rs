@@ -3,7 +3,6 @@
 //! themselves where there are any (on 2026-12-24 a restart said "5 process(es) handed over" as every agent died).
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -128,9 +127,9 @@ pub async fn restart(socket: &Path) -> i32 {
         return 0;
     };
     // A turn's running command is waited for up to COMMAND_WAIT before the exec.
-    let deadline = std::time::Instant::now() + Duration::from_secs(300);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while std::time::Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         let Some(status) = ask(socket, "restartStatus") else { continue };
         let last = &status["last"];
         if last["id"] != id.as_str() || last["state"] != "done" {
@@ -157,7 +156,7 @@ pub async fn restart(socket: &Path) -> i32 {
 fn ask(socket: &Path, op: &str) -> Option<Value> {
     use std::io::{BufRead, Write};
     let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).ok()?;
     writeln!(stream, "{}", json!({"id": 1, "op": op})).ok()?;
     let lines = std::io::BufReader::new(stream).lines();
     lines
