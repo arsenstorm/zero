@@ -1463,3 +1463,81 @@ async fn a_worker_whose_agent_the_oom_killer_takes_is_reported_to_its_lead_elsew
     eventually("its lead elsewhere told", || heard.lock().unwrap().iter().any(|(id, said)| id == &worker && said.contains("stopped")))
         .await;
 }
+
+/// A run's sudo asking for the password after a restart: its askpass token is carried to the new build (in a file of
+/// the user's alone beside the inbox's log, read once), so there it still names its run. Before, it was refused as no
+/// running run's.
+#[tokio::test]
+async fn a_runs_askpass_token_outlives_a_restart() {
+    use zerod::ask::{AgentIdentity, Ask, AskKind, AskState};
+    let log = temp_dir("restart-askpass-log").join("asks.jsonl");
+    let h = crate::server::harness_logged("restart-askpass", Some(log.clone())).await;
+    h.inbox.configure(Duration::from_millis(50), 3600);
+    h.inbox.askpass_via(env!("CARGO_BIN_EXE_zerod").into(), h.socket.clone());
+    let mut run = Ask::new(AskKind::Run, "Admin", AgentIdentity { name: "agent".into(), ..Default::default() }, 3600);
+    run.options = vec!["Run".into(), "Decline".into()];
+    run.command = Some("printf '%s\\n' \"$ZERO_ASKPASS_TOKEN\"; sleep 30".into());
+    run.cwd = Some("/tmp".into());
+    let id = h.inbox.create(run, false).id;
+    h.inbox.choose(&id, 0);
+    let mut token = String::new();
+    for _ in 0..3000 {
+        token = h.inbox.ask(&id).map(|a| a.output.trim().to_string()).unwrap_or_default();
+        if token.len() == 64 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(token.len(), 64, "the run's token");
+    const NOT_A_RUNS: &str = "That isn't a running run's askpass token";
+
+    // What the restart does just before its exec; then the new build's inbox opens on the same log.
+    h.inbox.keep_askpass_for_restart();
+    let file = log.with_file_name("restart-askpass.json");
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600, "the user's alone");
+    }
+    let again = zerod::inbox::Inbox::open(Some(log.clone()), vec![]);
+    let asked = again.askpass(&token, None).await.map(|_| ());
+    assert_ne!(asked, Err(NOT_A_RUNS.to_string()), "still its run's");
+    assert!(!file.exists(), "read once");
+    // And still none for a token no run has.
+    assert_eq!(again.askpass("not-a-token", None).await.map(|_| ()), Err(NOT_A_RUNS.to_string()));
+    h.inbox.cancel_run(&id);
+    again.cancel_run(&id);
+    for _ in 0..3000 {
+        if h.inbox.ask(&id).is_some_and(|a| a.state == AskState::Answered) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// sudo's askpass helper whose question a restart cut off asks again, of the new build: sudo isn't failed for it.
+#[tokio::test]
+async fn the_askpass_helper_asks_again_when_a_restart_cuts_it_off() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let socket = temp_dir("restart-askpass-helper").join("zerod.sock");
+    let mut listener = zerod::ipc::Listener::bind(&socket).await.unwrap();
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = asked.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { return };
+            let (reader, mut writer) = tokio::io::split(stream);
+            let Ok(Some(_)) = BufReader::new(reader).lines().next_line().await else { continue };
+            if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                let _ = writer.write_all(b"{\"id\":1,\"ok\":true,\"result\":{\"answer\":\"typed\"}}\n").await;
+            }
+        }
+    });
+    let helper = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+        .arg("askpass")
+        .env("ZERO_ASKPASS_SOCKET", &socket)
+        .env("ZERO_ASKPASS_TOKEN", "t")
+        .output();
+    let out = tokio::time::timeout(Duration::from_secs(20), helper).await.expect("answered").unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "typed\n", "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "asked again once");
+}

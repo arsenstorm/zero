@@ -1861,6 +1861,20 @@ impl Inbox {
         }
     }
 
+    /// Just before a restart's exec: each running run's askpass token (memory alone had them) kept for the new build,
+    /// in a file of the user's alone beside the log. `load` reads it once, for the runs it follows again.
+    pub fn keep_askpass_for_restart(&self) {
+        let Some(log) = &self.log else { return };
+        let held = self.lock();
+        let running = |id: &String| held.asks.iter().any(|a| &a.id == id && a.state == AskState::Running);
+        let tokens: Vec<(&String, &String)> = held.askpass_tokens.iter().filter(|(_, id)| running(id)).collect();
+        if let Ok(data) = serde_json::to_vec(&tokens)
+            && let Err(error) = crate::integrations::write_private(&log.with_file_name(ASKPASS_KEPT), &data)
+        {
+            eprintln!("zerod: couldn't keep the runs' askpass tokens for the restart: {error}")
+        }
+    }
+
     /// Replays the log: the latest line per id wins, and what's kept of it is `window`'s. An answer still being staged waits again; a run that was running died with whatever ran it.
     fn load(&self) {
         let Some(path) = &self.log else { return };
@@ -1917,7 +1931,21 @@ impl Inbox {
         kept.retain(|_| keep.next().unwrap_or(true));
         let waiting: Vec<(String, i64)> =
             kept.iter().filter(|a| a.state == AskState::Waiting).map(|a| (a.id.clone(), a.expires_at.0 - Time::now().0)).collect();
-        self.lock().asks = kept;
+        // The askpass tokens the build before kept for its runs (keep_askpass_for_restart): read once, and taken only
+        // for a run followed again here.
+        let file = path.with_file_name(ASKPASS_KEPT);
+        let tokens: Vec<(String, String)> =
+            std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        let _ = std::fs::remove_file(&file);
+        {
+            let mut held = self.lock();
+            held.asks = kept;
+            for (token, id) in tokens {
+                if running.iter().any(|(run, _)| *run == id) {
+                    held.askpass_tokens.insert(token, id);
+                }
+            }
+        }
         for ask in died {
             self.write_log(&ask)
         }
@@ -1932,6 +1960,9 @@ impl Inbox {
         }
     }
 }
+
+/// The runs' askpass tokens kept across a restart's exec, beside the log (keep_askpass_for_restart).
+const ASKPASS_KEPT: &str = "restart-askpass.json";
 
 /// How long a run's command may be: all of it shows on its card, wrapped, with nothing folded or scrolled away.
 const COMMAND: usize = 1000;

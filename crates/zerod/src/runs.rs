@@ -343,6 +343,14 @@ impl Runs {
 
 /// `zerod askpass [prompt]`, a run's SUDO_ASKPASS (Runs::start): asks zerod for the user's password with its run's
 /// token, and prints it for sudo alone. Refused, cancelled or the run gone: exit 1, and sudo fails cleanly.
+/// How long sudo's askpass helper asks again when zerod cut it off or isn't there (a restart).
+#[cfg(unix)]
+const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+#[cfg(unix)]
+const CUT: &str = "Zero closed the connection";
+#[cfg(unix)]
+const GONE: &str = "Zero isn't there: ";
+
 #[cfg(unix)]
 pub fn askpass() -> i32 {
     use std::io::{BufRead, Write};
@@ -351,7 +359,7 @@ pub fn askpass() -> i32 {
         return 1;
     };
     let asked = || -> Result<zeroize::Zeroizing<String>, String> {
-        let mut stream = std::os::unix::net::UnixStream::connect(&socket).map_err(|e| format!("Zero isn't there: {e}"))?;
+        let mut stream = std::os::unix::net::UnixStream::connect(&socket).map_err(|e| format!("{GONE}{e}"))?;
         // sudo's prompt stays here: the card says what asks in zerod's own words, which no command sets (`sudo -p`).
         let request = serde_json::json!({"id": 1, "op": "askpass", "args": {"token": token}});
         writeln!(stream, "{request}").map_err(|e| e.to_string())?;
@@ -359,7 +367,7 @@ pub fn askpass() -> i32 {
         loop {
             let mut line = zeroize::Zeroizing::new(String::new());
             if lines.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
-                return Err("Zero closed the connection".into());
+                return Err(CUT.into());
             }
             let Ok(answer) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
             if answer["id"] != 1 {
@@ -371,7 +379,15 @@ pub fn askpass() -> i32 {
             };
         }
     };
-    match asked() {
+    // A question a restart cut off (no answer, or no zerod for a moment) is asked again of the new build, for up to
+    // ASK_AGAIN: sudo waits on it, the user's card comes back. An answer or a refusal is final.
+    let deadline = std::time::Instant::now() + ASK_AGAIN;
+    let mut answer = asked();
+    while matches!(&answer, Err(why) if why == CUT || why.starts_with(GONE)) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        answer = asked();
+    }
+    match answer {
         Ok(password) => {
             let mut out = std::io::stdout();
             if out.write_all(password.as_bytes()).and_then(|_| out.write_all(b"\n")).and_then(|_| out.flush()).is_ok() { 0 } else { 1 }

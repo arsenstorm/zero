@@ -537,6 +537,8 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         // What the new build is to have carried over (`zerod restart` prints its check): read last, so a watch that
         // ended meanwhile isn't counted.
         crate::carried::record(&daemon, &inbox, &id, &handed);
+        // The runs' askpass tokens, for a sudo that asks after the exec (memory alone had them).
+        inbox.keep_askpass_for_restart();
         crate::process::replace_self();
     });
     json!({"restarting": true, "check": check})
