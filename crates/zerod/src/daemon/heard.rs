@@ -1149,12 +1149,23 @@ pub fn run_cut_short(worker: &Conversation, runs: &[String], carried: bool) -> S
 /// Whether the zerod after carried a worker on, and how; or why not, and what the lead can do.
 fn carried_on(carried: bool, how: &str) -> String {
     if carried {
-        format!("Zero carried it on: resumed, and {how}. Its next report comes when that turn ends.")
+        format!("Zero is carrying it on: resuming it, {how}. Its next report comes when that turn ends.")
     } else {
         "Zero didn't carry it on: it went down under it again soon after carrying it on, and its own work may be what \
          brings Zero down. Nothing of it runs now: `zero send` it to carry on."
             .into()
     }
+}
+
+/// What a lead told a worker is carried on after zerod went down hears when its resume fails.
+pub fn not_carried_on(worker: &Conversation, error: &str) -> String {
+    format!(
+        "Worker {} stopped: Zero went down under it and couldn't carry it on: {}. Nothing of it runs now: `zero send` it \
+         to try again.\n\n{}",
+        named(worker),
+        error.trim_end_matches('.'),
+        reply_to(worker)
+    )
 }
 
 /// What's known of a turn that ended under a worker: what it said last, and the commands it had running (`runs`, as

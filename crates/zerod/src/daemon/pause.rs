@@ -265,9 +265,18 @@ impl Daemon {
                 note_pause(&session, WENT_DOWN_CARRIED);
                 if let Some(daemon) = self.me.upgrade() {
                     let id = id.clone();
+                    // Told it's carried on, its lead hears if that fails: else it waits on a report that never comes.
                     tokio::spawn(async move {
-                        if let Err(error) = daemon.resume(&id).await {
-                            eprintln!("zerod: couldn't resume {id} to carry on after zerod went down: {error}")
+                        let Err(error) = daemon.resume(&id).await else { return };
+                        eprintln!("zerod: couldn't resume {id} to carry on after zerod went down: {error}");
+                        let Ok(session) = daemon.session(&id) else { return };
+                        note_pause(&session, &format!("{WENT_DOWN_NOT_CARRIED}: {error}"));
+                        let task = session.snapshot();
+                        let said = super::heard::not_carried_on(&task, &error);
+                        if let Some(lead) = task.parent.as_ref() {
+                            daemon.tell(lead, crate::model::from_line(&id, &said));
+                        } else if task.reports_to.is_some() {
+                            daemon.report_elsewhere(&task, &said);
                         }
                     });
                 }

@@ -222,6 +222,7 @@ pub const CARRIED: &str = "Zero updated: carrying on where it left off";
 /// What a turn a zerod that went down cut short says once the next one carries it on (Daemon::report_cut_short), or
 /// why it doesn't.
 pub const WENT_DOWN_CARRIED: &str = "Zero went down under this task: carrying on where it left off";
+pub const WENT_DOWN_NOT_CARRIED: &str = "Zero went down under this task and couldn't carry it on";
 pub const WENT_DOWN_AGAIN: &str = "Zero went down under this task again soon after carrying it on, so it isn't carried on \
 again (its own work may be what brings Zero down): send it a message to carry on";
 /// What a task is told when its turn ends without saying where it left the task (no Zero ending), or on a question to

@@ -898,7 +898,7 @@ async fn a_worker_cut_short_by_a_crash_is_reported_to_its_lead_at_the_next_start
     assert!(waiting.contains("make test"), "the command it was running: {waiting}");
     // Both carried on, as a restart's pause would have them (2026-12-24: an OOM took five workers, and nothing
     // brought them back): told their turn was cut off, not paused between steps.
-    assert!(waiting.contains("Zero carried it on"), "{waiting}");
+    assert!(waiting.contains("Zero is carrying it on"), "{waiting}");
     for id in [&worker, &alone] {
         assert!(told(&home, id).contains(zerod::daemon::CARRY_ON_AFTER_DOWN), "{id}: {}", told(&home, id));
     }
@@ -943,6 +943,29 @@ async fn notes(daemon: &Daemon, id: &str, words: &str) {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_worker_zerod_cant_carry_on_after_going_down_says_so_to_its_lead() {
+    // Its CLI won't start again (gone, signed out): the lead, told it's being carried on, hears it wasn't after all.
+    let home = temp_dir("restart-cut-refused");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let cwd = home.to_str().unwrap();
+    let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
+    crate::common::attached(&daemon, &worker).await;
+    daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
+    daemon.session(&worker).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    std::mem::forget(daemon);
+
+    let refused: Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("no such CLI")));
+    let again = Daemon::open(&home.join("zerod"), refused).unwrap();
+    again.take_over();
+    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker));
+    notes(&again, &worker, zerod::daemon::WENT_DOWN_NOT_CARRIED).await;
+    eventually("its lead told", || told(&home, &lead).contains("couldn't carry it on")).await;
+    assert!(told(&home, &lead).contains("no such CLI"), "{}", told(&home, &lead));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_worker_of_a_lead_elsewhere_cut_short_by_a_crash_is_reported_over_the_link() {
     // Its lead on another machine (`zero spawn --on`): told over the link, though zerod wires the link only once it
     // serves, after its start's reports (main.rs).
@@ -973,7 +996,7 @@ async fn a_worker_of_a_lead_elsewhere_cut_short_by_a_crash_is_reported_over_the_
     assert_eq!(heard.len(), 1, "{heard:?}");
     let (id, said, passed) = &heard[0];
     assert_eq!(id, &worker);
-    assert!(said.contains("stopped mid-turn") && said.contains("Zero carried it on"), "{said}");
+    assert!(said.contains("stopped mid-turn") && said.contains("Zero is carrying it on"), "{said}");
     assert!(!passed, "a report, not an ask passed up");
 }
 
