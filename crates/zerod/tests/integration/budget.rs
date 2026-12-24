@@ -237,3 +237,42 @@ async fn a_machines_server_idle_time_is_set_with_its_limits() {
     call(&one.socket, set(json!(null))).await.unwrap();
     assert!(zerod::budget::limits(&one.zerod).server_idle_minutes.is_none());
 }
+
+/// On Linux a sandboxed task's process is bwrap, whose child (the sandbox's first process, bwrap too) runs the CLI and
+/// takes on what its commands left behind. The CLI is found under both and kept; what was left is the task's to stop.
+#[test]
+fn a_sandboxed_tasks_cli_is_found_under_its_bwraps() {
+    use std::collections::HashMap;
+    // compute, 2026-12-24: zerod, bwrap, bwrap, claude, and Chrome's crash handlers a Playwright run left.
+    let names = HashMap::from([(10, "bwrap"), (11, "bwrap"), (12, "claude"), (13, "chrome_crashpad"), (14, "chrome_crashpad")]);
+    let children = HashMap::from([(10, vec![11]), (11, vec![14, 12, 13])]);
+    let started = HashMap::from([(10, 100), (11, 100), (12, 100), (13, 5000), (14, 5001)]);
+    let under = |root| {
+        zerod::budget::cli_under(
+            root,
+            |pid| names.get(&pid).map(|n| n.to_string()),
+            |pid| children.get(&pid).cloned().unwrap_or_default(),
+            |pid| started.get(&pid).copied().unwrap_or(0),
+        )
+    };
+    assert_eq!(under(10), (12, vec![13, 14]), "the CLI, then what was left");
+    assert_eq!(under(12), (12, vec![]), "no sandbox (macOS, Full access): its process is its CLI");
+}
+
+/// By hand, on a machine with live tasks (it only reads /proc): `ZERO_LIVE=task=pid,…`, each pid a process zerod
+/// started for a task (its CLI, or the outer bwrap of a sandboxed one). What it would stop is never a CLI or its sandbox.
+#[test]
+#[ignore]
+fn live_tasks_offer_no_cli_or_sandbox_to_stop() {
+    let live = std::env::var("ZERO_LIVE").expect("ZERO_LIVE=task=pid,…");
+    let roots: Vec<(String, i32)> =
+        live.split(',').filter_map(|p| p.split_once('=')).filter_map(|(t, pid)| Some((t.to_string(), pid.parse().ok()?))).collect();
+    let (trees, stops) = zerod::budget::measure(&roots, &[]);
+    for tree in &trees {
+        eprintln!("{} {:?} {} {} MB stoppable={}", tree.task, tree.kind, tree.name, tree.memory >> 20, stops.contains_key(&tree.id));
+    }
+    assert_eq!(trees.iter().filter(|t| t.kind == Kind::Cli).count(), roots.len(), "each task's CLI found");
+    for tree in trees.iter().filter(|t| stops.contains_key(&t.id)) {
+        assert!(!["claude", "codex", "opencode", "bwrap", "zerod"].contains(&tree.name.as_str()), "{tree:?}");
+    }
+}

@@ -30,6 +30,7 @@ pub mod build_cache;
 #[cfg(unix)]
 pub mod bwrap;
 pub mod carried;
+pub mod cgroup;
 pub mod claude;
 pub mod claude_login;
 pub mod cli;

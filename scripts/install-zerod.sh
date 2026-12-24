@@ -146,6 +146,9 @@ Restart=on-failure
 # One process's OOM kill (a task's build) ends only that process, never zerod and every task with it; zerod raises its
 # tasks' OOM scores above its own (process.rs expendable), so it is the last of them the kernel picks.
 OOMPolicy=continue
+# zerod puts each task in a cgroup of its own under the unit's, all under the memory budget (cgroup.rs): the groups
+# under it are zerod's to make, which systemd then leaves alone.
+Delegate=memory pids
 
 [Install]
 WantedBy=default.target

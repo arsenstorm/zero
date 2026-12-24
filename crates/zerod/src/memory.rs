@@ -42,6 +42,31 @@ pub fn is_short(level: i32, compressed: u64, swap_used: u64, swap_total: u64, ra
     level >= 2 || tenths(compressed) >= ram.saturating_mul(4) || (swap_used >= 1 << 30 && tenths(swap_used) >= swap_total.saturating_mul(8))
 }
 
+/// Linux: short when some task waited on memory this share of the last 10 s (percent)…
+const SOME: f64 = 10.0;
+/// …or every task at once this share.
+const FULL: f64 = 1.0;
+
+/// /proc/pressure/memory's `some` and `full` avg10: the shares of the last 10 s that some task, and every task, waited
+/// on memory. None when it isn't that file.
+pub fn pressure(text: &str) -> Option<(f64, f64)> {
+    let avg10 = |kind: &str| {
+        let line = text.lines().find(|l| l.starts_with(kind))?;
+        line.split_whitespace().find_map(|w| w.strip_prefix("avg10="))?.parse::<f64>().ok()
+    };
+    Some((avg10("some ")?, avg10("full ")?))
+}
+
+/// …while under this share of its memory is left (percent).
+const LEFT: u64 = 10;
+
+/// Short on Linux: the kernel's pressure, with little memory left (`available` of `total`). Swap full says nothing
+/// there (compute's was, 19 GB free, nothing waiting); nor does pressure alone, as a task held at its memory.high
+/// (cgroup.rs) waits on memory too, and the kernel counts it machine-wide (compute: 52% with 21 of 31 GB free).
+pub fn pressing(some: f64, full: f64, available: u64, total: u64) -> bool {
+    (some >= SOME || full >= FULL) && available * 100 < total * LEFT
+}
+
 /// Every process into its group, heaviest first. Under `zerod` (not zerod itself): a task's. Else the simulator's,
 /// else its outermost app's (Chrome's helpers are apps inside Chrome.app), else its program's name.
 pub fn group(samples: &[Sample], zerod: i32) -> Vec<Group> {
@@ -79,7 +104,6 @@ fn name(sample: &Sample, zerod: i32, by_pid: &std::collections::HashMap<i32, &Sa
 }
 
 /// This machine's memory now: none while it's fine. The processes are listed only while it's short (a few ms for 800).
-// ponytail: macOS only; Linux reads /proc/meminfo and /proc/pressure/memory when the standalone runs there for real.
 pub fn shortage() -> Option<Shortage> {
     #[cfg(target_os = "macos")]
     {
@@ -99,7 +123,28 @@ pub fn shortage() -> Option<Shortage> {
             groups: group(&samples, std::process::id() as i32),
         })
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        /// Every task waiting on memory this share of the last 10 s: critical.
+        const CRITICAL: f64 = 10.0;
+        let (some, full) = pressure(&std::fs::read_to_string("/proc/pressure/memory").ok()?)?;
+        let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let kb = |key: &str| {
+            meminfo.lines().find_map(|l| l.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) << 10
+        };
+        if !pressing(some, full, kb("MemAvailable:"), kb("MemTotal:")) {
+            return None;
+        }
+        let swap_total = kb("SwapTotal:");
+        Some(Shortage {
+            critical: full >= CRITICAL,
+            compressed: 0,
+            swap_used: swap_total.saturating_sub(kb("SwapFree:")),
+            swap_total,
+            groups: group(&processes(), std::process::id() as i32),
+        })
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     None
 }
 
@@ -114,9 +159,21 @@ fn sysctl<T: Copy>(name: &str) -> Option<T> {
 }
 
 /// The user's processes with their footprints (another user's can't be read, and are left out).
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn processes() -> Vec<Sample> {
     crate::uses::all_pids().into_iter().filter_map(sample).collect()
+}
+
+/// Linux: its resident memory (shared pages counted in each, as uses.rs counts them) and its program's path, or its
+/// name where that can't be read.
+// ponytail: RSS, not Pss: /proc/<pid>/smaps_rollup is closer to a footprint and costs more to read for every process.
+#[cfg(target_os = "linux")]
+fn sample(pid: i32) -> Option<Sample> {
+    let (_, memory) = crate::uses::rusage(pid).filter(|(_, memory)| *memory > 0)?;
+    let info = crate::uses::info(pid)?;
+    let path =
+        std::fs::read_link(format!("/proc/{pid}/exe")).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| info.name().into());
+    Some(Sample { pid, ppid: info.ppid as i32, path, memory })
 }
 
 #[cfg(target_os = "macos")]

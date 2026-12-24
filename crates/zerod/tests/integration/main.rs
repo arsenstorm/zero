@@ -41,6 +41,8 @@ mod build_cache;
 #[cfg(unix)]
 mod bwrap;
 #[cfg(unix)]
+mod cgroup;
+#[cfg(unix)]
 mod claude;
 #[cfg(unix)]
 mod claude_login;

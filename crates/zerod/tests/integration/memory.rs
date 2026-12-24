@@ -1,7 +1,7 @@
 //! Memory running short (memory.rs): when it counts as short, and what holds it, grouped as the Mac app's notice
 //! groups it.
 
-use zerod::memory::{Sample, TASKS, group, is_short};
+use zerod::memory::{Sample, TASKS, group, is_short, pressing, pressure};
 
 const GB: u64 = 1 << 30;
 
@@ -58,7 +58,6 @@ fn the_machine_says_whether_memory_is_short() {
 }
 
 /// What the groups are made of, read from this machine: this test's own process, with its footprint and parent.
-#[cfg(target_os = "macos")]
 #[test]
 fn the_users_processes_are_read_with_their_footprints() {
     let own = std::process::id() as i32;
@@ -68,4 +67,24 @@ fn the_users_processes_are_read_with_their_footprints() {
         me.memory > 0 && me.ppid > 0 && me.path.ends_with(&*std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy()),
         "{me:?}"
     );
+}
+
+/// Linux says how short memory is in /proc/pressure/memory: the share of the last 10 s some task, and every task,
+/// waited on memory. Swap isn't a sign there: compute's was full with 19 GB free and nothing waiting. Nor is pressure
+/// alone: one task held at its own limit (memory.high, cgroup.rs) waits too, and is counted machine-wide.
+#[test]
+fn on_linux_memory_is_short_by_the_kernels_pressure_with_little_left() {
+    const GB: u64 = 1 << 30;
+    let (low, total) = (2 * GB, 31 * GB);
+    let compute = "some avg10=0.00 avg60=0.00 avg300=0.00 total=349024089\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=337627279\n";
+    assert_eq!(pressure(compute), Some((0.0, 0.0)));
+    assert!(!pressing(0.0, 0.0, 19 * GB, total), "compute on 2026-12-24, its swap full: not short");
+    let some = |avg10: &str| format!("some avg10={avg10} avg60=1.00 avg300=0.50 total=1\nfull avg10=0.40 avg60=0.10 avg300=0.00 total=1\n");
+    assert_eq!(pressure(&some("12.50")), Some((12.5, 0.4)));
+    assert!(pressing(12.5, 0.4, low, total), "a task waits on memory an eighth of the time");
+    assert!(!pressing(4.0, 0.4, low, total), "now and then");
+    assert!(pressing(4.0, 2.0, low, total), "every task waiting at once, even briefly");
+    assert!(!pressing(52.6, 51.6, 21 * GB, total), "compute, one scratch unit held at 200 MB by memory.high");
+    assert_eq!(pressure("no such file"), None);
+    assert_eq!(pressure("some avg10=x\n"), None);
 }

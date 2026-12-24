@@ -70,7 +70,7 @@ test("heavy work goes to any machine but its own", () => {
 test("a row says what its limits do", () => {
   expect(limitsLine(limits("a"))).toBe("Its tasks use the memory they need");
   expect(limitsLine(limits("a", { memoryBudget: 8 * GB }))).toBe(
-    "Over 8 GB, its tasks are told. On a Mac short of memory, Zero stops their largest command."
+    "Over 8 GB, its tasks are told, and slowed on Linux. When memory is short, Zero stops their largest command."
   );
 });
 

@@ -260,22 +260,44 @@ fn last_stop() -> Option<Value> {
     Some(json!({"at": at, "text": text}))
 }
 
-/// Every few seconds: tasks told where their heavy work goes (adapter.rs), and, with a budget set, the budget kept.
-pub async fn follow(zerod: Zerod) {
+/// Every few seconds: tasks told where their heavy work goes (adapter.rs), servers' idle time set (daemon/servers.rs),
+/// on Linux each task's processes in its cgroup under the budget (cgroup.rs, `own`: the user's own zerod alone, as a
+/// test's would move whatever runs it), and, with a budget set, the budget kept.
+pub async fn follow(zerod: Zerod, own: bool) {
     let mut budget = Budget::default();
     let mut tick = tokio::time::interval(EVERY);
+    let (mut groups, mut why_not) = (None, None);
+    let mut limited = None;
     loop {
         tick.tick().await;
+        // Tried each round until made: said once for each reason it can't be.
+        if groups.is_none() && own && cfg!(target_os = "linux") {
+            match crate::cgroup::Groups::open() {
+                Ok(made) => groups = Some(made),
+                Err(why) if why_not.as_ref() != Some(&why) => {
+                    eprintln!("zerod: tasks run without memory groups: {why}");
+                    why_not = Some(why);
+                }
+                Err(_) => {}
+            }
+        }
         let limits = limits(&zerod);
         let heavy_on = limits.heavy_work_on.as_deref().and_then(|on| crate::moving::machine(&zerod, on).ok()).map(|d| d.name);
         crate::adapter::set_heavy_work_on(heavy_on.clone());
         crate::daemon::Daemon::set_server_idle_minutes(limits.server_idle_minutes);
-        let Some(limit) = limits.memory_budget else { continue };
         let roots: Vec<(String, i32)> = zerod.daemon.sessions().iter().filter_map(|s| Some((s.id(), s.pid()?))).collect();
         let servers: Vec<(String, String, i32)> = (zerod.daemon.servers(None).into_iter())
             .filter(|s| s.pid != 0 && zerod.daemon.servers.alive(s))
             .map(|s| (s.task, s.name, s.pid as i32))
             .collect();
+        if let Some(groups) = &groups {
+            if limited != Some(limits.memory_budget) {
+                groups.limit(limits.memory_budget);
+                limited = Some(limits.memory_budget);
+            }
+            place(&zerod, groups, &roots, &servers);
+        }
+        let Some(limit) = limits.memory_budget else { continue };
         let (trees, stops) = measure(&roots, &servers);
         let acts = budget.judge(limit, &trees, heavy_on.as_deref(), || crate::memory::shortage().is_some());
         // A parked task is never woken for it (a CLI started is more memory): a server of its is stopped untold.
@@ -301,10 +323,54 @@ pub async fn follow(zerod: Zerod) {
     }
 }
 
+/// Each task's processes into its group: its CLI's tree (its sandbox's, on Linux) and its servers'. What they start
+/// later is born there.
+fn place(zerod: &Zerod, groups: &crate::cgroup::Groups, roots: &[(String, i32)], servers: &[(String, String, i32)]) {
+    let mut pids: BTreeMap<&str, Vec<i32>> = BTreeMap::new();
+    let all = roots.iter().map(|(task, pid)| (task, *pid)).chain(servers.iter().map(|(task, _, pid)| (task, *pid)));
+    for (task, root) in all {
+        let (into, mut stack) = (pids.entry(task.as_str()).or_default(), vec![root]);
+        while let Some(pid) = stack.pop() {
+            into.push(pid);
+            stack.extend(crate::uses::children(pid));
+        }
+    }
+    for (task, pids) in &pids {
+        groups.place(task, pids);
+    }
+    let live: Vec<String> = zerod.daemon.list().into_iter().map(|c| c.id).collect();
+    groups.sweep(&live.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
 /// How a tree is stopped: a process and what it started (left.rs), or a server by its name, through its supervisor.
 pub enum How {
     Process(crate::left::Thing),
     Server(String),
+}
+
+/// A task's CLI and what its commands left behind, under its sandbox. On Linux a sandboxed task's process is bwrap,
+/// whose only child, bwrap too, is the sandbox's first process (bwrap.rs, --unshare-pid): it runs the CLI, its first
+/// child, and takes on the orphans of the CLI's commands. Not sandboxed, the task's process is its CLI. Without this,
+/// the inner bwrap was taken for an MCP server holding the whole task (compute, 2026-12-24): nothing to stop.
+pub fn cli_under(
+    root: i32, name: impl Fn(i32) -> Option<String>, children: impl Fn(i32) -> Vec<i32>, started: impl Fn(i32) -> u64,
+) -> (i32, Vec<i32>) {
+    let bwrap = |pid| name(pid).as_deref() == Some("bwrap");
+    if !bwrap(root) {
+        return (root, vec![]);
+    }
+    let mut top = root;
+    while let [only] = *children(top).as_slice()
+        && bwrap(only)
+    {
+        top = only;
+    }
+    let mut under = children(top);
+    under.sort_by_key(|pid| (started(*pid), *pid));
+    let Some((&cli, left)) = under.split_first() else { return (root, vec![]) };
+    let mut left = left.to_vec();
+    left.sort_unstable();
+    (cli, left)
 }
 
 /// Each running task's trees now (`roots`: each task's CLI pid; `servers`: each server's task, name and pid), and how
@@ -313,8 +379,11 @@ pub fn measure(roots: &[(String, i32)], servers: &[(String, String, i32)]) -> (V
     let (mut trees, mut stops) = (vec![], HashMap::new());
     let finder = crate::left::Finder::default();
     let mut cpu = HashMap::new();
-    for (task, pid) in roots {
-        let (task, pid) = (task.clone(), *pid);
+    let name = |pid| crate::uses::info(pid).map(|i| i.name().to_string());
+    let started = |pid| crate::uses::info(pid).map_or(0, |i| i.start_sec);
+    for (task, root) in roots {
+        let task = task.clone();
+        let (pid, left) = cli_under(*root, name, crate::uses::children, started);
         let Some(cli) = crate::uses::info(pid) else { continue };
         let own = crate::uses::rusage(pid).map_or(0, |(_, memory)| memory);
         trees.push(Tree { task: task.clone(), kind: Kind::Cli, name: cli.name().into(), memory: own, id: format!("cli-{pid}") });
@@ -325,6 +394,18 @@ pub fn measure(roots: &[(String, i32)], servers: &[(String, String, i32)]) -> (V
                 _ => Kind::Mcp,
             };
             trees.push(Tree { task: task.clone(), kind, name: thing.name.clone(), memory: thing.memory, id: thing.id.clone() });
+            stops.insert(thing.id.clone(), How::Process(thing));
+        }
+        // What its commands left behind (a test run's browser), the sandbox's to hold now: the task's to stop.
+        for orphan in left {
+            let Some(thing) = finder.thing(orphan, cli.pgid, None, &mut cpu) else { continue };
+            trees.push(Tree {
+                task: task.clone(),
+                kind: Kind::Command,
+                name: thing.name.clone(),
+                memory: thing.memory,
+                id: thing.id.clone(),
+            });
             stops.insert(thing.id.clone(), How::Process(thing));
         }
     }
