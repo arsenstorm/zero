@@ -673,7 +673,9 @@ impl Daemon {
             }
             _ => {}
         }
-        if between_turns(&conversation) {
+        // Read again: the copy above can be from before a stop and a start under way since, whose process may yet die
+        // of an option it refuses, taking the words given it (a busy machine, 2026-12-24).
+        if between_turns(&session.summary()) {
             // A change kept for this moment first (a model, permissions picked mid-turn), then what's queued, on it.
             match (self.next(id).is_some() && !self.restarting.load(Ordering::Relaxed), self.me.upgrade()) {
                 (true, Some(daemon)) => {
