@@ -1119,28 +1119,42 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
 }
 
 /// What a lead is told of a worker whose turn went with the zerod under it (killed, crashed, the machine restarted), with
-/// nothing to pause or hand it over: the next zerod finds it so (Daemon::report_cut_short).
-pub fn cut_short(worker: &Conversation, runs: &[String]) -> String {
+/// nothing to pause or hand it over: the next zerod finds it so, and carries it on or says why not
+/// (Daemon::report_cut_short).
+pub fn cut_short(worker: &Conversation, runs: &[String], carried: bool) -> String {
     format!(
-        "Worker {} stopped mid-turn: Zero went down under it (zerod or the machine stopped, with nothing to carry its turn \
-         on), and its turn went with it.{} Nothing of it runs now: `zero send` it to carry on.\n\n{}",
+        "Worker {} stopped mid-turn: Zero went down under it (zerod or the machine stopped, with nothing to pause its turn), \
+         and its turn went with it.{} {}\n\n{}",
         named(worker),
         last_known(worker, runs),
+        carried_on(carried, "told to check what its last step left half done"),
         reply_to(worker)
     )
 }
 
 /// What a lead is told of a worker between turns whose run in the background (which would have woken it) went with
-/// the zerod under it: its lead was told it carries on when the run finishes, and nothing will wake it now.
-pub fn run_cut_short(worker: &Conversation, runs: &[String]) -> String {
+/// the zerod under it: its lead was told it carries on when the run finishes.
+pub fn run_cut_short(worker: &Conversation, runs: &[String], carried: bool) -> String {
     let runs: Vec<String> = runs.iter().map(|run| format!("`{run}`")).collect();
     let running = if runs.is_empty() { String::new() } else { format!(" (running: {})", runs.join("; ")) };
     format!(
         "Worker {}'s background run was cut short{running}: Zero went down under it (zerod or the machine stopped) while it \
-         waited on the run between turns, so nothing will wake it. `zero send` it to start the run again.\n\n{}",
+         waited on the run between turns. {}\n\n{}",
         named(worker),
+        carried_on(carried, "told to start the run again"),
         reply_to(worker)
     )
+}
+
+/// Whether the zerod after carried a worker on, and how; or why not, and what the lead can do.
+fn carried_on(carried: bool, how: &str) -> String {
+    if carried {
+        format!("Zero carried it on: resumed, and {how}. Its next report comes when that turn ends.")
+    } else {
+        "Zero didn't carry it on: it went down under it again soon after carrying it on, and its own work may be what \
+         brings Zero down. Nothing of it runs now: `zero send` it to carry on."
+            .into()
+    }
 }
 
 /// What's known of a turn that ended under a worker: what it said last, and the commands it had running (`runs`, as

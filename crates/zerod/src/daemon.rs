@@ -150,6 +150,8 @@ pub struct Daemon {
     ended_elsewhere: std::sync::OnceLock<EndedElsewhere>,
     waits_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
     reports_elsewhere: std::sync::OnceLock<ReportsElsewhere>,
+    /// Reports for leads elsewhere made before `reports_elsewhere` was given (zerod's start, before it serves).
+    unwired_reports: Mutex<Vec<(Conversation, String)>>,
     /// Whether a lead here has a worker on a linked machine under way (`zero spawn --on`).
     workers_elsewhere: std::sync::OnceLock<WaitsElsewhere>,
     team_elsewhere: std::sync::OnceLock<TeamElsewhere>,
@@ -217,6 +219,11 @@ pub struct Daemon {
 /// What a turn paused for an update says, as it's paused, and once it's carried on.
 pub const PAUSED_FOR_UPDATE: &str = "Paused for Zero's update: it carries on once Zero has restarted";
 pub const CARRIED: &str = "Zero updated: carrying on where it left off";
+/// What a turn a zerod that went down cut short says once the next one carries it on (Daemon::report_cut_short), or
+/// why it doesn't.
+pub const WENT_DOWN_CARRIED: &str = "Zero went down under this task: carrying on where it left off";
+pub const WENT_DOWN_AGAIN: &str = "Zero went down under this task again soon after carrying it on, so it isn't carried on \
+again (its own work may be what brings Zero down): send it a message to carry on";
 /// What a task is told when its turn ends without saying where it left the task (no Zero ending), or on a question to
 /// the user it never asked: sent once, unseen in the conversation. Every agent gets it, whichever runs the task.
 pub const END_YOUR_TURN_MARK: &str = "Zero can't tell where your turn left the task";
@@ -284,7 +291,9 @@ pub const CARRY_ON_BACKGROUND: &str = "Zero restarted between your turns, which 
 /// How many turns in a row a server error is carried on, before it's the user's.
 pub const CARRIES_AFTER_ERROR: u32 = 3;
 pub const CARRY_ON_AFTER_ERROR: &str = "Your last turn ended on a server error from your provider. Please carry on where you left off.";
-pub const CARRIES: [&str; 3] = [CARRY_ON, CARRY_ON_WAITING, CARRY_ON_BACKGROUND];
+/// What a turn a zerod that went down cut short is told (no pause between steps: it was cut off mid-step).
+pub const CARRY_ON_AFTER_DOWN: &str = "Zero went down while you were working (zerod or the machine stopped without warning): your turn was cut off mid-step, and everything you had running was stopped. Check what your last step left half done, then carry on where you left off, starting again what you still need.";
+pub const CARRIES: [&str; 4] = [CARRY_ON, CARRY_ON_WAITING, CARRY_ON_BACKGROUND, CARRY_ON_AFTER_DOWN];
 /// What a working session is told when the user pauses it, steering its turn to an end it can be picked up from.
 pub const WRAP_UP: &str = "The user is pausing you (for the night, or while they're away): finish the step you're on, leave the work so it can \
 be picked up again, say where you are and what comes next, and end your turn. Don't start anything new.";
@@ -545,6 +554,7 @@ impl Daemon {
             ended_elsewhere: Default::default(),
             waits_elsewhere: Default::default(),
             reports_elsewhere: Default::default(),
+            unwired_reports: Mutex::default(),
             workers_elsewhere: Default::default(),
             team_elsewhere: Default::default(),
             reported_elsewhere: Mutex::default(),
@@ -877,6 +887,22 @@ impl Daemon {
         let _ = self.reports_elsewhere.set(reports);
         let _ = self.workers_elsewhere.set(workers);
         let _ = self.team_elsewhere.set(team);
+        let unwired = std::mem::take(&mut *self.unwired_reports.lock().unwrap());
+        if let Some(report) = self.reports_elsewhere.get() {
+            for (worker, said) in unwired {
+                report(&worker, &said, false)
+            }
+        }
+    }
+
+    /// A worker's report for its lead on another linked machine: kept until the link is wired, if it isn't yet.
+    pub(super) fn report_elsewhere(&self, worker: &Conversation, said: &str) {
+        // Held while asking, so a report can't fall between the check and know_elsewhere's taking what's kept.
+        let mut unwired = self.unwired_reports.lock().unwrap();
+        match self.reports_elsewhere.get() {
+            Some(report) => report(worker, said, false),
+            None => unwired.push((worker.clone(), said.to_string())),
+        }
     }
 
     /// What's added to a user's queued words as they go to the agent.

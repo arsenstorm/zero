@@ -207,15 +207,23 @@ impl Daemon {
         resumed
     }
 
-    /// Once zerod is up after one that went down mid-turn (killed, crashed, the machine restarted: nothing paused or
-    /// handed over): each worker whose turn went with it, or the run it waited on between turns, is reported to its
-    /// lead at once, with what's known, rather than found when the user asks (2026-12-07). Not one taken over, or told to carry on (a restart's pause, a
-    /// handover that failed). Gives the workers reported.
+    /// Once zerod is up after one that went down mid-turn (OOM, killed, crashed, stopped, the machine restarted: nothing
+    /// paused or handed over): each task whose turn went with it, or the run it waited on between turns, is carried on
+    /// as a restart's pause would have it, told it was cut off mid-step (2026-12-24: an OOM took five workers, and
+    /// nothing brought them back). Once: one cut short again within CARRY_AGAIN of being carried on stays offline,
+    /// saying why, as its own work may be what brings Zero down. Each worker's lead, here or on another machine, hears
+    /// at once what became of it (2026-12-07). Not one taken over, told to carry on (a restart's pause, a handover that
+    /// failed), paused by the user or finished. Gives the workers reported.
     pub fn report_cut_short(&self) -> Vec<String> {
         let file = self.home.join(STOPPED);
         let stopped: Vec<(String, crate::session::Cut)> =
             std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let _ = std::fs::remove_file(&file);
+        // When each task was last carried on after a zerod went down, kept only while it counts.
+        let now = crate::now_ms();
+        let mut carried: HashMap<String, i64> =
+            std::fs::read(self.home.join(CARRIED_AFTER_DOWN)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        carried.retain(|_, at| now - *at < CARRY_AGAIN.as_millis() as i64);
         let mut reported = vec![];
         for session in self.sessions() {
             let id = session.id();
@@ -225,16 +233,60 @@ impl Daemon {
             if session.is_attached() {
                 continue;
             }
-            let carried = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
-            let worker = session.snapshot();
-            let Some(lead) = worker.parent.clone() else { continue };
-            if carried || self.is_paused(&id) || worker.terminal.is_some() {
+            let task = session.snapshot();
+            if self.is_paused(&id) || task.terminal.is_some() {
                 continue;
             }
-            let said = if cut.turn { super::heard::cut_short(&worker, &cut.runs) } else { super::heard::run_cut_short(&worker, &cut.runs) };
-            self.tell(&lead, crate::model::from_line(&id, &said));
+            let again = carried.contains_key(&id);
+            let carrying = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
+            // Words a restart's pause left carry it on (carry_on, deliver_stranded); but not after this carried it on
+            // once already, words given or not.
+            if carrying && !again {
+                continue;
+            }
+            if again {
+                if let Some(list) = self.pending.lock().unwrap().get_mut(&id) {
+                    list.retain(|q| !CARRIES.contains(&q.text.as_str()))
+                }
+                self.keep_pending(&id);
+                note_pause(&session, WENT_DOWN_AGAIN);
+            } else {
+                carried.insert(id.clone(), now);
+                let words = if cut.turn { CARRY_ON_AFTER_DOWN } else { CARRY_ON_BACKGROUND };
+                self.pending.lock().unwrap().entry(id.clone()).or_default().push(Queued {
+                    id: new_id(),
+                    text: words.into(),
+                    images: vec![],
+                    report: true,
+                    urgent: false,
+                    held: false,
+                });
+                self.keep_pending(&id);
+                note_pause(&session, WENT_DOWN_CARRIED);
+                if let Some(daemon) = self.me.upgrade() {
+                    let id = id.clone();
+                    tokio::spawn(async move {
+                        if let Err(error) = daemon.resume(&id).await {
+                            eprintln!("zerod: couldn't resume {id} to carry on after zerod went down: {error}")
+                        }
+                    });
+                }
+            }
+            let said = if cut.turn {
+                super::heard::cut_short(&task, &cut.runs, !again)
+            } else {
+                super::heard::run_cut_short(&task, &cut.runs, !again)
+            };
+            if let Some(lead) = task.parent.as_ref() {
+                self.tell(lead, crate::model::from_line(&id, &said));
+            } else if task.reports_to.is_some() {
+                self.report_elsewhere(&task, &said);
+            } else {
+                continue;
+            }
             reported.push(id)
         }
+        let _ = std::fs::write(self.home.join(CARRIED_AFTER_DOWN), serde_json::to_vec(&carried).unwrap_or_default());
         reported
     }
 
@@ -417,6 +469,11 @@ impl Daemon {
 
 /// The turns a zerod that ended (not a restart) stopped under way.
 const STOPPED: &str = "stopped.json";
+/// When each task was last carried on after a zerod went down under it (Daemon::report_cut_short).
+const CARRIED_AFTER_DOWN: &str = "carried-after-down.json";
+/// Down again this soon under a task it carried on, zerod leaves the task offline.
+// ponytail: a fixed window; count the downs per task if a slow loop (a build that takes longer to run out) shows up.
+const CARRY_AGAIN: Duration = Duration::from_secs(30 * 60);
 
 /// A turn paused for an update says so: in place of the pause's "Interrupted" (or the line saying it's paused, once
 /// it's carried on), else on a line of its own (the old zerod may have gone before the interrupt was recorded).

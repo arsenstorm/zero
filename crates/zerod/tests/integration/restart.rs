@@ -891,16 +891,90 @@ async fn a_worker_cut_short_by_a_crash_is_reported_to_its_lead_at_the_next_start
     let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
     again.take_over();
     again.carry_on();
-    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker), "the worker, not a task with no lead");
+    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker), "reported: the worker, not a task with no lead");
     let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
     assert!(waiting.contains("stopped mid-turn"), "{waiting}");
     assert!(waiting.contains("Regression starting now"), "its last words: {waiting}");
     assert!(waiting.contains("make test"), "the command it was running: {waiting}");
+    // Both carried on, as a restart's pause would have them (2026-12-24: an OOM took five workers, and nothing
+    // brought them back): told their turn was cut off, not paused between steps.
+    assert!(waiting.contains("Zero carried it on"), "{waiting}");
+    for id in [&worker, &alone] {
+        assert!(told(&home, id).contains(zerod::daemon::CARRY_ON_AFTER_DOWN), "{id}: {}", told(&home, id));
+    }
+    for id in [&worker, &alone] {
+        notes(&again, id, zerod::daemon::WENT_DOWN_CARRIED).await;
+        crate::common::attached(&again, id).await;
+    }
     assert!(again.report_cut_short().is_empty(), "once");
+    // Down again under the turns it carried on, soon after: those may be what brings Zero down, so they stay offline,
+    // saying why, and the lead hears that.
+    for id in [&worker, &alone] {
+        again.session(id).unwrap().change(Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
     std::mem::forget(again);
     let third = Daemon::open(&home.join("zerod"), alive()).unwrap();
     third.take_over();
-    assert!(third.report_cut_short().is_empty(), "nor again at the start after");
+    assert_eq!(third.report_cut_short(), std::slice::from_ref(&worker), "cut short again");
+    assert!(told(&home, &lead).contains("didn't carry it on"), "{}", told(&home, &lead));
+    for id in [&worker, &alone] {
+        notes(&third, id, zerod::daemon::WENT_DOWN_AGAIN).await;
+        assert!(!attached(&third, id), "not resumed: {id}");
+    }
+}
+
+fn attached(daemon: &Daemon, id: &str) -> bool {
+    daemon.session(id).unwrap().is_attached()
+}
+
+/// Waits for `id`'s conversation to hold a notice that starts with `words`.
+async fn notes(daemon: &Daemon, id: &str, words: &str) {
+    for _ in 0..100 {
+        if daemon
+            .get(id)
+            .is_some_and(|c| c.items.iter().any(|i| matches!(&i.kind, ItemKind::Notice { text, .. } if text.starts_with(words))))
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no notice {words}: {:?}", daemon.get(id).map(|c| c.items));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_worker_of_a_lead_elsewhere_cut_short_by_a_crash_is_reported_over_the_link() {
+    // Its lead on another machine (`zero spawn --on`): told over the link, though zerod wires the link only once it
+    // serves, after its start's reports (main.rs).
+    let home = temp_dir("restart-cut-elsewhere");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let options =
+        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), reports_to: Some("lead1@abcd".into()), ..Default::default() };
+    let worker = daemon.start(Provider::Claude, "work", options).unwrap();
+    crate::common::attached(&daemon, &worker).await;
+    daemon.session(&worker).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    std::mem::forget(daemon);
+
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    again.take_over();
+    again.carry_on();
+    assert_eq!(again.report_cut_short(), std::slice::from_ref(&worker));
+    let heard = Arc::new(std::sync::Mutex::new(vec![]));
+    let into = heard.clone();
+    again.know_elsewhere(
+        Box::new(|_, _, _| {}),
+        Box::new(|_| false),
+        Box::new(move |w: &Conversation, said: &str, passed: bool| into.lock().unwrap().push((w.id.clone(), said.to_string(), passed))),
+        Box::new(|_| false),
+        Box::new(|_, _| {}),
+    );
+    let heard = heard.lock().unwrap().clone();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    let (id, said, passed) = &heard[0];
+    assert_eq!(id, &worker);
+    assert!(said.contains("stopped mid-turn") && said.contains("Zero carried it on"), "{said}");
+    assert!(!passed, "a report, not an ask passed up");
 }
 
 #[tokio::test(start_paused = true)]
@@ -1100,4 +1174,33 @@ exec sleep 600
     }
     assert!(told().contains("in the background (`sleep 300`) ended"), "told once it ended");
     daemon.stop_agents();
+}
+
+#[tokio::test]
+async fn a_worker_whose_agent_the_oom_killer_takes_is_reported_to_its_lead_elsewhere() {
+    // With the unit's OOMPolicy=continue, an OOM kill takes one task's process and zerod lives: its lead, on another
+    // machine here, hears its worker stopped, as a lead here would.
+    let home = temp_dir("restart-oom-elsewhere");
+    let runtime: Runtime = Arc::new(|conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        zerod::process::spawn(&["/bin/sleep".into(), "60".into()], std::path::Path::new(&conversation.cwd), &conversation.id, None)
+    });
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let heard = Arc::new(std::sync::Mutex::new(vec![]));
+    let into = heard.clone();
+    daemon.know_elsewhere(
+        Box::new(|_, _, _| {}),
+        Box::new(|_| false),
+        Box::new(move |w: &Conversation, said: &str, _| into.lock().unwrap().push((w.id.clone(), said.to_string()))),
+        Box::new(|_| false),
+        Box::new(|_, _| {}),
+    );
+    let options =
+        zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), reports_to: Some("lead1@abcd".into()), ..Default::default() };
+    let worker = daemon.start(Provider::Claude, "work", options).unwrap();
+    crate::common::attached(&daemon, &worker).await;
+    let session = daemon.session(&worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    unsafe { libc::kill(-session.pid().unwrap(), libc::SIGKILL) };
+    eventually("its lead elsewhere told", || heard.lock().unwrap().iter().any(|(id, said)| id == &worker && said.contains("stopped")))
+        .await;
 }
