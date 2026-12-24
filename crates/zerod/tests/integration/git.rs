@@ -537,6 +537,7 @@ fn a_task_started_before_a_restart_signs_a_commit_after_it() {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()
+        .map(crate::common::Started)
         .unwrap();
     let (said, lines) = std::sync::mpsc::channel();
     let stderr = child.stderr.take().unwrap();

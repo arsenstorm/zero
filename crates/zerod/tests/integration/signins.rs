@@ -1147,6 +1147,7 @@ fn a_process_started_in_a_claude_folder_is_seen() {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
+        .map(crate::common::Started)
         .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(300));
     let seen = folder_in_use(&folder);

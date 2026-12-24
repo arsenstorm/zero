@@ -106,6 +106,7 @@ fn two_daemons_started_at_once_on_one_home_leave_one_running() {
             .args(["--home", dir.join("data").to_str().unwrap(), "--socket", dir.join(socket).to_str().unwrap()])
             .stderr(std::process::Stdio::piped())
             .spawn()
+            .map(crate::common::Started)
             .unwrap()
     };
     let mut both = [start("a.sock"), start("b.sock")];

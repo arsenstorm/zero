@@ -70,6 +70,8 @@ fn make() -> Own {
 
 extern "C" fn remove() {
     if let Some(own) = OWN.get() {
+        #[cfg(target_os = "linux")]
+        kill_left(&own.root);
         // The lock goes last, and only once the folder has: a sweep retries a folder whose removal stopped half way.
         if remove_all(&own.root) {
             let _ = std::fs::remove_file(&own.lock);
@@ -112,16 +114,14 @@ fn base36(mut n: u32, width: usize) -> String {
 /// A lock younger than a minute is left alone, as its owner may be between making it and locking it.
 #[cfg(unix)]
 pub fn sweep(system: &Path) {
-    use std::os::fd::AsRawFd;
+    #[cfg(target_os = "linux")]
+    kill_orphans(system);
     let Ok(entries) = std::fs::read_dir(system) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".lock")).filter(|id| ours(id)) else { continue };
         let lock = entry.path();
-        let young = lock.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() < 60));
-        let Ok(file) = std::fs::File::open(&lock) else { continue };
-        // SAFETY: flock on a file just opened; dropping it lets go.
-        if young || unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if owned(&lock) {
             continue;
         }
         if remove_all(&system.join(id)) {
@@ -129,6 +129,60 @@ pub fn sweep(system: &Path) {
         }
     }
     legacy(system);
+}
+
+/// Whether a program may own this lock: it's held, or made this last minute (its owner may be between making and
+/// locking it). A lock that's gone has no owner.
+#[cfg(unix)]
+fn owned(lock: &Path) -> bool {
+    use std::os::fd::AsRawFd;
+    let young = lock.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() < 60));
+    let Ok(file) = std::fs::File::open(lock) else { return false };
+    // SAFETY: flock on a file just opened; dropping it lets go.
+    young || unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0
+}
+
+/// Every other process with a TMPDIR, and that TMPDIR. A test program's TMPDIR, set before `main`, is inherited by
+/// every process it starts and what those start: it marks them as that program's.
+// ponytail: Linux's /proc alone; on a Mac, Started's kill on drop is all (no other process's environment to read).
+#[cfg(target_os = "linux")]
+fn tmpdirs() -> Vec<(libc::pid_t, PathBuf)> {
+    use std::os::unix::ffi::OsStrExt;
+    let me = std::process::id();
+    let Ok(entries) = std::fs::read_dir("/proc") else { return vec![] };
+    let mut found = vec![];
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()).filter(|pid| *pid != me) else { continue };
+        let Ok(environment) = std::fs::read(entry.path().join("environ")) else { continue };
+        if let Some(dir) = environment.split(|b| *b == 0).find_map(|var| var.strip_prefix(b"TMPDIR=")) {
+            found.push((pid as libc::pid_t, PathBuf::from(std::ffi::OsStr::from_bytes(dir))))
+        }
+    }
+    found
+}
+
+/// Kills what this program started that still runs as it exits: left by a test that failed before it stopped it.
+#[cfg(target_os = "linux")]
+fn kill_left(root: &Path) {
+    for (pid, _) in tmpdirs().into_iter().filter(|(_, dir)| dir.starts_with(root)) {
+        // SAFETY: a signal to a process this program's folder marks as its.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
+
+/// Kills what test programs that are gone left running (2026-12-24: 78 zerods of one run, 1.5 GB, two days later):
+/// each process whose TMPDIR is in a program's folder, folder there or not, whose lock no one holds. A process that
+/// set its own TMPDIR is missed.
+#[cfg(target_os = "linux")]
+fn kill_orphans(system: &Path) {
+    for (pid, dir) in tmpdirs() {
+        let Ok(inside) = dir.strip_prefix(system) else { continue };
+        let Some(id) = inside.components().next().and_then(|c| c.as_os_str().to_str()).filter(|id| ours(id)) else { continue };
+        if !owned(&system.join(format!("{id}.lock"))) {
+            // SAFETY: a signal to a process the folder of a program that's gone marks as that program's.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
 }
 
 /// `zt-<pid>-<four base-36 digits>`, as `make` names it: nothing else in the temporary folder is swept.

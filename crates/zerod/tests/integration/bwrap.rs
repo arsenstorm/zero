@@ -459,13 +459,21 @@ fn an_auto_task_types_nothing_into_the_user_s_tmux() {
     let name = format!("zero-bwrap-{}", std::process::id());
     let mark = w.root.join("typed");
     assert!(Command::new("tmux").args(["-L", &name, "new-session", "-d", "sh"]).status().unwrap().success());
+    // Its server ends with the test, failed or not: a run left one each (2026-12-24).
+    struct Server<'a>(&'a str);
+    impl Drop for Server<'_> {
+        fn drop(&mut self) {
+            let _ = Command::new("tmux").args(["-L", self.0, "kill-server"]).status();
+        }
+    }
+    let server = Server(&name);
     let typed = |mark: &Path| format!("tmux -L {name} send-keys 'touch {}' Enter", mark.display());
     // The check itself: from outside, the same line types into it.
     let outside = w.root.join("typed-outside");
     assert!(Command::new("sh").args(["-c", &typed(&outside)]).status().unwrap().success());
     let sent = runs(&w, &typed(&mark));
     std::thread::sleep(std::time::Duration::from_millis(500));
-    let _ = Command::new("tmux").args(["-L", &name, "kill-server"]).status();
+    drop(server);
     assert!(outside.exists(), "the check's tmux took no keys even from outside");
     assert!(!sent && !mark.exists(), "an Auto task typed into the user's tmux");
 }

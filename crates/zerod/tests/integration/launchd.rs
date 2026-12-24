@@ -3,6 +3,8 @@
 
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
+
+use crate::common::Started;
 use std::time::{Duration, Instant};
 
 use crate::common::temp_dir;
@@ -46,7 +48,7 @@ fn ended(child: &mut Child) -> Option<i32> {
 #[test]
 fn under_launchd_zerod_logs_beside_its_home() {
     let dir = temp_dir("launchd-log");
-    let mut child = zerod(&dir, true).spawn().unwrap();
+    let mut child = zerod(&dir, true).spawn().map(Started).unwrap();
     let log = dir.join("zerod.log");
     assert!(until(|| std::fs::read_to_string(&log).is_ok_and(|l| l.contains("listening on"))), "zerod.log has its start");
     child.kill().unwrap();
@@ -64,7 +66,7 @@ fn under_launchd_zerod_waits_for_the_one_leaving_to_let_go_of_the_home() {
     std::fs::create_dir_all(dir.join("data")).unwrap();
     let held = std::fs::File::create(dir.join("data/zerod.lock")).unwrap();
     held.lock().unwrap();
-    let mut child = zerod(&dir, true).spawn().unwrap();
+    let mut child = zerod(&dir, true).spawn().map(Started).unwrap();
     std::thread::sleep(Duration::from_secs(1));
     assert!(child.try_wait().unwrap().is_none(), "still waiting, not gone");
     drop(held);
@@ -76,7 +78,7 @@ fn under_launchd_zerod_waits_for_the_one_leaving_to_let_go_of_the_home() {
 #[test]
 fn a_fresh_restart_of_launchds_zerod_ends_as_a_crash_so_launchd_starts_it_again() {
     let dir = temp_dir("launchd-fresh");
-    let mut child = zerod(&dir, true).env("XPC_SERVICE_NAME", zerod::launchd::LABEL).spawn().unwrap();
+    let mut child = zerod(&dir, true).env("XPC_SERVICE_NAME", zerod::launchd::LABEL).spawn().map(Started).unwrap();
     assert!(until(|| answers(&dir)));
     let mut socket = std::os::unix::net::UnixStream::connect(dir.join("zerod.sock")).unwrap();
     socket.write_all(b"{\"id\":1,\"op\":\"restart\",\"args\":{\"fresh\":true}}\n").unwrap();
@@ -86,7 +88,7 @@ fn a_fresh_restart_of_launchds_zerod_ends_as_a_crash_so_launchd_starts_it_again(
 #[test]
 fn a_fresh_restart_of_any_other_zerod_ends_cleanly() {
     let dir = temp_dir("launchd-fresh-other");
-    let mut child = zerod(&dir, false).env_remove("XPC_SERVICE_NAME").spawn().unwrap();
+    let mut child = zerod(&dir, false).env_remove("XPC_SERVICE_NAME").spawn().map(Started).unwrap();
     assert!(until(|| answers(&dir)));
     let mut socket = std::os::unix::net::UnixStream::connect(dir.join("zerod.sock")).unwrap();
     socket.write_all(b"{\"id\":1,\"op\":\"restart\",\"args\":{\"fresh\":true}}\n").unwrap();
@@ -97,7 +99,7 @@ fn a_fresh_restart_of_any_other_zerod_ends_cleanly() {
 /// with ZERO_REPLACED set to `replaced`, its own pid when "self" (exec keeps the shell's).
 fn started_beside_the_one_before(
     dir: &std::path::Path, replaced: Option<&str>,
-) -> (Child, std::fs::File, std::os::unix::net::UnixListener) {
+) -> (Started, std::fs::File, std::os::unix::net::UnixListener) {
     std::fs::create_dir_all(dir.join("data")).unwrap();
     let held = std::fs::File::create(dir.join("data/zerod.lock")).unwrap();
     held.lock().unwrap();
@@ -117,6 +119,7 @@ fn started_beside_the_one_before(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
+        .map(Started)
         .unwrap();
     (child, held, answering)
 }

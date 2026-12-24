@@ -55,6 +55,35 @@ fn a_sweep_removes_a_dead_programs_folder_and_keeps_a_running_or_new_ones() {
     assert!(system.join("zt-4-another").exists(), "not a name of ours");
 }
 
+/// What a test program that died started, still running, dies with its folder; a running program's processes live.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_sweep_kills_what_a_dead_program_left_running() {
+    let system = common::temp_dir("sweep-kill");
+    let start = |folder: &str| {
+        fs::create_dir_all(system.join(folder)).unwrap();
+        let tmp = system.join(folder).join("in-it");
+        common::Started(std::process::Command::new("/bin/sleep").arg("60").env("TMPDIR", tmp).spawn().unwrap())
+    };
+    let (mut dead, mut live, mut gone) = (start("zt-5-dead"), start("zt-6-live"), start("zt-7-gone"));
+    fs::write(system.join("zt-5-dead.lock"), "").unwrap();
+    aged(&system.join("zt-5-dead.lock"));
+    let _running = lock(&system.join("zt-6-live.lock"));
+    aged(&system.join("zt-6-live.lock"));
+    // A program whose folder an earlier sweep removed, before sweeps killed what it left.
+    fs::remove_dir_all(system.join("zt-7-gone")).unwrap();
+
+    temp::sweep(&system);
+    for (what, child) in [("the dead program's", &mut dead), ("the gone program's", &mut gone)] {
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while child.try_wait().unwrap().is_none() {
+            assert!(std::time::Instant::now() < by, "{what} sleep still runs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert!(live.try_wait().unwrap().is_none(), "a running program's is its own");
+}
+
 #[test]
 fn a_sweep_removes_old_named_leftovers_only_once_their_process_is_gone() {
     let system = common::temp_dir("sweep-old");

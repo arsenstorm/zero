@@ -281,6 +281,31 @@ impl Drop for Tree {
     }
 }
 
+/// A process a test started (a zerod, say), killed and reaped when dropped: a test that fails before it stops the
+/// process leaves it running no more than one that passes (2026-12-24: a run left 78 zerods, 1.5 GB, for days).
+/// tokio's are `kill_on_drop`. What it started in turn, temp.rs kills as the program exits (Linux).
+pub struct Started(pub std::process::Child);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl std::ops::Deref for Started {
+    type Target = std::process::Child;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Started {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
 /// A folder of its own in the test program's temporary folder (`temp.rs`: removed as the program exits), empty.
 pub fn temp_dir(name: &str) -> std::path::PathBuf {
     let dir = temp::root().join(name);

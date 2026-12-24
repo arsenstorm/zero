@@ -61,14 +61,17 @@ while :; do
   done
   sleep 2
 done
+# Each cargo at most an hour: a test that hangs ends with its run, not 24 hours on (2026-12-23, its ssh long gone), and
+# timeout's signal reaches the test programs and what they started, in its group.
+limited() { timeout --kill-after=60 60m cargo "\$@"; }
 if [ "\$*" = all ]; then
-  cargo fmt --all --check &&
-    cargo clippy -p zerod --all-targets -- -D warnings &&
-    cargo clippy -p zerod --all-targets --features standalone -- -D warnings &&
-    cargo test -p zerod &&
-    cargo test -p zerod --features standalone
+  limited fmt --all --check &&
+    limited clippy -p zerod --all-targets -- -D warnings &&
+    limited clippy -p zerod --all-targets --features standalone -- -D warnings &&
+    limited test -p zerod &&
+    limited test -p zerod --features standalone
 else
-  cargo "\$@"
+  limited "\$@"
 # stdin: bash reads this script from it, and a test that reads stdin mustn't take it. 9: the slot, which a process a
 # test leaves running mustn't keep.
 fi </dev/null 9>&-
