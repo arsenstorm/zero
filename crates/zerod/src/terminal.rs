@@ -873,6 +873,7 @@ mod pty {
                 Ok(())
             });
         }
+        crate::process::expendable(command.as_std_mut());
         let child = command.spawn()?;
         Ok((master, child))
     }

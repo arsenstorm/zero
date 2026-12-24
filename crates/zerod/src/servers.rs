@@ -229,6 +229,7 @@ impl Servers {
                 if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
             })
         };
+        crate::process::expendable(&mut start);
         let mut starter = start.spawn().map_err(|e| format!("It didn't start: {e}"))?;
         let pgid = starter.id();
         if !starter.wait().is_ok_and(|s| s.success()) {

@@ -176,6 +176,7 @@ impl Runs {
                 if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
             })
         };
+        crate::process::expendable(&mut start);
         let mut starter = start.spawn().map_err(|e| format!("The command didn't start: {e}"))?;
         if let Err(error) = std::fs::write(self.dir.join(format!("{id}.pgid")), starter.id().to_string()) {
             eprintln!("zerod: run {id}'s process group wasn't kept ({error}): Stop reaches only what's under its shell");

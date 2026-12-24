@@ -136,6 +136,12 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     assert_eq!(std::fs::read_link(home.join(".local/bin/zerod")).unwrap(), share.join("zerod"));
     let zero = home.join(".local/bin/zero");
     assert!(!zero.is_symlink() && run(&zero) == "installed" && said.contains("another Zero's"), "another Zero's zero is left: {said}");
+    // On Linux, one process's OOM kill never stops the unit, zerod and every task with it (2026-12-24).
+    #[cfg(target_os = "linux")]
+    {
+        let unit = std::fs::read_to_string(home.join(".config/systemd/user/zerod.service")).unwrap();
+        assert!(unit.lines().any(|line| line == "OOMPolicy=continue"), "{unit}");
+    }
     // Free, it is linked; and an install after keeps the link.
     std::fs::remove_file(&zero).unwrap();
     for _ in 0..2 {

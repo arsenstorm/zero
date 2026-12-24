@@ -112,6 +112,42 @@ pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::mode
     }
 }
 
+/// On Linux, what zerod starts for its tasks (an agent, a run, a server, a terminal, and all they start) goes before
+/// zerod when the kernel's OOM killer picks: one task's build that runs the machine out of memory takes that build, not
+/// zerod and every task with it (2026-12-24). Raised above zerod's own score, as a user's systemd unit can't lower
+/// zerod's; a score already at the top stays.
+pub fn expendable(command: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        static SCORE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        // ponytail: 300 above zerod's own; a setting if a machine wants its tasks ranked otherwise.
+        let Some(score) = SCORE
+            .get_or_init(|| {
+                let own: i32 = std::fs::read_to_string("/proc/self/oom_score_adj").ok()?.trim().parse().ok()?;
+                (own < 1000).then(|| (own + 300).min(1000).to_string())
+            })
+            .as_deref()
+        else {
+            return;
+        };
+        // Safety: open, write and close are async-signal-safe, and the bytes were made before the fork. A score that
+        // won't take (none of /proc) starts it as before.
+        unsafe {
+            command.pre_exec(move || {
+                let fd = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY);
+                if fd >= 0 {
+                    libc::write(fd, score.as_ptr().cast(), score.len());
+                    libc::close(fd);
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
+}
+
 /// Starts `argv` in `cwd` for session `id`, its stderr appended to `stderr` (else discarded).
 pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> std::io::Result<Transport> {
     let (program, arguments) = argv.split_first().ok_or_else(|| std::io::Error::other("no command to start"))?;
@@ -129,6 +165,7 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
         .stdout(Stdio::piped());
     #[cfg(unix)]
     command.process_group(0);
+    expendable(command.as_std_mut());
     // No console window for a console program started by a zerod that has none; held until it's in its task's job.
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW | crate::sys::CREATE_SUSPENDED);

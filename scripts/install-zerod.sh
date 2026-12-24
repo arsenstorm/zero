@@ -141,6 +141,9 @@ ExecStart=$share/zerod serve --port $port --code-file %h/.zero/code \$FLAGS
 # A graceful restart: turns pause between steps, the same process becomes the build on disk.
 ExecReload=/bin/sh -c 'echo "{\\\\"op\\\\":\\\\"restart\\\\"}" | nc -NU %h/.zero/zerod.sock'
 Restart=on-failure
+# One process's OOM kill (a task's build) ends only that process, never zerod and every task with it; zerod raises its
+# tasks' OOM scores above its own (process.rs expendable), so it is the last of them the kernel picks.
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target

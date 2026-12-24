@@ -170,3 +170,18 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
     assert!(!plain.iter().any(|part| part.contains("sandbox-exec")), "{plain:?}");
     assert_eq!(plain.last().map(String::as_str), Some("cat ~/.zero/code"));
 }
+
+/// On Linux an agent and all it starts go before zerod when the OOM killer picks (2026-12-24: one OOM kill stopped
+/// zerod's whole unit, every task with it): their score is raised above zerod's own.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn what_zerod_starts_for_a_task_goes_before_zerod_when_memory_runs_out() {
+    let dir = temp_dir("process-oom");
+    let file = dir.join("score");
+    let own: i32 = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap().trim().parse().unwrap();
+    let _agent =
+        process::spawn(&script(&format!("cat /proc/self/oom_score_adj > '{}'; sleep 5", file.display())), &dir, "s1", None).unwrap();
+    crate::common::eventually("the agent ran", || std::fs::read_to_string(&file).is_ok_and(|s| !s.is_empty())).await;
+    let score: i32 = std::fs::read_to_string(&file).unwrap().trim().parse().unwrap();
+    assert!(score > own || own == 1000, "the agent's {score}, zerod's {own}");
+}
