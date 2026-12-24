@@ -514,3 +514,52 @@ fn a_fresh_restart_pauses_turns_for_the_next_zerod_to_carry_on() {
     let _next = Zerod::start(&dir);
     until("the paused turn carried on by an agent of the next zerod's", || zerod.file("starts").lines().count() == 2);
 }
+
+/// A request zerod is answering as the restart comes (an agent's desktop_ call, Zero.app answering it a second later)
+/// gets its answer before the exec, not a connection closed under it: a write it asked for may or may not have been
+/// done, and the agent can't tell which (ipc::IN_FLIGHT).
+#[test]
+fn a_request_in_flight_is_answered_before_the_restart_execs() {
+    // Attaching as the desktop is Zero.app's, which the standalone has none of.
+    if zerod::own::STANDALONE {
+        return eprintln!("skipped: the standalone has no Zero.app to answer a desktop call");
+    }
+    let dir = folder("graceful-in-flight");
+    let zerod = Zerod::start(&dir);
+    let started =
+        zerod.call(json!({"op": "start", "provider": "claude", "cwd": dir.join("project"), "prompt": "hello", "permissions": "full"}));
+    let id = started["session"].as_str().unwrap().to_string();
+    until("the first turn over", || said(&zerod.task(&id), "heard") && zerod.task(&id).status != Status::Working);
+
+    // Zero.app, as the desktop.
+    let mut app = UnixStream::connect(dir.join("zero/zerod.sock")).unwrap();
+    app.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    app.write_all(b"{\"id\":1,\"op\":\"desktopAttach\"}\n").unwrap();
+    let mut pushed = BufReader::new(app.try_clone().unwrap()).lines();
+    // The agent's call, waiting on Zero.app.
+    let asked =
+        listen(dir.join("zero/zerod.sock"), json!({"id": 7, "op": "desktopCall", "session": id, "tool": "desktop_apps", "args": {}}));
+    let call = loop {
+        let message: Value = serde_json::from_str(&pushed.next().expect("the call pushed to Zero.app").unwrap()).unwrap();
+        if !message["desktop"].is_null() {
+            break message["desktop"]["call"].clone();
+        }
+    };
+
+    zerod.call(json!({"op": "restart"}));
+    let by = Instant::now() + Duration::from_secs(30);
+    while !zerod
+        .said
+        .recv_timeout(by.saturating_duration_since(Instant::now()))
+        .expect("zerod restarting")
+        .contains("restarting as the new build")
+    {}
+    // Answered well after the restart stopped taking connections.
+    std::thread::sleep(Duration::from_secs(1));
+    // Not unwrapped: cut off, the call's own answer below says so.
+    let _ = app.write_all(format!("{}\n", json!({"op": "desktopAnswer", "args": {"call": call, "result": {"apps": []}}})).as_bytes());
+    let read = asked.join().unwrap();
+    let answer = read.iter().find(|m| m["id"] == 7).unwrap_or_else(|| panic!("the call was cut off by the restart: {read:?}"));
+    assert_eq!(answer["ok"], true, "{answer}");
+    zerod.serving("zerod never came back after its restart");
+}
