@@ -96,6 +96,8 @@ struct Request {
     /// An ask's id; for `create`, the ask itself.
     ask: Option<Value>,
     keep: Option<bool>,
+    /// heavy: asked by a run whose command already runs (zerod restarted under it): it goes back to the front.
+    running: Option<bool>,
     option: Option<usize>,
     /// An agent's name in the inbox.
     agent: Option<String>,
@@ -367,6 +369,8 @@ pub struct Zerod {
     pub mesh: Arc<crate::mesh::home::Mesh>,
     /// Terminals on this Mac opened from a browser elsewhere (terminal.rs).
     pub terminals: Arc<crate::terminal::Terminals>,
+    /// One heavy run at a time on this machine (heavy.rs).
+    pub heavy: Arc<crate::heavy::Queue>,
 }
 
 /// Who may make the app's own ops, by the peer's audit token (none when the kernel didn't say).
@@ -1038,6 +1042,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
         // With what Zero stopped for the memory budget lately (budget.rs), for the card.
         "memory" => Ok(crate::budget::shortage()),
+        "heavyQueue" => Ok(zerod.heavy.list()),
         "machineLimits" | "setMachineLimits" => crate::budget::op(zerod, &request.op, request.args.as_ref().unwrap_or(&Value::Null)),
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
         "storageClear" => crate::storage::clear(&zerod.daemon, request.kind.as_ref().and_then(Value::as_str).unwrap_or("")).await,

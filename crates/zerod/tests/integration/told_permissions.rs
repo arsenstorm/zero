@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::common::{Seen, fixture, play, temp_dir};
-use zerod::adapter::{INSTRUCTIONS, instructions, permissions_note};
+use zerod::adapter::{HEAVY, INSTRUCTIONS, instructions, permissions_note};
 use zerod::daemon::{Daemon, Options, Runtime};
 use zerod::model::{Conversation, Permissions, Provider};
 
@@ -62,7 +62,8 @@ async fn claude_and_codex_are_told_their_tasks_permissions() {
         daemon.start(provider, "hi", options).unwrap();
         started.lock().unwrap().last().cloned().unwrap()
     };
-    let told = format!("{INSTRUCTIONS} {}", permissions_note(Permissions::Full, false, LINUX));
+    let told = format!("{INSTRUCTIONS} {HEAVY}{}", permissions_note(Permissions::Full, false, LINUX));
+    assert_eq!(HEAVY.contains("`zero heavy -- command`"), zerod::own::STANDALONE, "only the standalone's zero has heavy");
     assert_eq!(instructions(false, Permissions::Full), told);
 
     let (argv, _) = start(Provider::Claude);

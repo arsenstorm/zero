@@ -3,6 +3,7 @@
 //! is its own (help.rs): the Swift one, retired, printed the whole reference.
 
 mod asks;
+mod heavy;
 mod help;
 mod servers;
 mod sys;
@@ -178,6 +179,7 @@ fn main() {
         "watch" if matches!(first, Some("list" | "stop")) || flag("file").is_some() => tasks::watch(),
         "watch" if tasks::target_session().is_some() => tasks::watch(),
         "server" => servers::server(),
+        "heavy" => heavy::heavy(),
         "schedule" => tasks::schedule(),
         "remind" => tasks::remind(),
         "usage" => tasks::usage_command(),

@@ -236,6 +236,7 @@ async fn served_as(
         browser_codes,
         mesh: Default::default(),
         terminals: Default::default(),
+        heavy: Default::default(),
     };
     let port = web_on(&zerod, &home).await;
     (port, zerod)
@@ -1522,6 +1523,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
             browser_codes: Default::default(),
             mesh: Default::default(),
             terminals: Default::default(),
+            heavy: Default::default(),
         },
         socket.clone(),
     ));

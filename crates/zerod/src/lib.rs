@@ -49,6 +49,7 @@ pub mod firefox;
 pub mod following;
 pub mod git;
 pub mod handoff;
+pub mod heavy;
 pub mod images;
 pub mod inbox;
 pub mod integrations;

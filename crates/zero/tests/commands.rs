@@ -1432,3 +1432,40 @@ fn login_gives_a_code_then_says_what_came() {
     let ran = lapsed.run_with(&program, &["login"], &[("SSH_CONNECTION", "1 2 3 4")], "");
     assert_eq!((ran.stderr.as_str(), ran.code), ("zero: No browser paired in 5 minutes: run zero login again\n", Some(1)));
 }
+
+#[test]
+fn heavy_waits_its_turn_saying_why_then_runs_the_command_with_its_code() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let zero = Zero::new("heavy", move |_, request| {
+        let turn = match count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => json!({"go": false, "ahead": 1, "words": "`cargo test` runs now"}),
+            _ => json!({"go": true}),
+        };
+        vec![json!({"id": request["id"], "ok": true, "result": turn})]
+    });
+    let ran = zero.run(&["heavy", "--", "sh", "-c", "echo inside=$ZERO_HEAVY; exit 3"], &AGENT, "");
+    let place =
+        |id: u64| json!({"op": "heavy", "id": id, "session": "01a2000000000001", "command": "sh -c echo inside=$ZERO_HEAVY; exit 3"});
+    assert_eq!(ran.sent, [("zerod".into(), place(1)), ("zerod".into(), place(2))], "asked again on the same line until it goes");
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("inside=1\n", "zero: `cargo test` runs now\n", Some(3)));
+
+    // Inside a heavy run already (a script's own `zero heavy`): it runs at once, as part of that one.
+    let ran = zero.run(&["heavy", "--", "true"], &[("ZERO_HEAVY", "1")], "");
+    assert_eq!((ran.sent.len(), ran.code), (0, Some(0)));
+}
+
+/// zerod restarts under a running command: its link closes, and it takes its place back at the front (`running`).
+#[test]
+fn heavy_takes_its_place_back_at_the_front_after_zerod_restarts() {
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let zero = Zero::new("heavy-back", move |_, request| match count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+        1 => vec![json!("<close>")],
+        _ => vec![json!({"id": request["id"], "ok": true, "result": {"go": true}})],
+    });
+    let ran = zero.run(&["heavy", "--", "sleep", "4"], &AGENT, "");
+    let asks: Vec<Value> = ran.sent.iter().map(|(_, request)| request["running"].clone()).collect();
+    assert_eq!(&asks[..3], [Value::Null, json!(true), json!(true)], "went, held, came back as running: {:?}", ran.sent);
+    assert_eq!(ran.code, Some(0));
+}

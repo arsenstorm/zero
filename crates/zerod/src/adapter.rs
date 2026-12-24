@@ -198,6 +198,17 @@ render), save it as a file and put `![what it shows](/its/absolute/path.png)` on
 Zero shows it there, on their Mac and their phone. To send the user to a setting, link it as `zero://settings/<id>` \
 (e.g. [Agents' browsers](zero://settings/agentBrowsers)): it opens Settings at that row, lit. Never words to follow.";
 
+/// One heavy run at a time on a machine (heavy.rs): agents' own commands are their CLI's, so they're asked to take a
+/// place for them. Every agent's prompt carries it, so it stays short. Only the standalone's `zero` (crates/zero) has
+/// `zero heavy`; the Mac app's has none, so its agents aren't told.
+pub const HEAVY: &str = if crate::own::STANDALONE {
+    "Run builds, test suites and browser tests (cargo build or test, swift build, make, npm or bun run build or test, \
+playwright test) through `zero heavy -- command`: Zero runs one at a time on this machine so its memory holds, and it \
+waits its turn, so run it in the background or with a long timeout. Never a dev server through it (use `zero server`). "
+} else {
+    ""
+};
+
 /// How agents write the answer the user reads at the end of a turn (Settings › Plain answers, and each workspace's):
 /// ASD-STE100's rules, the few that change most. Every agent's prompt carries it, so it stays short.
 pub const ANSWERS: &str = "Your final message to the user in a turn (the answer they read) follows ASD-STE100 Simplified \
@@ -211,7 +222,7 @@ thinking, tool use, or messages to other agents and workers; code, commands, ide
 /// this task's workspace or all. Made as the CLI starts, so a change of permissions (which restarts it) is told too.
 pub fn instructions(plain_answers: bool, permissions: Permissions) -> String {
     let sandboxed = permissions != Permissions::Full && crate::seatbelt::armed();
-    let mut told = format!("{INSTRUCTIONS} {}", permissions_note(permissions, sandboxed, cfg!(target_os = "linux")));
+    let mut told = format!("{INSTRUCTIONS} {HEAVY}{}", permissions_note(permissions, sandboxed, cfg!(target_os = "linux")));
     if let Some(machine) = HEAVY_WORK_ON.read().unwrap().as_deref() {
         told = format!("{told} {}", heavy_work_note(machine));
     }

@@ -81,6 +81,7 @@ async fn zerod_as(name: &str, app: bool, set: impl FnOnce(&zerod::browser::Brows
             browser_codes: Default::default(),
             mesh: Default::default(),
             terminals: Default::default(),
+            heavy: Default::default(),
         },
         socket.clone(),
     ));

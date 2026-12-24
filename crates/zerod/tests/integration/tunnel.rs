@@ -45,6 +45,7 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
         browser_codes: Default::default(),
         mesh: Default::default(),
         terminals: Default::default(),
+        heavy: Default::default(),
     };
     // Never the user's own input on this Mac: with no app, a test's user is away unless it says otherwise.
     zerod::alerts::idle_from(&zerod, || None);

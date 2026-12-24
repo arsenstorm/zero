@@ -710,6 +710,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     // A machine's memory budget and where its heavy work goes (budget.rs): the user's, as settings are.
     ("setMachineLimits", Owner),
     ("machineLimits", Watch),
+    // The line of heavy runs on this machine (heavy.rs).
+    ("heavyQueue", Watch),
     ("setPermissions", Owner),
     // A task to another machine, with its folders and its MCP servers' values (moving.rs).
     ("move", Owner),
@@ -753,6 +755,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("watch", Owner),
     // A dev server: a command of the device's choosing run on the Mac, or any port of the Mac's given a name.
     ("serverStart", Owner),
+    // A place in the line of heavy runs (heavy.rs): a command of this machine's own `zero heavy`, as serverStart is.
+    ("heavy", Owner),
     ("serverExpose", Owner),
     // A file of the device's choosing on the Mac, its lines told to a task the device reads.
     ("watchFile", Owner),

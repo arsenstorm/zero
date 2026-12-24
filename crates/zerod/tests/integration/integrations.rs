@@ -249,6 +249,7 @@ async fn connected_as(
             browser_codes: Default::default(),
             mesh: Default::default(),
             terminals: Default::default(),
+            heavy: Default::default(),
         },
         socket.clone(),
     ));

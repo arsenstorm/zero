@@ -156,6 +156,10 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                the watch when a line with it is printed; --quiet says when the file stops growing. Each is text, or a pattern
                between slashes; pick what only trouble has: a compiler's errors are "/:\d+:\d+: (fatal )?error: /"
                (plain ": error: " also matches source quoting one). zero watch list | zero watch stop ID)
+  zero heavy   -- command...   (runs a heavy command in its turn, one heavy run at a time on this machine so its
+               memory holds: builds, test suites, browser tests (cargo build/test, swift build, make, npm/bun run
+               build/test, playwright test, xcodebuild). Waits while another runs, saying what and its place, then runs
+               it and exits with its code. Not for dev servers: they never end. zero heavy alone: the line)
   zero server  start NAME [--cwd DIR] [--port N|auto] [--ready URL] [--host NAME]... -- command...   (a dev server
                Zero runs for this task: in its folder or a worker's, under its limits, on a port of its own (from
                41000-41999 unless given), outliving your turns and Zero's restarts, started again when it exits, and

@@ -53,6 +53,7 @@ async fn serve_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<Atom
             browser_codes: Default::default(),
             mesh: Default::default(),
             terminals: Default::default(),
+            heavy: Default::default(),
         },
         socket.clone(),
     ));
@@ -221,6 +222,16 @@ async fn a_device_saved_at_watch_reads_and_answers_as_any_other() {
     assert_ne!(inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting, "answered");
     let sent = phone.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await;
     assert!(sent.as_ref().is_err_and(|e| e.contains("No task")), "answered by the op, not by a level: {sent:?}");
+}
+
+/// A heavy run's place in line holds every other task's build (heavy.rs): an owner's, never a device's at Watch.
+#[tokio::test]
+async fn a_watch_device_holds_no_place_in_the_heavy_line() {
+    let (socket, _, _) = zerod("devices-heavy").await;
+    add(&socket, "aGVhdnk=", "watch").await;
+    let mut phone = Client::device(&socket, "aGVhdnk=").await;
+    phone.call(json!({"op": "heavyQueue"})).await.unwrap();
+    refused_for_level(phone.call(json!({"op": "heavy", "command": "make"})).await, "heavy");
 }
 
 #[tokio::test]

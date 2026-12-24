@@ -105,6 +105,9 @@ pub(crate) const AGENT_OPS: &[&str] = &[
     "watchFile",
     "watches",
     "serverStart",
+    // One heavy run at a time on this machine (heavy.rs): a place in line, and the line.
+    "heavy",
+    "heavyQueue",
     "serverExpose",
     "servers",
     "serverLogs",
@@ -214,6 +217,8 @@ struct Held {
     browser: Option<String>,
     desktop: Option<u64>,
     serving: Option<u64>,
+    /// Its place in the line of heavy runs (heavy.rs), given up as it closes.
+    heavy: Option<crate::heavy::Ticket>,
 }
 
 impl Held {
@@ -229,6 +234,7 @@ impl Held {
             browser: None,
             desktop: None,
             serving: None,
+            heavy: None,
         }
     }
 }
@@ -751,6 +757,14 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         } else if super::APP_ONLY.contains(&request.op.as_str()) && !*app.get_or_insert_with(|| (zerod.peers)(token)) {
             let error = format!("{} is the user's to do, and only Zero.app does it: ask the user instead (zero ask)", request.op);
             let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+            continue;
+        }
+        // A heavy run's place in line (heavy.rs): taken on the first ask, the same one asked again.
+        if request.op == "heavy" {
+            let (who, command) = (request.session.clone(), request.command.clone().unwrap_or_default());
+            let front = request.running == Some(true);
+            let ticket = held.heavy.get_or_insert_with(|| zerod.heavy.join(who, command, front));
+            let _ = out.send(json!({"id": request.id, "ok": true, "result": zerod.heavy.turn(ticket)}));
             continue;
         }
         // An agent's `zero` (a socket peer that isn't Zero.app) starts or spawns no task freer than the one it runs in:

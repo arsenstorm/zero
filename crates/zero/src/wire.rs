@@ -106,6 +106,12 @@ pub struct Zerod {
     next: u64,
 }
 
+impl From<Socket> for Zerod {
+    fn from(socket: Socket) -> Zerod {
+        Zerod { socket, next: 0 }
+    }
+}
+
 impl Zerod {
     pub fn open() -> Zerod {
         Zerod::try_open().unwrap_or_else(|| fail("zero: Zero's daemon isn't running (open Zero)"))

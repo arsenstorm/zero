@@ -73,6 +73,7 @@ async fn zerod(name: &str, peers: zerod::server::Peers) -> (std::path::PathBuf, 
             browser_codes: Default::default(),
             mesh: Default::default(),
             terminals: Default::default(),
+            heavy: Default::default(),
         },
         socket.clone(),
     ));

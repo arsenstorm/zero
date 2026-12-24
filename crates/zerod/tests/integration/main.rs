@@ -100,6 +100,8 @@ mod graceful;
 #[cfg(unix)]
 mod health;
 #[cfg(unix)]
+mod heavy;
+#[cfg(unix)]
 mod held_messages;
 #[cfg(unix)]
 mod images;
