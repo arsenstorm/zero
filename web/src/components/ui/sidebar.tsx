@@ -261,7 +261,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "icons:invisible icons:h-2.5 icons:py-0 flex h-[52px] shrink-0 items-center gap-1 pr-2 pl-4",
+        "icons:invisible icons:h-2.5 icons:py-0 flex h-[52px] shrink-0 items-center gap-0.5 pr-1.5 pl-4",
         className
       )}
       data-slot="sidebar-header"
@@ -270,11 +270,11 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-// The sidebar's name in its header (the workspace's, Inbox, Settings): 18 px semibold on a desk, cut to one line.
+// The sidebar's name in its header (the workspace's, Inbox, Settings): 16 px semibold on a desk, 18 in a phone's drawer, cut to one line.
 function SidebarTitle({ className, ...props }: React.ComponentProps<"h1">) {
   return (
     <h1
-      className={cn("truncate text-lg font-semibold", className)}
+      className={cn("truncate text-lg font-semibold md:text-base", className)}
       {...props}
     />
   );
@@ -393,7 +393,7 @@ const button =
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
 const rail =
-  "relative flex size-9 shrink-0 items-center justify-center rounded-full -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
+  "relative flex size-9 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
 
 function SidebarMenuButton({
   render,

@@ -57,8 +57,6 @@
   --on-primary: #ffffff;
   --wash: rgb(255 255 255 / 0.6);
   --shell: #fcfcfc;
-  /* The shell where nothing may show through it (the splash), when --shell is see-through (Zero for Mac). */
-  --shell-solid: #fcfcfc;
   --sidebar: #fcfcfc;
   --page: #fcfcfc;
   --stroke: var(--border-subtle);
@@ -148,7 +146,6 @@
   --on-primary: #000000;
   --wash: rgb(0 0 0 / 0.6);
   --shell: #000000;
-  --shell-solid: #000000;
   --sidebar: #000000;
   --page: #000000;
   --hover: rgb(255 255 255 / 0.1);
@@ -191,7 +188,6 @@
     sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --color-shell: var(--shell);
-  --color-shell-solid: var(--shell-solid);
   --color-sidebar: var(--sidebar);
   --color-grouped: var(--grouped);
   --color-cell: var(--cell);
@@ -825,23 +821,20 @@ html:is([data-app], [data-mac])
 html[data-mac]:not([data-fullscreen]) [data-slot="sidebar-wrapper"] {
   padding-top: var(--band);
 }
-/* Behind the page, the window's sidebar material (an NSVisualEffectView): the band, the rail and the margins show it
-   under ZeroApp's tint (WorkspaceView's Theme.railTint); the task list and the card stay opaque. The body paints the
-   tint once, as the page's canvas. In dark, no material: beside the black page it read as a lighter frame (the user,
-   2026-12-23), so the window is one black surface, its parts told by hairlines, as in a browser. */
+/* The window's sidebar material (an NSVisualEffectView) is behind the page, and never seen: beside the page it read as a
+   frame of another colour, tinted by the desktop (the user, 2026-12-23 and 24). The window is one surface, its parts
+   told by hairlines, as in a browser. */
 :root[data-mac] {
   /* The band's height, where the traffic lights end and their middle: the app sends the real ones (its `chrome`,
      lib/mac-only.ts); until then a compact toolbar's, as measured on the user's screen (2026-12-08). */
   --band: 38px;
   --lights-end: 65px;
   --lights-mid: 19px;
-  --shell: rgb(236 236 236 / 0.6);
   /* Selected words in the Mac's neutral grey (ZeroApp's Theme.selection; the body's selection: class). */
   --selection: rgb(209 209 209);
   background: transparent;
 }
 :root[data-mac][data-theme="dark"] {
-  --shell: var(--page);
   --selection: rgb(92 92 92);
 }
 /* Only words in text show the hand; the chrome's links (rows, crumbs, the rail, menus) are controls and keep the

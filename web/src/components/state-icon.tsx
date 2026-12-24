@@ -4,9 +4,9 @@ import { Spinner } from "./ui/spinner";
 
 const APP_SUFFIX = /\.app$/u;
 
-// A task's state as the Mac's sidebar draws it (TaskRow's glyphs): Nucleo's filled icon, a colour each, the words for
-// screen readers and on hover. Working is the Mac's Spinner (its glyph, arrow-rotate-clockwise, is for menus). Paused has
-// the outline, as the Mac's. The states that ask nothing of the user are one grey (Theme.quiet), told apart by glyphs.
+// A task's state: Nucleo's icon, the words for screen readers and on hover. Filled and in its own colour, it has something
+// for the user; the states that ask nothing are outlines in one grey, told apart by their shapes, as heavy as the
+// sidebar's other icons. Working is the Mac's Spinner (its icon, arrow-rotate-clockwise, is for menus).
 // Its classes, whole for Tailwind to find: the mark's (the icon, a dot, the pill's wash at 12%) and the pill's word,
 // darker where the Mac's has a text colour of its own (4.7:1 on the wash).
 const blue = {
@@ -51,41 +51,35 @@ const icons: Record<BoardState, [IconName, Tint]> = {
 };
 const tintOf = (state: BoardState) => (icons[state] ?? icons.idle)[1];
 
-// 12 px in a pill; on a row 16 to a finger, 14 with a mouse.
+// 12 px in a pill, 16 on a row.
 function glyphSize(size: "row" | "pill") {
   if (size === "pill") {
     return "size-3";
   }
-  return "size-4 md:size-3.5";
+  return "size-4";
 }
 
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   const [name] = icons[state] ?? icons.idle;
   const tint = tintOf(state).mark;
-  // The Mac's: 12 in a row's 14, and in a pill the row's icon at 0.86 (StateLabel).
   if (state === "working") {
-    return (
-      <Spinner
-        className={`${tint} ${size === "pill" ? "" : "size-4 md:size-3"}`}
-        size={size === "pill" ? 10 : 12}
-      />
-    );
+    return <Spinner className={tint} size={size === "pill" ? 10 : 16} />;
   }
   return (
     <Icon
       className={`${glyphSize(size)} ${tint}`}
-      fill={state === "paused" ? "outline" : "glyph"}
+      fill={icons[state]?.[1] === quiet ? "outline" : "glyph"}
       name={name}
     />
   );
 }
 
-// With a mouse 14 px, as the Mac's (its spinner 12 in 14); 16 in a 20 px box to a finger.
+// 16 px, in a 20 px box to a finger.
 // `why`: the tip, when it says more than the state's name (lib/sidebar.ts).
 export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
   return (
     <span
-      className="flex size-5 shrink-0 items-center justify-center md:size-3.5"
+      className="flex size-5 shrink-0 items-center justify-center md:size-4"
       title={why ?? stateTitle(state)}
     >
       <Glyph size="row" state={state} />

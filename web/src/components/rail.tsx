@@ -232,7 +232,7 @@ export function Rail() {
         tooltip="Inbox"
       >
         <Icon
-          className={`size-5 ${marked === "inbox" ? "text-ink" : "text-muted"}`}
+          className={`size-[18px] ${marked === "inbox" ? "text-ink" : "text-muted"}`}
           fill={marked === "inbox" ? "glyph" : "outline"}
           name="inbox"
         />
@@ -308,7 +308,7 @@ export function Rail() {
           tooltip="Settings"
         >
           <Icon
-            className={`size-5 ${marked === "settings" ? "text-ink" : "text-muted"}`}
+            className={`size-[18px] ${marked === "settings" ? "text-ink" : "text-muted"}`}
             fill={marked === "settings" ? "glyph" : "outline"}
             name="gear"
           />
@@ -566,7 +566,7 @@ function RailUsage() {
     >
       <Link
         aria-label="Agents"
-        className={`flex size-9 items-center justify-center rounded-full transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+        className={`flex size-9 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
         onBlur={close}
         onClick={close}
         onFocus={focused}
@@ -680,7 +680,7 @@ function Shared({
       tooltip={label}
     >
       <Icon
-        className={`size-5 ${on ? "text-ink" : "text-muted"}`}
+        className={`size-[18px] ${on ? "text-ink" : "text-muted"}`}
         fill={on ? "glyph" : "outline"}
         name={icon}
       />

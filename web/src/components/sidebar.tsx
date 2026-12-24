@@ -475,7 +475,7 @@ export function Sidebar() {
           <TasksMenu
             className={cn(
               sidebarGroupAction,
-              "data-popup-open:bg-hover data-popup-open:text-ink text-faint top-3 right-2.5 size-6 rounded-full before:-inset-2"
+              "data-popup-open:bg-hover data-popup-open:text-ink top-3 right-3 size-6 rounded-md before:-inset-2 md:right-2.5"
             )}
             rows={shownLeads.filter((row) => !row.device)}
           />
@@ -643,7 +643,8 @@ function MachineChoice({
 
 const chord = (c: Chord) => chordKeys(c).join(onMac ? "" : "+");
 
-// A 36 px round button at the top bar's end (Go to, the sidebar's fold), its name and key on hover.
+// A button at the top bar's end (Go to, the sidebar's fold), its name and key on hover: as wide a fill as a row's is
+// from the edge, so its icon is over the rows' states.
 function TopButton({
   icon,
   label,
@@ -661,11 +662,11 @@ function TopButton({
     <Tooltip>
       <TooltipTrigger
         aria-label={label}
-        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${flip ? "-scale-x-100" : ""}`}
+        className={`text-muted hover:bg-hover hover:text-ink flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-8 ${flip ? "-scale-x-100" : ""}`}
         onClick={onClick}
         type="button"
       >
-        <Icon className="size-5" name={icon} />
+        <Icon className="size-[18px]" name={icon} />
       </TooltipTrigger>
       <TooltipContent shortcut={shortcut} side="bottom">
         {label}
@@ -674,7 +675,7 @@ function TopButton({
   );
 }
 
-const placeIcon = "mx-px size-[18px]";
+const placeIcon = "text-muted mx-px size-[18px]";
 
 // One of the places at the sidebar's head: its icon, its name, the app's chevron; `children` after it (a badge).
 // `tip`: its name on hover when the sidebar is its icons alone (Inbox and Settings are never there then).
@@ -1324,7 +1325,7 @@ function WorkersChevron({
       title={shown ? "Hide its workers" : "Show its workers"}
     >
       <Icon
-        className={`size-2.5 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`}
+        className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`}
         name="chevron-down"
       />
     </SidebarMenuAction>

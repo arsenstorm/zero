@@ -91,7 +91,7 @@ export function WorkspaceGlyph({
 
 // A workspace in the rail (the Mac's WorkspaceMark): with a colour, its glyph in white on a tile of that colour, lit from
 // the top; without, a grey tile (the stroke's grey as a fill: no outline, the user's call), its glyph darker when shown.
-// The glyph is the filled one when shown.
+// The rail's small tile always has the filled glyph, which reads at 12 px; the 30 px one, the filled one when shown.
 export function WorkspaceMark({
   workspace,
   selected,
@@ -120,7 +120,7 @@ export function WorkspaceMark({
       ) : null}
       <WorkspaceGlyph
         className={small ? "relative size-3" : "relative size-[17px]"}
-        fill={selected ? "glyph" : "outline"}
+        fill={selected || small ? "glyph" : "outline"}
         glyph={workspace.glyph}
       />
     </span>
