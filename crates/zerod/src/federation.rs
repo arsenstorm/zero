@@ -1862,6 +1862,19 @@ fn report_to(zerod: &Zerod, worker: &str, lead: &str, at: &str) {
     }
 }
 
+/// This machine, then each one linked with it zerod to zerod, as `zero spawn --on`, `zero send` and `zero move` reach
+/// them (machine_named): its name, its short id (what ids from it are suffixed with), whether it's linked now.
+pub fn machines(zerod: &Zerod) -> Vec<Value> {
+    let online: HashSet<String> = with(zerod, |macs| macs.iter().filter(|(_, m)| m.online).map(|(short, _)| short.clone()).collect());
+    let me = json!({"name": crate::server::own_name(zerod), "id": own_short(zerod), "online": true, "me": true});
+    let linked = zerod.integrations.devices.list().into_iter().filter(crate::moving::paired).map(|d| {
+        let id = short(&d.key);
+        let seen = crate::device_state::of(zerod, &d.key)["lastSeen"].clone();
+        json!({"name": d.name, "online": online.contains(&id), "id": id, "me": false, "lastSeen": seen})
+    });
+    std::iter::once(me).chain(linked).collect()
+}
+
 /// `lead`'s workers on linked machines (`zero spawn --on`), as their machines last said: list rows, ids suffixed.
 pub fn workers_of(zerod: &Zerod, lead: &str) -> Vec<Value> {
     let me = format!("{lead}@{}", own_short(zerod));

@@ -768,7 +768,8 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
             "following": [{"session": "s", "topic": "github/o/r/1", "mine": true, "about": ["a", "b"], "summary": "Fix it", "at": 1, "lastPoll": 1, "new": false, "detail": ""}],
             "openTerminal": {"terminal": "123"}, "usage": [{"provider": "codex", "usage": {"limited": false, "windows": [{"name": "5h", "used": 0.42}]}}],
             "mesh": {"on": true, "identity": {"signing": "k1"}, "network": "n", "members": ["k1", "k2"]},
-            "machines": {"members": [{"name": "m", "machine": "0123456789abcdef0123", "linked": true}], "pairings": []},
+            "machines": {"members": [{"name": "m", "machine": "0123456789abcdef0123", "linked": true}], "pairings": [],
+                "linked": [{"name": "Mini", "id": "aa11bb22", "online": true, "me": true}, {"name": "compute", "id": "72897a6a", "online": false, "me": false}]},
             "move": {"id": "k2m4p6"},
         }),
         json!({}),
@@ -831,7 +832,11 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         ),
         (&["usage"], json!({"op": "usage"}), "Codex  ok  5h 42%\n"),
         (&["mesh"], json!({"op": "mesh"}), "this Mac: k1\nnetwork: n\n  k1  (this Mac)\n  k2\n"),
-        (&["machines"], json!({"op": "machines"}), "m  0123456789abcdef…  linked\n"),
+        (
+            &["machines"],
+            json!({"op": "machines"}),
+            "Mini  aa11bb22  this machine\ncompute  72897a6a  linked, offline\nmesh:\n  m  0123456789abcdef…  linked\n",
+        ),
         (
             &["label", "Login", "--ticket", "T-1"],
             json!({"op": "label", "session": "01a2000000000001", "label": "Login", "ticket": "T-1"}),

@@ -1,6 +1,7 @@
 //! Add machine (wiring phase 3): this machine's network and another's joined into one (mesh/pair.rs), both users
 //! confirming the check code in Zero; and Remove machine. The app's own ops (server.rs's APP_ONLY): an agent can't
-//! admit or remove a machine. `machines` says the members and the pairings waiting, public keys and names only.
+//! admit or remove a machine. `machines` says the members and the pairings waiting, public keys and names only; and
+//! the machines linked zerod to zerod (`linked`), which `zero spawn --on`, `zero send` and `zero move` reach, mesh or none.
 
 use std::sync::{Arc, Mutex};
 
@@ -32,7 +33,11 @@ pub fn is_machine(link: &str) -> bool {
 
 pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
     match op {
-        "machines" => Ok(status(zerod)),
+        "machines" => {
+            let mut said = status(zerod);
+            said["linked"] = json!(crate::federation::machines(zerod));
+            Ok(said)
+        }
         "machineInvite" => invite(zerod),
         "machineTake" => take(zerod, &args).await,
         "machineConfirm" => confirm(zerod, &args).await,

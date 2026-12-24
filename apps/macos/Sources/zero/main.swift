@@ -163,7 +163,7 @@ func usage(help: Bool = false) -> Never {
           zero remind  <minutes> "text" [--session ID]   (the same, in minutes)
           zero usage   (each provider's limits as its CLI last reported them)
           zero mesh    (this Mac in the mesh: its key, its network and its members, or why it isn't open)
-          zero machines    (the machines in this Mac's network, linked or not, and pairings waiting on the user)
+          zero machines    (this machine and the ones linked with it, online or not: what spawn --on, send and move reach)
           zero mcp     (Zero's MCP server on stdio, giving an agent the user's scratchpads: add it as an MCP server's command)
         common: --async (print the id and return) --agent NAME ($ZERO_AGENT) --ticket ID (the ticket the ask is about,
                 shown as its context) --ttl MINUTES (default from Zero's settings) --help

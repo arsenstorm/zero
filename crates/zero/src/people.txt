@@ -22,12 +22,14 @@ Example:
   zero login
 
 ## machines
-List the machines in your network.
+List this machine and the machines linked with it.
 
 Usage:
   zero machines
 
-Shows each machine, linked or not, and the pairings that wait for you.
+Shows each machine's name and short id, and whether it is online. These are
+the machines that zero spawn --on, zero send and zero move reach. If the mesh
+is on, its members and the pairings that wait for you follow.
 
 Example:
   zero machines

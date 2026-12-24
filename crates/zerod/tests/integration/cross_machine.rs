@@ -571,6 +571,20 @@ async fn a_worker_on_another_machine_is_under_its_lead_everywhere_and_across_a_r
     assert!(workers.as_array().unwrap().iter().any(|w| w["id"] == id.as_str()), "{workers}");
 }
 
+/// `zero machines`: this machine and each linked one, by its name and short id, online or not, from what `spawn --on`
+/// and `zero tasks` go by, whether or not the mesh is on.
+#[tokio::test]
+async fn zero_machines_lists_this_machine_and_the_linked_ones() {
+    let (a, b, _links) = within(linked_pair("cross-machines")).await;
+    let machines = within(call(&a.socket, json!({"op": "machines"}))).await.unwrap();
+    let linked = machines["linked"].as_array().expect("the linked machines");
+    let row = |short: String| linked.iter().find(|m| m["id"] == short.as_str()).cloned().unwrap_or_else(|| panic!("{machines}"));
+    assert_eq!(row(a.short())["me"], true, "{machines}");
+    let there = row(b.short());
+    assert_eq!((&there["name"], &there["online"], &there["me"]), (&json!(format!("Mac {}", b.short())), &json!(true), &json!(false)));
+    assert!(machines["members"].is_array(), "the mesh's members stay as they were");
+}
+
 /// A git repository with one commit.
 fn repo(dir: &Path) {
     std::fs::create_dir_all(dir).unwrap();

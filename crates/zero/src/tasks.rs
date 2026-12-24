@@ -910,7 +910,7 @@ pub fn usage_command() -> ! {
 pub fn mesh() -> ! {
     let mesh = zerod("mesh", json!({}));
     if mesh["on"] != true {
-        println!("off (settings: mesh.node)");
+        println!("{MESH_OFF}");
         std::process::exit(0)
     }
     let me = mesh["identity"]["signing"].as_str();
@@ -926,12 +926,24 @@ pub fn mesh() -> ! {
     std::process::exit(0)
 }
 
+/// The mesh off, said so a task doesn't take it for the machines being unreachable: linked ones work without it.
+const MESH_OFF: &str =
+    "off here (settings: mesh.node). Linked machines don't need it: `zero machines` lists the ones zero spawn --on, send and move reach";
+
 pub fn machines() -> ! {
     let machines = zerod("machines", json!({}));
+    // Linked zerod to zerod: what spawn --on, send and move reach, and the machines `zero tasks` names.
+    for machine in list_of(&machines["linked"]) {
+        let state = match (machine["me"] == true, machine["online"] == true) {
+            (true, _) => "this machine",
+            (_, true) => "linked, online",
+            _ => "linked, offline",
+        };
+        println!("{}  {}  {state}", text(&machine, "name"), text(&machine, "id"));
+    }
     let members = list_of(&machines["members"]);
-    if members.is_empty() {
-        println!("no network: `zero mesh` says why");
-        std::process::exit(0)
+    if !members.is_empty() {
+        println!("mesh:");
     }
     let key = |v: &Value| v.as_str().unwrap_or("").chars().take(16).collect::<String>();
     for member in members {
@@ -942,7 +954,7 @@ pub fn machines() -> ! {
         } else {
             "not linked"
         };
-        println!("{}  {}…  {state}", member["name"].as_str().unwrap_or("(no name yet)"), key(&member["machine"]));
+        println!("  {}  {}…  {state}", member["name"].as_str().unwrap_or("(no name yet)"), key(&member["machine"]));
     }
     for pairing in list_of(&machines["pairings"]) {
         println!("waiting: check code {} with {}…, confirm in Zero", text(&pairing, "check"), key(&pairing["machine"]));

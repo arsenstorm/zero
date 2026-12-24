@@ -4,7 +4,7 @@ Usage: zero <command> [options]
 
 Start
   login          Pair a browser with this machine, with a one-time code
-  machines       List the machines in your network
+  machines       List this machine and the linked ones
 
 Tasks
   tasks          List every task, on every linked machine
