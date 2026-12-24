@@ -96,6 +96,8 @@ mod following;
 #[cfg(unix)]
 mod git;
 #[cfg(unix)]
+mod graceful;
+#[cfg(unix)]
 mod health;
 #[cfg(unix)]
 mod held_messages;
