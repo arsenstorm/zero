@@ -1046,6 +1046,8 @@ public struct OutlineMark: Decodable, Equatable, Sendable, Identifiable {
 public struct ZerodError: LocalizedError, Equatable {
     public let message: String
     public init(message: String) { self.message = message }
+    /// zerod went away with the call unanswered: restarting, say. Asked again on a new link, it may well be answered.
+    public static let closed = ZerodError(message: "zerod closed the connection")
     public var errorDescription: String? { message }
 }
 
@@ -2156,7 +2158,7 @@ public final class ZerodLink: @unchecked Sendable {
             defer { waiting.removeAll() }
             return Array(waiting.values)
         }
-        for answer in pending { answer.resume(throwing: ZerodError(message: "zerod closed the connection")) }
+        for answer in pending { answer.resume(throwing: ZerodError.closed) }
         connection.close()
         onClose?()
     }

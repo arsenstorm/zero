@@ -78,11 +78,30 @@ import ZeroCore
     _ = await zerod { try await $0.notify(session: positional[0], text: positional[1...].joined(separator: " ")) }
 }
 
+/// If zerod goes away mid-wait (a graceful restart, say), waits again on a new link for up to ten minutes, as `follow`.
+// ponytail: --timeout counts again from each new link; carry the time left if a restart's few seconds ever matter.
 @MainActor func waitSessionsCommand() async {
-    let settled = await zerod {
-        try await $0.wait(on: positional, any: flag("any") != nil, timeout: flag("timeout").flatMap(Int.init).map { $0 * 60 })
+    let (any, timeout) = (flag("any") != nil, flag("timeout").flatMap(Int.init).map { $0 * 60 })
+    var lost: Date?
+    // The first link as any command's: no zerod at all fails at once.
+    var first = try? ZerodLink()
+    if first == nil { fail("zero: Zero's daemon isn't running (open Zero)") }
+    while true {
+        do {
+            let link = try first ?? ZerodLink()
+            (first, lost) = (nil, nil)
+            defer { link.close() }
+            for session in try await link.wait(on: positional, any: any, timeout: timeout) { print(describe(session)) }
+            return
+        } catch let error as ZerodError where error != .closed {
+            fail("zero: \(error.localizedDescription)")
+        } catch {
+            let since = lost ?? Date()
+            lost = since
+            guard Date().timeIntervalSince(since) < 600 else { fail("zero: Zero's daemon isn't running (open Zero)") }
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
-    for session in settled { print(describe(session)) }
 }
 
 /// A settled session as `zero wait` prints it: how it ended, then its answer or what's wrong.

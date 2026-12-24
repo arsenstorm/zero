@@ -997,7 +997,8 @@ impl Daemon {
                 .map(|id| self.get(id).or_else(|| self.archived_summary(id)).ok_or_else(|| format!("No session {id}")))
                 .collect::<Result<_, _>>()?;
             // Between turns with a run of its own in the background, it's carried on when that finishes: not settled.
-            let settled = |c: &Conversation| !busy(c.attention()) && self.background(&c.id).is_none();
+            // Nor one a restart paused, until it's given the words to carry on (asked again on the new zerod).
+            let settled = |c: &Conversation| !busy(c.attention()) && self.background(&c.id).is_none() && !self.carrying_on(&c.id);
             if if any { now.iter().any(settled) } else { now.iter().all(settled) } {
                 return Ok(now);
             }

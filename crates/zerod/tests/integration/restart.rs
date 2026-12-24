@@ -181,6 +181,25 @@ async fn after_a_restart_only_what_it_paused_carries_on() {
     assert!(again.carry_on().is_empty(), "once");
 }
 
+/// `zero wait` asked again on the new zerod (the CLI's link went with the exec) before the paused turn is carried on:
+/// that turn isn't over, so the wait goes on, never a lead told its worker settled mid-task.
+#[tokio::test(start_paused = true)]
+async fn a_turn_paused_for_a_restart_isnt_settled_for_a_wait_before_it_carries_on() {
+    let home = temp_dir("restart-wait");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let cwd = home.to_str().unwrap();
+    let paused =
+        daemon.start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
+    crate::common::attached(&daemon, &paused).await;
+    daemon.session(&paused).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    assert_eq!(daemon.pause_for_restart().await, std::slice::from_ref(&paused));
+    drop(daemon);
+
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let waited = again.wait(std::slice::from_ref(&paused), false, Duration::from_secs(60)).await;
+    assert!(waited.is_err(), "settled before it carried on: {:?}", waited.map(|c| c[0].attention()));
+}
+
 #[tokio::test]
 async fn an_offline_session_whose_status_still_says_working_isnt_paused() {
     let home = temp_dir("restart-stale");

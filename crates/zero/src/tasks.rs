@@ -136,10 +136,30 @@ pub fn issue() -> ! {
     std::process::exit(0)
 }
 
-/// `zero wait <session>…`: until they stop working.
+/// `zero wait <session>…`: until they stop working. If zerod goes away mid-wait (a graceful restart, say), waits again
+/// on a new link for up to ten minutes, as an ask's follow does.
+// ponytail: --timeout counts again from each new link; carry the time left if a restart's few seconds ever matter.
 pub fn wait() -> ! {
     let timeout = flag("timeout").and_then(|t| t.parse::<i64>().ok()).map(|m| m * 60);
-    let settled = zerod("wait", json!({"sessions": positional(), "any": flag("any").is_some(), "timeout": timeout}));
+    let request = json!({"sessions": positional(), "any": flag("any").is_some(), "timeout": timeout});
+    let mut link = crate::wire::Zerod::open();
+    let mut lost: Option<std::time::Instant> = None;
+    let settled = loop {
+        match link.try_call("wait", request.clone()) {
+            Ok(settled) => break settled,
+            Err(error) if error != crate::wire::CLOSED => fail(&format!("zero: {error}")),
+            Err(_) => loop {
+                if lost.get_or_insert_with(std::time::Instant::now).elapsed().as_secs() >= 600 {
+                    fail("zero: Zero's daemon isn't running (open Zero)");
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if let Some(again) = crate::wire::Zerod::try_open() {
+                    (link, lost) = (again, None);
+                    break;
+                }
+            },
+        }
+    };
     for session in settled.as_array().cloned().unwrap_or_default() {
         println!("{}", describe(&session));
     }

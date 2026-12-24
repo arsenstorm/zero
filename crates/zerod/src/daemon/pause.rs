@@ -238,7 +238,7 @@ impl Daemon {
                 continue;
             }
             let again = carried.contains_key(&id);
-            let carrying = self.pending.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())));
+            let carrying = self.carrying_on(&id);
             // Words a restart's pause left carry it on (carry_on, deliver_stranded); but not after this carried it on
             // once already, words given or not.
             if carrying && !again {
@@ -319,6 +319,11 @@ impl Daemon {
             })
             .collect();
         serde_json::json!({"restarting": self.restarting.load(Ordering::Relaxed), "waiting": waiting, "most": COMMAND_WAIT.as_secs()})
+    }
+
+    /// A restart's pause left words to carry it on, not given yet: its turn isn't over.
+    pub fn carrying_on(&self, id: &str) -> bool {
+        self.pending.lock().unwrap().get(id).is_some_and(|l| l.iter().any(|q| CARRIES.contains(&q.text.as_str())))
     }
 
     /// Paused by a restart, until the new zerod carries it on: Zero's own, so the board doesn't call it paused.

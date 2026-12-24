@@ -108,10 +108,11 @@ pub struct Zerod {
 
 impl Zerod {
     pub fn open() -> Zerod {
-        match Socket::connect(&daemon_socket()) {
-            Ok(socket) => Zerod { socket, next: 0 },
-            Err(_) => fail("zero: Zero's daemon isn't running (open Zero)"),
-        }
+        Zerod::try_open().unwrap_or_else(|| fail("zero: Zero's daemon isn't running (open Zero)"))
+    }
+
+    pub fn try_open() -> Option<Zerod> {
+        Socket::connect(&daemon_socket()).ok().map(|socket| Zerod { socket, next: 0 })
     }
 
     /// One request, its null fields left out; zerod's result, or the command fails with zerod's words.
@@ -141,9 +142,12 @@ impl Zerod {
             }
             return Err(message["error"].as_str().unwrap_or("zerod refused the request").to_string());
         }
-        Err("zerod closed the connection".into())
+        Err(CLOSED.into())
     }
 }
+
+/// zerod went away with a call unanswered (restarting, say): asked again on a new link, it may well be answered.
+pub const CLOSED: &str = "zerod closed the connection";
 
 /// One request on a link of its own.
 pub fn zerod(op: &str, fields: Value) -> Value {
