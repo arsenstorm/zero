@@ -69,6 +69,43 @@ impl Listener {
     }
 }
 
+/// The requests a server is still answering (Busy, one each), for a restart to wait on before its exec: one cut off
+/// there sees its connection close, and a write it asked for may or may not have been done. Waits that last as long as
+/// they must (`wait`, a subscription) aren't counted: their clients wait again on the new build.
+#[derive(Default)]
+pub struct InFlight(std::sync::atomic::AtomicUsize);
+
+/// zerod's own requests in flight, on every socket it serves.
+pub static IN_FLIGHT: InFlight = InFlight(std::sync::atomic::AtomicUsize::new(0));
+
+/// One request in flight, until dropped (answered, or given up).
+pub struct Busy<'a>(&'a InFlight);
+
+impl InFlight {
+    pub fn busy(&self) -> Busy<'_> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Busy(self)
+    }
+
+    /// Waits until no request is in flight, up to `most`. False when one still was.
+    pub async fn idle(&self, most: std::time::Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + most;
+        while self.0.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            if tokio::time::Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        true
+    }
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// Listening on TCP `address` (127.0.0.1:47000, [::]:47443), or in the build a graceful restart became, on the socket
 /// the zerod before listened on there (handed).
 pub async fn tcp(address: &str) -> std::io::Result<tokio::net::TcpListener> {

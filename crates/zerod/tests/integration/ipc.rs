@@ -1,6 +1,9 @@
 //! zerod's local sockets (ipc.rs): a Unix socket, or on Windows a named pipe named after the same path. These run on
 //! every system, Windows included (plan-windows.md 1.1).
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use zerod::ipc;
 
@@ -71,4 +74,23 @@ async fn the_socket_is_the_owners_alone() {
     let socket = temp("mode").join("zerod.sock");
     let _listener = ipc::Listener::bind(&socket).await.unwrap();
     assert_eq!(std::fs::metadata(&socket).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+/// A restart waits for the requests in flight to be answered, but not past its limit: one slower is cut off.
+#[tokio::test(start_paused = true)]
+async fn a_restart_waits_for_requests_in_flight_but_not_forever() {
+    let in_flight = Arc::new(zerod::ipc::InFlight::default());
+    let busy = in_flight.busy();
+    let waiting = tokio::spawn({
+        let in_flight = in_flight.clone();
+        async move { in_flight.idle(Duration::from_secs(10)).await }
+    });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!waiting.is_finished(), "a request is still being answered");
+    drop(busy);
+    assert!(waiting.await.unwrap(), "answered: nothing in flight");
+    let _stuck = in_flight.busy();
+    let started = tokio::time::Instant::now();
+    assert!(!in_flight.idle(Duration::from_secs(10)).await, "one slower than the limit");
+    assert!(started.elapsed() >= Duration::from_secs(10), "waited out");
 }

@@ -501,6 +501,9 @@ fn message(zerod: &Zerod, request: &Request, needs: &'static str) -> Result<(Str
     Ok((id, text, images))
 }
 
+/// How long a restart waits for the requests it accepted to be answered.
+const IN_FLIGHT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// A new build is on disk: turns under way pause between steps, then zerod becomes the new one, which carries them on.
 /// Answered at once; the restart happens when the last turn has paused.
 fn restart(zerod: &Zerod, fresh: bool) -> Value {
@@ -522,11 +525,14 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         if fresh {
             crate::launchd::leave_for_fresh(daemon.home());
         }
-        // Nothing accepted from here: connections wait in the kernel's queue for the new build (ipc::handed), and a
-        // moment lets what was accepted be answered. ponytail: a request slower than that is cut off (its client sees
-        // the connection close); count requests in flight if one is.
+        // Nothing accepted from here: connections wait in the kernel's queue for the new build (ipc::handed). What was
+        // accepted is answered first, up to IN_FLIGHT_WAIT, and a moment lets the answers be written. ponytail: a
+        // request slower than that is cut off (its client sees the connection close).
         #[cfg(unix)]
         crate::ipc::handed::hold();
+        if !crate::ipc::IN_FLIGHT.idle(IN_FLIGHT_WAIT).await {
+            eprintln!("zerod: restarting with requests still in flight: they're cut off");
+        }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         // What the new build is to have carried over (`zerod restart` prints its check): read last, so a watch that
         // ended meanwhile isn't counted.

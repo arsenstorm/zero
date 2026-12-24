@@ -116,6 +116,8 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             return;
         }
     };
+    // Counted until it's answered, for a restart to wait on (ipc::IN_FLIGHT); an ask waited on after is not.
+    let busy = crate::ipc::IN_FLIGHT.busy();
     let task = task.as_deref();
     if let Some(ask) = request.ask.as_mut() {
         as_task(ask, task)
@@ -164,6 +166,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), message, ..Default::default() }).await || !waits {
                 return;
             }
+            drop(busy);
             park(&inbox, events, &ask.id, None, out, lines).await;
         }
         "wait" => {
@@ -172,6 +175,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
                 return;
             };
             let events = inbox.subscribe();
+            drop(busy);
             park(&inbox, events, &id, request.from, out, lines).await;
         }
         "status" => {

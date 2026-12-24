@@ -1117,6 +1117,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         let desktop_call = request.op == "desktopCall";
         let device = bound.get().cloned();
         let known = known.clone();
+        // Counted while it's answered, for a restart to wait on (ipc::IN_FLIGHT): a wait, however long, isn't.
+        let busy = (request.op != "wait").then(|| crate::ipc::IN_FLIGHT.busy());
         let handling = tokio::spawn(async move {
             let (id, op) = (request.id.clone(), request.op.clone());
             let mut fetched_whole = None;
@@ -1144,6 +1146,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 Err(error) => json!({"id": id, "ok": false, "error": error}),
             };
             let _ = out.send(answer);
+            drop(busy);
             // A session fetched whole counts as sent to a lazy subscription, once the answer is on its way.
             if let Some((session, seq)) = fetched_whole {
                 let mut known = known.lock().unwrap();
