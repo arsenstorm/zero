@@ -102,12 +102,12 @@ async fn a_task_moves_with_its_folder_its_conversation_and_its_mcp_servers() {
     let said = a.zerod.daemon.get(&id).unwrap().items.len();
     a.zerod.daemon.schedule(&id, 4_000_000_000, "Check the deploy").unwrap();
 
-    let landing = b.home.join("landing");
-    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+    // --path names the folder itself when one folder moves.
+    let cwd = b.home.join("landing/defense");
+    let moved = call(&a.socket, moving(&id, &b.device(), &cwd)).await.unwrap();
 
     let new = moved["session"].as_str().unwrap().to_string();
     let there = b.zerod.daemon.get(&new).expect("the task on B");
-    let cwd = landing.join("defense");
     assert_eq!(there.cwd, cwd.to_str().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "kept");
     assert!(cwd.join(".git").is_dir(), "its repo comes with it");
@@ -158,7 +158,7 @@ async fn a_moved_task_keeps_claude_codes_memory_of_its_project() {
     std::fs::create_dir_all(&theirs).unwrap();
     std::fs::write(theirs.join("MEMORY.md"), "B's index").unwrap();
 
-    call(&a.socket, moving(&id, &b.device(), &b.home.join("landing"))).await.unwrap();
+    call(&a.socket, moving(&id, &b.device(), &cwd)).await.unwrap();
 
     assert_eq!(std::fs::read_to_string(theirs.join("notes/deploy.md")).unwrap(), "deploy steps");
     assert_eq!(std::fs::read_to_string(theirs.join("MEMORY.md")).unwrap(), "B's index", "nothing there overwritten");
@@ -214,7 +214,7 @@ async fn a_move_never_writes_over_a_folder_there_that_has_something_in_it() {
     std::fs::create_dir_all(landing.join("defense")).unwrap();
     std::fs::write(landing.join("defense/mine.txt"), "theirs").unwrap();
 
-    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing.join("defense"))).await.unwrap_err();
 
     assert!(refused.contains(landing.join("defense").to_str().unwrap()), "{refused}");
     assert_eq!(std::fs::read_to_string(landing.join("defense/mine.txt")).unwrap(), "theirs");
@@ -315,7 +315,7 @@ async fn a_move_that_fails_there_after_the_copy_leaves_the_task_here_as_it_was()
     std::fs::create_dir_all(&landing).unwrap();
     std::fs::set_permissions(&landing, std::fs::Permissions::from_mode(0o555)).unwrap();
 
-    let refused = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap_err();
+    let refused = call(&a.socket, moving(&id, &b.device(), &landing.join("defense"))).await.unwrap_err();
 
     std::fs::set_permissions(&landing, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(!refused.is_empty());
@@ -325,7 +325,7 @@ async fn a_move_that_fails_there_after_the_copy_leaves_the_task_here_as_it_was()
     assert_eq!(a.zerod.daemon.schedules(Some(&id)).len(), 1, "with what wakes it");
     assert!(project.join("notes.md").is_file());
     // And a move once the place is fixed goes through.
-    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing.join("defense"))).await.unwrap();
     assert!(b.zerod.daemon.get(moved["session"].as_str().unwrap()).is_some());
 }
 
@@ -360,7 +360,7 @@ async fn a_worktree_inside_its_main_repo_is_copied_once_with_it() {
     let id = task_in(&a, &tree).await;
     let landing = b.home.join("landing");
 
-    let moved = call(&a.socket, moving(&id, &b.device(), &landing)).await.unwrap();
+    let moved = call(&a.socket, moving(&id, &b.device(), &landing.join("zero"))).await.unwrap();
 
     let (moved_main, moved_tree) = (landing.join("zero"), landing.join("zero/build-dev/move-wt"));
     let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
@@ -400,7 +400,7 @@ async fn a_finish_asked_twice_at_once_makes_one_task() {
     let landing = b.home.join("landing");
     let (here, mv) = (a.device(), "00ff00ff00ff00ff");
     let folders = json!([{"from": project}]);
-    let begin = json!({"move": mv, "folders": folders, "cwd": project, "home": a.home, "path": landing});
+    let begin = json!({"move": mv, "folders": folders, "cwd": project, "home": a.home, "path": landing.join("defense")});
     zerod::moving::peer(&b.zerod, &here, "peerMoveBegin", &begin).await.unwrap();
     let tar = Command::new("tar").args(["-cf", "-", "-C"]).arg(&project).arg(".").output().unwrap().stdout;
     let part = json!({"move": mv, "folder": 0, "part": 0, "data": zerod::images::base64(&tar)});
@@ -649,7 +649,8 @@ async fn a_task_on_another_machine_moves_here_from_this_ones_page() {
     let theirs = format!("{id}@{}", b.short());
     let landing = a.home.join("landing");
 
-    let asked = call(&a.socket, moving(&theirs, "here", &landing)).await;
+    // The page picks the folder they go in (`into`), as with several.
+    let asked = call(&a.socket, json!({"op": "move", "session": theirs, "args": {"to": "here", "into": landing}})).await;
     if !zerod::own::isolated() {
         assert!(asked.unwrap_err().contains("isn't open to this device"));
         assert!(b.zerod.daemon.get(&id).is_some(), "still on B");
@@ -699,4 +700,116 @@ async fn a_task_on_another_machine_moves_on_to_a_third_from_this_ones_page() {
     assert_eq!(at, c.short(), "{moved}");
     assert!(c.zerod.daemon.get(there).is_some(), "C has it");
     assert!(b.zerod.daemon.get(&id).is_none(), "put away on B");
+}
+
+/// One folder and a task outside it: the folder lands on --path itself, the task's own place beside it, not inside.
+#[tokio::test]
+async fn path_names_the_one_folder_itself_and_the_tasks_own_place_goes_beside_it() {
+    let (a, b, _link) = trusted_pair("move-path").await;
+    let agent = a.home.join("projects/defense-agent");
+    repo(&agent);
+    let scratch = a.home.join("scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    let id = task_in(&a, &scratch).await;
+    let at = b.home.join("work/agent");
+
+    let request = json!({"op": "move", "session": id, "args": {"to": b.device(), "path": at, "folders": [agent]}});
+    let moved = call(&a.socket, request).await.unwrap();
+
+    assert!(at.join(".git").is_dir() && at.join("notes.md").is_file(), "on the folder itself");
+    assert!(!at.join("defense-agent").exists(), "not in it");
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
+    assert_eq!(there.cwd, b.home.join("work/scratch").to_str().unwrap());
+}
+
+/// The page picks the folder they go in (`into`), one folder or several.
+#[tokio::test]
+async fn the_pages_into_is_the_folder_they_land_in() {
+    let (a, b, _link) = trusted_pair("move-into").await;
+    let project = a.home.join("defense");
+    repo(&project);
+    let id = task_in(&a, &project).await;
+    let landing = b.home.join("landing");
+
+    let moved = call(&a.socket, json!({"op": "move", "session": id, "args": {"to": b.device(), "into": landing}})).await.unwrap();
+
+    let there = b.zerod.daemon.get(moved["session"].as_str().unwrap()).unwrap();
+    assert_eq!(there.cwd, landing.join("defense").to_str().unwrap());
+}
+
+fn git_out(dir: &Path, args: &[&str]) -> String {
+    let done = Command::new("git").args(args).current_dir(dir).output().unwrap();
+    String::from_utf8_lossy(&done.stdout).trim().to_string()
+}
+
+/// `from` cloned to `to`: the same repo at the same commit.
+fn clone(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    git(to.parent().unwrap(), &["clone", "-q", from.to_str().unwrap(), to.to_str().unwrap()]);
+}
+
+fn commit(dir: &Path, message: &str) {
+    git(dir, &["add", "."]);
+    git(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message]);
+}
+
+/// Seen 2026-12-23: the task's old home there held the same repo at the same commit, and a move wanted to land on it.
+/// A clone of the same repo at the same commit with nothing of its own is taken: the task's changes and new files are
+/// written over it, nothing there deleted, its .git and ignored files its own still.
+#[tokio::test]
+async fn a_move_lands_on_a_clean_clone_of_the_same_repo_at_the_same_commit() {
+    let (a, b, _link) = trusted_pair("move-reuse").await;
+    let project = a.home.join("tiktok-data");
+    repo(&project);
+    std::fs::write(project.join(".gitignore"), ".env\n").unwrap();
+    std::fs::write(project.join("gone.md"), "tracked").unwrap();
+    commit(&project, "more");
+    let there = b.home.join("Work/tiktok-data");
+    clone(&project, &there);
+    std::fs::write(project.join("notes.md"), "changed").unwrap();
+    std::fs::create_dir_all(project.join("drafts")).unwrap();
+    std::fs::write(project.join("drafts/new.md"), "A's draft").unwrap();
+    std::fs::write(project.join(".env"), "A's").unwrap();
+    std::fs::remove_file(project.join("gone.md")).unwrap();
+    std::fs::write(there.join(".env"), "B's").unwrap();
+    // The move brings this one: it isn't B's own change.
+    std::fs::create_dir_all(there.join("drafts")).unwrap();
+    std::fs::write(there.join("drafts/new.md"), "B's draft").unwrap();
+    let id = task_in(&a, &project).await;
+
+    let moved = call(&a.socket, moving(&id, &b.device(), &there)).await.unwrap();
+
+    let task = b.zerod.daemon.get(moved["session"].as_str().unwrap()).expect("the task on B");
+    assert_eq!(task.cwd, there.to_str().unwrap());
+    assert!(moved["said"].as_str().unwrap().contains("reused"), "{moved}");
+    assert_eq!(std::fs::read_to_string(there.join("notes.md")).unwrap(), "changed");
+    assert_eq!(std::fs::read_to_string(there.join("drafts/new.md")).unwrap(), "A's draft");
+    assert_eq!(std::fs::read_to_string(there.join(".env")).unwrap(), "B's", "an ignored file there is kept");
+    assert!(there.join("gone.md").is_file(), "nothing there deleted");
+    assert_eq!(git_out(&there, &["config", "remote.origin.url"]), project.to_str().unwrap(), "its .git is its own");
+    let names: Vec<_> = std::fs::read_dir(b.home.join("Work")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("tiktok-data")], "nothing left beside it");
+}
+
+#[tokio::test]
+async fn a_move_never_lands_on_the_same_repo_with_changes_of_its_own_or_at_another_commit() {
+    let (a, b, _link) = trusted_pair("move-reuse-no").await;
+    let project = a.home.join("tiktok-data");
+    repo(&project);
+    let there = b.home.join("Work/tiktok-data");
+    clone(&project, &there);
+    std::fs::write(there.join("mine.txt"), "theirs").unwrap();
+    let id = task_in(&a, &project).await;
+
+    let refused = call(&a.socket, moving(&id, &b.device(), &there)).await.unwrap_err();
+    assert!(refused.contains(there.to_str().unwrap()), "{refused}");
+    assert_eq!(std::fs::read_to_string(there.join("mine.txt")).unwrap(), "theirs");
+
+    commit(&there, "theirs");
+    let refused = call(&a.socket, moving(&id, &b.device(), &there)).await.unwrap_err();
+    assert!(refused.contains(there.to_str().unwrap()), "{refused}");
+
+    assert!(a.zerod.daemon.get(&id).is_some() && b.zerod.daemon.list().is_empty());
+    let names: Vec<_> = std::fs::read_dir(b.home.join("Work")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("tiktok-data")], "nothing left beside it");
 }

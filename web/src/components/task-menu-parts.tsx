@@ -1158,7 +1158,8 @@ function MoveToMachine({
     try {
       const moved = (await zero.call("move", {
         session: id,
-        args: { to: to.key, folders: ticked, ...(path ? { path } : {}) },
+        // The folder they go in, one folder or several (`into`): the CLI's --path is the one folder itself.
+        args: { to: to.key, folders: ticked, ...(path ? { into: path } : {}) },
       })) as { session?: string } | null;
       onClose();
       if (open && moved?.session) {

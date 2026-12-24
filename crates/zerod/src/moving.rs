@@ -33,10 +33,14 @@ struct Folder {
     /// Inside another folder that moves: copied with it, its place there under that one's.
     #[serde(default)]
     inside: bool,
+    /// The commit its repo is at, when it's a repo: a clone there at the same one may be landed on (`reusable`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    head: Option<String>,
 }
 
-/// The move asked here: `session` to the linked Mac `args.to`, with `args.folders` (else its folder), each landing in
-/// `args.path` (else the same place under the home folder there).
+/// The move asked here: `session` to the linked Mac `args.to`, with `args.folders` (else its folder). `args.path` is
+/// where the one folder lands, or with several the folder they land in; `args.into` (the page's) is always the folder
+/// they land in; with neither, the same place under the home folder there.
 /// A machine a task may move to or from: paired zerod to zerod (it shares sign-ins already). No trust switch: every
 /// device is at one level (the user, 2026-12-05). Security note: such a machine gets the task's MCP values.
 pub(crate) fn paired(device: &crate::devices::Device) -> bool {
@@ -81,7 +85,7 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
         ));
     }
     let held = zerod.daemon.hold_for_move(&id, true);
-    let (session, ids) = match send(zerod, &id, &device.key, &folders, &conversation, args).await {
+    let (session, ids, reused) = match send(zerod, &id, &device.key, &folders, &conversation, args).await {
         Ok(made) => made,
         Err(why) => {
             if !held {
@@ -109,7 +113,11 @@ pub async fn op(zerod: &Zerod, session: &str, args: &Value) -> Result<Value, Str
         0 => String::new(),
         n => format!(" with its {n} worker(s)"),
     };
-    Ok(json!({"session": session, "device": device.key, "said": format!("Moved to {}{with}", device.name)}))
+    let reused = match reused.is_empty() {
+        true => String::new(),
+        false => format!(", and reused {} there: the same repo at the same commit", reused.join(", ")),
+    };
+    Ok(json!({"session": session, "device": device.key, "said": format!("Moved to {}{with}{reused}", device.name)}))
 }
 
 /// The linked machine `to` names: by its key, its short id or its name.
@@ -144,9 +152,9 @@ fn folders(args: &Value, cwd: &str) -> Result<Vec<Folder>, String> {
             return Err(format!("{from} isn't a folder here"));
         }
         let (from, main) = (real(&from), main_repo(Path::new(&from)).map(|m| real(&m)));
-        folders.push(Folder { from, main: main.clone(), inside: false });
+        folders.push(Folder { from, main: main.clone(), inside: false, head: None });
         if let Some(main) = main {
-            folders.push(Folder { from: main, main: None, inside: false });
+            folders.push(Folder { from: main, main: None, inside: false, head: None });
         }
     }
     let mut seen = std::collections::HashSet::new();
@@ -180,15 +188,19 @@ fn megabytes(bytes: u64) -> String {
     format!("{} MB", bytes.div_ceil(1 << 20))
 }
 
-/// The move's three steps to the other machine: where each folder lands, the folders, then the task. Its new id.
+/// The move's three steps to the other machine: where each folder lands, the folders, then the task. Its new id, and
+/// the folders there it landed on (`reusable`).
 async fn send(
     zerod: &Zerod, id: &str, key: &str, folders: &[Folder], conversation: &crate::model::Conversation, args: &Value,
-) -> Result<(String, HashMap<String, String>), String> {
+) -> Result<(String, HashMap<String, String>, Vec<String>), String> {
     let ask = |op: &'static str, args: Value| crate::federation::ask_peer(zerod, key, op, args, STEP);
     let mv = crate::noise::random::<8>().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let home = zerod.daemon.user_folder();
-    let begun =
-        ask("peerMoveBegin", json!({"move": mv, "folders": folders, "cwd": real(&conversation.cwd), "home": real(&home.to_string_lossy()), "path": args["path"]})).await?;
+    let folders: Vec<Folder> = folders.iter().cloned().map(|f| Folder { head: head_of(Path::new(&f.from)), ..f }).collect();
+    let folders = &folders;
+    let begin = json!({"move": mv, "folders": folders, "cwd": real(&conversation.cwd), "home": real(&home.to_string_lossy()),
+        "path": args["path"], "into": args["into"]});
+    let begun = ask("peerMoveBegin", begin).await?;
     let landed: Vec<String> =
         serde_json::from_value(begun["to"].clone()).map_err(|_| "The other machine didn't say where it puts the folders")?;
     // Each folder as tar packs it, a part at a time: nothing of it kept here, in memory or on disk.
@@ -238,12 +250,46 @@ async fn send(
     let session = done["session"].as_str().map(String::from).ok_or("The other machine didn't say which task it made")?;
     let mut ids: HashMap<String, String> = serde_json::from_value(done["ids"].clone()).unwrap_or_default();
     ids.entry(id.to_string()).or_insert_with(|| session.clone());
-    Ok((session, ids))
+    Ok((session, ids, serde_json::from_value(done["reused"].clone()).unwrap_or_default()))
+}
+
+/// The commit `dir`'s repo is at; None when it isn't one.
+pub(crate) fn head_of(dir: &Path) -> Option<String> {
+    let out = crate::git::on_task_tree(dir, &["rev-parse", "--verify", "-q", "HEAD"]).stdin(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|h| !h.is_empty())
+}
+
+/// The paths git sees changed or new in `dir`, each file of a new folder (`git status`); None when it isn't a repo.
+pub(crate) fn changed(dir: &Path) -> Option<std::collections::BTreeSet<String>> {
+    let out = crate::git::on_task_tree(dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let (mut paths, mut fields) = (std::collections::BTreeSet::new(), out.stdout.split(|b| *b == 0).filter(|f| !f.is_empty()));
+    while let Some(entry) = fields.next() {
+        paths.insert(String::from_utf8_lossy(entry.get(3..)?).into_owned());
+        // A rename or copy names where it came from next.
+        if entry[..2].iter().any(|c| matches!(c, b'R' | b'C'))
+            && let Some(from) = fields.next()
+        {
+            paths.insert(String::from_utf8_lossy(from).into_owned());
+        }
+    }
+    Some(paths)
+}
+
+/// Whether `folder` may land on a folder there that has something in it: a plain repo, no worktree of it or folder
+/// inside it moving too (their links and places would need the folder there to be empty).
+fn reusable(folders: &[Folder], folder: &Folder) -> bool {
+    folder.head.is_some()
+        && folder.main.is_none()
+        && folders.iter().all(|o| o.main.as_deref() != Some(&folder.from) && !(o.inside && Path::new(&o.from).starts_with(&folder.from)))
 }
 
 /// Claude Code's memory of a Claude task's folder (`~/.claude/projects/<folder>/memory`), its files by their path in it:
 /// it's kept by the folder's path, which the move changes. ponytail: whole, in the finish; up to a part's size.
-fn memory_of(home: &Path, conversation: &crate::model::Conversation) -> Value {
+pub(crate) fn memory_of(home: &Path, conversation: &crate::model::Conversation) -> Value {
     fn walk(dir: &Path, under: &Path, files: &mut serde_json::Map<String, Value>, room: &mut usize) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let Ok(kind) = entry.file_type() else { continue };
@@ -265,7 +311,7 @@ fn memory_of(home: &Path, conversation: &crate::model::Conversation) -> Value {
 
 /// A moved task's memory (`memory_of`) written into `memory`, the folder's here: each file that isn't there already,
 /// never one that is. A path that would leave it is refused.
-fn take_memory(memory: &Path, files: &Value) -> Result<(), String> {
+pub(crate) fn take_memory(memory: &Path, files: &Value) -> Result<(), String> {
     for (path, data) in files.as_object().into_iter().flatten() {
         let inside = Path::new(path).components().all(|c| matches!(c, std::path::Component::Normal(_)));
         let data =
@@ -467,30 +513,45 @@ pub async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Va
     }
 }
 
-/// Where each folder lands here, and the task's folder; refused when one is there with something in it.
+/// Where each folder lands here, and the task's folder; refused when one is there with something in it, unless it's
+/// a clone of the same repo at the same commit (`reusable`; `finish` checks it has no changes of its own).
 fn begin(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
     let folders: Vec<Folder> = serde_json::from_value(args["folders"].clone()).map_err(|e| format!("Not a move: {e}"))?;
-    let (home, path) = (args["home"].as_str().unwrap_or(""), args["path"].as_str().filter(|p| !p.is_empty()));
+    let given = |key: &str| args[key].as_str().filter(|p| !p.is_empty()).map(|p| Path::new(p).components().collect::<PathBuf>());
+    let (home, path, into) = (args["home"].as_str().unwrap_or(""), given("path"), given("into"));
+    let mut tops = folders.iter().filter(|f| !f.inside);
+    let one = match (tops.next(), tops.next()) {
+        (Some(only), None) => Some(only.from.clone()),
+        _ => None,
+    };
     let place = |from: &str| -> Result<PathBuf, String> {
-        if let Some(path) = path {
-            let name = Path::new(from).file_name().ok_or_else(|| format!("{from} has no name to land as"))?;
-            return Ok(Path::new(path).join(name));
-        }
-        let within =
-            Path::new(from).strip_prefix(home).map_err(|_| format!("{from} is outside the home folder there: say where with --path"))?;
-        Ok(zerod.daemon.user_folder().join(within))
+        let parent = match (&path, &into) {
+            (Some(path), _) if one.as_deref() == Some(from) => return Ok(path.clone()),
+            // Beside the one folder, not inside it: the task's own place when it's outside that folder.
+            (Some(path), _) if one.is_some() => path.parent().unwrap_or(path),
+            (Some(dir), _) | (None, Some(dir)) => dir.as_path(),
+            (None, None) => {
+                let within = Path::new(from)
+                    .strip_prefix(home)
+                    .map_err(|_| format!("{from} is outside the home folder there: say where with --path"))?;
+                return Ok(zerod.daemon.user_folder().join(within));
+            }
+        };
+        let name = Path::new(from).file_name().ok_or_else(|| format!("{from} has no name to land as"))?;
+        Ok(parent.join(name))
     };
     let mut to = vec![String::new(); folders.len()];
+    let mut reuse = vec![false; folders.len()];
     for (n, folder) in folders.iter().enumerate().filter(|(_, f)| !f.inside) {
         let landing = place(&folder.from)?;
         if landing.components().any(|c| matches!(c, std::path::Component::ParentDir)) || !landing.is_absolute() {
             return Err(format!("{} isn't a place to put it", landing.display()));
         }
         if std::fs::read_dir(&landing).is_ok_and(|mut entries| entries.next().is_some()) || landing.is_file() {
-            return Err(format!(
-                "{} is there already and has something in it: nothing moved. Pick another place with --path",
-                landing.display()
-            ));
+            if !reusable(&folders, folder) || head_of(&landing) != folder.head {
+                return Err(taken(&landing.to_string_lossy()));
+            }
+            reuse[n] = true;
         }
         if let Some(other) = to.iter().position(|t| !t.is_empty() && (landing.starts_with(t) || Path::new(t).starts_with(&landing))) {
             return Err(format!(
@@ -512,9 +573,16 @@ fn begin(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, String> {
         None => place(cwd)?.to_string_lossy().into_owned(),
     };
     std::fs::create_dir_all(staging).map_err(|e| e.to_string())?;
-    let begun = json!({"folders": folders, "to": to, "cwd": cwd, "cwdTo": cwd_to});
+    let begun = json!({"folders": folders, "to": to, "reuse": reuse, "cwd": cwd, "cwdTo": cwd_to});
     std::fs::write(staging.join("begun.json"), begun.to_string()).map_err(|e| e.to_string())?;
     Ok(json!({"to": to, "cwd": cwd_to}))
+}
+
+fn taken(landing: &str) -> String {
+    format!(
+        "{landing} is there already and has something in it: nothing moved. Pick another place with --path (a clone of the same \
+         repo at the same commit with no changes of its own is taken)"
+    )
 }
 
 /// The folders unpacked where they land, worktrees joined to their main repos again, and the task made: once. Asked
@@ -534,13 +602,18 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
         .ok_or("No such move: begin it first")?;
     let folders: Vec<Folder> = serde_json::from_value(begun["folders"].clone()).map_err(|e| e.to_string())?;
     let to: Vec<String> = serde_json::from_value(begun["to"].clone()).map_err(|e| e.to_string())?;
+    let reuse: Vec<bool> = serde_json::from_value(begun["reuse"].clone()).unwrap_or_default();
     let to_all = to.clone();
     let landing = |from: &str| folders.iter().zip(&to_all).find(|(f, _)| f.from == from).map(|(_, to)| to.clone());
     // Each unpacked beside where it lands, then put there whole: a failure leaves no half a folder in its place.
-    let mut unpacked = vec![];
+    let (mut unpacked, mut onto) = (vec![], vec![]);
+    let gone = |all: &[(String, &String)], also: &[(String, &String, Vec<String>)]| {
+        all.iter().map(|(beside, _)| beside).chain(also.iter().map(|(beside, _, _)| beside)).for_each(|b| drop(std::fs::remove_dir_all(b)))
+    };
     for (n, (folder, to)) in folders.iter().zip(&to).enumerate().filter(|(_, (f, _))| !f.inside) {
-        if std::fs::read_dir(to).is_ok_and(|mut entries| entries.next().is_some()) {
-            return Err(format!("{to} is there already and has something in it: nothing moved. Pick another place with --path"));
+        let reusing = reuse.get(n) == Some(&true);
+        if !reusing && std::fs::read_dir(to).is_ok_and(|mut entries| entries.next().is_some()) {
+            return Err(taken(to));
         }
         let beside = format!("{to}.moving-{}", staging.file_name().and_then(|n| n.to_str()).unwrap_or("move"));
         let _ = std::fs::remove_dir_all(&beside);
@@ -556,11 +629,30 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
             .map_err(|e| e.to_string())?;
         if !out.status.success() {
             let _ = std::fs::remove_dir_all(&beside);
-            unpacked.iter().for_each(|(beside, _): &(String, &String)| drop(std::fs::remove_dir_all(beside)));
+            gone(&unpacked, &onto);
             return Err(format!("{} didn't unpack: {}", folder.from, String::from_utf8_lossy(&out.stderr).trim()));
         }
-        unpacked.push((beside, to));
+        if !reusing {
+            unpacked.push((beside, to));
+            continue;
+        }
+        // Landed on only while it's still at the same commit, its own changes all ones the move brings.
+        let brought = changed(Path::new(&beside)).unwrap_or_default();
+        let same = head_of(Path::new(to)).is_some_and(|h| head_of(Path::new(&beside)) == Some(h));
+        if !same || !changed(Path::new(to)).is_some_and(|own| own.is_subset(&brought)) {
+            let _ = std::fs::remove_dir_all(&beside);
+            gone(&unpacked, &onto);
+            return Err(taken(to));
+        }
+        onto.push((beside, to, brought.into_iter().collect()));
     }
+    for (beside, to, brought) in &onto {
+        if let Err(why) = write_over(Path::new(beside), Path::new(to), brought) {
+            gone(&unpacked, &onto);
+            return Err(why);
+        }
+    }
+    gone(&[], &onto);
     for (beside, to) in &unpacked {
         // An empty folder there is taken; rename puts the unpacked one in its place.
         let _ = std::fs::remove_dir(to);
@@ -614,7 +706,8 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     }
     let id = made_here.get(tasks[0]["id"].as_str().unwrap_or("")).cloned().ok_or("Not a move: its lead is missing")?;
     // Done once its tasks are: asked again, it answers with them and makes nothing more.
-    let made = json!({"session": id, "workers": made_here.len() - 1, "ids": made_here});
+    let reused: Vec<String> = onto.iter().map(|(_, to, _)| to.to_string()).collect();
+    let made = json!({"session": id, "workers": made_here.len() - 1, "ids": made_here, "reused": reused});
     std::fs::write(&done, made.to_string()).map_err(|e| e.to_string())?;
     // Its own workspace's servers stay its workspace's, by id, whether this machine has it yet or not.
     let workspace = zerod.daemon.get(&id).map(|c| c.workspace.clone().unwrap_or_else(|| zerod.daemon.workspace_of(&c))).unwrap_or_default();
@@ -654,7 +747,13 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
                 not_followed.push(topic.to_string())
             }
         }
-        let first = first_words(&from, &folders, &to, &cwd, &new_cwd, &kept_here, &not_followed);
+        let mut first = first_words(&from, &folders, &to, &cwd, &new_cwd, &kept_here, &not_followed);
+        for to in &reused {
+            first.push_str(&format!(
+                "\n{to} was here already, the same repo at the same commit: its changes and new files were written over it. \
+                 Nothing there was deleted, and files it had ignored are this machine's own."
+            ));
+        }
         let first = [first].into_iter().chain(missed).collect::<Vec<_>>().join("\n");
         // Its workers told where their paths went, for when their lead next writes to them.
         for worker in &workers {
@@ -665,6 +764,44 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
         }
     });
     Ok(made)
+}
+
+/// The move's changed and new files (`brought`, as git lists them in `beside`, its unpacked copy) written over `to`, a
+/// clone of the same repo at the same commit. Nothing there is deleted, and a file there git ignores stays as it is.
+/// ponytail: a failure part way leaves the files before it written; the folder was clean, so git shows each.
+fn write_over(beside: &Path, to: &Path, brought: &[String]) -> Result<(), String> {
+    let ignored = ignored_in(to, brought);
+    for path in brought {
+        let normal = Path::new(path).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        let (from, there) = (beside.join(path), to.join(path));
+        let file = from.symlink_metadata().is_ok_and(|m| !m.is_dir());
+        if !normal || !file || (ignored.contains(path) && there.symlink_metadata().is_ok()) {
+            continue;
+        }
+        there
+            .parent()
+            .map(std::fs::create_dir_all)
+            .transpose()
+            .and_then(|_| std::fs::rename(&from, &there))
+            .map_err(|e| format!("{} couldn't be written over: {e}", there.display()))?;
+    }
+    Ok(())
+}
+
+/// Those of `paths` git ignores in `dir` (`git check-ignore`): a tracked file never is.
+fn ignored_in(dir: &Path, paths: &[String]) -> std::collections::HashSet<String> {
+    use std::io::Write;
+    let child = crate::git::on_task_tree(dir, &["check-ignore", "-z", "--stdin"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else { return Default::default() };
+    // From a thread of its own: git answers as it reads, and a long list would fill both pipes.
+    let (input, list) = (child.stdin.take(), paths.join("\0"));
+    std::thread::spawn(move || input.map(|mut input| input.write_all(list.as_bytes())));
+    let out = child.wait_with_output().map(|o| o.stdout).unwrap_or_default();
+    out.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect()
 }
 
 /// `path` as it is here: under the folder it was in, where that folder landed.

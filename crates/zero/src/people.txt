@@ -133,14 +133,22 @@ Copies the task's folders, its conversation and its MCP servers to that
 machine, and the task goes on there. The machine must trust this one.
 A task moves only between its turns.
 
+If a folder is there already, the move is refused. One exception: a
+clone of the same repo at the same commit, with no changes of its own.
+Then the task lands on it. Its changes and new files are written over
+the clone, and nothing there is deleted.
+
 Options:
   --to MACHINE    The machine to move to (zero machines)
-  --path DIR      The folder on that machine
+  --path DIR      The folder itself, when one folder moves. With several
+                  folders (a worktree and its main repo, or --folder
+                  more than once), the folder they go in.
   --folder DIR    A folder to copy, in place of the task's own folder.
                   Give it again for each folder.
 
 Example:
   zero move login-test --to studio
+  zero move login-test --to studio --path /Users/me/Work/login
 
 ## later
 List the work agents saved for you to come back to.

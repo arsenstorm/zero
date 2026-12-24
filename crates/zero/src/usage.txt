@@ -99,7 +99,10 @@ sessions Zero runs (from inside one, the session you are in is the lead):
   zero move    [session] --to MACHINE [--path DIR] [--folder DIR]...
                (the task, else yours, to a linked machine whose trust is in effect: its folders copied (--folder,
                else its own; a worktree's main repo with it), its conversation carried on there, its MCP servers with
-               their values; put away here once there. Between turns only. From an agent: a card, moved on the user's Yes)
+               their values; put away here once there. Between turns only. From an agent: a card, moved on the user's Yes.
+               --path is the folder itself when one folder moves, else the folder they go in. A folder there already is
+               refused, unless it's a clone of the same repo at the same commit with no changes of its own: then the
+               task's changes and new files are written over it, nothing there deleted)
   zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)
   zero table   "Title" --column NAME... --row "cell | cell | …"...   [--session ID]
                (a table for the user, drawn by Zero in your conversation: a cell that is a state (working, waiting,
