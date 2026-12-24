@@ -477,7 +477,10 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
             sources.insert(folder.clone(), source);
         }
     }
-    let mut args: Vec<String> = ["--die-with-parent", "--new-session", "--unshare-pid"].map(String::from).to_vec();
+    // Not --die-with-parent: its parent is the thread that started it, and zerod's graceful restart (an exec) ends every
+    // thread but one, which killed every held agent it handed over (2026-12-24). An agent a zerod that crashed leaves is
+    // ended by the next one (Session::end_left), and systemd ends the unit's whole cgroup with it.
+    let mut args: Vec<String> = ["--new-session", "--unshare-pid"].map(String::from).to_vec();
     let top = if root == Some(Mount::Writable) { "--bind" } else { "--ro-bind" };
     args.extend([top, "/", "/", "--dev", "/dev", "--proc", "/proc"].map(String::from));
     for folder in profile.own_temporary.iter().filter(|f| f.starts_with("/dev")) {
