@@ -504,15 +504,17 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
     // The app hears a restart is under way, and asks what it waits for.
     let _ = zerod.notices.send("restarting");
     tokio::spawn(async move {
-        let handed = daemon.hand_off().await;
+        // A zerod launchd didn't start leaves for the LaunchAgent's: the one-time move to it. That one has another pid,
+        // and ends what's handed to this one: so nothing is, and each turn is paused between steps to carry on there.
+        let fresh = fresh || crate::launchd::should_hand_over(daemon.home());
+        let handed = if fresh { vec![] } else { daemon.hand_off().await };
         let paused = daemon.pause_for_restart().await;
         eprintln!(
             "zerod: restarting as the new build; {} process(es) handed over, {} turn(s) paused to carry on",
             handed.len(),
             paused.len()
         );
-        // A zerod launchd didn't start leaves for the LaunchAgent's: the one-time move to it.
-        if fresh || crate::launchd::should_hand_over(daemon.home()) {
+        if fresh {
             crate::launchd::leave_for_fresh(daemon.home());
         }
         // Nothing accepted from here: connections wait in the kernel's queue for the new build (ipc::handed), and a
