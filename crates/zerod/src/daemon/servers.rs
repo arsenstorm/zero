@@ -7,6 +7,7 @@
 //! connection to its name starts it again and waits for it to listen, so a first load is slow, not an error; a turn
 //! starting in its tree starts it too, as its agent may reach it on its port. A request straight to its port outside
 //! a turn isn't Zero's to see, so it finds it asleep: `zero server start --keep-alive` is for a server used that way.
+//! Until names resolve here (`zero server setup`), a server's link is its port, so none sleeps.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -304,7 +305,7 @@ impl Daemon {
         tokio::spawn(async move {
             let mut exits: Vec<tokio::time::Instant> = vec![];
             let (mut pid, mut since, mut told) = (None, tokio::time::Instant::now(), false);
-            // When a turn last ran in its task's tree: unused counts from then.
+            // When a turn last ran in its task's tree, or names last didn't resolve here: unused counts from then.
             let mut turned = tokio::time::Instant::now();
             loop {
                 let Some(daemon) = me.upgrade() else { return };
@@ -318,7 +319,9 @@ impl Daemon {
                     return;
                 }
                 let turning = daemon.tree_turning(&server.task);
-                if turning {
+                // Names don't resolve here: its link is localhost, whose use Zero doesn't see and which can't wake it,
+                // so it counts as used, and once they resolve it has the idle time from then.
+                if turning || !daemon.names.resolving() {
                     turned = tokio::time::Instant::now();
                 }
                 // Asleep: a request to its name (reach_server) or a turn in its tree starts it, a fresh start below.

@@ -328,6 +328,14 @@ async fn a_server_unused_for_the_idle_time_sleeps_unless_kept_alive() {
     }
     assert!(!asleep("idle-web"), "a connection is open: {:?}", w.daemon.servers(Some(&task)));
     drop(open);
+    // Names don't resolve here: its link is localhost, which can't wake it, so it never sleeps, however long.
+    w.daemon.names.noted(false, false);
+    for _ in 0..1500 {
+        tick().await;
+    }
+    let web_now = w.daemon.servers(Some(&task)).into_iter().find(|s| s.name == "idle-web").unwrap();
+    assert!(!web_now.asleep && web_now.link.starts_with("http://localhost:"), "names don't resolve: {web_now:?}");
+    w.daemon.names.noted(true, false);
 
     let mut slept = None;
     for _ in 0..4000 {
