@@ -1023,7 +1023,85 @@ fn suffix_conversation(zerod: &Zerod, conversation: &mut Value, device: &str, ke
     if conversation.get("parent").is_some() {
         suffix(&mut conversation["parent"], device)
     }
+    under_lead(zerod, conversation);
     mark(zerod, conversation, key);
+}
+
+/// A list row of a worker whose lead is on another machine (`zero spawn --on`): under it, as a local worker is under
+/// its lead (`parent`), named as this machine names that lead.
+pub fn under_lead(zerod: &Zerod, row: &mut Value) {
+    if let Some(lead) = row["parent"].is_null().then(|| row["reportsTo"].as_str()).flatten() {
+        row["parent"] = json!(lead_named(lead, &own_short(zerod)))
+    }
+}
+
+/// A lead elsewhere (`id@machine`) as this machine names it: bare when it's this machine's.
+fn lead_named(lead: &str, own: &str) -> String {
+    split(lead).filter(|(_, at)| *at == own).map_or(lead, |(id, _)| id).to_string()
+}
+
+/// Each worker whose lead is on another machine (`zero spawn --on`) taken from its own row into its lead's team, as a
+/// local worker is, wherever its lead's row is: `rows`, this machine's board and every linked machine's, each machine's
+/// rows its own leads.
+pub fn teamed(zerod: &Zerod, rows: &mut Vec<Value>) {
+    let own = own_short(zerod);
+    let mut leads: HashMap<String, String> =
+        zerod.daemon.list().into_iter().filter_map(|c| Some((c.id, lead_named(c.reports_to.as_deref()?, &own)))).collect();
+    with(zerod, |macs| {
+        for (device, mirror) in macs.iter() {
+            for (id, entry) in &mirror.sessions {
+                if let Some(lead) = entry.conversation.reports_to.as_deref() {
+                    leads.insert(format!("{id}@{device}"), lead_named(lead, &own));
+                }
+            }
+        }
+    });
+    let holds =
+        |row: &Value, lead: &str| row["session"] == lead || row["team"].as_array().is_some_and(|t| t.iter().any(|m| m["session"] == lead));
+    let mut i = 0;
+    while i < rows.len() {
+        let lead = rows[i]["session"].as_str().and_then(|s| leads.get(s));
+        // Not one whose lead is in its own team: it would go nowhere.
+        let Some(at) = lead.and_then(|lead| rows.iter().position(|r| holds(r, lead))).filter(|at| *at != i) else {
+            i += 1;
+            continue;
+        };
+        let row = rows.remove(i);
+        let lead = &mut rows[if at > i { at - 1 } else { at }];
+        let mut moved = vec![member(&row)];
+        moved.extend(row["team"].as_array().cloned().unwrap_or_default());
+        lead["workers"] = json!(lead["workers"].as_u64().unwrap_or(0) + moved.len() as u64);
+        // Raised by a worker's state only when that needs attention, as a local worker raises it (board::standing).
+        let state = |v: &Value| serde_json::from_value::<crate::board::State>(v.clone()).ok();
+        let urgent = moved.iter().filter_map(|m| state(&m["state"])).filter(|s| *s <= crate::board::State::Working).min();
+        if let Some(urgent) = urgent.filter(|u| state(&lead["state"]).is_none_or(|own| u < &own)) {
+            lead["state"] = json!(urgent)
+        }
+        if let Some(team) = lead["team"].as_array_mut() {
+            team.extend(moved)
+        }
+    }
+}
+
+/// A board row as a team member (board::Member), with its machine.
+fn member(row: &Value) -> Value {
+    let fields = [
+        "session",
+        "signin",
+        "state",
+        "place",
+        "path",
+        "now",
+        "needs",
+        "asks",
+        "queued",
+        "held",
+        "pausedHeld",
+        "next",
+        "device",
+        "deviceName",
+    ];
+    Value::Object(fields.iter().filter_map(|f| row.get(*f).map(|v| (f.to_string(), v.clone()))).collect())
 }
 
 fn suffixed_ask(zerod: &Zerod, mut ask: Value, device: &str, key: &str) -> Value {
@@ -1497,7 +1575,7 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
                 "result" => vec![args["session"].as_str().unwrap_or("").to_string()],
                 _ => serde_json::from_value(args["sessions"].clone()).unwrap_or_default(),
             };
-            if ids.is_empty() || ids.iter().any(|id| zerod.daemon.get(id).is_none_or(|c| c.reports_to.as_deref() != Some(lead.as_str()))) {
+            if ids.is_empty() || ids.iter().any(|id| !reports_to(zerod, id, &lead)) {
                 return Err("An agent acts on its own task and the workers under it only".into());
             }
             if op == "result" {
@@ -1511,8 +1589,11 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
         "close" => {
             let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
             let id = args["session"].as_str().unwrap_or("");
-            if zerod.daemon.get(id).is_none_or(|c| c.reports_to.as_deref() != Some(format!("{task}@{}", short(key)).as_str())) {
+            if !reports_to(zerod, id, &format!("{task}@{}", short(key))) {
                 return Err("An agent acts on its own task and the workers under it only".into());
+            }
+            if zerod.daemon.is_archived(id) {
+                return Ok(Value::Null);
             }
             zerod.daemon.archive(id).await.map(|_| Value::Null)
         }
@@ -1544,6 +1625,12 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
         }
         other => Err(format!("{other} isn't made for a task on another machine yet: make it on that machine")),
     }
+}
+
+/// Whether `id` here is a worker of `lead` on another machine: on the board, or put away (a done worker is, once its lead
+/// has its report), as a lead here still reads and closes its own.
+fn reports_to(zerod: &Zerod, id: &str, lead: &str) -> bool {
+    zerod.daemon.get(id).or_else(|| zerod.daemon.archived_summary(id)).is_some_and(|c| c.reports_to.as_deref() == Some(lead))
 }
 
 /// Agents' tasks across machines: a turn's end here that wakes waiters told every linked machine (peerEnded), each at

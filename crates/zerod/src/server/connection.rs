@@ -1183,8 +1183,9 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
     let mut fresh = false;
     loop {
         let mut rows = json!(if std::mem::take(&mut fresh) { zerod.fresh_board() } else { zerod.shared_board() });
-        if macs {
-            rows.as_array_mut().into_iter().for_each(|rows| rows.extend(crate::federation::board(&zerod)))
+        if macs && let Some(rows) = rows.as_array_mut() {
+            rows.extend(crate::federation::board(&zerod));
+            crate::federation::teamed(&zerod, rows)
         }
         if last.as_ref() != Some(&rows) {
             if out.send(json!({"event": "board", "rows": rows})).is_err() {

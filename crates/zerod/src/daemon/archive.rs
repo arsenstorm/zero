@@ -188,7 +188,7 @@ impl Daemon {
     }
 
     /// An archived task as it was put away, read from its folder: what `zero wait` finds of it.
-    pub(super) fn archived_summary(&self, id: &str) -> Option<Conversation> {
+    pub(crate) fn archived_summary(&self, id: &str) -> Option<Conversation> {
         let dir = self.home.join("archive").join(id);
         dir.join("meta.json").exists().then(|| Session::load(&dir, self.events.clone()).ok().map(|s| s.summary()))?
     }

@@ -130,6 +130,9 @@ struct Meta {
     permissions: Permissions,
     #[serde(default)]
     parent: Option<String>,
+    /// Its lead on another linked machine (`zero spawn --on`), set as it starts: kept, as a restart replays from here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reports_to: Option<String>,
     #[serde(default)]
     branch: Option<String>,
     /// The provider's conversation id when Zero chose it (Claude's `--session-id`), before the runtime said anything.
@@ -151,6 +154,7 @@ impl Session {
                     cwd: conversation.cwd.clone(),
                     permissions: conversation.permissions,
                     parent: conversation.parent.clone(),
+                    reports_to: conversation.reports_to.clone(),
                     branch: conversation.branch.clone(),
                     thread: conversation.thread.clone(),
                     git_start: conversation.git_start.clone(),
@@ -754,6 +758,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64, Option<Cut>)
     conversation.thread = meta.thread;
     conversation.permissions = meta.permissions;
     conversation.parent = meta.parent;
+    conversation.reports_to = meta.reports_to;
     conversation.branch = meta.branch;
     conversation.git_start = meta.git_start;
     let mut core = Core::new(conversation);

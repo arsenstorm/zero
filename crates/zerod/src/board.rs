@@ -11,7 +11,7 @@ use crate::ask::{Ask, AskKind, AskState};
 use crate::model::{Attention, Conversation, ItemKind, Queued};
 
 /// Most urgent first: the board sorts by it.
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
     /// Stopped because of the user: a question, approval or run waits for their answer, or a turn ended asking them.

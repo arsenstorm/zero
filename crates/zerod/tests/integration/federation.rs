@@ -155,7 +155,7 @@ fn find<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
 }
 
 /// A client of the socket that keeps the events it is sent.
-struct Client {
+pub(crate) struct Client {
     lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
     write: OwnedWriteHalf,
     next: u64,
@@ -163,17 +163,17 @@ struct Client {
 }
 
 impl Client {
-    async fn connect(socket: &Path) -> Client {
+    pub(crate) async fn connect(socket: &Path) -> Client {
         let (read, write) = tokio::net::UnixStream::connect(socket).await.unwrap().into_split();
         Client { lines: BufReader::new(read).lines(), write, next: 0, events: vec![] }
     }
 
-    async fn line(&mut self, wait: Duration) -> Option<Value> {
+    pub(crate) async fn line(&mut self, wait: Duration) -> Option<Value> {
         let line = tokio::time::timeout(wait, self.lines.next_line()).await.ok()?.unwrap()?;
         Some(serde_json::from_str(&line).unwrap())
     }
 
-    async fn call(&mut self, mut request: Value) -> Result<Value, String> {
+    pub(crate) async fn call(&mut self, mut request: Value) -> Result<Value, String> {
         self.next += 1;
         request["id"] = json!(self.next);
         self.write.write_all(format!("{request}\n").as_bytes()).await.unwrap();

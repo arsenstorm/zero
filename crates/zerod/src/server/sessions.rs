@@ -33,6 +33,9 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             let args = request.args.clone().unwrap_or_default();
             let task = args["task"].as_str().map(String::from).map_or_else(|| request.session(), Ok)?;
             if crate::moving::here(zerod, args["to"].as_str().unwrap_or("")) {
+                if crate::federation::split(&task).is_some() {
+                    return Err(format!("{task} is a task on another machine: --path points a task at a folder of its own machine"));
+                }
                 let id = daemon.resolve(&task)?;
                 if request.task {
                     let asker = request.session()?;
@@ -54,6 +57,13 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             crate::agent_files::before_start(zerod, request.cwd.as_deref().filter(|c| !c.is_empty())).await;
             spawn(zerod, &request)
         }
+        // A task of another machine (`id@machine`) keeps its lead as that machine has it: taking it from here would let a
+        // task claim any task there.
+        "adopt" | "detach" if request.thread.as_deref().and_then(crate::federation::split).is_some() => Err(format!(
+            "{} is a task on another machine: adopt and detach take this machine's tasks only. Move it here first (zero move), \
+             or start a worker there with zero spawn --on",
+            request.thread.as_deref().unwrap_or_default()
+        )),
         // From a session: the task or Claude Code session becomes its worker.
         // By the task running it (args.by), else the lead itself.
         "adopt" if request.session.is_some() => {
@@ -341,6 +351,8 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
             let mut list: Vec<Value> = daemon.sessions().iter().map(|s| summary(&s.summary())).collect();
             if request.macs == Some(true) {
                 crate::federation::refresh(zerod).await;
+                // A worker here of a lead elsewhere under it, as every machine's tasks are listed as if on one.
+                list.iter_mut().for_each(|row| crate::federation::under_lead(zerod, row));
                 list.extend(crate::federation::list(zerod))
             }
             Ok(json!(list))

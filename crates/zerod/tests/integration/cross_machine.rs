@@ -479,6 +479,13 @@ async fn a_worker_on_another_machine_is_in_its_leads_workspace_and_put_away_once
     answers_with(&b, &worker, 1, "Built it.\n\n[zero: done]");
     until_said(&a, &lead, "Built it.").await;
     until(|| b.zerod.daemon.get(&worker).is_none()).await;
+    // Put away, still its lead's to read and close, as a local worker is.
+    let (socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = lead.clone();
+    let id = format!("{worker}@{}", b.short());
+    let read = within(call(&socket, json!({"op": "result", "session": id}))).await.expect("its worker, put away");
+    assert!(read["answer"].as_str().is_some_and(|a| a.contains("Built it.")), "{read}");
+    within(call(&socket, json!({"op": "archive", "session": id}))).await.expect("closed: put away already");
 }
 
 #[tokio::test]
@@ -495,6 +502,73 @@ async fn a_worker_on_another_machine_pauses_resumes_and_is_put_away_with_its_lea
     within(a.zerod.daemon.archive(&lead)).await.unwrap();
     until(|| b.zerod.daemon.get(&worker).is_none()).await;
     assert!(b.zerod.daemon.get(&other).is_some(), "only its lead's");
+}
+
+/// A worker on another machine is under its lead wherever a local worker is: in each machine's task list (`parent`, as
+/// that machine names its lead) and in its lead's team on the board. Its lead is kept across a restart of its own
+/// machine's zerod, so it stays its lead's once it's offline. A task on another machine isn't adopted: refused plainly.
+#[tokio::test]
+async fn a_worker_on_another_machine_is_under_its_lead_everywhere_and_across_a_restart() {
+    let (a, b, links) = within(linked_pair("cross-under")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    let id = format!("{worker}@{}", b.short());
+    let parent_of = |socket: PathBuf, row: String| async move {
+        let listed = call(&socket, json!({"op": "list", "macs": true})).await.unwrap();
+        listed.as_array().unwrap().iter().find(|r| r["id"] == row.as_str()).map(|r| r["parent"].clone())
+    };
+    within(async {
+        while parent_of(a.socket.clone(), id.clone()).await != Some(json!(lead)) {
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    assert_eq!(parent_of(b.socket.clone(), worker.clone()).await, Some(json!(format!("{lead}@{}", a.short()))), "on its own machine");
+    let mut board = crate::federation::Client::connect(&a.socket).await;
+    board.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    let rows = within(async {
+        loop {
+            let event = board.line(Duration::from_secs(10)).await.expect("the board");
+            let rows = event["rows"].as_array().cloned().unwrap_or_default();
+            let teamed = rows
+                .iter()
+                .any(|r| r["session"] == lead.as_str() && r["team"].as_array().unwrap().iter().any(|m| m["session"] == id.as_str()));
+            if event["event"] == "board" && teamed {
+                break rows;
+            }
+        }
+    })
+    .await;
+    assert!(rows.iter().all(|r| r["session"] != id.as_str()), "a row of its own too: {rows:?}");
+    let row = rows.iter().find(|r| r["session"] == lead.as_str()).unwrap();
+    assert_eq!(row["workers"], 1, "{row}");
+    // At work, it raises its idle lead's row, as a local worker does; the lead's own state stays its own.
+    assert_eq!((&row["state"], &row["own"]), (&json!("working"), &json!("idle")), "{row}");
+    let (socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = lead.clone();
+    let adopted = within(call(&socket, json!({"op": "adopt", "thread": id}))).await.expect_err("a task of another machine");
+    assert!(adopted.contains("another machine"), "{adopted}");
+
+    let home = b.zerod.daemon.home().to_path_buf();
+    let _ = std::fs::remove_file(home.join("sessions").join(&worker).join("parked.json"));
+    let again = zerod::daemon::Daemon::open(&home, Arc::new(|_, _, _| Err(std::io::Error::other("not started")))).unwrap();
+    assert_eq!(again.get(&worker).unwrap().reports_to, Some(format!("{lead}@{}", a.short())), "kept across a restart");
+
+    // Its machine offline: still under its lead in the list and in zero workers.
+    links.iter().for_each(|link| link.abort());
+    let offline = within(async {
+        loop {
+            let listed = call(&a.socket, json!({"op": "list", "macs": true})).await.unwrap();
+            if let Some(row) = listed.as_array().unwrap().iter().find(|r| r["id"] == id.as_str() && r["status"] == "offline") {
+                break row.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await;
+    assert_eq!(offline["parent"], json!(lead), "{offline}");
+    let workers = within(call(&a.socket, json!({"op": "workers", "session": lead}))).await.unwrap();
+    assert!(workers.as_array().unwrap().iter().any(|w| w["id"] == id.as_str()), "{workers}");
 }
 
 /// A git repository with one commit.
