@@ -19,6 +19,7 @@ fn watch(alerts: &[&str], done: Option<&str>) -> Watch {
         done: done.map(Into::into),
         quiet: None,
         offset: 0,
+        command: None,
     }
 }
 

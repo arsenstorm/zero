@@ -199,44 +199,12 @@ impl Servers {
     #[cfg(unix)]
     pub fn launch(&self, id: &str, argv: &[String], cwd: &Path, env: &[(String, String)]) -> Result<(u32, u32, u64), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let (log, exit, pid) = (self.log_file(id), self.exit_file(id), self.dir.join(format!("{id}.pid")));
-        let _ = std::fs::remove_file(&exit);
-        let _ = std::fs::remove_file(&pid);
+        let (log, exit) = (self.log_file(id), self.exit_file(id));
         if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
             use std::io::Write;
             let _ = writeln!(file, "--- started {} ---", now_ms());
         }
-        // The command in the background of a shell that exits at once, as runs.rs: launchd takes it on. Its exit code
-        // lands whole (written aside, then moved).
-        let script = r#"( "$@" < /dev/null >> "$ZERO_LOG" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT" ) & echo $! > "$ZERO_PID""#;
-        let mut start = std::process::Command::new("/bin/sh");
-        start
-            .args(["-c", script, "sh"])
-            .args(argv)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(env.iter().map(|(k, v)| (k, v)))
-            .env("ZERO_LOG", &log)
-            .env("ZERO_EXIT", &exit)
-            .env("ZERO_PID", &pid)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        // A session and group of its own, so a stop reaches all it started (runs.rs).
-        // Safety: setsid is async-signal-safe, and all the child does before exec.
-        unsafe {
-            std::os::unix::process::CommandExt::pre_exec(&mut start, || {
-                if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
-            })
-        };
-        crate::process::expendable(&mut start);
-        let mut starter = start.spawn().map_err(|e| format!("It didn't start: {e}"))?;
-        let pgid = starter.id();
-        if !starter.wait().is_ok_and(|s| s.success()) {
-            return Err("It didn't start".into());
-        }
-        let pid: u32 = std::fs::read_to_string(&pid).ok().and_then(|p| p.trim().parse().ok()).ok_or("It didn't start")?;
-        let _ = std::fs::remove_file(self.dir.join(format!("{id}.pid")));
+        let (pid, pgid) = crate::process::detached(argv, cwd, env, &log, &exit)?;
         Ok((pid, pgid, crate::uses::info(pid as i32).map(|i| i.start_sec).unwrap_or(0)))
     }
 

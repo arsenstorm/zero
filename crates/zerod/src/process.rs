@@ -151,6 +151,47 @@ pub fn expendable(command: &mut std::process::Command) {
     let _ = command;
 }
 
+/// Starts `argv` in `cwd` with `env` detached from zerod, as runs.rs starts a run: in the background of a shell that
+/// exits at once (launchd or init takes it on), in a session and process group of its own, so neither zerod's restart
+/// nor its end reaches it, and a stop of the group reaches all it started. What it prints is added to `out`; its exit
+/// code lands in `exit` whole (written aside, then moved), which the next zerod reads as well as this one. Its pid and
+/// process group.
+#[cfg(unix)]
+pub fn detached(argv: &[String], cwd: &Path, env: &[(String, String)], out: &Path, exit: &Path) -> Result<(u32, u32), String> {
+    let pid = exit.with_extension("pid");
+    let _ = std::fs::remove_file(exit);
+    let _ = std::fs::remove_file(&pid);
+    let script = r#"( "$@" < /dev/null >> "$ZERO_LOG" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT" ) & echo $! > "$ZERO_PID""#;
+    let mut start = std::process::Command::new("/bin/sh");
+    start
+        .args(["-c", script, "sh"])
+        .args(argv)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .env("ZERO_LOG", out)
+        .env("ZERO_EXIT", exit)
+        .env("ZERO_PID", &pid)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // Safety: setsid is async-signal-safe, and all the child does before exec.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut start, || {
+            if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+        })
+    };
+    expendable(&mut start);
+    let mut starter = start.spawn().map_err(|e| format!("It didn't start: {e}"))?;
+    let pgid = starter.id();
+    if !starter.wait().is_ok_and(|s| s.success()) {
+        return Err("It didn't start".into());
+    }
+    let started: u32 = std::fs::read_to_string(&pid).ok().and_then(|p| p.trim().parse().ok()).ok_or("It didn't start")?;
+    let _ = std::fs::remove_file(&pid);
+    Ok((started, pgid))
+}
+
 /// Starts `argv` in `cwd` for session `id`, its stderr appended to `stderr` (else discarded).
 pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> std::io::Result<Transport> {
     let (program, arguments) = argv.split_first().ok_or_else(|| std::io::Error::other("no command to start"))?;

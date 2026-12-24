@@ -50,6 +50,10 @@ pub struct Watch {
     /// How far it's been read.
     #[serde(default)]
     pub offset: u64,
+    /// A command watched to its end (`zero watch <command>`), not a file: it runs detached, `file` is what it prints,
+    /// and its exit code lands beside it (`file` with `.exit`), so the zerod after a restart tells its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 impl Watch {

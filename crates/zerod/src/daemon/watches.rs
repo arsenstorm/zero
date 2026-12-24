@@ -6,9 +6,9 @@ impl Daemon {
     /// Watches kept from before a restart carry on from where they'd read to; wakes kept are armed again, any already
     /// due told now.
     pub(super) fn carry_on_watches_and_wakes(&self) {
-        let kept: Vec<String> = self.watches.lock().unwrap().keys().cloned().collect();
-        for id in kept {
-            self.follow_file(id)
+        let kept: Vec<(String, bool)> = self.watches.lock().unwrap().values().map(|w| (w.id.clone(), w.command.is_some())).collect();
+        for (id, command) in kept {
+            if command { self.follow_command(id) } else { self.follow_file(id) }
         }
         let due: Vec<crate::schedules::Schedule> = self.schedules.lock().unwrap().clone();
         for schedule in due {
@@ -22,20 +22,89 @@ impl Daemon {
     pub fn watch(&self, id: &str, command: &str, from_task: bool) -> Result<(), String> {
         let conversation = self.get(id).ok_or_else(|| format!("No session {id}"))?;
         let (cwd, limits) = (PathBuf::from(&conversation.cwd), process::limits_of(&conversation, from_task));
-        let (me, id, command) = (self.me.clone(), id.to_string(), command.to_string());
+        // ponytail: Windows has no detached start yet (servers neither): there the watch is held in memory, and lost
+        // with a restart, as it was everywhere before.
+        #[cfg(windows)]
+        {
+            let (me, id, command) = (self.me.clone(), id.to_string(), command.to_string());
+            tokio::spawn(async move {
+                let (code, printed) = process::run(&command, &cwd, &id, limits).await;
+                let how = code.map(|c| format!("with exit {c}")).unwrap_or_else(|| "when it was stopped".into());
+                let words = if printed.is_empty() {
+                    format!("`{command}` finished {how} and printed nothing.")
+                } else {
+                    format!("`{command}` finished {how}:\n{printed}")
+                };
+                if let Some(daemon) = me.upgrade() {
+                    daemon.tell(&id, crate::model::from_line("zero", &words))
+                }
+            });
+            Ok(())
+        }
+        #[cfg(unix)]
+        self.watch_detached(id, command, &cwd, limits)
+    }
+
+    #[cfg(unix)]
+    fn watch_detached(&self, id: &str, command: &str, cwd: &Path, limits: Option<crate::model::Permissions>) -> Result<(), String> {
+        // Within the task's limits or not at all: a profile that can't be written refuses the command, said as before.
+        let profile = match limits.map(crate::seatbelt::limits) {
+            Some(Err(why)) => {
+                self.tell(id, crate::model::from_line("zero", &format!("`{command}` finished when it was stopped:\nrefused: {why}")));
+                return Ok(());
+            }
+            Some(Ok(profile)) => profile,
+            None => None,
+        };
+        // Detached, its output and exit code in files, so zerod's restart neither cuts it off nor loses its end.
+        let watch = crate::watches::Watch {
+            id: new_id(),
+            session: id.into(),
+            file: self.home.join("watched").join(format!("{}.out", new_id())),
+            command: Some(command.into()),
+            ..Default::default()
+        };
+        std::fs::create_dir_all(self.home.join("watched")).map_err(|e| e.to_string())?;
+        let mut env = process::environment(std::env::vars(), id);
+        env.extend(crate::git::variables(cwd));
+        let argv = process::shell_command(command, profile.as_deref(), id);
+        process::detached(&argv, cwd, &env, &watch.file, &watch.file.with_extension("exit"))
+            .map_err(|why| format!("`{command}` didn't start: {why}"))?;
+        let key = watch.id.clone();
+        self.watches.lock().unwrap().insert(key.clone(), watch);
+        self.keep_watches();
+        self.follow_command(key);
+        Ok(())
+    }
+
+    /// Waits for a watched command's exit code to land, then tells its session how it ended and what it printed last.
+    fn follow_command(&self, id: String) {
+        let me = self.me.clone();
         tokio::spawn(async move {
-            let (code, printed) = process::run(&command, &cwd, &id, limits).await;
-            let how = code.map(|c| format!("with exit {c}")).unwrap_or_else(|| "when it was stopped".into());
-            let words = if printed.is_empty() {
-                format!("`{command}` finished {how} and printed nothing.")
-            } else {
-                format!("`{command}` finished {how}:\n{printed}")
-            };
-            if let Some(daemon) = me.upgrade() {
-                daemon.tell(&id, crate::model::from_line("zero", &words))
+            loop {
+                tokio::time::sleep(crate::watches::poll().min(Duration::from_millis(500))).await;
+                let Some(daemon) = me.upgrade() else { return };
+                let Some(watch) = daemon.watches.lock().unwrap().get(&id).cloned() else { return };
+                let exit = watch.file.with_extension("exit");
+                let Ok(code) = std::fs::read_to_string(&exit) else { continue };
+                let printed = String::from_utf8_lossy(&std::fs::read(&watch.file).unwrap_or_default()).into_owned();
+                let tail: String = printed.chars().rev().take(2000).collect::<Vec<_>>().into_iter().rev().collect();
+                let (command, tail) = (watch.command.unwrap_or_default(), tail.trim().to_string());
+                let how = code.trim().parse::<i32>().map(|c| format!("with exit {c}")).unwrap_or_else(|_| "when it was stopped".into());
+                let words = if tail.is_empty() {
+                    format!("`{command}` finished {how} and printed nothing.")
+                } else {
+                    format!("`{command}` finished {how}:\n{tail}")
+                };
+                let _ = daemon.unwatch(&id);
+                let _ = std::fs::remove_file(&watch.file);
+                let _ = std::fs::remove_file(&exit);
+                if daemon.session(&watch.session).is_ok() {
+                    daemon.tell(&watch.session, crate::model::from_line("zero", &words))
+                }
+                return;
             }
         });
-        Ok(())
     }
 
     /// Watches the watch's file for its session from now on (watches.rs): lines with any of its `alerts` told with what
