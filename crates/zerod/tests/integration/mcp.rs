@@ -3,6 +3,7 @@
 
 use crate::common::temp_dir;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use zerod::mcp::respond;
 use zerod::pads::{Pads, call};
 
@@ -265,4 +266,64 @@ async fn the_scratchpad_tools_say_how_to_file_a_pad() {
     assert!(tools["result"]["tools"][10]["inputSchema"]["properties"]["remove"].is_object(), "the folder tool removes an empty one");
     let all = tools.to_string();
     assert!(!all.contains("Work/2026"), "no folder per date in the examples");
+}
+
+/// A stand-in zerod whose first connection reads its request and closes unanswered, as a restart's exec cuts one off,
+/// and whose next ones answer. Gives its socket and how many requests it read.
+async fn cut_once(name: &str) -> (std::path::PathBuf, Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let socket = temp_dir(name).join("zerod.sock");
+    let mut listener = zerod::ipc::Listener::bind(&socket).await.unwrap();
+    let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = read.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { return };
+            let (reader, mut writer) = tokio::io::split(stream);
+            let mut lines = BufReader::new(reader).lines();
+            let Ok(Some(_)) = lines.next_line().await else { continue };
+            if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                let _ = writer.write_all(b"{\"id\":1,\"ok\":true,\"result\":{\"pads\":[]}}\n").await;
+            }
+        }
+    });
+    (socket, read)
+}
+
+async fn call_through(socket: &std::path::Path, tool: &str) -> Value {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let dir = socket.parent().unwrap();
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+        .args(["mcp", "--home", &dir.join("zerod").to_string_lossy(), "--socket", &socket.to_string_lossy()])
+        .env("HOME", dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let call =
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": {"id": "a1", "content": "x"}}});
+    child.stdin.as_mut().unwrap().write_all(format!("{call}\n").as_bytes()).await.unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let line = tokio::time::timeout(std::time::Duration::from_secs(10), lines.next_line()).await.expect("an answer").unwrap().unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+/// A call zerod's restart cut off: one that changes nothing is asked again of the new build, and answered.
+#[tokio::test]
+async fn a_read_cut_off_by_a_restart_is_asked_again() {
+    let (socket, read) = cut_once("mcp-cut-read").await;
+    let answer = call_through(&socket, "scratchpad_list").await;
+    assert_ne!(answer["result"]["isError"], true, "{answer}");
+    assert_eq!(read.load(std::sync::atomic::Ordering::SeqCst), 2, "asked again once");
+}
+
+/// One that may change something isn't asked again: it may have been done. The agent is told to look first.
+#[tokio::test]
+async fn a_write_cut_off_by_a_restart_is_never_asked_twice() {
+    let (socket, read) = cut_once("mcp-cut-write").await;
+    let answer = call_through(&socket, "scratchpad_write").await;
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(answer.to_string().contains("may have been done"), "{answer}");
+    assert_eq!(read.load(std::sync::atomic::Ordering::SeqCst), 1, "asked once");
 }

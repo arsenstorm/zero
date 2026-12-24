@@ -354,9 +354,30 @@ pub async fn connect(socket: &Path) -> Result<crate::ipc::Stream, String> {
     Err("Zero isn't running".into())
 }
 
+/// The tools that change nothing: one cut off with no answer (zerod's restart) is asked again, of the new build. Any
+/// other may have been done before the cut, and asked again would be done twice. The scratchpads' by their names
+/// without `scratchpad_`, as `respond` gives them.
+const READS: [&str; 9] =
+    ["read", "list", "find", "browser_read", "browser_text", "browser_list", "desktop_apps", "desktop_read", "desktop_screenshot"];
+
+/// A call zerod closed the connection on before it answered.
+const CUT: &str = "zerod closed the connection";
+
+/// One tool call to zerod (`once`), asked again once if it changes nothing and was cut off unanswered.
+async fn through(socket: &Path, tool: String, args: Value) -> Result<Value, String> {
+    match once(socket, tool.clone(), args.clone()).await {
+        Err(error) if error == CUT && READS.contains(&tool.as_str()) => once(socket, tool, args).await,
+        Err(error) if error == CUT => {
+            Err("Zero closed the connection during this call (a restart, say): it may have been done. Look before you call it again."
+                .into())
+        }
+        answered => answered,
+    }
+}
+
 /// One tool call to zerod: a scratchpad's (`pad`), a browser's (`browserCall`), the desktop's (`desktopCall`), an ask's (`agentAsk`), or Slack's or
 /// Linear's (`slack`, `linear`), all but the first for the session this server runs in.
-async fn through(socket: &Path, tool: String, args: Value) -> Result<Value, String> {
+async fn once(socket: &Path, tool: String, args: Value) -> Result<Value, String> {
     let mut stream = connect(socket).await?;
     let session = std::env::var("ZERO_SESSION").ok();
     let request = if let Some(api) = tool.strip_prefix("zero_").filter(|t| *t == "slack" || *t == "linear") {
@@ -387,5 +408,5 @@ async fn through(socket: &Path, tool: String, args: Value) -> Result<Value, Stri
             Err(reply["error"].as_str().unwrap_or("zerod refused").to_string())
         };
     }
-    Err("zerod closed the connection".into())
+    Err(CUT.into())
 }
