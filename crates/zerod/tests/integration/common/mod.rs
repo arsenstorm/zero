@@ -283,7 +283,7 @@ impl Drop for Tree {
 
 /// A process a test started (a zerod, say), killed and reaped when dropped: a test that fails before it stops the
 /// process leaves it running no more than one that passes (2026-12-24: a run left 78 zerods, 1.5 GB, for days).
-/// tokio's are `kill_on_drop`. What it started in turn, temp.rs kills as the program exits (Linux).
+/// tokio's are `kill_on_drop`. What it started in turn, temp.rs kills as the program exits.
 pub struct Started(pub std::process::Child);
 
 impl Drop for Started {

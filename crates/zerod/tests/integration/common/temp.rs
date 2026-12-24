@@ -70,7 +70,7 @@ fn make() -> Own {
 
 extern "C" fn remove() {
     if let Some(own) = OWN.get() {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         kill_left(&own.root);
         // The lock goes last, and only once the folder has: a sweep retries a folder whose removal stopped half way.
         if remove_all(&own.root) {
@@ -114,7 +114,7 @@ fn base36(mut n: u32, width: usize) -> String {
 /// A lock younger than a minute is left alone, as its owner may be between making it and locking it.
 #[cfg(unix)]
 pub fn sweep(system: &Path) {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     kill_orphans(system);
     let Ok(entries) = std::fs::read_dir(system) else { return };
     for entry in entries.flatten() {
@@ -144,25 +144,61 @@ fn owned(lock: &Path) -> bool {
 
 /// Every other process with a TMPDIR, and that TMPDIR. A test program's TMPDIR, set before `main`, is inherited by
 /// every process it starts and what those start: it marks them as that program's.
-// ponytail: Linux's /proc alone; on a Mac, Started's kill on drop is all (no other process's environment to read).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn tmpdirs() -> Vec<(libc::pid_t, PathBuf)> {
     use std::os::unix::ffi::OsStrExt;
-    let me = std::process::id();
-    let Ok(entries) = std::fs::read_dir("/proc") else { return vec![] };
+    let me = std::process::id() as libc::pid_t;
     let mut found = vec![];
-    for entry in entries.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()).filter(|pid| *pid != me) else { continue };
-        let Ok(environment) = std::fs::read(entry.path().join("environ")) else { continue };
+    for pid in pids().into_iter().filter(|pid| *pid != me) {
+        let Some(environment) = environment(pid) else { continue };
         if let Some(dir) = environment.split(|b| *b == 0).find_map(|var| var.strip_prefix(b"TMPDIR=")) {
-            found.push((pid as libc::pid_t, PathBuf::from(std::ffi::OsStr::from_bytes(dir))))
+            found.push((pid, PathBuf::from(std::ffi::OsStr::from_bytes(dir))))
         }
     }
     found
 }
 
-/// Kills what this program started that still runs as it exits: left by a test that failed before it stopped it.
 #[cfg(target_os = "linux")]
+fn pids() -> Vec<libc::pid_t> {
+    let Ok(entries) = std::fs::read_dir("/proc") else { return vec![] };
+    entries.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()
+}
+
+/// A process's environment, its variables each ending in a nul.
+#[cfg(target_os = "linux")]
+fn environment(pid: libc::pid_t) -> Option<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/environ")).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn pids() -> Vec<libc::pid_t> {
+    let mut pids = vec![0 as libc::pid_t; 16384];
+    let size = (pids.len() * size_of::<libc::pid_t>()) as libc::c_int;
+    // SAFETY: the buffer is as long as said; the count returned is of pids written.
+    let count = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), size) };
+    pids.truncate(count.clamp(0, pids.len() as libc::c_int) as usize);
+    pids.retain(|pid| *pid > 0);
+    pids
+}
+
+/// A process's environment as the kernel keeps it (KERN_PROCARGS2, as `ps -E` reads it): only this user's processes.
+#[cfg(target_os = "macos")]
+fn environment(pid: libc::pid_t) -> Option<Vec<u8>> {
+    let mut buffer = vec![0u8; 256 << 10];
+    let mut size = buffer.len();
+    let mut name = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+    // SAFETY: the name is three ints; the buffer is as long as said, and size comes back as what was written.
+    if unsafe { libc::sysctl(name.as_mut_ptr(), 3, buffer.as_mut_ptr().cast(), &mut size, std::ptr::null_mut(), 0) } != 0 || size < 4 {
+        return None;
+    }
+    let argc = i32::from_ne_bytes(buffer[..4].try_into().ok()?).max(0) as usize;
+    // The executable's path, padding, argc arguments, then the environment: each ends in a nul.
+    let strings: Vec<&[u8]> = buffer[4..size].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1 + argc).collect();
+    Some(strings.join(&0u8))
+}
+
+/// Kills what this program started that still runs as it exits: left by a test that failed before it stopped it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn kill_left(root: &Path) {
     for (pid, _) in tmpdirs().into_iter().filter(|(_, dir)| dir.starts_with(root)) {
         // SAFETY: a signal to a process this program's folder marks as its.
@@ -173,7 +209,7 @@ fn kill_left(root: &Path) {
 /// Kills what test programs that are gone left running (2026-12-24: 78 zerods of one run, 1.5 GB, two days later):
 /// each process whose TMPDIR is in a program's folder, folder there or not, whose lock no one holds. A process that
 /// set its own TMPDIR is missed.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn kill_orphans(system: &Path) {
     for (pid, dir) in tmpdirs() {
         let Ok(inside) = dir.strip_prefix(system) else { continue };

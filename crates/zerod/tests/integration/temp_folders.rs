@@ -56,14 +56,22 @@ fn a_sweep_removes_a_dead_programs_folder_and_keeps_a_running_or_new_ones() {
 }
 
 /// What a test program that died started, still running, dies with its folder; a running program's processes live.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn a_sweep_kills_what_a_dead_program_left_running() {
     let system = common::temp_dir("sweep-kill");
     let start = |folder: &str| {
         fs::create_dir_all(system.join(folder)).unwrap();
         let tmp = system.join(folder).join("in-it");
-        common::Started(std::process::Command::new("/bin/sleep").arg("60").env("TMPDIR", tmp).spawn().unwrap())
+        // A zerod, as the runs left: macOS gives no other process the environment of one of Apple's own (`sleep`).
+        let zerod = std::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+            .args(["mcp", "--home", tmp.join("zerod").to_str().unwrap(), "--socket", tmp.join("none.sock").to_str().unwrap()])
+            .env("TMPDIR", &tmp)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        common::Started(zerod)
     };
     let (mut dead, mut live, mut gone) = (start("zt-5-dead"), start("zt-6-live"), start("zt-7-gone"));
     fs::write(system.join("zt-5-dead.lock"), "").unwrap();
@@ -77,7 +85,7 @@ fn a_sweep_kills_what_a_dead_program_left_running() {
     for (what, child) in [("the dead program's", &mut dead), ("the gone program's", &mut gone)] {
         let by = std::time::Instant::now() + Duration::from_secs(5);
         while child.try_wait().unwrap().is_none() {
-            assert!(std::time::Instant::now() < by, "{what} sleep still runs");
+            assert!(std::time::Instant::now() < by, "{what} zerod still runs");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
