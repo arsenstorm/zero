@@ -633,6 +633,62 @@ async fn a_task_from_before_whose_cli_is_gone_says_it_runs_on_the_default() {
     assert_eq!(unknown(&again), 1, "once");
 }
 
+/// A real agent process that answers Claude Code's control requests (a resume asks one), and each message with "ok".
+fn answering(home: &std::path::Path) -> Runtime {
+    let script = home.join("answering.py");
+    std::fs::write(
+        &script,
+        r#"import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("type") == "control_request":
+        answer = {"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"], "response": {}}}
+    else:
+        answer = {"type": "assistant", "message": {"id": "ok", "content": [{"type": "text", "text": "ok"}]}}
+    print(json.dumps(answer), flush=True)
+"#,
+    )
+    .unwrap();
+    Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        zerod::process::spawn(
+            &["python3".into(), script.to_str().unwrap().into()],
+            std::path::Path::new(&conversation.cwd),
+            &conversation.id,
+            None,
+        )
+    })
+}
+
+/// A task from before resumed with no CLI left to read (stopped, offline): it runs on the default, and says so once.
+#[tokio::test]
+async fn a_task_from_before_resumed_offline_says_it_runs_on_the_default_once() {
+    let home = temp_dir("restart-recover-offline");
+    let (old, id, _) = on_an_account_from_before(&home).await;
+    old.session(&id).unwrap().stop();
+    drop(old);
+    // Offline long since: no record of a CLI left.
+    let _ = std::fs::remove_file(home.join("zerod/sessions").join(&id).join("agent.json"));
+    let on_default = |daemon: &Daemon| {
+        daemon
+            .get(&id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| matches!(&i.kind, ItemKind::Notice { text, .. } if text.contains("default account")))
+            .count()
+    };
+    let new = Daemon::open(&home.join("zerod"), answering(&home)).unwrap();
+    new.signins.set_secrets(crate::signins::secrets());
+    new.take_over();
+    assert_eq!(on_default(&new), 0, "nothing said before it runs again");
+    let again = |text: &'static str| new.send(&id, zerod::session::Message::text(text), zerod::session::ModelChoice::default());
+    again("go on").await.unwrap();
+    assert_eq!(on_default(&new), 1, "said as it resumes");
+    new.session(&id).unwrap().stop();
+    again("and again").await.unwrap();
+    assert_eq!(on_default(&new), 1, "once");
+}
+
 #[tokio::test]
 async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors() {
     // The app starts a zerod when the socket is quiet, as it is mid-restart: that one can win the lock and find the

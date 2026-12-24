@@ -103,7 +103,7 @@ impl Daemon {
     /// A task from before Zero kept its sign-in with it (session.rs Meta): the account its CLI runs as, read once from
     /// that CLI's environment (`pid`), and kept from then on. With no CLI to read, it stays on its CLI's default, said
     /// once in its conversation.
-    fn recover_signin(&self, session: &Session, pid: Option<i32>) {
+    pub(super) fn recover_signin(&self, session: &Session, pid: Option<i32>) {
         if session.signin_kept() {
             return;
         }
@@ -114,7 +114,9 @@ impl Daemon {
             let env: Option<Vec<(String, String)>> = pid.and_then(crate::uses::arguments).map(|(_, env)| {
                 env.iter().filter_map(|pair| pair.split_once('=')).map(|(name, value)| (name.into(), value.into())).collect()
             });
-            match env {
+            // An empty environment is none read (another user's process, a kernel that refused): not a CLI on the
+            // default.
+            match env.filter(|env| !env.is_empty()) {
                 Some(env) => {
                     signin = self.signins.of_environment(conversation.provider, &env);
                     if signin.is_some() {

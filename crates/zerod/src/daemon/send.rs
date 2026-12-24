@@ -279,6 +279,8 @@ impl Daemon {
     /// A new thread for a conversation that has none: rewound to its first message, or (OpenCode, which can't be
     /// handed a conversation) rewound anywhere, the earlier conversation then going with the message as context.
     pub(super) async fn restart(&self, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
+        // A task from before Zero kept its sign-in with it, its CLI long gone: on the default, said once.
+        self.recover_signin(session, None);
         let mut conversation = session.snapshot();
         let context =
             (conversation.provider == Provider::Opencode && !conversation.items.is_empty()).then(|| crate::handoff::context(&conversation));
@@ -361,6 +363,7 @@ impl Daemon {
     }
 
     async fn resume_thread(&self, id: &str, session: &Session) -> Result<(), String> {
+        self.recover_signin(session, None);
         let mut conversation = session.snapshot();
         // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
         // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.
