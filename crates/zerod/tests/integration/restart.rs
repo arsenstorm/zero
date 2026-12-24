@@ -416,6 +416,22 @@ async fn a_restart_hands_the_agents_running_process_to_the_new_zerod_mid_turn() 
     assert_eq!(started.load(std::sync::atomic::Ordering::SeqCst), 1, "never started again");
 }
 
+/// Handed over, a task looks offline to the zerod going (its pipes are the next one's): words for it then (a watch's
+/// end, a worker's report) never resume it with a second agent beside the one handed over (seen on a Mac, 2026-12-24).
+#[tokio::test]
+async fn a_task_handed_over_is_never_resumed_by_the_zerod_going() {
+    let home = temp_dir("restart-no-resume");
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let old = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    let id = old
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    says(&old, &id, "echo 1").await;
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+    assert!(old.resume(&id).await.is_err(), "refused while the restart is under way");
+    assert_eq!(started.load(std::sync::atomic::Ordering::SeqCst), 1, "no second agent");
+}
+
 #[tokio::test]
 async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors() {
     // The app starts a zerod when the socket is quiet, as it is mid-restart: that one can win the lock and find the

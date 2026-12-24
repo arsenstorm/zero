@@ -310,6 +310,11 @@ impl Daemon {
     /// One at a time per session: a second resume (the app warming it as the user types, their message arriving)
     /// waits for the first and finds its agent running, rather than starting another.
     pub async fn resume(&self, id: &str) -> Result<(), String> {
+        // Nothing starts once a restart is under way (first_turn): a task handed over looks offline here, and words for
+        // it would start a second agent beside the one the next zerod takes over.
+        if self.restarting.load(Ordering::SeqCst) {
+            return Err("Zero is restarting as a new build: it resumes in a moment".into());
+        }
         let lock = self.resuming.lock().unwrap().entry(id.to_string()).or_default().clone();
         let _one = lock.lock().await;
         // Looked up once it's this one's turn: put away meanwhile, its folder is in the archive and it isn't resumed.
