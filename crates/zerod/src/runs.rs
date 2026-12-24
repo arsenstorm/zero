@@ -346,6 +346,9 @@ impl Runs {
 /// How long sudo's askpass helper asks again when zerod cut it off or isn't there (a restart).
 #[cfg(unix)]
 const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// And when no zerod answers at all.
+#[cfg(unix)]
+const GONE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 #[cfg(unix)]
 const CUT: &str = "Zero closed the connection";
 #[cfg(unix)]
@@ -379,14 +382,20 @@ pub fn askpass() -> i32 {
             };
         }
     };
-    // A question a restart cut off (no answer, or no zerod for a moment) is asked again of the new build, for up to
-    // ASK_AGAIN: sudo waits on it, the user's card comes back. An answer or a refusal is final.
-    let deadline = std::time::Instant::now() + ASK_AGAIN;
-    let mut answer = asked();
-    while matches!(&answer, Err(why) if why == CUT || why.starts_with(GONE)) && std::time::Instant::now() < deadline {
+    // A question a restart cut off is asked again of the new build, for up to ASK_AGAIN: sudo waits on it, and the
+    // user's card comes back. No zerod at all is waited for GONE_WAIT only: a restart's takes a moment, and sudo isn't
+    // held up long by a Zero that is down. An answer or a refusal is final.
+    let started = std::time::Instant::now();
+    let mut gone_since = None;
+    let answer = loop {
+        let answer = asked();
+        match &answer {
+            Err(why) if why == CUT && started.elapsed() < ASK_AGAIN => gone_since = None,
+            Err(why) if why.starts_with(GONE) && gone_since.get_or_insert_with(std::time::Instant::now).elapsed() < GONE_WAIT => {}
+            _ => break answer,
+        }
         std::thread::sleep(std::time::Duration::from_millis(500));
-        answer = asked();
-    }
+    };
     match answer {
         Ok(password) => {
             let mut out = std::io::stdout();

@@ -1117,8 +1117,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         let desktop_call = request.op == "desktopCall";
         let device = bound.get().cloned();
         let known = known.clone();
-        // Counted while it's answered, for a restart to wait on (ipc::IN_FLIGHT): a wait, however long, isn't.
-        let busy = (request.op != "wait").then(|| crate::ipc::IN_FLIGHT.busy());
+        // Counted while it's answered, for a restart to wait on (ipc::IN_FLIGHT): a wait, however long, isn't, nor a
+        // sudo's askpass waiting on the user's typing (its helper asks again). ponytail: a desktop or browser call
+        // waiting on its card holds a restart up to IN_FLIGHT_WAIT; leave those out too if that bites.
+        let busy = (!matches!(request.op.as_str(), "wait" | "askpass")).then(|| crate::ipc::IN_FLIGHT.busy());
         let handling = tokio::spawn(async move {
             let (id, op) = (request.id.clone(), request.op.clone());
             let mut fetched_whole = None;
