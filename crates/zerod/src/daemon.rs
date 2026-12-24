@@ -203,6 +203,8 @@ pub struct Daemon {
     resuming: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Files watched for tasks (watches.rs), by id.
     watches: Mutex<HashMap<String, crate::watches::Watch>>,
+    /// The watches kept from before a restart, followed again at open (carried::check).
+    carried_watches: Mutex<Vec<String>>,
     /// Tasks' dev servers (servers.rs).
     pub(crate) servers: crate::servers::Servers,
     /// zero.test: this machine's CA, and whether the user's setup is done (local_names.rs).
@@ -578,6 +580,7 @@ impl Daemon {
             codes: crate::urls::Codes::open(home),
             resuming: Mutex::new(HashMap::new()),
             watches: Mutex::new(crate::watches::load(home).into_iter().map(|w| (w.id.clone(), w)).collect()),
+            carried_watches: Mutex::default(),
             servers: crate::servers::Servers::open(home),
             names: crate::local_names::Names::open(home),
             schedules: Mutex::new(crate::schedules::load(home)),

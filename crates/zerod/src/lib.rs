@@ -29,6 +29,7 @@ pub mod budget;
 pub mod build_cache;
 #[cfg(unix)]
 pub mod bwrap;
+pub mod carried;
 pub mod claude;
 pub mod claude_login;
 pub mod cli;

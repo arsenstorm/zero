@@ -47,7 +47,8 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
   only if it has none, close the tabs it opened; never a new window, another Chrome instance or profile.
 - Before installing: `sh scripts/test-remote.sh all`, and `swift test --package-path apps/macos` when the app changed.
 - Where the cut was made (`scripts/switch-to-beta.sh`: `~/.zero-old` exists), Zero is the daemon `make standalone` builds:
-  `sh scripts/install-zerod.sh build-beta`, then `echo '{"op":"restart"}' | nc -U ~/.zero/zerod.sock`. `make install`
+  `ZERO_RESTART=1 sh scripts/install-zerod.sh build-beta`: it installs, restarts zerod gracefully and prints whatever
+  the restart didn't carry over (`zerod restart`). `make install`
   refuses there: the Mac app is retired, and its zerod would start on the new Zero's folder. The rest of this item is
   for a Mac that still runs the app.
 - `make install` builds, installs `/Applications/Zero.app` and reopens it where the user was (their drafts are kept).

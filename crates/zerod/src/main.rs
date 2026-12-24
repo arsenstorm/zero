@@ -69,6 +69,8 @@ async fn main() {
     let serve = zerod::own::STANDALONE && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
     let mcp = args.next_if_eq("mcp").is_some();
+    // `zerod restart`: the running zerod's graceful restart, and what it didn't carry over (carried.rs).
+    let restart = args.next_if_eq("restart").is_some();
     // Started by Chrome as Zero for Chrome's native host (its origin first, then Chrome's own arguments), or by Firefox
     // (the host manifest's path, then the extension's id).
     if args.peek().is_some_and(|a| a.starts_with("chrome-extension://") || a.ends_with(&format!("/{}.json", zerod::browser::HOST))) {
@@ -88,6 +90,10 @@ async fn main() {
     let own = args.home == zero.join("zerod") && zero.parent().is_some_and(zerod::vault::accounts_home);
     if mcp {
         return zerod::mcp::serve(&args.socket).await;
+    }
+    #[cfg(unix)]
+    if restart {
+        std::process::exit(zerod::carried::restart(&args.socket).await);
     }
     if launchd {
         log_to(&args.beside.join("zerod.log"));
@@ -189,6 +195,17 @@ async fn main() {
     daemon.carry_on();
     daemon.report_cut_short();
     daemon.deliver_stranded();
+    // What the zerod before recorded as live, checked once this one has had a moment to bind its sockets and follow
+    // what it carried over. ponytail: a fixed 2 s; listeners bound later than that are reported opened again.
+    {
+        let up = zerod.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if let Some(checked) = zerod::carried::check(&up.daemon, &up.inbox) {
+                eprintln!("zerod: the restart's check: {checked}");
+            }
+        });
+    }
     tokio::spawn(zerod::server::archive_completed(zerod.clone()));
     tokio::spawn(zerod::uses::follow(daemon.clone()));
     tokio::spawn(zerod::left::follow(daemon.clone()));

@@ -13,6 +13,8 @@
 #
 #   ZERO_SIGN="Developer ID Application: …"   on a Mac, signs both programs with that identity from your keychain,
 #                                             under Zero's own identifiers. Unset, they stay as the build left them.
+#   ZERO_RESTART=1                            last, the running zerod's graceful restart onto the build (`zerod
+#                                             restart`), which prints whatever it didn't carry over and exits 2 if so.
 #
 # On Linux it also sets up bubblewrap, the sandbox tasks below Full access run in (crates/zerod/src/bwrap.rs): the
 # distribution's package (with sudo) when it's missing, and Ubuntu's own AppArmor profile for it when the machine
@@ -178,6 +180,13 @@ exec "$(cd "${0%/*}/.." && pwd)/zerod" "$@"'; then
   [ -n "${ZERO_SIGN:-}" ] && echo "Signed zerod and zero as $ZERO_SIGN" ||
     echo "Not signed with an identity (ZERO_SIGN=\"Developer ID Application: …\" signs them): they stay as the build left them."
   echo "On a Mac, zerod runs as the LaunchAgent dev.withzero.zerod, which scripts/switch-to-beta.sh writes at the cut."
-  echo "After an install: launchctl kickstart -k gui/$(id -u)/dev.withzero.zerod, or the graceful restart:"
-  echo "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock"
+  echo "After an install: launchctl kickstart -k gui/$(id -u)/dev.withzero.zerod, or the graceful restart below."
+fi
+
+if [ -z "${ZERO_RESTART:-}" ]; then
+  echo "The graceful restart onto it, checked for anything not carried over: $share/zerod restart (or ZERO_RESTART=1 here)"
+elif [ -S "$HOME/.zero/zerod.sock" ]; then
+  "$share/zerod" restart
+else
+  echo "No zerod running to restart: start it (it runs this build)"
 fi

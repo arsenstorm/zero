@@ -200,6 +200,33 @@ async fn a_turn_paused_for_a_restart_isnt_settled_for_a_wait_before_it_carries_o
     assert!(waited.is_err(), "settled before it carried on: {:?}", waited.map(|c| c[0].attention()));
 }
 
+/// The restart's check judges by the processes, not by what the zerod before said (2026-12-24: "5 process(es) handed
+/// over" as every agent died): an agent that isn't attached to this zerod by the pid it had, and a run lost on the
+/// way, are said; nothing recorded is no check at all.
+#[tokio::test]
+async fn the_restarts_check_says_what_wasnt_carried_over() {
+    let home = temp_dir("restart-check");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    assert!(zerod::carried::check(&daemon, &inbox).is_none(), "nothing recorded");
+    let task = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: home.to_str().map(String::from), ..Default::default() })
+        .unwrap();
+    crate::common::attached(&daemon, &task).await;
+    zerod::carried::record(&daemon, &inbox, "r1", &[]);
+    assert_eq!(zerod::carried::last(daemon.home())["state"], "pending");
+    // As the zerod before would have left it: this task's agent handed over by a pid that's no process of its.
+    let live =
+        serde_json::json!({"id": "r1", "agents": [[task, i32::MAX]], "runs": ["gone"], "watches": [], "servers": [], "listeners": []});
+    std::fs::write(daemon.home().join("restart-live.json"), live.to_string()).unwrap();
+    let checked = zerod::carried::check(&daemon, &inbox).unwrap();
+    let lost: Vec<&str> = checked["lost"].as_array().unwrap().iter().filter_map(|l| l.as_str()).collect();
+    assert_eq!(lost.len(), 2, "{lost:?}");
+    assert!(lost[0].contains("wasn't taken over") && lost[1].contains("gone"), "{lost:?}");
+    assert_eq!(zerod::carried::last(daemon.home())["id"], "r1");
+    assert!(zerod::carried::check(&daemon, &inbox).is_none(), "checked once");
+}
+
 #[tokio::test]
 async fn an_offline_session_whose_status_still_says_working_isnt_paused() {
     let home = temp_dir("restart-stale");

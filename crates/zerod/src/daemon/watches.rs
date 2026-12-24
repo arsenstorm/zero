@@ -7,6 +7,7 @@ impl Daemon {
     /// due told now.
     pub(super) fn carry_on_watches_and_wakes(&self) {
         let kept: Vec<(String, bool)> = self.watches.lock().unwrap().values().map(|w| (w.id.clone(), w.command.is_some())).collect();
+        *self.carried_watches.lock().unwrap() = kept.iter().map(|(id, _)| id.clone()).collect();
         for (id, command) in kept {
             if command { self.follow_command(id) } else { self.follow_file(id) }
         }
@@ -14,6 +15,11 @@ impl Daemon {
         for schedule in due {
             self.arm(schedule)
         }
+    }
+
+    /// The watches kept from before a restart, followed again as this zerod opened.
+    pub fn carried_watches(&self) -> Vec<String> {
+        self.carried_watches.lock().unwrap().clone()
     }
 
     /// Runs `command` in the session's folder and, when it ends, tells the session how: "wake me when CI finishes"

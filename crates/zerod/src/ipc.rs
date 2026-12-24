@@ -106,6 +106,8 @@ pub mod handed {
     static LISTENING: Mutex<Vec<(String, RawFd)>> = Mutex::new(Vec::new());
     /// The agents' pipes handed over (Session::hand_off): open across the exec alone, named in handoff.json.
     static ACROSS: Mutex<Vec<RawFd>> = Mutex::new(Vec::new());
+    /// The names of the sockets this process took over from the one before (carried::check).
+    static ADOPTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
     static HOLD: LazyLock<tokio::sync::watch::Sender<bool>> = LazyLock::new(|| tokio::sync::watch::Sender::new(false));
 
     pub(super) fn keep(name: String, fd: RawFd) {
@@ -141,7 +143,18 @@ pub mod handed {
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         // Closed on any exec but the next restart's again.
         unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&fd), libc::F_SETFD, libc::FD_CLOEXEC) };
+        ADOPTED.lock().unwrap().push(name.into());
         Some(fd)
+    }
+
+    /// The names of the sockets listening now.
+    pub fn names() -> Vec<String> {
+        LISTENING.lock().unwrap().iter().map(|(name, _)| name.clone()).collect()
+    }
+
+    /// The names of the sockets taken over from the zerod before.
+    pub fn adopted() -> Vec<String> {
+        ADOPTED.lock().unwrap().clone()
     }
 
     /// Stops accepting: connections from now on wait in the kernel's queue for the next build.

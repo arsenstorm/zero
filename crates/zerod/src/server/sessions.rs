@@ -146,7 +146,11 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             daemon.stop_left(&request.session()?, things.as_deref()).await.map(|stopped| json!({"stopped": stopped}))
         }
         // While a restart waits for turns to pause: what it's waiting for.
-        "restartStatus" => Ok(daemon.restart_status()),
+        "restartStatus" => {
+            let mut status = daemon.restart_status();
+            status["last"] = crate::carried::last(daemon.home());
+            Ok(status)
+        }
         // `fresh`: out instead of becoming the new build, for whoever starts zerod (launchd or the app) to start a new one:
         // the way out of a zerod started under a browser, as a process can't drop the quarantine it was started with.
         "restart" => Ok(restart(zerod, request.args.as_ref().is_some_and(|a| a["fresh"] == true))),
@@ -500,9 +504,11 @@ fn message(zerod: &Zerod, request: &Request, needs: &'static str) -> Result<(Str
 /// A new build is on disk: turns under way pause between steps, then zerod becomes the new one, which carries them on.
 /// Answered at once; the restart happens when the last turn has paused.
 fn restart(zerod: &Zerod, fresh: bool) -> Value {
-    let daemon = zerod.daemon.clone();
+    let (daemon, inbox) = (zerod.daemon.clone(), zerod.inbox.clone());
     // The app hears a restart is under way, and asks what it waits for.
     let _ = zerod.notices.send("restarting");
+    let check = crate::ask::new_id();
+    let id = check.clone();
     tokio::spawn(async move {
         // A zerod launchd didn't start leaves for the LaunchAgent's: the one-time move to it. That one has another pid,
         // and ends what's handed to this one: so nothing is, and each turn is paused between steps to carry on there.
@@ -523,9 +529,12 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         #[cfg(unix)]
         crate::ipc::handed::hold();
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        // What the new build is to have carried over (`zerod restart` prints its check): read last, so a watch that
+        // ended meanwhile isn't counted.
+        crate::carried::record(&daemon, &inbox, &id, &handed);
         crate::process::replace_self();
     });
-    json!({"restarting": true})
+    json!({"restarting": true, "check": check})
 }
 
 /// Waits on the sessions (all of them, or `any` one) to settle, each then as how it ended.

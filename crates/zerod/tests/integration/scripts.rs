@@ -154,6 +154,43 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     assert!(!ok && said.contains("before the rename") && run(&share.join("zerod")) == "daemon", "{said}");
 }
 
+/// With ZERO_RESTART, the install ends on the graceful restart of the zerod running (`zerod restart`, which prints its
+/// check), and its exit code is the install's; without a zerod running there's none to restart; unasked, it says how.
+#[test]
+fn the_install_restarts_the_running_zerod_and_prints_its_check() {
+    let home = temp_dir("beta-restart");
+    let built = home.join("build-beta");
+    std::fs::create_dir_all(built.join("bin")).unwrap();
+    std::fs::write(built.join("zero-beta"), "#!/bin/sh\necho \"checked: $*\"\nexit 2\n").unwrap();
+    std::fs::set_permissions(built.join("zero-beta"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    program(&built.join("bin/zero"), "source");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-zerod.sh");
+    let install = |restart: bool| {
+        let mut command = std::process::Command::new("/bin/sh");
+        command
+            .arg(&script)
+            .arg(&built)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SYSTEMCTL", "true")
+            .env("SUDO", "false");
+        if restart {
+            command.env("ZERO_RESTART", "1");
+        }
+        let output = command.output().unwrap();
+        (output.status.code(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
+    };
+    let (code, said) = install(false);
+    assert!(code == Some(0) && said.contains("zerod restart (or ZERO_RESTART=1 here)") && !said.contains("checked:"), "{said}");
+    let (code, said) = install(true);
+    assert!(code == Some(0) && said.contains("No zerod running to restart"), "{said}");
+    std::fs::create_dir_all(home.join(".zero")).unwrap();
+    let _zerod = std::os::unix::net::UnixListener::bind(home.join(".zero/zerod.sock")).unwrap();
+    let (code, said) = install(true);
+    assert!(code == Some(2) && said.contains("checked: restart"), "{said}");
+}
+
 /// The install puts Zero for Chrome's link build (the build's `chrome` folder) at a fixed folder beside zerod, where
 /// Chrome loads it unpacked once: each install replaces it whole (no file of the build before stays, nothing half
 /// copied is left), and says where it is.
