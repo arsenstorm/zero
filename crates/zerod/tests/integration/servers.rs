@@ -301,3 +301,95 @@ async fn the_page_lists_every_linked_machines_servers_and_reaches_them_there() {
     assert!(b.zerod.daemon.servers(None).iter().all(|s| s.name != "defense"), "stopped there");
     assert_eq!(a.zerod.daemon.servers(None).len(), 1, "not here");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_server_unused_for_the_idle_time_sleeps_unless_kept_alive() {
+    let w = world("servers-idle");
+    Daemon::set_server_idle_minutes(Some(1));
+    w.daemon.names.noted(true, false);
+    let task = w.task();
+    w.daemon.start_server(&task, spec("idle-web"), false).unwrap();
+    w.daemon.start_server(&task, Spec { keep_alive: true, ..spec("idle-kept") }, false).unwrap();
+    let web = until_state(&w.daemon, &task, "idle-web", State::Running).await;
+    let kept = until_state(&w.daemon, &task, "idle-kept", State::Running).await;
+    let asleep = |name: &str| w.daemon.servers(Some(&task)).into_iter().any(|s| s.name == name && s.asleep);
+    // A turn under way in its tree (its agent's curl or browser tests reach it on its port, which Zero doesn't see):
+    // it stays up, however long.
+    for _ in 0..1500 {
+        tick().await;
+    }
+    assert!(!asleep("idle-web"), "a turn runs: {:?}", w.daemon.servers(Some(&task)));
+    let seen = w.claude.lock().unwrap()[0].clone();
+    seen.say(serde_json::json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}));
+    // A connection open (a page's live reload) keeps it awake, however long.
+    let open = w.daemon.reach_server(web.port).await;
+    for _ in 0..1500 {
+        tick().await;
+    }
+    assert!(!asleep("idle-web"), "a connection is open: {:?}", w.daemon.servers(Some(&task)));
+    drop(open);
+
+    let mut slept = None;
+    for _ in 0..4000 {
+        slept = w.daemon.servers(Some(&task)).into_iter().find(|s| s.name == "idle-web" && s.asleep);
+        if slept.is_some() {
+            break;
+        }
+        tick().await;
+    }
+    let slept = slept.unwrap_or_else(|| panic!("a minute unused, and it still runs: {:?}", w.daemon.servers(Some(&task))));
+    assert_eq!((slept.port, slept.link.contains("idle-web.")), (web.port, true), "its name and port kept");
+    assert_eq!(get(web.port), None, "its process stopped");
+    let still = w.daemon.servers(Some(&task)).into_iter().find(|s| s.name == "idle-kept").unwrap();
+    assert!(!still.asleep && get(kept.port).is_some(), "kept alive: {still:?}");
+
+    // Restarted while asleep: it runs again, awake.
+    w.daemon.restart_server(&task, "idle-web", false).await.unwrap();
+    assert!(!asleep("idle-web"), "restarted: {:?}", w.daemon.servers(Some(&task)));
+    until_state(&w.daemon, &task, "idle-web", State::Running).await;
+    for _ in 0..4000 {
+        if asleep("idle-web") {
+            break;
+        }
+        tick().await;
+    }
+    assert!(asleep("idle-web"), "unused again: {:?}", w.daemon.servers(Some(&task)));
+
+    // A turn starting in its tree wakes it, as its agent may reach it on its port.
+    w.daemon.send(&task, zerod::session::Message::text("check the page"), Default::default()).await.unwrap();
+    until_state(&w.daemon, &task, "idle-web", State::Running).await;
+    assert!(get(web.port).is_some(), "woken for the turn");
+    Daemon::set_server_idle_minutes(None);
+}
+
+#[tokio::test]
+async fn a_request_to_an_asleep_servers_name_starts_it_and_waits_for_it() {
+    let m = Arc::new(crate::federation::mac("servers-wake").await);
+    let (_, tls) = crate::local_names::listen(&m).await;
+    m.zerod.daemon.names.noted(true, false);
+    let task = m.task().await;
+    let daemon = &m.zerod.daemon;
+    daemon.start_server(&task, spec("wake-web"), false).unwrap();
+    let server = until_state(daemon, &task, "wake-web", State::Running).await;
+    daemon.sleep_server(&server.id).await;
+    assert!(daemon.servers(Some(&task))[0].asleep);
+    assert_eq!(get(server.port), None);
+
+    // A page's first load: several connections at once, one start, each answered once it listens.
+    let name = format!("wake-web.{}.zero.test", zerod::local_names::machine());
+    let mut loads = tokio::task::JoinSet::new();
+    for path in ["/", "/app.js", "/app.css"] {
+        let (m, name) = (m.clone(), name.clone());
+        loads.spawn(async move {
+            let mut stream = crate::local_names::connect_to(&m, tls, &name).await.unwrap();
+            let get = format!("GET {path} HTTP/1.1\r\nHost: {name}\r\n\r\n");
+            tokio::io::AsyncWriteExt::write_all(&mut stream, get.as_bytes()).await.unwrap();
+            crate::local_names::response(&mut stream).await
+        });
+    }
+    while let Some(answer) = loads.join_next().await {
+        assert_eq!(answer.unwrap(), ("HTTP/1.1 200 OK".to_string(), "hello from wake-web".to_string()));
+    }
+    let now = daemon.servers(Some(&task)).remove(0);
+    assert_eq!((now.asleep, now.state, now.restarts), (false, State::Running, 0), "{now:?}");
+}

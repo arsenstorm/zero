@@ -163,6 +163,9 @@ pub struct Limits {
     pub memory_budget: Option<u64>,
     /// The device key of the machine its heavy work goes to.
     pub heavy_work_on: Option<String>,
+    /// How long a dev server goes unused before it sleeps (daemon/servers.rs): none, 15 minutes; 0, never.
+    #[serde(default)]
+    pub server_idle_minutes: Option<u64>,
 }
 
 fn key(device: &str) -> String {
@@ -215,6 +218,12 @@ fn set(zerod: &Zerod, args: &Value) -> Result<Value, String> {
             budget => Some(budget.as_u64().filter(|b| *b >= GB).ok_or("A memory budget is at least 1 GB, in bytes")?),
         };
     }
+    if let Some(minutes) = args.get("serverIdleMinutes") {
+        limits.server_idle_minutes = match minutes {
+            Value::Null => None,
+            minutes => Some(minutes.as_u64().ok_or("A server's idle time is in whole minutes (0: never)")?),
+        };
+    }
     if let Some(on) = args.get("heavyWorkOn") {
         let own = own_device(zerod);
         let on = match on.as_str().filter(|on| !on.is_empty()) {
@@ -260,6 +269,7 @@ pub async fn follow(zerod: Zerod) {
         let limits = limits(&zerod);
         let heavy_on = limits.heavy_work_on.as_deref().and_then(|on| crate::moving::machine(&zerod, on).ok()).map(|d| d.name);
         crate::adapter::set_heavy_work_on(heavy_on.clone());
+        crate::daemon::Daemon::set_server_idle_minutes(limits.server_idle_minutes);
         let Some(limit) = limits.memory_budget else { continue };
         let roots: Vec<(String, i32)> = zerod.daemon.sessions().iter().filter_map(|s| Some((s.id(), s.pid()?))).collect();
         let servers: Vec<(String, String, i32)> = (zerod.daemon.servers(None).into_iter())

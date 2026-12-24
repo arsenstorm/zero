@@ -13,6 +13,7 @@ mod pause;
 mod rewind;
 mod send;
 mod servers;
+pub use servers::InUse;
 mod start;
 mod terminals;
 mod watches;

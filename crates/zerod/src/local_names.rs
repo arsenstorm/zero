@@ -62,9 +62,11 @@ enum Target {
     There { key: String, server: String },
 }
 
-/// A stream a linked machine has open to a server here: whose it is, and the connection's halves.
+/// A stream a linked machine has open to a server here: whose it is, and the connection's halves. Held, it keeps
+/// its server awake (daemon/servers.rs).
 struct Stream {
     key: String,
+    _in_use: crate::daemon::InUse,
     read: tokio::sync::Mutex<tokio::net::tcp::OwnedReadHalf>,
     write: tokio::sync::Mutex<tokio::net::tcp::OwnedWriteHalf>,
 }
@@ -479,6 +481,11 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         Ok(first) => first,
         Err((code, why)) => return answer(&mut write, code, why).await,
     };
+    // Counted while it's open, its server started first if it slept (daemon/servers.rs).
+    let _in_use = match &to {
+        Target::Here(port) => Some(zerod.daemon.reach_server(*port).await),
+        Target::There { .. } => None,
+    };
     let upstream: Box<dyn Io> = match to {
         Target::Here(port) => match TcpStream::connect(("127.0.0.1", port)).await {
             Ok(tcp) => Box::new(tcp),
@@ -553,7 +560,9 @@ const READ_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// A stream to `server` on the linked machine `key`: its id there.
 pub async fn open_there(zerod: &Zerod, key: &str, server: &str) -> Result<String, String> {
-    let opened = ask(zerod, key, json!({"open": server})).await?;
+    // Waits for a server there that was asleep to start and listen.
+    let within = crate::servers::READY_WITHIN + std::time::Duration::from_secs(10);
+    let opened = crate::federation::ask_peer(zerod, key, "peerStream", json!({"open": server}), within).await?;
     opened["id"].as_str().map(String::from).ok_or_else(|| "The other machine opened no stream".into())
 }
 
@@ -618,10 +627,11 @@ pub async fn peer_stream(zerod: &Zerod, key: &str, args: &Value) -> Result<Value
         if zeros(found.port) {
             return Err(format!("Port {} is Zero's own", found.port));
         }
+        let in_use = zerod.daemon.reach_server(found.port).await;
         let tcp = TcpStream::connect(("127.0.0.1", found.port)).await.map_err(|e| format!("{server} isn't answering: {e}"))?;
         let (read, write) = tcp.into_split();
         let id = crate::ask::new_id();
-        let stream = Stream { key: key.to_string(), read: read.into(), write: write.into() };
+        let stream = Stream { key: key.to_string(), _in_use: in_use, read: read.into(), write: write.into() };
         names.streams.lock().unwrap().insert(id.clone(), Arc::new(stream));
         return Ok(json!({"id": id}));
     }

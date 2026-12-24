@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   budgetChoices,
+  idleChoices,
   type LimitRow,
   type Limits,
   limitRows,
@@ -11,7 +12,9 @@ import { outcome } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import { Choice, Row, Section } from "./settings";
 
-type Change = Partial<Pick<Limits, "memoryBudget" | "heavyWorkOn">>;
+type Change = Partial<
+  Pick<Limits, "memoryBudget" | "heavyWorkOn" | "serverIdleMinutes">
+>;
 
 // Settings › Machines: how much memory each machine's tasks may use, and the machine their heavy work goes to instead
 // (zerod's budget.rs). Any machine's, set from here. zerod says no change of them: read every 10 s while on the page.
@@ -99,6 +102,10 @@ function Machine({
     (key: string) => save(row, { heavyWorkOn: key || null }),
     [save, row]
   );
+  const idle = useCallback(
+    (minutes: number) => save(row, { serverIdleMinutes: minutes }),
+    [save, row]
+  );
   return (
     <Row detail={limitsLine(row.limits)} title={row.name}>
       {/* On a phone, a line of their own under the name. */}
@@ -117,6 +124,12 @@ function Machine({
             value={row.limits.heavyWorkOn ?? ""}
           />
         ) : null}
+        <Choice
+          choices={idleChoices(row.limits.serverIdleMinutes ?? 15)}
+          label={`When dev servers on ${row.name} sleep`}
+          onChange={idle}
+          value={row.limits.serverIdleMinutes ?? 15}
+        />
       </div>
     </Row>
   );

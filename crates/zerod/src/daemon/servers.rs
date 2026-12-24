@@ -1,14 +1,117 @@
 //! Tasks' dev servers (servers.rs): started under the task's limits, looked after while zerod runs, adopted by the
 //! next one, and stopped when asked or when their task is put away.
+//!
+//! One unused for a while sleeps (the user, 2026-12-24: compute ran out of memory with ~63 dev servers agents left
+//! running): no connection to its zero.test name (here or from a linked machine) and no turn in its task's tree for
+//! the idle time (Settings › Machines, 15 minutes unless set), and it's stopped, its name and port kept. The next
+//! connection to its name starts it again and waits for it to listen, so a first load is slow, not an error; a turn
+//! starting in its tree starts it too, as its agent may reach it on its port. A request straight to its port outside
+//! a turn isn't Zero's to see, so it finds it asleep: `zero server start --keep-alive` is for a server used that way.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, RwLock};
+
+use tokio::time::Instant;
 
 use crate::servers::{BACKOFF, FAILED_WITHIN, POLL, READY_WITHIN, Server, Spec, State, TAIL};
 
 use super::Daemon;
 
+/// How long a server goes unused before it sleeps, unless the user set it (Settings › Machines).
+const IDLE: u64 = 15;
+/// What the user set (budget.rs follows it): none, the default; 0, never.
+static IDLE_MINUTES: RwLock<Option<u64>> = RwLock::new(None);
+/// Connections to each port through its name (local_names.rs): how many are open, and when the last opened or closed.
+static IN_USE: LazyLock<Mutex<HashMap<u16, (usize, Instant)>>> = LazyLock::new(Default::default);
+
+/// A connection to a server's port, counted while it's open: one open (a page's live reload) keeps it awake.
+pub struct InUse(u16);
+
+impl InUse {
+    fn new(port: u16) -> InUse {
+        let mut all = IN_USE.lock().unwrap();
+        let entry = all.entry(port).or_insert((0, Instant::now()));
+        *entry = (entry.0 + 1, Instant::now());
+        InUse(port)
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        if let Some(entry) = IN_USE.lock().unwrap().get_mut(&self.0) {
+            *entry = (entry.0.saturating_sub(1), Instant::now());
+        }
+    }
+}
+
+/// Since when nothing used `port` (none open, the last closed then), or `ran` if that's later: none while one is open.
+fn unused_since(port: u16, ran: Instant) -> Option<Instant> {
+    match IN_USE.lock().unwrap().get(&port) {
+        Some((open, _)) if *open > 0 => None,
+        Some((_, last)) => Some((*last).max(ran)),
+        None => Some(ran),
+    }
+}
+
 impl Daemon {
+    /// The idle time the user set for servers here (minutes; 0, never), or the default for none.
+    // ponytail: one setting per process, as one zerod runs per machine; per daemon if tests ever need two at once.
+    pub fn set_server_idle_minutes(minutes: Option<u64>) {
+        *IDLE_MINUTES.write().unwrap() = minutes
+    }
+
+    fn server_idle() -> Option<std::time::Duration> {
+        let minutes = IDLE_MINUTES.read().unwrap().unwrap_or(IDLE);
+        (minutes > 0).then(|| std::time::Duration::from_secs(minutes * 60))
+    }
+
+    /// A connection to the server on `port` (local_names.rs: a request to its name here, or from a linked machine),
+    /// counted while what's given back is held. One asleep is started first and waited for until it listens.
+    pub async fn reach_server(&self, port: u16) -> InUse {
+        let in_use = InUse::new(port);
+        let Some(mut server) = self.servers.all().into_iter().find(|s| s.port == port && s.state != State::Exposed) else { return in_use };
+        let until = Instant::now() + READY_WITHIN;
+        // Going to sleep (or restarted) as it came: woken once it's down.
+        while server.state == State::Stopping && Instant::now() < until {
+            tokio::time::sleep(POLL / 5).await;
+            let Some(now) = self.servers.get(&server.id) else { return in_use };
+            server = now;
+        }
+        self.wake_server(&server, "a request to its name");
+        while Instant::now() < until && self.servers.get(&server.id).is_some_and(|s| s.state == State::Starting) {
+            tokio::time::sleep(POLL / 5).await;
+        }
+        in_use
+    }
+
+    /// Starts the server again if it's asleep. Many at once (a page's first load): the first to find it asleep starts it.
+    fn wake_server(&self, server: &Server, why: &str) {
+        let mut woke = false;
+        self.servers.update(&server.id, |s| woke = std::mem::replace(&mut s.asleep, false));
+        if woke && let Err(error) = self.launch_server(&server.id) {
+            self.servers.update(&server.id, |s| s.state = State::Failed);
+            self.tell_from_zero(&server.task, &format!("The server {} didn't start again for {why}: {error}", server.name));
+        }
+    }
+
+    /// Whether a turn is under way in `task`'s tree (its lead's, its workers', theirs).
+    fn tree_turning(&self, task: &str) -> bool {
+        let list = self.list();
+        let parents: HashMap<String, Option<String>> = list.iter().map(|c| (c.id.clone(), c.parent.clone())).collect();
+        let root = root_of(&parents, task);
+        list.iter()
+            .any(|c| matches!(c.status, crate::model::Status::Working | crate::model::Status::Waiting) && root_of(&parents, &c.id) == root)
+    }
+
+    /// Stops the server `id` for going unused: its process and all it started, its record kept, asleep.
+    pub async fn sleep_server(&self, id: &str) {
+        let Some(server) = self.servers.get(id) else { return };
+        self.servers.update(id, |s| s.state = State::Stopping);
+        self.servers.stop(&server).await;
+        self.servers.update(id, |s| (s.asleep, s.state) = (true, State::Starting));
+    }
+
     /// Starts `spec` for `task`: in its folder or one of its workers' when a task asks (`from_task`), under its
     /// limits. Its record, starting.
     pub fn start_server(&self, task: &str, spec: Spec, from_task: bool) -> Result<Server, String> {
@@ -37,6 +140,7 @@ impl Daemon {
             hosts: spec.hosts,
             link: format!("http://localhost:{port}"),
             from_task,
+            keep_alive: spec.keep_alive,
             ..Default::default()
         };
         self.servers.add(server.clone())?;
@@ -186,8 +290,9 @@ impl Daemon {
             ("__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS".to_string(), ".zero.test".to_string()),
         ]);
         let (pid, pgid, started) = self.servers.launch(id, &argv, &cwd, &env)?;
-        self.servers
-            .update(id, |s| (s.pid, s.pgid, s.started, s.since, s.state) = (pid, pgid, started, crate::servers::now_ms(), State::Starting));
+        self.servers.update(id, |s| {
+            (s.pid, s.pgid, s.started, s.since, s.state, s.asleep) = (pid, pgid, started, crate::servers::now_ms(), State::Starting, false)
+        });
         Ok(())
     }
 
@@ -199,6 +304,8 @@ impl Daemon {
         tokio::spawn(async move {
             let mut exits: Vec<tokio::time::Instant> = vec![];
             let (mut pid, mut since, mut told) = (None, tokio::time::Instant::now(), false);
+            // When a turn last ran in its task's tree: unused counts from then.
+            let mut turned = tokio::time::Instant::now();
             loop {
                 let Some(daemon) = me.upgrade() else { return };
                 let Some(server) = daemon.servers.get(&id) else { return };
@@ -209,6 +316,19 @@ impl Daemon {
                     }
                     daemon.servers.remove(&id);
                     return;
+                }
+                let turning = daemon.tree_turning(&server.task);
+                if turning {
+                    turned = tokio::time::Instant::now();
+                }
+                // Asleep: a request to its name (reach_server) or a turn in its tree starts it, a fresh start below.
+                if server.asleep {
+                    if turning {
+                        daemon.wake_server(&server, "a turn of its task's");
+                    }
+                    drop(daemon);
+                    tokio::time::sleep(POLL).await;
+                    continue;
                 }
                 // Started again by an op (restart): a fresh start.
                 if pid != Some(server.pid) {
@@ -271,6 +391,13 @@ impl Daemon {
                             ),
                         );
                     }
+                } else if !server.keep_alive
+                    && !turning
+                    && let Some(idle) = Self::server_idle()
+                    && unused_since(server.port, since.max(turned)).is_some_and(|at| at.elapsed() >= idle)
+                {
+                    daemon.sleep_server(&id).await;
+                    continue;
                 } else {
                     drop(daemon);
                 }

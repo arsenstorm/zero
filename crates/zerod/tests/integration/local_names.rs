@@ -353,4 +353,14 @@ async fn a_linked_machines_server_is_reached_by_its_name_here() {
     assert!(unknown.is_err(), "only a server the other machine has");
     let zeros = b.zerod.daemon.expose_server(&task, "console", zerod::own::WEB_PORT, vec![], false);
     assert!(zeros.is_err(), "Zero's own ports are never a server's");
+
+    // A server asleep there wakes for a request from here, and the request waits for it.
+    b.zerod.daemon.start_server(&task, crate::servers::spec("wake-there"), false).unwrap();
+    let asleep = crate::servers::until_state(&b.zerod.daemon, &task, "wake-there", zerod::servers::State::Running).await;
+    b.zerod.daemon.sleep_server(&asleep.id).await;
+    local_names::refresh(&a.zerod).await;
+    let name = format!("wake-there.{}.zero.test", local_names::machine());
+    let mut stream = connect_to(&a, tls, &name).await.unwrap();
+    stream.write_all(format!("GET / HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
+    assert_eq!(response(&mut stream).await, ("HTTP/1.1 200 OK".to_string(), "hello from wake-there".to_string()));
 }

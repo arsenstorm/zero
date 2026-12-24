@@ -203,7 +203,11 @@ async fn this_machines_own_limits_are_listed_first_and_marked_me() {
     let (here, other) = (mac("budget-me").await, mac("budget-me-other").await);
     pair(&here, &other);
     let listed = call(&here.socket, json!({"op": "machineLimits"})).await.unwrap();
-    assert_eq!(listed, json!([{"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": null}]), "nothing set yet");
+    assert_eq!(
+        listed,
+        json!([{"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": null, "serverIdleMinutes": null}]),
+        "nothing set yet"
+    );
 
     let set = json!({"op": "setMachineLimits", "args": {"machine": other.device(), "memoryBudget": 8 * GB}});
     call(&here.socket, set).await.unwrap();
@@ -211,7 +215,25 @@ async fn this_machines_own_limits_are_listed_first_and_marked_me() {
     let listed = call(&here.socket, json!({"op": "machineLimits"})).await.unwrap();
     let rows = listed.as_array().unwrap();
     assert_eq!(rows.len(), 2, "{listed}");
-    assert_eq!(rows[0], json!({"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": other.device()}), "{listed}");
+    assert_eq!(
+        rows[0],
+        json!({"device": here.device(), "me": true, "memoryBudget": null, "heavyWorkOn": other.device(), "serverIdleMinutes": null}),
+        "{listed}"
+    );
     assert_eq!(rows[1]["device"], json!(other.device()));
     assert!(rows[1]["me"] != json!(true), "another machine's isn't marked: {listed}");
+}
+
+#[tokio::test]
+async fn a_machines_server_idle_time_is_set_with_its_limits() {
+    let one = mac("budget-idle").await;
+    let set = |minutes: serde_json::Value| json!({"op": "setMachineLimits", "args": {"serverIdleMinutes": minutes}});
+    assert!(zerod::budget::limits(&one.zerod).server_idle_minutes.is_none(), "unset: the default");
+    call(&one.socket, set(json!(30))).await.unwrap();
+    assert_eq!(zerod::budget::limits(&one.zerod).server_idle_minutes, Some(30));
+    call(&one.socket, set(json!(0))).await.unwrap();
+    assert_eq!(zerod::budget::limits(&one.zerod).server_idle_minutes, Some(0), "0: never");
+    assert!(call(&one.socket, set(json!("soon"))).await.is_err(), "minutes, as a number");
+    call(&one.socket, set(json!(null))).await.unwrap();
+    assert!(zerod::budget::limits(&one.zerod).server_idle_minutes.is_none());
 }

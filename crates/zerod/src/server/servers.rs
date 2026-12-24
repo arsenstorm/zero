@@ -37,6 +37,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
                 port,
                 ready: text("ready"),
                 hosts,
+                keep_alive: given["keepAlive"] == true,
             };
             daemon.start_server(&request.session()?, spec, request.task).map(|s| json!(s))
         }

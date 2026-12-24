@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   budgetChoices,
+  idleChoices,
   type Limits,
   limitRows,
   limitsLine,
@@ -71,4 +72,10 @@ test("a row says what its limits do", () => {
   expect(limitsLine(limits("a", { memoryBudget: 8 * GB }))).toBe(
     "Over 8 GB, its tasks are told. On a Mac short of memory, Zero stops their largest command."
   );
+});
+
+test("servers sleep after 15 minutes unless set, and never at 0", () => {
+  expect(idleChoices(15).map(([, m]) => m)).toEqual([5, 15, 30, 60, 0]);
+  expect(idleChoices(45).map(([, m]) => m)).toEqual([5, 15, 30, 45, 60, 0]);
+  expect(idleChoices(0).at(-1)).toEqual(["Servers never sleep", 0]);
 });

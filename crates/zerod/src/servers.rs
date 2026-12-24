@@ -55,6 +55,8 @@ pub struct Spec {
     pub ready: Option<String>,
     /// Other names it's served under (zero.test, cut B).
     pub hosts: Vec<String>,
+    /// Never stopped for going unused (daemon/servers.rs).
+    pub keep_alive: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -93,6 +95,13 @@ pub struct Server {
     /// How many times it was started again after exiting.
     #[serde(default)]
     pub restarts: u32,
+    /// Never stopped for going unused: its task said so.
+    #[serde(default)]
+    pub keep_alive: bool,
+    /// Stopped for going unused, its name and port kept: the next request to its name starts it again. Its state says
+    /// starting meanwhile, so a zerod that doesn't know this starts it again at once.
+    #[serde(default)]
+    pub asleep: bool,
 }
 
 /// Every server this zerod runs, kept in `servers/servers.json` beside their logs.

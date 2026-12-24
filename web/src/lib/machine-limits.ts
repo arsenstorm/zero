@@ -7,6 +7,8 @@ export interface Limits {
   heavyWorkOn: string | null;
   me?: boolean;
   memoryBudget: number | null;
+  /** Minutes a dev server goes unused before it sleeps: null, 15; 0, never. */
+  serverIdleMinutes?: number | null;
 }
 export interface LimitRow {
   key: string;
@@ -49,6 +51,14 @@ export const budgetChoices = (budget: number | null): [string, number][] => [
   ...[...new Set(budget ? [...USUAL, budget] : USUAL)]
     .sort((a, b) => a - b)
     .map((b): [string, number] => [`Up to ${bytes(b)}`, b]),
+];
+
+/** How long its dev servers go unused before they sleep, 0 for never: the usual ones, and the one it has. */
+export const idleChoices = (minutes: number): [string, number][] => [
+  ...[...new Set([5, 15, 30, 60, minutes].filter((m) => m > 0))]
+    .sort((a, b) => a - b)
+    .map((m): [string, number] => [`Unused servers sleep after ${m} min`, m]),
+  ["Servers never sleep", 0],
 ];
 
 /** Where its heavy work can go, "" for itself. */

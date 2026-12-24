@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// Flags that take no value.
-const SWITCHES: [&str; 18] = [
+const SWITCHES: [&str; 19] = [
     "async",
     "blocked",
     "done",
@@ -33,6 +33,7 @@ const SWITCHES: [&str; 18] = [
     "qr",
     "dry-run",
     "remove",
+    "keep-alive",
 ];
 
 struct Args {

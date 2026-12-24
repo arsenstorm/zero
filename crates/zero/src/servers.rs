@@ -15,8 +15,9 @@ pub fn server() -> ! {
             let command = given.get(2..).filter(|rest| !rest.is_empty()).map(|rest| rest.join(" ")).unwrap_or_else(|| usage());
             let port = flag("port").filter(|p| p != "auto").map(|p| p.parse::<u16>().unwrap_or_else(|_| usage()));
             let cwd = crate::tasks::full_path(&flag("cwd").unwrap_or_else(|| ".".into()));
-            let spec =
-                json!({"name": name(), "command": command, "cwd": cwd, "port": port, "ready": flag("ready"), "hosts": flags("host")});
+            let keep = flag("keep-alive").map(|_| true);
+            let spec = json!({"name": name(), "command": command, "cwd": cwd, "port": port, "ready": flag("ready"), "hosts": flags("host"),
+                "keepAlive": keep});
             let started = zerod("serverStart", json!({"session": session, "server": spec}));
             let name = text(&started, "name");
             // Until it listens, exits too often or a minute and a half has gone: its state is the answer.

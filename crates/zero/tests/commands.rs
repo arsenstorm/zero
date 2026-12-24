@@ -960,8 +960,10 @@ fn server_commands_go_through_zerod() {
     server["cwd"] = json!(server["cwd"].as_str().unwrap().replace(&real, "<dir>").replace(&*zero.dir.to_string_lossy(), "<dir>"));
     assert_eq!(
         server,
-        json!({"name": "api", "command": "wrangler dev --port {port}", "cwd": "<dir>/cwd", "port": 8787, "ready": null, "hosts": ["api.test"]})
+        json!({"name": "api", "command": "wrangler dev --port {port}", "cwd": "<dir>/cwd", "port": 8787, "ready": null, "hosts": ["api.test"], "keepAlive": null})
     );
+    let kept = zero.run(&["server", "start", "db", "--keep-alive", "--", "pg"], &AGENT, "");
+    assert_eq!(zerod_sent(&kept)[0]["server"]["keepAlive"], true, "never sleeps");
     assert_eq!(sent[0]["session"], "01a2000000000001");
     assert_eq!(sent[1]["op"], "servers", "it waits for the server to be ready");
     assert_eq!((ran.stdout.as_str(), ran.code), ("zero: api is running on port 8787: http://localhost:8787\n", Some(0)), "{}", ran.stderr);
