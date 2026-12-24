@@ -513,8 +513,7 @@ fn restart(zerod: &Zerod, fresh: bool) -> Value {
         // A zerod launchd didn't start leaves for the LaunchAgent's: the one-time move to it. That one has another pid,
         // and ends what's handed to this one: so nothing is, and each turn is paused between steps to carry on there.
         let fresh = fresh || crate::launchd::should_hand_over(daemon.home());
-        let handed = if fresh { vec![] } else { daemon.hand_off().await };
-        let paused = daemon.pause_for_restart().await;
+        let (handed, paused) = daemon.ready_for_restart(fresh).await;
         eprintln!(
             "zerod: restarting as the new build; {} process(es) handed over, {} turn(s) paused to carry on",
             handed.len(),

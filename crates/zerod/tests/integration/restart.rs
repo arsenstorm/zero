@@ -459,6 +459,33 @@ async fn a_task_handed_over_is_never_resumed_by_the_zerod_going() {
     assert_eq!(started.load(std::sync::atomic::Ordering::SeqCst), 1, "no second agent");
 }
 
+/// The agents to hand over are handed last: while the restart waits on another task (its first turn, a command), what
+/// they say is still read. Handed first, an agent went unread for up to 2 minutes, and one that filled its pipe stopped.
+#[tokio::test]
+async fn agents_to_hand_over_are_read_while_the_restart_waits_on_another_task() {
+    let home = temp_dir("restart-read-meanwhile");
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let daemon = Daemon::open(&home.join("zerod"), echoing(&home, started.clone())).unwrap();
+    let options = || zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() };
+    let talking = daemon.start(Provider::Claude, "build it", options()).unwrap();
+    says(&daemon, &talking, "echo 1").await;
+    // Another task whose first turn hasn't begun: the restart waits for it.
+    let held = zerod::snapshots::hold(&home);
+    let starting = daemon.start(Provider::Claude, "and this", options()).unwrap();
+    let readying = tokio::spawn({
+        let daemon = daemon.clone();
+        async move { daemon.ready_for_restart(false).await }
+    });
+    // The second half of the line the first agent was writing, a second later: read while the restart waits.
+    says(&daemon, &talking, "split").await;
+    assert!(!readying.is_finished(), "it waits for the other task's first turn");
+    drop(held);
+    let (handed, paused) = tokio::time::timeout(Duration::from_secs(30), readying).await.unwrap().unwrap();
+    assert!(handed.contains(&talking), "handed over: {handed:?}");
+    assert!(handed.contains(&starting) || paused.contains(&starting), "begun meanwhile, then handed or paused");
+    assert!(!paused.contains(&talking), "handed, not paused");
+}
+
 #[tokio::test]
 async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors() {
     // The app starts a zerod when the socket is quiet, as it is mid-restart: that one can win the lock and find the

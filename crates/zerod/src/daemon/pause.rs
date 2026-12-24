@@ -18,6 +18,15 @@ impl Daemon {
         handed.into_iter().map(|h| h.session).collect()
     }
 
+    /// Before zerod becomes a new build: what can't be handed over is paused first (its command and first turns waited
+    /// for, the agents to hand over still read meanwhile), then every agent's process is handed over, last. A fresh
+    /// restart hands nothing: the next zerod has another pid. Gives (handed, paused).
+    pub async fn ready_for_restart(&self, fresh: bool) -> (Vec<String>, Vec<String>) {
+        let paused = self.pause_turns(!fresh).await;
+        let handed = if fresh { vec![] } else { self.hand_off().await };
+        (handed, paused)
+    }
+
     /// Once zerod is up after a restart: the processes the zerod before handed over, each attached to its session as it
     /// was; any other it left running is ended (Session::end_left), so no task is ever resumed beside its earlier agent. Gives the sessions taken over; a process that can't be is stopped, and its task resumed and told to carry
     /// on, as a restart that pauses tells it.
@@ -92,6 +101,11 @@ impl Daemon {
     /// finish, up to COMMAND_WAIT), its session told to carry on once the new zerod is up. All at once, so one long
     /// command holds up only its own turn. Gives the sessions paused.
     pub async fn pause_for_restart(&self) -> Vec<String> {
+        self.pause_turns(false).await
+    }
+
+    /// pause_for_restart, leaving out the agents `handed_next` is to hand over (ready_for_restart).
+    async fn pause_turns(&self, handed_next: bool) -> Vec<String> {
         self.begin_restart();
         // A task just started is paused as one working, once its first turn has begun.
         self.first_turns_begun(None, COMMAND_WAIT).await;
@@ -103,7 +117,7 @@ impl Daemon {
             // process and the run with it.
             let under_way =
                 matches!(conversation.status, Status::Working | Status::Waiting | Status::Starting) || session.running_command();
-            if !session.is_attached() || !under_way {
+            if !session.is_attached() || !under_way || (handed_next && session.can_hand_off()) {
                 continue;
             }
             // Told after, as what the restart cut short: a turn, a question to the user, or a run in the background.

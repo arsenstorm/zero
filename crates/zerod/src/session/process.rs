@@ -240,6 +240,12 @@ impl Session {
         });
     }
 
+    /// Whether hand_off would hand its process over: one attached, with its pid and pipes.
+    pub fn can_hand_off(&self) -> bool {
+        let inner = self.lock();
+        inner.pid.is_some() && inner.fds.is_some() && inner.out.is_some()
+    }
+
     /// For zerod's restart: stops reading and writing the runtime's process, leaving it running, and gives it over:
     /// its pipes duplicated to outlive this zerod's exec, and what was read but not yet taken in. None when the session
     /// has no process of its own to give (offline, or a runtime that isn't a process).
