@@ -30,8 +30,17 @@ impl Daemon {
     /// for, the agents to hand over still read meanwhile), then every agent's process is handed over, last. A fresh
     /// restart hands nothing: the next zerod has another pid. Gives (handed, paused).
     pub async fn ready_for_restart(&self, fresh: bool) -> (Vec<String>, Vec<String>) {
-        let paused = self.pause_turns(!fresh).await;
-        let handed = if fresh { vec![] } else { self.hand_off().await };
+        let mut paused = self.pause_turns(!fresh).await;
+        if fresh {
+            return (vec![], paused);
+        }
+        let handed = self.hand_off().await;
+        // One that couldn't be handed after all (its pipes not duplicated, say): paused as it would have been.
+        for id in self.pause_turns(false).await {
+            if !paused.contains(&id) {
+                paused.push(id)
+            }
+        }
         (handed, paused)
     }
 
