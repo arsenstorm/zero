@@ -35,6 +35,7 @@ impl Daemon {
             self.home.join("archive").join(id).join(ARCHIVED),
             serde_json::to_vec(&serde_json::json!({
                 "with": null, "at": archived_at(), "task": crate::bridge::label(&root), "workspace": workspace, "workers": team.len(),
+                "parent": root.parent,
             }))
             .unwrap_or_default(),
         );
@@ -63,7 +64,7 @@ impl Daemon {
         // Its temporary folders on Linux (bwrap::temporary), now that nothing of it runs.
         #[cfg(unix)]
         crate::bwrap::forget(&self.home.join("tmp"), id);
-        let seq = session.summary().seq;
+        let (seq, parent) = (session.summary().seq, session.summary().parent);
         self.sessions.lock().unwrap().retain(|s| s.id() != id);
         self.attention.lock().unwrap().remove(id);
         self.pending.lock().unwrap().remove(id);
@@ -75,7 +76,7 @@ impl Daemon {
         if let Some(with) = with {
             let _ = std::fs::write(
                 archive.join(id).join(ARCHIVED),
-                serde_json::to_vec(&serde_json::json!({"with": with, "at": archived_at()})).unwrap_or_default(),
+                serde_json::to_vec(&serde_json::json!({"with": with, "at": archived_at(), "parent": parent})).unwrap_or_default(),
             );
         }
         self.reindex(id);
@@ -199,7 +200,9 @@ impl Daemon {
             let (file, archive) = (self.home.join(INDEX), self.home.join("archive"));
             let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
             let fresh = modified(&file).is_some_and(|kept| modified(&archive).is_none_or(|changed| kept >= changed));
-            if fresh && let Some(index) = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()) {
+            let read: Option<Vec<Archived>> = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok());
+            // One an older zerod wrote is read again: its leads came from meta.json, which has none set after the start.
+            if fresh && let Some(index) = read.filter(|index| index.iter().all(|a| a.version == INDEX_VERSION)) {
                 return index;
             }
             let index: Vec<Archived> =
@@ -281,6 +284,8 @@ pub(super) fn archived_with(dir: &Path) -> Option<String> {
 }
 
 const INDEX: &str = "archive.json";
+/// What an index entry is read as: 1, its lead as it was put away (Archived::of), not as it started.
+const INDEX_VERSION: u8 = 1;
 
 /// An archived task as the index keeps it.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -297,6 +302,8 @@ pub(super) struct Archived {
     quiet: Option<String>,
     #[serde(default)]
     quiet_at: Option<i64>,
+    #[serde(default)]
+    version: u8,
 }
 
 impl Archived {
@@ -312,7 +319,12 @@ impl Archived {
             with: field("with"),
             quiet: field("quiet"),
             quiet_at: kept.as_ref().and_then(|m| m["quietAt"].as_i64()),
-            parent: meta["parent"].as_str().map(String::from),
+            // As it was put away: a lead set after its start (an adopt, the user's move) is in no meta.json. Put away
+            // before the marker kept it, its parked summary has it.
+            parent: field("parent")
+                .or_else(|| parked_summary(dir).and_then(|s| s.parent))
+                .or_else(|| meta["parent"].as_str().map(String::from)),
+            version: INDEX_VERSION,
             id,
         })
     }
@@ -337,7 +349,10 @@ fn modified_ms(path: &Path) -> i64 {
 
 /// An archived task's name from its parked summary (archived before archive markers were kept).
 fn parked_label(dir: &Path) -> Option<String> {
+    parked_summary(dir).map(|summary| crate::bridge::label(&summary))
+}
+
+fn parked_summary(dir: &Path) -> Option<Conversation> {
     let parked: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("parked.json")).ok()?).ok()?;
-    let summary: Conversation = serde_json::from_value(parked["summary"].clone()).ok()?;
-    Some(crate::bridge::label(&summary))
+    serde_json::from_value(parked["summary"].clone()).ok()
 }

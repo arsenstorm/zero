@@ -91,6 +91,36 @@ async fn an_agent_acts_on_its_own_tree_and_messages_any_task() {
     assert!(named.is_err() && zerod.daemon.get(&theirs).is_some(), "another task's worker, by name: {named:?}");
 }
 
+/// A worker made one after it started (`zero adopt`, a session taken in, the user's move) and put away on its own, as
+/// Zero does an hour after its report: still its lead's to read and close, as its lead is kept with it in the archive.
+/// An index an older zerod wrote, the lead left out, is read again.
+#[tokio::test]
+async fn an_adopted_worker_put_away_is_still_its_leads_to_read_and_close() {
+    use zerod::model::{Change, Item, ItemKind, ItemStatus};
+    let (socket, zerod) = serving("agents-socket-adopted").await;
+    let (lead, worker) = (task(&zerod, "lead"), task(&zerod, "design"));
+    zerod.daemon.set_parent(&worker, Some(&lead), None).unwrap();
+    let kind = ItemKind::Agent { text: "Designed it.".into(), final_answer: true };
+    let item = Item { at: None, id: "w-a1".into(), turn: None, kind, status: ItemStatus::Done };
+    zerod.daemon.session(&worker).unwrap().change(Change::Item { item });
+    zerod.daemon.archive(&worker).await.unwrap();
+    let inside = lead.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let read = call(&socket, json!({"op": "result", "session": worker})).await.expect("its worker, put away");
+    assert_eq!(read["answer"], "Designed it.", "{read}");
+    call(&socket, json!({"op": "archive", "session": worker})).await.expect("closed: put away already");
+
+    let home = zerod.daemon.home().to_path_buf();
+    let file = home.join("archive.json");
+    let mut index: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for entry in index.as_array_mut().unwrap() {
+        *entry = json!({"id": entry["id"], "task": entry["task"], "at": entry["at"], "workspace": null, "parent": null, "with": null});
+    }
+    std::fs::write(&file, index.to_string()).unwrap();
+    let again = zerod::daemon::Daemon::open(&home, Arc::new(|_, _, _| Err(std::io::Error::other("not started")))).unwrap();
+    assert_eq!(again.own(&lead, &worker).as_deref(), Some(worker.as_str()), "the older index is read again");
+}
+
 /// A task open in the user's terminal (daemon/terminals.rs): its CLI runs there, under the terminal's shell rather
 /// than a process of zerod's, and its `zero` still speaks for the task.
 #[tokio::test]

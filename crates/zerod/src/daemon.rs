@@ -954,7 +954,8 @@ impl Daemon {
     }
 
     pub fn last_answer(&self, id: &str) -> Option<String> {
-        self.get(id)?.answer().map(String::from)
+        // Put away (a worker is, an hour after its report), as it was then.
+        self.get(id).or_else(|| self.archived_summary(id))?.answer().map(String::from)
     }
 
     /// Waits until every one of `ids` (or, with `any`, one of them) has stopped working, whether finished, failed,
