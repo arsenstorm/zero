@@ -536,6 +536,8 @@ fn a_request_in_flight_is_answered_before_the_restart_execs() {
     app.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     app.write_all(b"{\"id\":1,\"op\":\"desktopAttach\"}\n").unwrap();
     let mut pushed = BufReader::new(app.try_clone().unwrap()).lines();
+    // Attached before the call: on its own connection, the call could otherwise come first and find no desktop.
+    pushed.next().expect("desktopAttach answered").unwrap();
     // The agent's call, waiting on Zero.app.
     let asked =
         listen(dir.join("zero/zerod.sock"), json!({"id": 7, "op": "desktopCall", "session": id, "tool": "desktop_apps", "args": {}}));
