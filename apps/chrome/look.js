@@ -1,4 +1,4 @@
-// Look only (Zero's Settings › Browsers): a browser the user lets agents read, never act in. zerod refuses an acting
+// Read only (Zero's Settings › Browsers): a browser the user lets agents read, never act in. zerod refuses an acting
 // call before it gets here (browser.rs's `acts`, the same list); this is the extension's own check, on top of it.
 
 /** Whether a call acts (or opens a tab of the task's own): everything but reading a page, its screenshots, zoom and
@@ -32,7 +32,7 @@ export function acts(name, args = {}, resolve = (n) => n) {
 }
 
 /** Whether a call runs a script in the page or uploads the user's files (or a batch has such a step): refused in a
- * Look only browser even under the user's grant (browser.rs's `scripts`, which refuses it first). */
+ * Read only browser even under the user's grant (browser.rs's `scripts`, which refuses it first). */
 export function scripts(name, args = {}, resolve = (n) => n) {
   if (name === "browser_batch")
     return (args.actions || []).some(({ name: step, input }) =>
@@ -42,7 +42,7 @@ export function scripts(name, args = {}, resolve = (n) => n) {
 }
 
 /** Whether a navigation goes to a web page or a blank one (browser.rs's `web_page`): http, https (no scheme reads as
- * https; "localhost:8080" is a host and port) or about:blank. A granted call in a Look only browser goes nowhere else. */
+ * https; "localhost:8080" is a host and port) or about:blank. A granted call in a Read only browser goes nowhere else. */
 export function webPage(url = "") {
   const found = /^([a-z][a-z0-9+.-]*):(.?)/i.exec(url.trim());
   if (!found || /\d/.test(found[2])) return true;
@@ -56,7 +56,7 @@ export function webPage(url = "") {
 
 /** Why, in zerod's words (browser.rs's look_only_words). */
 export const LOOK_ONLY =
-  "This browser is Look only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see here (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for this browser in Zero's Settings › Browsers.";
+  "This browser is Read only: the user lets agents read the tabs they give them here, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see here (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Read only off for this browser in Zero's Settings › Browsers.";
 
 /** zerod's word on the switch, kept so it holds across the worker's restarts: on until zerod says off. */
 export async function setLookOnly(on) {
@@ -68,7 +68,7 @@ export async function lookOnly() {
   return lookOnly;
 }
 
-/** zerod's word on the tasks the user let act here though it's Look only (their cards), the latest, for the popup:
+/** zerod's word on the tasks the user let act here though it's Read only (their cards), the latest, for the popup:
  * `[{session, task}]`, anything else dropped. */
 export async function setGranted(tasks) {
   const kept = (Array.isArray(tasks) ? tasks : [])

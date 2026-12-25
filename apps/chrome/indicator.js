@@ -1,6 +1,6 @@
 // While a task uses this tab: a ring round the page and a card in its lower right corner naming the task and its last
 // step, with Take over (the tab is the user's until they hand it back) and Stop (the task stops using this browser).
-// Look only: a teal ring, an eye, no Take over (there's nothing to take). While the user has the tab, the card stays,
+// Read only: a teal ring, an eye, no Take over (there's nothing to take). While the user has the tab, the card stays,
 // with Hand back. The card shrinks to a chip when the pointer comes near it, so the page under it stays usable, and
 // opens again under the pointer. Hidden while a screenshot is taken; the ring and card stay out of recordings.
 
@@ -93,7 +93,7 @@
       </style>
       <div class="ring"></div>
       <div class="card" role="status">
-        <div class="c1"><span class="mk"></span><span class="name"></span><span class="pill">Look only</span></div>
+        <div class="c1"><span class="mk"></span><span class="name"></span><span class="pill">Read only</span></div>
         <div class="step"></div>
         <div class="acts"><button class="take" type="button"></button><button class="stop" type="button">${STOP}Stop</button></div>
       </div>`;

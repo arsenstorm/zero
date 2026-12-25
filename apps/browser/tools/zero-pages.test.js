@@ -18,7 +18,7 @@ let redirect = null; // where navigating the tab lands, when the site sends it o
 let kept = {}; // the extension's own floor, in its storage (floor.js)
 let order = []; // the page's indicator answering, and the mouse events sent to the tab, in turn
 let session = {}; // the extension's session storage: Stop and Take over (control.js)
-let lookOnly = false; // zerod's last word on Look only, kept in local storage (look.js)
+let lookOnly = false; // zerod's last word on Read only, kept in local storage (look.js)
 let groupTab = null; // a tab in task s1's own group, when a test gives it one
 
 const fake = (path, own) =>
@@ -333,7 +333,7 @@ test("a task's open tabs are counted for zerod's strip: a tab given it counts, Z
   expect(await openCounts()).toEqual({ s1: 1 });
 });
 
-// Look only (Zero's Settings › Browsers): the extension's own check, under zerod's (browser.rs refuses these first).
+// Read only (Zero's Settings › Browsers): the extension's own check, under zerod's (browser.rs refuses these first).
 const looking = {
   session: "s1",
   group: "s1",
@@ -342,7 +342,7 @@ const looking = {
   blocked: [],
 };
 
-test("Look only: what acts is refused before it reaches a tab; what looks goes through", async () => {
+test("Read only: what acts is refused before it reaches a tab; what looks goes through", async () => {
   tab.url = "https://example.com/";
   const task = { ...looking, lookOnly: true };
   for (const [tool, args] of [
@@ -371,18 +371,18 @@ test("Look only: what acts is refused before it reaches a tab; what looks goes t
       },
     ],
   ])
-    expect(await refused(run(tool, args, task)), tool).toContain("Look only");
+    expect(await refused(run(tool, args, task)), tool).toContain("Read only");
   expect(touched).toEqual([]);
   for (const [tool, args] of [
     ["browser_read", { tabId: 7 }],
     ["browser_computer", { tabId: 7, action: "screenshot" }],
   ])
     expect(await refused(run(tool, args, task)), tool).not.toContain(
-      "Look only"
+      "Read only"
     );
 });
 
-test("Look only as zerod said it last holds though the call doesn't say it", async () => {
+test("Read only as zerod said it last holds though the call doesn't say it", async () => {
   tab.url = "https://example.com/";
   lookOnly = true;
   expect(
@@ -393,7 +393,7 @@ test("Look only as zerod said it last holds though the call doesn't say it", asy
         looking
       )
     )
-  ).toContain("Look only");
+  ).toContain("Read only");
   expect(touched).toEqual([]);
 });
 
@@ -403,9 +403,9 @@ test("the user's grant for a task stands over the kept switch, for that call alo
   const args = { tabId: 7, url: "https://example.com/b" };
   expect(
     await refused(call("browser_navigate", args, { ...looking, granted: true }))
-  ).not.toContain("Look only");
+  ).not.toContain("Read only");
   expect(await refused(call("browser_navigate", args, looking))).toContain(
-    "Look only"
+    "Read only"
   );
   expect(
     await refused(
@@ -415,7 +415,7 @@ test("the user's grant for a task stands over the kept switch, for that call alo
         { ...looking, granted: true }
       )
     )
-  ).toContain("Look only");
+  ).toContain("Read only");
   for (const url of [
     "javascript:alert(1)",
     "data:text/html,x",
@@ -430,10 +430,10 @@ test("the user's grant for a task stands over the kept switch, for that call alo
         )
       ),
       url
-    ).toContain("Look only");
+    ).toContain("Read only");
 });
 
-test("Look only: a task has only the tabs the user gave it, none of its own group", async () => {
+test("Read only: a task has only the tabs the user gave it, none of its own group", async () => {
   tab.url = "https://example.com/";
   groupTab = {
     id: 8,
@@ -455,7 +455,7 @@ test("Look only: a task has only the tabs the user gave it, none of its own grou
   ).toContain("isn't this task's");
 });
 
-test("the control: without Look only the same calls aren't refused for it", async () => {
+test("the control: without Read only the same calls aren't refused for it", async () => {
   tab.url = "https://example.com/";
   expect(
     await refused(
@@ -465,10 +465,10 @@ test("the control: without Look only the same calls aren't refused for it", asyn
         looking
       )
     )
-  ).not.toContain("Look only");
+  ).not.toContain("Read only");
 });
 
-test("Look only turned on while a batch runs: it stops at its next step", async () => {
+test("Read only turned on while a batch runs: it stops at its next step", async () => {
   tab.url = "https://example.com/";
   setTimeout(() => (lookOnly = true), 50);
   const result = await run(
@@ -485,11 +485,11 @@ test("Look only turned on while a batch runs: it stops at its next step", async 
     looking
   );
   expect(result.isError).toBe(true);
-  expect(result.content.at(-1).text).toContain("Look only");
+  expect(result.content.at(-1).text).toContain("Read only");
   expect(touched.filter((t) => t.startsWith("chrome.tabs.update"))).toEqual([]);
 });
 
-test("Look only turned on while a batch runs: a later step reads none of the task's own tabs", async () => {
+test("Read only turned on while a batch runs: a later step reads none of the task's own tabs", async () => {
   tab.url = "https://example.com/";
   groupTab = {
     id: 8,

@@ -68,7 +68,7 @@ async function connect() {
   const id = await deviceId();
   // A new connection: zerod tells its grants after the hello when there are any (a zerod restarted has none).
   await setGranted([]);
-  // Its kept Look only: paired again (a new key), zerod has no word for it, and this keeps it on (it never turns it off).
+  // Its kept Read only: paired again (a new key), zerod has no word for it, and this keeps it on (it never turns it off).
   const kept = await lookOnly();
   // Ended (and maybe another opened) while the id was read.
   if (port !== opened) return;

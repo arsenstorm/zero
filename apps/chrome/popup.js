@@ -1,6 +1,6 @@
 // The toolbar's popup: whether Zero is connected; each task using this Chrome, its state and last step, with Take over,
 // Stop and Open in Zero; this tab given to a task (or taken back; the task is told); and this Chrome's agents switch.
-// Look only may be turned on here (zerod keeps it: browserLookOnlyOn), never off: letting agents act again is the
+// Read only may be turned on here (zerod keeps it: browserLookOnlyOn), never off: letting agents act again is the
 // user's, in Zero's Settings › Browsers. Every word from a task or a page goes in as text.
 
 import {
@@ -83,7 +83,7 @@ async function draw() {
   $("who").textContent = pairing?.name || "Zero for Chrome";
   await drawSwitch(status.connected, look);
   if (!status.connected) return drawAway(status, pairing);
-  state(look ? "Look only" : "Connected", look ? "teal" : "green");
+  state(look ? "Read only" : "Connected", look ? "teal" : "green");
   $("here").hidden = false;
   // zerod's links into its page (browserLinks) and each task's (browserTasks' `link`): a Zero without them gives none.
   const [rows, linked, grants] = await Promise.all([
@@ -184,7 +184,7 @@ async function drawTasks(rows, look, grants) {
       chrome.storage.local.get("shared"),
     ]
   );
-  // Look only: a task reads only the tabs the user gave it, so only those count.
+  // Read only: a task reads only the tabs the user gave it, so only those count.
   const counts = look ? {} : all;
   if (look)
     for (const session of Object.values(shared))
@@ -214,7 +214,7 @@ async function drawTasks(rows, look, grants) {
 /** What a grant leaves barred: zerod refuses scripts and uploads under it (its card says so too). */
 const GRANT_LIMIT = "no scripts or uploads";
 
-/** Look only, the tasks the user let act here: a line on each one's card, and here those without one; taken back only
+/** Read only, the tasks the user let act here: a line on each one's card, and here those without one; taken back only
  * on Zero's page (the user's op), so a link there. */
 function drawGrants(grants, carded) {
   const part = $("granted");
@@ -365,9 +365,9 @@ async function drawUpdate() {
 }
 
 const ACT_REASON = "Let agents act from Zero's Settings › Browsers";
-const LOOK_REASON = "Turn on Look only in Zero's Settings › Browsers";
+const LOOK_REASON = "Turn on Read only in Zero's Settings › Browsers";
 
-/** This Chrome's switch. Off is the floor's own (floor.js); Look only is zerod's, on from here only; Act again only
+/** This Chrome's switch. Off is the floor's own (floor.js); Read only is zerod's, on from here only; Act again only
  * from Zero's page. "For 1 hour": agents act until a time, then the floor turns them off. */
 async function drawSwitch(connected, look) {
   const kept = await floor();
@@ -379,7 +379,7 @@ async function drawSwitch(connected, look) {
   const picked = on ? (look ? "look" : "act") : "off";
   const [act, eye, off] = [$("act"), $("look"), $("off")];
   eye.innerHTML = icon("eye", 12, 2);
-  eye.append("Look only");
+  eye.append("Read only");
   for (const [b, name] of [
     [act, "act"],
     [eye, "look"],

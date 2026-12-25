@@ -166,7 +166,7 @@ export function linkPort() {
       };
     else if (message.event === "browserLookOnly")
       shown = { type: "lookOnly", on: message.on };
-    // The tasks the user let act here though it's Look only (their cards), for the popup.
+    // The tasks the user let act here though it's Read only (their cards), for the popup.
     else if (message.event === "browserGranted")
       shown = { type: "granted", tasks: message.tasks };
     // A call zerod refused before it came here, for the task's card: why, and the site where there is one.

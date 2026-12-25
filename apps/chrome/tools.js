@@ -82,7 +82,7 @@ export async function run(tool, args, given) {
       : { ...given, lookOnly: true };
   if (await isStopped(task)) throw new Error(STOPPED);
   if (task.lookOnly && acts(name, args, resolve)) throw new Error(LOOK_ONLY);
-  // A grant lifts Look only for clicking, typing and navigating, never for scripts or uploads (look.js `scripts`).
+  // A grant lifts Read only for clicking, typing and navigating, never for scripts or uploads (look.js `scripts`).
   if (task.granted && (await lookOnly()) && scripts(name, args, resolve))
     throw new Error(LOOK_ONLY);
   if (
@@ -163,7 +163,7 @@ async function glide(tabId, { x, y }) {
   await sleep(420);
 }
 
-// The page's indicator (indicator.js): a ring and a card naming the task, with Take over and Stop; Look only's own.
+// The page's indicator (indicator.js): a ring and a card naming the task, with Take over and Stop; Read only's own.
 const lastUse = new Map();
 function indicate(tabId, name, look = false) {
   clearTimeout(lastUse.get(tabId));
@@ -648,7 +648,7 @@ const TOOLS = {
     }
     if (!tabs.length && task.lookOnly)
       return text(
-        "This task has no tabs here. This browser is Look only: a task reads only the tabs the user gives it, and opens none. Ask the user to give you the tab to read (the Zero extension's popup), or end your turn."
+        "This task has no tabs here. This browser is Read only: a task reads only the tabs the user gives it, and opens none. Ask the user to give you the tab to read (the Zero extension's popup), or end your turn."
       );
     if (!tabs.length)
       return text(

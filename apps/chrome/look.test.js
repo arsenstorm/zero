@@ -1,4 +1,4 @@
-// Look only's list, as zerod's (crates/zerod/tests/integration/browser.rs, look_only_lets_through_what_only_looks).
+// Read only's list, as zerod's (crates/zerod/tests/integration/browser.rs, look_only_lets_through_what_only_looks).
 // Run: bun test apps/chrome
 
 import { expect, test } from "bun:test";

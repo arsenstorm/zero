@@ -121,7 +121,7 @@ export async function tabsOf(task) {
     const tab = await exists((i) => chrome.tabs.get(i), Number(id));
     if (tab) given.push({ ...tab, given: true });
   }
-  // Look only: the tabs the user gave the task, none it opened (before the switch went on, say).
+  // Read only: the tabs the user gave the task, none it opened (before the switch went on, say).
   return task.lookOnly ? given : [...own, ...given];
 }
 

@@ -35,7 +35,7 @@ mock.module("./tools.js", () => ({
   run: (tool) => {
     if (tool === "browser_tabs") return "tab 7: Checkout";
     if (tool === "browser_js")
-      throw new Error("This browser is Look only: the user lets agents read.");
+      throw new Error("This browser is Read only: the user lets agents read.");
   },
   stopped: () => {},
 }));
@@ -100,7 +100,7 @@ const alarm = async () => {
 test("a port that ends is opened again; one that never comes up is replaced on the second alarm", async () => {
   await settle();
   expect(opened.length).toBe(1);
-  // Its kept Look only goes with its hello, so a browser paired again (a new key) comes back Look only.
+  // Its kept Read only goes with its hello, so a browser paired again (a new key) comes back Read only.
   expect(opened[0].sent[0]).toMatchObject({
     type: "hello",
     id: "chrome-test",
@@ -125,7 +125,7 @@ test("a port that ends is opened again; one that never comes up is replaced on t
   expect(opened.length).toBe(3);
 });
 
-test("zerod's Look only switch is kept, on and off, so it holds across the worker's restarts", async () => {
+test("zerod's Read only switch is kept, on and off, so it holds across the worker's restarts", async () => {
   const port = opened.at(-1);
   await port.heard({ type: "lookOnly", on: true });
   await settle();
@@ -182,16 +182,16 @@ test("a call's step, or its refusal, is kept for the popup and told to the tab's
   });
   await settle();
   expect(stored.at(-1).activity.s1.refused).toBe(
-    "Refused: This browser is Look only"
+    "Refused: This browser is Read only"
   );
   expect(toTabs.at(-1)).toEqual([
     7,
-    { type: "zero-step", refused: "Refused: This browser is Look only" },
+    { type: "zero-step", refused: "Refused: This browser is Read only" },
   ]);
   expect(port.sent.at(-1)).toMatchObject({
     type: "answer",
     call: 2,
-    error: expect.stringContaining("Look only"),
+    error: expect.stringContaining("Read only"),
   });
 });
 

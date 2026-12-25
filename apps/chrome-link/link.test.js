@@ -221,7 +221,7 @@ test("an up link that hears nothing back ends", async () => {
   expect(kept).toBeTruthy();
 });
 
-test("zerod's Look only switch reaches the worker as it does through the native host", async () => {
+test("zerod's Read only switch reaches the worker as it does through the native host", async () => {
   await pair();
   let up = null;
   zerod = { up: true, handshaken: (socket) => (up = socket) };

@@ -75,7 +75,7 @@ export function zerodRefusedWords({ why, site, tool } = {}) {
   const what = tool === "browser_computer" ? "an action" : "a call";
   switch (why) {
     case "lookOnly":
-      return `Refused ${what}: this Chrome is Look only`;
+      return `Refused ${what}: this Chrome is Read only`;
     case "blocked":
       return site
         ? `Refused: ${site} is blocked here`
@@ -121,7 +121,7 @@ export { activity };
 const URGENT = ["needs", "blocked", "working", "done"];
 
 /** The toolbar's badge: how many tasks have tabs here, in the most urgent one's colour; "off" with agents off; "!"
- * when Zero isn't connected. `icon`: the mark, the eye for Look only, or the mark dimmed. */
+ * when Zero isn't connected. `icon`: the mark, the eye for Read only, or the mark dimmed. */
 export function badgeOf({
   connected,
   agents,

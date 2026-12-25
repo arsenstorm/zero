@@ -52,11 +52,11 @@ test("a refusal is its reason's first sentence", () => {
     "Refused: bank.com is blocked here"
   );
   expect(zerodRefusedWords({ why: "lookOnly", tool: "browser_computer" })).toBe(
-    "Refused an action: this Chrome is Look only"
+    "Refused an action: this Chrome is Read only"
   );
 });
 
-test("the badge: tasks here, in the most urgent one's colour; off; not connected; Look only's eye", () => {
+test("the badge: tasks here, in the most urgent one's colour; off; not connected; Read only's eye", () => {
   const counts = { a: 2, b: 1, c: 0 };
   expect(
     badgeOf({

@@ -1,4 +1,4 @@
-// The toolbar's button: Chrome's badge (status.js's badgeOf) and its icon, the mark, the eye for Look only, or the
+// The toolbar's button: Chrome's badge (status.js's badgeOf) and its icon, the mark, the eye for Read only, or the
 // mark dimmed while agents are off or Zero isn't connected. Its title says the same in words. Zero Browser has no
 // toolbar: there it does nothing.
 
@@ -66,7 +66,7 @@ export async function drawBadge(connected) {
   await action.setTitle({
     title:
       TITLES[badge.text] ||
-      `Zero${look ? ": Look only" : ""}${n ? ` · ${n} ${n === 1 ? "task" : "tasks"} here` : ""}`,
+      `Zero${look ? ": Read only" : ""}${n ? ` · ${n} ${n === 1 ? "task" : "tasks"} here` : ""}`,
   });
   if (badge.icon === "mark")
     await action.setIcon({ path: { 16: "icons/16.png", 32: "icons/32.png" } });
