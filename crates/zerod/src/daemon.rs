@@ -167,6 +167,9 @@ pub struct Daemon {
     archiving: Mutex<HashSet<String>>,
     /// Sessions whose process Zero stops to carry them on as another account: that stop is no news for their lead.
     switching: Mutex<HashSet<String>>,
+    /// Tasks carried on as the same borrowed login once a linked Mac gave it after a refusal (heard.rs `renew_copy`), by
+    /// id, with that login: refused again on it, before a turn that works, it's signed out.
+    renewed: Mutex<HashMap<String, String>>,
     /// A worker's answer from the turn sent back for its ending: its report, with what the turn that ends it adds.
     kept_reports: Mutex<HashMap<String, String>>,
     /// What's in archive/, kept in archive.json: listing it read every archived folder (hundreds) each time.
@@ -544,6 +547,7 @@ impl Daemon {
             leaving: Mutex::default(),
             archiving: Mutex::default(),
             switching: Mutex::default(),
+            renewed: Mutex::default(),
             kept_reports: Mutex::default(),
             archive_index: Mutex::default(),
             blocked: Default::default(),

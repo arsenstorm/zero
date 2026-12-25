@@ -215,6 +215,8 @@ struct Live {
     asleep: bool,
     /// Whole logins, where this zerod has no store to keep them in.
     kept: std::collections::HashMap<String, String>,
+    /// Logins whose folder here may be older than the linked Macs' (`want_current`), until one gives it.
+    stale: std::collections::HashSet<String>,
 }
 
 pub struct SignIns {
@@ -1204,6 +1206,18 @@ impl SignIns {
         shares
     }
 
+    /// `id`'s folder here may be older than its holder's login (a task's CLI was refused it): every linked Mac is asked
+    /// for its sign-ins, and it's current again once one gives it (`take_login`).
+    pub fn want_current(&self, id: &str) {
+        self.live.lock().unwrap().stale.insert(id.into());
+        self.want_fresh();
+    }
+
+    /// Whether `id`'s folder has what the linked Macs gave of it since it was wanted (`want_current`).
+    pub fn current(&self, id: &str) -> bool {
+        !self.live.lock().unwrap().stale.contains(id)
+    }
+
     /// A copy's token ran out here: every linked Mac is asked for its sign-ins, so its holder gives the new one.
     pub fn want_fresh(&self) {
         self.wanted.send_modify(|count| *count += 1)
@@ -1350,6 +1364,7 @@ impl SignIns {
             if self.copy_token(&signin.id) != before {
                 self.signed_out.lock().unwrap().remove(&signin.id);
             }
+            self.live.lock().unwrap().stale.remove(&signin.id);
             return changed;
         }
         // An older zerod's access token alone: never over a folder that may refresh now.
@@ -1358,6 +1373,7 @@ impl SignIns {
             changed |= written.is_ok();
             self.signed_out.lock().unwrap().remove(&signin.id);
         }
+        self.live.lock().unwrap().stale.remove(&signin.id);
         changed
     }
 

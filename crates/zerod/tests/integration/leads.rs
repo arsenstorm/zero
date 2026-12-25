@@ -883,6 +883,50 @@ async fn a_wait_for_a_copys_login_that_ends_after_the_task_moved_on_leaves_it_al
     assert_eq!(w.daemon.get(&task).unwrap().signin.as_deref(), Some(other.id.as_str()));
 }
 
+/// Seen 2026-12-25: a task on a copy was refused while this machine's copy was already its holder's latest (its CLI
+/// had read an older one), so no new token ever came, and a minute on Zero called the account signed out. Once a linked
+/// Mac answers with the login, the task carries on as the same account, once: refused again on it, it's signed out.
+/// A turn that works between gives the next refusal its try again.
+#[tokio::test(start_paused = true)]
+async fn a_task_on_a_copy_carries_on_once_the_holder_answers_and_is_signed_out_only_if_refused_again() {
+    let w = world("signin-copy-answered");
+    on_a_copy(&w);
+    let other = claude_account(&w, "b@example.com");
+    let mut asked = w.daemon.signins.wanted();
+    let options = Options { cwd: Some(w.project.to_str().unwrap().into()), signin: Some("held-elsewhere".into()), ..Default::default() };
+    let task = w.daemon.start(Provider::Claude, "do it", options).unwrap();
+    let first = lead_runtime(&w).await;
+    first.said("user", 1).await;
+    refused_then_answered(&w, &first, &mut asked).await;
+    let second = nth_runtime(&w, 1).await;
+    assert!(second.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("renewed"));
+    assert!(switched(&w, &task).is_empty(), "the same account");
+    // A turn that works, then a refusal: carried on again.
+    answers(&second, "Done. [zero: done]");
+    until(&w.daemon, &task, |c| c.attention() != Attention::Working && c.failure.is_none()).await;
+    w.daemon.send(&task, zerod::session::Message::text("more"), Default::default()).await.unwrap();
+    second.said("user", 2).await;
+    refused_then_answered(&w, &second, &mut asked).await;
+    let third = nth_runtime(&w, 2).await;
+    assert!(third.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("renewed"));
+    assert!(switched(&w, &task).is_empty(), "still the same account");
+    // Refused again on the login just given: signed out, at once.
+    let refused = tokio::time::Instant::now();
+    third.say(revoked());
+    until(&w.daemon, &task, |c| c.signin.as_deref() == Some(other.id.as_str())).await;
+    assert!(refused.elapsed() < Duration::from_secs(30), "no wait for a login already given: {:?}", refused.elapsed());
+    assert_eq!(switched(&w, &task), [("Switched to b@example.com: me@example.com is signed out.".to_string(), false)]);
+}
+
+/// `seen`'s turn refused at the sign-in, then the linked Macs asked and the holder answering with the login this machine
+/// has already.
+async fn refused_then_answered(w: &World, seen: &Seen, asked: &mut tokio::sync::watch::Receiver<u64>) {
+    asked.borrow_and_update();
+    seen.say(revoked());
+    tokio::time::timeout(Duration::from_secs(5), asked.changed()).await.expect("the linked Macs asked").unwrap();
+    w.daemon.signins.take_shared("holder", &copy_given());
+}
+
 /// The notices a task's conversation has of a switch to another account: their words, and whether one is an error.
 fn switched(w: &World, task: &str) -> Vec<(String, bool)> {
     (w.daemon.get(task).unwrap().items.iter())

@@ -986,6 +986,10 @@ impl Daemon {
             self.signed_out.lock().unwrap().insert(key, true);
             return;
         }
+        // Its login works: a later refusal on it has its try again (heard.rs `renew_copy`).
+        if worked && conversation.failure.is_none() {
+            self.renewed.lock().unwrap().remove(&conversation.id);
+        }
         if !worked || conversation.failure.is_some() || self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
             return;
         }
