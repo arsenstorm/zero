@@ -1137,8 +1137,8 @@ function TerminalAccess() {
     [through]
   );
   const who = allowed.length
-    ? `${LIST.format(allowed)} may open a terminal on this Mac, each with its own passkey.`
-    : "No device may open a terminal on this Mac.";
+    ? `${LIST.format(allowed)} may open a terminal on this Mac, each with its own passkey`
+    : "No device may open a terminal on this Mac";
   return (
     <Section title="Terminal on this Mac">
       <li className={allowRow}>
@@ -1148,7 +1148,7 @@ function TerminalAccess() {
             {error ??
               (through
                 ? "A shell on this Mac, as you. Agents can't open one, and nothing typed in it is kept."
-                : "Open a terminal on this Mac from your other devices.")}
+                : "When a device asks, you approve it here or on a device that has Terminal.")}
           </span>
         </span>
         {mine?.terminal ? (

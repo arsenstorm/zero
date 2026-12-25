@@ -641,8 +641,10 @@ function AccountLine({
   const signedOut = useZero(
     (s) => !!s.accounts?.signedOut?.includes(signin.id)
   );
-  const problem = signin.pending ? null : (lease ?? atLimitLine(usage, now));
   const offerAgain = signedOut && !signin.pending && signin.kind === "codexHome";
+  // With Sign in again beside it, the line needn't say it too.
+  const said = offerAgain ? "Signed out" : lease;
+  const problem = signin.pending ? null : (said ?? atLimitLine(usage, now));
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(

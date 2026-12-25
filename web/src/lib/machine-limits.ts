@@ -64,7 +64,7 @@ export const idleChoices = (minutes: number): [string, number][] => [
 /** Where its heavy work can go, "" for itself. */
 export function workChoices(row: LimitRow, rows: LimitRow[]) {
   const on = row.limits.heavyWorkOn;
-  const choices: [string, string][] = [["Heavy work runs here", ""]];
+  const choices: [string, string][] = [["Heavy work stays", ""]];
   for (const r of rows) {
     if (r.key !== row.key) {
       choices.push([`Heavy work on ${r.me ? "this machine" : r.name}`, r.key]);
@@ -80,4 +80,4 @@ export function workChoices(row: LimitRow, rows: LimitRow[]) {
 export const limitsLine = ({ memoryBudget }: Limits) =>
   memoryBudget
     ? `Over ${bytes(memoryBudget)}, its tasks are warned, and slowed on Linux. When memory runs low, Zero stops their largest command.`
-    : "No limit: tasks use the memory they need.";
+    : "Its tasks use the memory they need";

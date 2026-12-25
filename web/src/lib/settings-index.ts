@@ -41,7 +41,7 @@ export const pageLines: Record<string, string> = {
   "/settings/general": "Theme, typing, terminal app",
   "/settings/notifications": "How Zero reaches you",
   "/settings/devices": "Phones and browsers you use",
-  "/settings/agents": "Sign-ins, models, how they work",
+  "/settings/agents": "Accounts, models, how they work",
   "/settings/machines": "Where agents run",
   "/settings/browsers": "Which Chrome agents use",
   "/settings/apps": "GitHub, Linear, Slack",
