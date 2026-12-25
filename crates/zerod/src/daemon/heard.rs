@@ -171,6 +171,10 @@ impl Daemon {
             let Some(daemon) = me.upgrade() else { return };
             let id = conversation.id.clone();
             daemon.switching.lock().unwrap().remove(&id);
+            // The task as it is now: one that moved on meanwhile (to another account, or a turn since that worked) is
+            // left alone. A second refusal there (the user sent it again) has a wait of its own.
+            let now = daemon.session(&id).ok().map(|s| s.summary());
+            let Some(conversation) = now.filter(|c| c.signin.as_deref() == Some(signin.as_str()) && signed_out(c)) else { return };
             if !renewed {
                 if !daemon.switch_away(&conversation) {
                     daemon.couldnt_sign_in(&id);

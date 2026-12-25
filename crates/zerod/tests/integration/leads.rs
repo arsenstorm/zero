@@ -824,6 +824,65 @@ async fn a_worker_on_a_copy_no_new_token_reaches_tells_its_lead_it_couldnt_sign_
     );
 }
 
+/// `w`'s Keychain in memory and a copy of a Claude login held on another Mac ("held-elsewhere", me@example.com), its
+/// token `at-1`: what a task on a borrowed login runs as.
+fn on_a_copy(w: &World) {
+    let dot = w.home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    w.daemon.signins.set_claude_dir(dot);
+    let keychain: Arc<Mutex<std::collections::HashMap<String, String>>> = Arc::default();
+    let (read, write) = (keychain.clone(), keychain);
+    w.daemon.signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
+    w.daemon.signins.set_store(Arc::new(move |service, account, value| {
+        let key = format!("{service}|{account}");
+        match value {
+            Some(value) => write.lock().unwrap().insert(key, value.into()),
+            None => write.lock().unwrap().remove(&key),
+        };
+        Ok(())
+    }));
+    assert!(w.daemon.signins.take_shared("holder", &copy_given()));
+}
+
+/// What the copy's holder gives over the link, as often as it's asked: its login, unchanged.
+fn copy_given() -> serde_json::Value {
+    json!({"logins": [{"signin": {"id": "held-elsewhere", "cli": "claude", "kind": "claudeHome", "label": "me@example.com"},
+                       "login": {"accessToken": "at-1", "expiresAt": zerod::now() * 1000 + 3_600_000}, "changed": 1}],
+           "has": ["held-elsewhere"]})
+}
+
+fn revoked() -> serde_json::Value {
+    json!({"type": "result", "subtype": "success", "is_error": true, "result": "Failed to authenticate: OAuth token revoked. Log in again."})
+}
+
+/// Seen 2026-12-25: a task on a copy was refused, and the user sent their message again while Zero waited for the
+/// holder's login, refused again. No login came: the first wait switched the task to another account, then the second,
+/// a minute later, switched it again from the copy it had already left, the notice naming that one. A wait acts on the
+/// task as it is when it ends: one switch, from the account it was on.
+#[tokio::test(start_paused = true)]
+async fn a_wait_for_a_copys_login_that_ends_after_the_task_moved_on_leaves_it_alone() {
+    let w = world("signin-copy-stale-wait");
+    on_a_copy(&w);
+    let other = claude_account(&w, "b@example.com");
+    let options = Options { cwd: Some(w.project.to_str().unwrap().into()), signin: Some("held-elsewhere".into()), ..Default::default() };
+    let task = w.daemon.start(Provider::Claude, "do it", options).unwrap();
+    let first = lead_runtime(&w).await;
+    first.said("user", 1).await;
+    first.say(revoked());
+    until(&w.daemon, &task, |c| c.attention() == Attention::Failed).await;
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    // Sent again, as the user did: rewound to their message and sent once more, refused the same way.
+    let message = w.daemon.get(&task).unwrap().items.iter().find(|i| matches!(i.kind, ItemKind::User { .. })).unwrap().id.clone();
+    w.daemon.rewind(&task, &message, zerod::daemon::Rewind::Conversation, None).await.unwrap();
+    w.daemon.send(&task, zerod::session::Message::text("do it"), Default::default()).await.unwrap();
+    let second = nth_runtime(&w, 1).await;
+    second.said("user", 1).await;
+    second.say(revoked());
+    tokio::time::sleep(Duration::from_secs(150)).await;
+    assert_eq!(switched(&w, &task), [("Switched to b@example.com: me@example.com is signed out.".to_string(), false)]);
+    assert_eq!(w.daemon.get(&task).unwrap().signin.as_deref(), Some(other.id.as_str()));
+}
+
 /// The notices a task's conversation has of a switch to another account: their words, and whether one is an error.
 fn switched(w: &World, task: &str) -> Vec<(String, bool)> {
     (w.daemon.get(task).unwrap().items.iter())
