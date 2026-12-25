@@ -956,7 +956,9 @@ impl Integrations {
             };
             match accounts.iter().find(named) {
                 Some(account) => account.token.clone(),
-                None if accounts.is_empty() => return Err("Slack isn't connected to Zero: the user connects it in Settings › Apps › Slack".into()),
+                None if accounts.is_empty() => {
+                    return Err("Slack isn't connected to Zero: the user connects it in Settings › Apps › Slack".into());
+                }
                 None => {
                     let names: Vec<&str> = accounts.iter().map(|a| a.team.name.as_str()).collect();
                     return Err(format!("No Slack workspace {}: Zero is connected to {}", workspace.unwrap_or_default(), names.join(", ")));
