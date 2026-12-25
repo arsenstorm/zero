@@ -335,7 +335,7 @@ const settings = {
     "Connected workspaces",
     "Slack workspaces Zero reads, and posts to if you let agents.",
     ["channels"],
-    "slack-workspaces",
+    "slack-connected-workspaces",
   ],
   slackPosts: [
     "/settings/apps",
@@ -427,6 +427,7 @@ const settings = {
     "Models you added",
     "Models an agent doesn't list yet.",
     ["model", "default model", "opus", "sonnet", "gpt", "glm"],
+    "models",
   ],
   activity: [
     "/settings/agents",

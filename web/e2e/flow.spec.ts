@@ -2425,7 +2425,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   // Its own row, not the added model's note that names it.
   const home = claude.locator("li").filter({ hasText: YOU_HOME_EXAMPLE });
   const opener = home.getByRole("button", { name: YOU_HOME_EXAMPLE });
-  await expect(home.getByText("At its limit", { exact: true })).toBeVisible();
+  await expect(home.getByText(/^At its limit/)).toBeVisible();
   // Opened: a tile a window, what's used and when it resets.
   await opener.click();
   await expect(opener).toHaveAttribute("aria-expanded", "true");
@@ -2522,13 +2522,13 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   };
 
   // Inbox: how long an answer can be taken back, and when an ask expires.
-  await pick("Undo an answer", "5 s");
+  await pick("Time to undo an answer", "5 s");
   await pick("Unanswered asks expire after", "4 h");
   await again();
-  await expect(choice("Undo an answer")).toHaveText("5 s");
+  await expect(choice("Time to undo an answer")).toHaveText("5 s");
   await expect(choice("Unanswered asks expire after")).toHaveText("4 h");
   await shot(page, "settings-inbox");
-  await pick("Undo an answer", "2 s");
+  await pick("Time to undo an answer", "2 s");
   await pick("Unanswered asks expire after", "1 h");
 
   // Agents: a switch, stuck commands (sent whole: a threshold changed keeps the rest), and a context size typed.
@@ -2537,7 +2537,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(plain).toHaveAttribute("aria-checked", "true");
   await plain.click();
   await expect(plain).toHaveAttribute("aria-checked", "false");
-  await pick("When a command looks stuck", "Stop it");
+  await pick("Stuck commands", "Stop it");
   await page
     .getByRole("region", { name: "Tasks" })
     .getByRole("button", { name: "Change" })
@@ -2554,7 +2554,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await page.getByLabel("Context size").press("Enter");
   await again();
   await expect(plain).toHaveAttribute("aria-checked", "false");
-  await expect(choice("When a command looks stuck")).toHaveText("Stop it");
+  await expect(choice("Stuck commands")).toHaveText("Stop it");
   await expect(
     page.getByText(
       "3 min with no output, or 3× its usual time. Never stopped: migrate, deploy."
@@ -2564,7 +2564,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(page.getByLabel("Context size")).toHaveValue("350k");
   await shot(page, "settings-agents");
   await plain.click();
-  await pick("When a command looks stuck", "Tell me");
+  await pick("Stuck commands", "Tell me");
   await pick("Summarise conversations at", "CLI's default");
   await expect(page.getByLabel("Context size")).toHaveCount(0);
 
@@ -2573,7 +2573,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   if (process.env.ZERO_URL) {
     const git = page.getByRole("region", { name: "Git" });
     const own = git.getByRole("switch", {
-      name: "Agents commit as their own account",
+      name: "Commit as a separate GitHub account",
     });
     const was = (await own.getAttribute("aria-checked")) === "true";
     await own.click();
@@ -2590,7 +2590,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   } else {
     const git = page.getByRole("region", { name: "Git" });
     await expect(
-      git.getByRole("switch", { name: "Agents commit as their own account" })
+      git.getByRole("switch", { name: "Commit as a separate GitHub account" })
     ).toHaveAttribute("aria-checked", "true");
     await expect(git).toContainText(
       "Zero Agent · 1234+zero-agent@users.noreply.github.com"
@@ -2680,8 +2680,8 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await expect(dialog).toBeHidden();
   }
   await row.getByRole("button", { name: "More for Web check" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await dialog.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(row).toHaveCount(0);
   // The value went to zerod and stays there: no frame to the page carried it back.
   expect(frames.filter((f) => f.includes("web-check-value"))).toEqual([]);
@@ -2980,9 +2980,7 @@ test("Settings › Accounts: activity and usage", async () => {
   const home = page
     .locator('ul[aria-label="Claude Code accounts"] li')
     .filter({ hasText: "you@home.example" });
-  await expect(home.locator('span[title^="At its limit until "]')).toHaveCount(
-    1
-  );
+  await expect(home.getByText(/^At its limit until /)).toHaveCount(1);
   await shot(page, "settings-accounts-activity");
 });
 
@@ -3805,7 +3803,7 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   await chrome.getByRole("button", { name: "Download" }).click();
   expect((await download).suggestedFilename()).toBe("zero-chrome-0.6.3.zip");
   const dialogs = page.getByRole("switch", {
-    name: "Replace pages' dialogs in agents' tabs",
+    name: "Answer pop-ups for agents",
   });
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
   await dialogs.click();

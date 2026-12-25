@@ -3373,6 +3373,8 @@ const awaitingCode = new Set<string>();
 // Those that went without signing in, for ten minutes, in zerod's words (signins.rs `failed`): never a cancelled one.
 const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
+// Logins whose renewal their CLI refused (`mockSignedOut`): signed out, with lease.rs `RENEWAL_REFUSED` on their rows.
+const signedOut = new Set<string>();
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
 // The address Codex's browser sign-in ends on (codexSignInCallback).
@@ -4359,6 +4361,16 @@ export const ops: Record<
   },
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
   // link (its pairing waits for the user here).
+  mockSignedOut: (_ws, r) => {
+    const id = String(r.id ?? "x-team");
+    if (r.on === false) {
+      signedOut.delete(id);
+    } else {
+      signedOut.add(id);
+    }
+    signins();
+    return {};
+  },
   mockMacs: (_ws, r) => {
     macsLinked = r.on === true;
     if (!r.on) {
@@ -6358,6 +6370,10 @@ export const ops: Record<
         accounts.filter((a) => !a.pending).map((a) => [a.id, atLimitOf(a)])
       ),
       keychainOpen,
+      lease: Object.fromEntries(
+        [...signedOut].map((id) => [id, "Signed out. Sign in to it again."])
+      ),
+      signedOut: [...signedOut].sort(),
       ...(old ? {} : { found }),
     };
   },

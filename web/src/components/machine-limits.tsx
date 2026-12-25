@@ -79,7 +79,7 @@ export function MachineLimits() {
         role={error ? "alert" : undefined}
       >
         {error ??
-          "Heavy work means browsers, tests, builds and dev servers. Agents are told to run it where you choose. An unused dev server sleeps, and opening its zero.test address wakes it. On a machine where zero.test addresses don't work yet, servers never sleep."}
+          "Heavy work means browsers, tests, builds and dev servers. Agents are told to run it where you choose. An unused dev server sleeps, and opening its zero.test address wakes it. A localhost address doesn't. On a machine where zero.test addresses don't work yet, servers never sleep."}
       </li>
     </Section>
   );

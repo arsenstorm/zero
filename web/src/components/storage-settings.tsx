@@ -194,7 +194,7 @@ export function StorageSettings() {
     [clear, clearing]
   );
   return (
-    <Frame error={error} title="Zero's files">
+    <Frame error={error} title="Zero's own files">
       <Skeleton
         data={data?.kinds.length ? data : undefined}
         label="Counting what Zero keeps"
@@ -421,7 +421,7 @@ export function DiskSettings() {
     <Frame title="Disk space">
       <Parts
         parts={[
-          ["Zero's files", StorageSettings],
+          ["Zero's own files", StorageSettings],
           ["Project copies", WorktreesSettings],
         ]}
         path="/settings/disk"

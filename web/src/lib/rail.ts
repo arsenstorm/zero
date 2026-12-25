@@ -184,7 +184,7 @@ export function atLimitLine(usage: Usage | undefined, now: number) {
 // An account's usage in words, a line each (the Mac's UsageAccount.details): its limit, its windows, how old they are.
 export function usageDetails(usage: Usage, now: number) {
   if (usage.noLimits) {
-    return "No plan limits";
+    return "This plan has no usage limits.";
   }
   const clock = (at: number) => stamp(at * 1000, now * 1000);
   return [

@@ -1817,10 +1817,7 @@ export function LinearSettings() {
           {(listed) =>
             listed.linear ? (
               <Section title="Connection">
-                <Row
-                  detail="Kept on Zero's machine."
-                  title={`Connected to ${listed.linear}`}
-                />
+                <Row title={`Connected to ${listed.linear}`} />
               </Section>
             ) : (
               <ConnectCard

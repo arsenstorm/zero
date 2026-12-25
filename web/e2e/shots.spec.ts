@@ -678,7 +678,7 @@ test("settings", async ({ page, isMobile }) => {
       ).toBeVisible();
       // Inbox's Notifications don't wait on zerod: its Answers do.
       if (name === "inbox") {
-        await expect(page.getByText("Undo an answer")).toBeVisible();
+        await expect(page.getByText("Time to undo an answer")).toBeVisible();
       }
       if (name === "agents") {
         await page.getByRole("button", { name: "Show" }).click();

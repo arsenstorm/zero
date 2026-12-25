@@ -737,7 +737,7 @@ function Offer({
         <div className="flex flex-col gap-1.5 p-5 pb-4">
           <DialogTitle>Add a device</DialogTitle>
           <DialogDescription>
-            Another browser: it can do everything this page does.
+            A phone or browser you add can do everything this page does.
           </DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
