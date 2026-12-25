@@ -353,7 +353,7 @@ impl Place {
                 for dir in dirs(&self.home.join("archive")) {
                     all.add(self.size(&dir))
                 }
-                let why = "You delete an archived task from the archive";
+                let why = "Remove archived tasks from the archive";
                 Kind { name: "archived", all, takes: None, keeps: all, why, sized: true, loses: None }
             }
             "snapshots" => self.snapshots(&live),

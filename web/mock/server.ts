@@ -3493,7 +3493,7 @@ const storageKinds: {
     keeps: {
       count: 61,
       size: 940 * MB,
-      why: "You delete an archived task from the archive",
+      why: "Remove archived tasks from the archive",
     },
   },
   {
