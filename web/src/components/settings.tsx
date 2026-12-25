@@ -1127,17 +1127,24 @@ function Agents({
           detail={stuck.when === "never" ? undefined : thresholdsLine(stuck)}
           setting="stuckCommands"
         >
-          {stuck.when !== "never" && (
-            <button className={control} onClick={openThresholds} type="button">
-              Change
-            </button>
-          )}
-          <Choice
-            choices={stuckWhen}
-            label="Stuck commands"
-            onChange={saveWhen}
-            value={stuck.when}
-          />
+          {/* Its own line on a phone, so the line above keeps its width. */}
+          <span className="flex shrink-0 items-center justify-end gap-3 max-md:basis-full max-md:pt-1.5">
+            {stuck.when !== "never" && (
+              <button
+                className={control}
+                onClick={openThresholds}
+                type="button"
+              >
+                Change
+              </button>
+            )}
+            <Choice
+              choices={stuckWhen}
+              label="Stuck commands"
+              onChange={saveWhen}
+              value={stuck.when}
+            />
+          </span>
         </Row>
       </Section>
       <GitSection change={change} settings={settings} />

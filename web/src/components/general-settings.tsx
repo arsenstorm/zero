@@ -146,8 +146,13 @@ export function AdvancedSettings() {
           </button>
         </Row>
         <Row setting="freshPage">
-          <button className={control} onClick={freshPage} type="button">
-            Clear cache and reload
+          <button
+            aria-label="Clear cache and reload"
+            className={control}
+            onClick={freshPage}
+            type="button"
+          >
+            Reload
           </button>
         </Row>
       </Section>

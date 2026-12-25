@@ -138,7 +138,11 @@ function KindLine({
 }) {
   const ask = useCallback(() => clearable(row) && onClear(row), [row, onClear]);
   return (
-    <Row detail={row.keeps.why} title={kindNames[row.kind]?.[0] ?? row.kind}>
+    // On a row with Clear, zerod's reason reads as the whole row's: it is why some stay, so it says so.
+    <Row
+      detail={clearable(row) ? `Kept: ${row.keeps.why}` : row.keeps.why}
+      title={kindNames[row.kind]?.[0] ?? row.kind}
+    >
       <span className="text-muted shrink-0 text-sm tabular-nums">
         {amount(row, row.kind)}
       </span>
