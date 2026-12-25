@@ -110,7 +110,7 @@ focus. Never on its cards, approvals, the control bar or Settings."
 /// The task's card for `purpose`, made if none is open, waited on a while: the option the user picked, answered in Zero
 /// (never read back from the log). Not answered in time, the call says so and the card stays for the next call. A card
 /// of Zero's own (Permission): never passed up to a worker's lead, as only the user may allow it. The desktop's and a
-/// Look only browser's (server/browser.rs).
+/// Read only browser's (server/browser.rs).
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn approve(
     zerod: &Zerod, conversation: &crate::model::Conversation, purpose: &str, name: &str, title: &str, body: &str, command: Option<String>,

@@ -852,7 +852,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             let mut hello = request.browser.clone().unwrap_or(Value::Null);
             if let Some(device) = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key)) {
-                // Its kept Look only goes with it: it can only turn the switch on (Browsers::attach).
+                // Its kept Read only goes with it: it can only turn the switch on (Browsers::attach).
                 hello = json!({"id": device.key, "name": device.name, "version": hello["version"], "lookOnly": hello["lookOnly"]});
             }
             held.browser = Some(zerod.browsers.attach(&hello, out.clone()));

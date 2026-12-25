@@ -113,7 +113,7 @@ async fn a_tasks_call_reaches_the_extension_and_its_answer_comes_back() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    // Its Look only switch first, off unless the user turned it on, relayed by the native host.
+    // Its Read only switch first, off unless the user turned it on, relayed by the native host.
     assert_eq!(unframe(&mut extension).await, json!({"type": "lookOnly", "on": false}));
     let asked = tokio::spawn(async move {
         let reply = client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
@@ -779,7 +779,7 @@ fn an_uploaded_file_says_its_own_type() {
     }
 }
 
-/// Look only (the user, 2026-12-08): a browser whose switch is on is read, never acted in. What only looks passes; what
+/// Read only (the user, 2026-12-08): a browser whose switch is on is read, never acted in. What only looks passes; what
 /// acts (or opens a tab of the task's own) doesn't, a batch by any step of it; an unknown tool counts as acting.
 #[test]
 fn look_only_lets_through_what_only_looks() {
@@ -882,9 +882,9 @@ async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
     let refused =
         client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com", "tabId": 3}})).await;
     let why = refused["error"].as_str().unwrap_or_default();
-    assert!(why.contains("Look only") && why.contains("Settings › Browsers"), "{refused}");
+    assert!(why.contains("Read only") && why.contains("Settings › Browsers"), "{refused}");
     let refused = client.call(json!({"id": 2, "op": "browserCall", "tool": "browser_tabs", "args": {"createIfEmpty": true}})).await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
 
     // What only looks goes through, the switch with it: the browser hears it next, not the refused calls.
     let asked = tokio::spawn(async move {
@@ -897,7 +897,7 @@ async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
     let (mut client, reply) = asked.await.unwrap();
     assert_eq!(reply["ok"], true, "{reply}");
 
-    // Another browser, not Look only, still takes what acts; picking the Look only one again refuses it again.
+    // Another browser, not Read only, still takes what acts; picking the Read only one again refuses it again.
     let mut b = attached(&socket, "chrome-b").await;
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
     let picked = client
@@ -919,7 +919,7 @@ async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
     let refused = client
         .call(json!({"id": 13, "session": "t1", "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}}))
         .await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
 
     // A list (as `order` takes) is refused, never saved as nothing.
     let wrong = client.call(json!({"id": 14, "op": "saveBrowserSettings", "browser": {"lookOnly": []}})).await;
@@ -937,7 +937,7 @@ async fn a_look_only_browser_is_never_sent_a_call_that_acts() {
     asked.abort();
 }
 
-/// Look only is the user's to set (saveBrowserSettings is the app's alone): an agent's `zero` can't turn it off.
+/// Read only is the user's to set (saveBrowserSettings is the app's alone): an agent's `zero` can't turn it off.
 #[tokio::test]
 async fn an_agent_cant_turn_look_only_off() {
     let (home, socket) = zerod_as("browser-look-only-agent", false, |_| {}).await;
@@ -952,7 +952,7 @@ async fn an_agent_cant_turn_look_only_off() {
     assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings"));
 }
 
-/// A browser's attach, saying of itself what `hello` says (its id, its kept Look only).
+/// A browser's attach, saying of itself what `hello` says (its id, its kept Read only).
 async fn attached_saying(socket: &std::path::Path, hello: Value) -> Client {
     let mut browser = Client::connect(socket).await;
     let attach = json!({"id": "attach", "op": "browserAttach", "browser": hello});
@@ -960,7 +960,7 @@ async fn attached_saying(socket: &std::path::Path, hello: Value) -> Client {
     browser
 }
 
-/// L1: a browser zerod has no word for (paired again: a new id) that kept Look only on comes back Look only; the
+/// L1: a browser zerod has no word for (paired again: a new id) that kept Read only on comes back Read only; the
 /// user's own "Let agents act" for an id stands over a kept switch said after it.
 #[tokio::test]
 async fn a_browser_that_kept_look_only_comes_back_look_only() {
@@ -985,7 +985,7 @@ async fn a_browser_that_kept_look_only_comes_back_look_only() {
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": true}));
 }
 
-/// L2: a settings file zerod can't read (damaged by hand) fails closed: every browser is Look only, the browser list
+/// L2: a settings file zerod can't read (damaged by hand) fails closed: every browser is Read only, the browser list
 /// says so, and a save is refused rather than writing the switch away. A save writes a whole file (write and rename).
 #[tokio::test]
 async fn an_unreadable_settings_file_makes_every_browser_look_only() {
@@ -995,7 +995,7 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
     assert_eq!(heard(&mut a).await, json!({"event": "browserLookOnly", "on": true}));
     let mut client = Client::connect(&socket).await;
     let refused = client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
     let saved = client.call(json!({"id": 2, "op": "saveBrowserSettings", "browser": {"blocked": ["bank.com"]}})).await;
     assert_eq!(saved["ok"], false, "{saved}");
     // Its blocked sites unknown, no page is read either: every call refused, and every site counts as blocked ("*").
@@ -1012,7 +1012,7 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
     // A file that parses, its switch in another shape (the save op's own, written by hand): unreadable too.
     std::fs::write(home.join("browser.json"), json!({"lookOnly": {"chrome-b": true}}).to_string()).unwrap();
     let refused = client.call(json!({"id": 4, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
     let saved = client.call(json!({"id": 5, "op": "saveBrowserSettings", "browser": {"dialogs": true}})).await;
     assert_eq!(saved["ok"], false, "{saved}");
 
@@ -1027,7 +1027,7 @@ async fn an_unreadable_settings_file_makes_every_browser_look_only() {
     assert_eq!(names, vec!["browser.json".to_string()], "no part file left");
 }
 
-/// L4: the user turns Look only on while a call waits for Chrome to open: the call is refused once Chrome is there,
+/// L4: the user turns Read only on while a call waits for Chrome to open: the call is refused once Chrome is there,
 /// never sent on the switch as it was before.
 #[tokio::test(start_paused = true)]
 async fn look_only_turned_on_while_a_call_waits_for_chrome_holds() {
@@ -1046,13 +1046,13 @@ async fn look_only_turned_on_while_a_call_waits_for_chrome_holds() {
         });
     }));
     let refused = browsers.call(Some("s1"), json!({}), "browser_navigate", json!({"url": "example.com"})).await;
-    assert!(refused.as_ref().is_err_and(|e| e.contains("Look only")), "{refused:?}");
+    assert!(refused.as_ref().is_err_and(|e| e.contains("Read only")), "{refused:?}");
     while let Ok(message) = heard.try_recv() {
         assert_ne!(message["event"], "browserCall", "{message}");
     }
 }
 
-/// L3: Look only stops acting, not reading: the tool text says everything in those tabs reaches the task, and that a
+/// L3: Read only stops acting, not reading: the tool text says everything in those tabs reaches the task, and that a
 /// credential seen there is never used elsewhere.
 #[test]
 fn the_tool_text_says_what_a_look_only_browser_shows_stays_there() {
@@ -1075,8 +1075,8 @@ async fn a_browser_saying_its_id_is_every_browser_keeps_nothing() {
     assert_eq!(saved["ok"], false, "a save names browsers by their ids, never \"*\": {saved}");
 }
 
-/// The extension's popup: a refusal of Look only is told to that browser by its kind and site (the host alone, never
-/// the path, query or page), and the popup's own Look only button turns this browser's switch on, never off, never
+/// The extension's popup: a refusal of Read only is told to that browser by its kind and site (the host alone, never
+/// the path, query or page), and the popup's own Read only button turns this browser's switch on, never off, never
 /// another's.
 #[tokio::test]
 async fn a_look_only_refusal_is_told_to_its_browser_and_its_popup_turns_the_switch_on() {
@@ -1111,7 +1111,7 @@ async fn a_look_only_refusal_is_told_to_its_browser_and_its_popup_turns_the_swit
 
     let mut b = attached(&socket, "chrome-b").await;
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
-    // Let act by the user before: the popup's ask for Look only again is stricter, so it stands over that.
+    // Let act by the user before: the popup's ask for Read only again is stricter, so it stands over that.
     client.call(json!({"id": 4, "op": "saveBrowserSettings", "browser": {"lookOnly": {"chrome-b": false}}})).await;
     assert_eq!(heard(&mut b).await, json!({"event": "browserLookOnly", "on": false}));
     send(&mut b, json!({"id": "on", "op": "browserLookOnlyOn", "browser": "chrome-c", "on": false})).await;

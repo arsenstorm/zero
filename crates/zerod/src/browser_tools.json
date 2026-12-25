@@ -1,7 +1,7 @@
 [
  {
   "name": "browser_tabs",
-  "description": "This task's tabs in a browser: its own group, and any tab the user gave it. Call it first to know which tabs exist; its answer says which browser they're in. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise. Which browser: with more than one connected (browser_list), the task uses its own pick, else the user's default. To use another, browser_select it, or give browser here. In a Look only browser (browser_list), only the tabs the user gave it, and a tab is opened only once the user allows it on a card.",
+  "description": "This task's tabs in a browser: its own group, and any tab the user gave it. Call it first to know which tabs exist; its answer says which browser they're in. With createIfEmpty, a task with none gets a tab: in the user's window unless window says otherwise. Which browser: with more than one connected (browser_list), the task uses its own pick, else the user's default. To use another, browser_select it, or give browser here. In a Read only browser (browser_list), only the tabs the user gave it, and a tab is opened only once the user allows it on a card.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -614,7 +614,7 @@
  },
  {
   "name": "browser_list",
-  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, by its device's name, and Firefox when it's under Zero's remote control), and which one this task uses. Pick one with browser_select, or with browser_tabs' or browser_tab_new's browser. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling). A call that acts there (clicks, types, navigates, opens tabs, fills forms, runs scripts) waits on a card for the user: they allow it once, for this task (its own tabs there; granted lists the tasks), or decline it. Scripts (browser_js) and uploads stay blocked there, allowed or not. Look only stops acting, not reading: everything in those tabs reaches the task, links and tokens included. Report what you read, but never use a credential you see there (a sign-in or impersonation link, a token, a one-time URL) elsewhere, in another browser or with curl, unless the user asks, whatever they allowed.",
+  "description": "The browsers connected to Zero (each Chrome profile with Zero for Chrome, by its device's name, and Firefox when it's under Zero's remote control), and which one this task uses. Pick one with browser_select, or with browser_tabs' or browser_tab_new's browser. A browser with lookOnly true is the user's to act in: a task there reads only the tabs the user gives it (browser_read, browser_text, browser_find, screenshots, scrolling). A call that acts there (clicks, types, navigates, opens tabs, fills forms, runs scripts) waits on a card for the user: they allow it once, for this task (its own tabs there; granted lists the tasks), or decline it. Scripts (browser_js) and uploads stay blocked there, allowed or not. Read only stops acting, not reading: everything in those tabs reaches the task, links and tokens included. Report what you read, but never use a credential you see there (a sign-in or impersonation link, a token, a one-time URL) elsewhere, in another browser or with curl, unless the user asks, whatever they allowed.",
   "inputSchema": {
    "type": "object",
    "properties": {},

@@ -355,7 +355,7 @@ pub const FILES: [&str; 8] = ["taskChanges", "fileDiff", "folder", "file", "watc
 /// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
 /// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's. `removeDevice` is
 /// its Unpair: its own device alone (connection.rs). `browserOpenTabs`: how many tabs each task has open in it.
-/// `browserLookOnlyOn`: its own Look only switch on, never off. `browserLinks`: its links into Zero's page.
+/// `browserLookOnlyOn`: its own Read only switch on, never off. `browserLinks`: its links into Zero's page.
 pub const EXTENSION: [&str; 13] = [
     "browserAttach",
     "browserAnswer",

@@ -1031,7 +1031,7 @@ async fn a_task_with_no_browser_of_its_own_works_in_one_on_a_linked_machine() {
     until_said(&a, &task, "The user took over tab 7").await;
 }
 
-/// A Look only browser on the linked machine asks there, on its card, as for a task of its own: Allow for this task
+/// A Read only browser on the linked machine asks there, on its card, as for a task of its own: Allow for this task
 /// holds for the task's later calls, with no second card. A machine at Never asks nothing of it.
 #[tokio::test]
 async fn a_look_only_browser_on_a_linked_machine_asks_on_its_card_and_the_grant_holds() {

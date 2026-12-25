@@ -1,6 +1,6 @@
-//! Acting in a Look only browser by the user's grant: a task's acting call there makes a card for the user (allow
+//! Acting in a Read only browser by the user's grant: a task's acting call there makes a card for the user (allow
 //! once, for this task, or deny) and waits on it. For this task holds for that task's own tabs in that browser alone,
-//! until the task ends or the user takes it back in Settings › Browsers; every other task stays Look only.
+//! until the task ends or the user takes it back in Settings › Browsers; every other task stays Read only.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,7 +56,7 @@ struct Zerod {
     _seen: Arc<std::sync::Mutex<Vec<Seen>>>,
 }
 
-/// A zerod with one task, idle after its first turn, and browser chrome-a Look only. The task's permissions are Full:
+/// A zerod with one task, idle after its first turn, and browser chrome-a Read only. The task's permissions are Full:
 /// in Auto, a new site's navigation waits on a reviewer first (server/browser.rs's review), which no runtime here makes.
 async fn zerod(name: &str) -> Zerod {
     let home = temp_dir(name);
@@ -198,11 +198,11 @@ async fn an_acting_call_in_a_look_only_browser_waits_on_the_users_card() {
     a.answer(&pushed).await;
     assert_eq!(reply(call).await["ok"], true);
 
-    // Denied: refused as Look only refuses, and the browser hears nothing of it.
+    // Denied: refused as Read only refuses, and the browser hears nothing of it.
     let call = browse(&z, Some(&z.session), NAVIGATE, go());
     pick(&mut control, "Deny").await;
     let refused = reply(call).await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
 
     // For this task: this call and the task's later ones go, with no card; the browser list says whose grant it is.
     let call = browse(&z, Some(&z.session), NAVIGATE, go());
@@ -223,7 +223,7 @@ async fn an_acting_call_in_a_look_only_browser_waits_on_the_users_card() {
 
     // Not for any other caller: one with no task is refused as ever, with no card to answer.
     let refused = reply(browse(&z, None, NAVIGATE, go())).await;
-    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Look only")), "{refused}");
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Read only")), "{refused}");
 
     // Taken back by the user (Settings › Browsers): the next acting call asks again.
     let saved = control
@@ -232,7 +232,7 @@ async fn an_acting_call_in_a_look_only_browser_waits_on_the_users_card() {
     assert_eq!(saved["ok"], true, "{saved}");
     let call = browse(&z, Some(&z.session), NAVIGATE, go());
     pick(&mut control, "Deny").await;
-    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Read only")));
 
     // And it ends with the task: granted, then archived, it's gone from the list.
     let call = browse(&z, Some(&z.session), NAVIGATE, go());
@@ -256,7 +256,7 @@ async fn a_grant_is_never_an_agents_to_make() {
     // A grant field an agent might send with its call is never one: the call still waits on the user's card.
     let call = browse(&z, Some(&z.session), NAVIGATE, json!({"url": "https://shop.example/", "once": "chrome-a", "granted": true}));
     pick(&mut control, "Deny").await;
-    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Read only")));
     let _ = &mut a;
 }
 
@@ -269,8 +269,8 @@ async fn another(z: &Zerod) -> String {
     started["result"]["session"].as_str().unwrap().to_string()
 }
 
-/// browser_tab_new's browser is picked before the card is asked: naming the Look only one from another asks for it,
-/// and leaving it for another asks nothing. One task's For this task leaves every other task Look only.
+/// browser_tab_new's browser is picked before the card is asked: naming the Read only one from another asks for it,
+/// and leaving it for another asks nothing. One task's For this task leaves every other task Read only.
 #[tokio::test]
 async fn the_card_is_for_the_browser_the_call_goes_to_and_the_task_that_asked() {
     let z = zerod("browser-grant-pick").await;
@@ -278,7 +278,7 @@ async fn the_card_is_for_the_browser_the_call_goes_to_and_the_task_that_asked() 
     let mut b = attached(&z, "chrome-b").await;
     let mut control = Client::connect(&z.socket).await;
 
-    // On chrome-b, a new tab asked of chrome-a (Look only): its card, then the tab opens there.
+    // On chrome-b, a new tab asked of chrome-a (Read only): its card, then the tab opens there.
     let picked = reply(browse(&z, Some(&z.session), "browser_select", json!({"browser": "chrome-b"}))).await;
     assert_eq!(picked["ok"], true, "{picked}");
     let call = browse(&z, Some(&z.session), "browser_tab_new", json!({"browser": "chrome-a"}));
@@ -289,11 +289,11 @@ async fn the_card_is_for_the_browser_the_call_goes_to_and_the_task_that_asked() 
     a.answer(&pushed).await;
     assert_eq!(reply(call).await["ok"], true);
 
-    // Another task on chrome-a stays Look only: its own card, and its Deny refuses it alone.
+    // Another task on chrome-a stays Read only: its own card, and its Deny refuses it alone.
     let other = another(&z).await;
     let call = browse(&z, Some(&other), "browser_tab_new", json!({"browser": "chrome-a"}));
     pick(&mut control, "Deny").await;
-    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Read only")));
 
     // Leaving chrome-a for chrome-b: no card, the tab opens on chrome-b.
     let call = browse(&z, Some(&other), "browser_tab_new", json!({"browser": "chrome-b"}));
@@ -321,7 +321,7 @@ async fn allow_once_is_for_the_call_its_card_showed() {
     let call = browse(&z, Some(&z.session), NAVIGATE, json!({"url": "https://bank.example/", "tabId": 3}));
     let other = pick(&mut control, "Deny").await;
     assert!(other["body"].as_str().unwrap().contains("bank.example"), "{other}");
-    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Look only")));
+    assert!(reply(call).await["error"].as_str().is_some_and(|e| e.contains("Read only")));
 
     // The first made again takes its Once.
     let call = browse(&z, Some(&z.session), NAVIGATE, first);
@@ -333,13 +333,13 @@ async fn allow_once_is_for_the_call_its_card_showed() {
 
 /// A grant is for clicking, typing and navigating, never for the agent's own script in the page (its cookies, its
 /// storage, a fetch with its sign-ins) or the user's files: browser_js and browser_upload, alone or as a batch's step,
-/// stay refused as Look only refuses them, with or without a grant, and ask no card. The card says so.
+/// stay refused as Read only refuses them, with or without a grant, and ask no card. The card says so.
 #[tokio::test]
 async fn scripts_and_uploads_stay_refused_under_a_grant() {
     let z = zerod("browser-grant-scripts").await;
     let mut a = attached(&z, "chrome-a").await;
     let mut control = Client::connect(&z.socket).await;
-    let refused = |reply: &Value| reply["error"].as_str().is_some_and(|e| e.contains("Look only") && e.contains("scripts"));
+    let refused = |reply: &Value| reply["error"].as_str().is_some_and(|e| e.contains("Read only") && e.contains("scripts"));
 
     // No grant yet: refused at once, no card.
     let script = reply(browse(&z, Some(&z.session), "browser_js", json!({"tabId": 3, "text": "document.cookie"}))).await;
@@ -383,7 +383,7 @@ fn a_batchs_card_lists_its_steps_tools() {
     assert_eq!(shown, "browser_batch (browser_computer, browser_navigate) on a.example, b.example");
 }
 
-/// In a Look only browser, granted or not, a navigation goes only to a web page or a blank one (http, https,
+/// In a Read only browser, granted or not, a navigation goes only to a web page or a blank one (http, https,
 /// about:blank): never a javascript:, data:, blob: or file: URL, which would run or read what a page can't.
 #[tokio::test]
 async fn a_granted_navigation_goes_only_to_web_pages() {

@@ -202,7 +202,7 @@ fn tool_name(tool: &str) -> String {
     if named.starts_with("browser_") { named.to_string() } else { format!("browser_{named}") }
 }
 
-/// Whether a call acts in the browser (or opens a tab of the task's own), which a Look only browser refuses: everything
+/// Whether a call acts in the browser (or opens a tab of the task's own), which a Read only browser refuses: everything
 /// but reading a page, its screenshots, zoom and scrolling, its console and network, recording it, and giving a tab back.
 /// A batch acts if any step does; a tool not named here acts. apps/chrome/look.js says the same.
 pub fn acts(tool: &str, args: &Value) -> bool {
@@ -220,7 +220,7 @@ pub fn acts(tool: &str, args: &Value) -> bool {
 }
 
 /// Whether a call runs the agent's own script in a page or sends the user's files (browser_js, browser_upload, or a
-/// batch with such a step): never allowed in a Look only browser, a grant or not. A script reads what the signed-in
+/// batch with such a step): never allowed in a Read only browser, a grant or not. A script reads what the signed-in
 /// accounts hold (cookies, storage) and sends it anywhere; the grant is for clicking, typing and navigating.
 pub fn scripts(tool: &str, args: &Value) -> bool {
     match tool_name(tool).as_str() {
@@ -233,7 +233,7 @@ pub fn scripts(tool: &str, args: &Value) -> bool {
 }
 
 /// Whether a navigation goes to a web page or a blank one: http, https (a URL with no scheme is one, as the extension
-/// reads it; "localhost:8080" is a host and port), or about:blank. A Look only browser goes nowhere else, granted or
+/// reads it; "localhost:8080" is a host and port), or about:blank. A Read only browser goes nowhere else, granted or
 /// not: a javascript: URL runs the task's script in the signed-in page, and data:, blob: and file: aren't the web.
 pub fn web_page(url: &str) -> bool {
     let url = url.trim();
@@ -248,17 +248,17 @@ pub fn web_page(url: &str) -> bool {
     }
 }
 
-/// Why a Look only browser refused a script or an upload, granted or not (`scripts`).
+/// Why a Read only browser refused a script or an upload, granted or not (`scripts`).
 pub fn scripts_words(name: &str) -> String {
     format!(
-        "{name} is Look only: scripts (browser_js) and uploads stay blocked there even where the user lets a task act, as they could read and send what the signed-in accounts hold. Click, type and navigate instead (browser_computer, browser_form, browser_navigate, browser_read), or ask the user to turn Look only off for {name} in Zero's Settings › Browsers."
+        "{name} is Read only: scripts (browser_js) and uploads stay blocked there even where the user lets a task act, as they could read and send what the signed-in accounts hold. Click, type and navigate instead (browser_computer, browser_form, browser_navigate, browser_read), or ask the user to turn Read only off for {name} in Zero's Settings › Browsers."
     )
 }
 
-/// Why a Look only browser refused a call, and what the task and the user can do.
+/// Why a Read only browser refused a call, and what the task and the user can do.
 pub fn look_only_words(name: &str) -> String {
     format!(
-        "{name} is Look only: the user lets agents read the tabs they give them there, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see there (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Look only off for {name} in Zero's Settings › Browsers."
+        "{name} is Read only: the user lets agents read the tabs they give them there, never act in it (click, type, navigate, open tabs, fill forms, run scripts). Read with browser_read, browser_text, browser_find or a screenshot; never use a credential you see there (a sign-in link, a token, a one-time URL) elsewhere unless the user asks. If the task must act, ask the user to do that step themselves, or to turn Read only off for {name} in Zero's Settings › Browsers."
     )
 }
 
@@ -303,7 +303,7 @@ struct State {
     held: std::collections::BTreeMap<(String, i64), String>,
     /// How many tabs each session has open in each browser, as the browser last said: it drives those with one.
     tabs: HashMap<String, HashMap<String, u64>>,
-    /// The user's grants to act in a Look only browser, by (session, browser id): the task's name, as its card said it.
+    /// The user's grants to act in a Read only browser, by (session, browser id): the task's name, as its card said it.
     /// ponytail: in memory, so a restart asks again (stricter, never looser).
     grants: HashMap<(String, String), String>,
 }
@@ -318,7 +318,7 @@ impl State {
         self.tabs.get(id).and_then(|t| t.get(session)).is_some_and(|n| *n > 0)
     }
 
-    /// The tasks the user let act in browser `id` though it's Look only: `[{"session", "task"}]`, by session.
+    /// The tasks the user let act in browser `id` though it's Read only: `[{"session", "task"}]`, by session.
     fn granted(&self, id: &str) -> Value {
         let mut tasks: Vec<(&String, &String)> =
             self.grants.iter().filter(|((_, b), _)| b == id).map(|((session, _), task)| (session, task)).collect();
@@ -499,7 +499,7 @@ impl Browsers {
     }
 
     /// In the standalone, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
-    /// order, else the first connected that isn't Look only, else the first connected. A pick whose device was removed counts as none.
+    /// order, else the first connected that isn't Read only, else the first connected. A pick whose device was removed counts as none.
     fn choice(&self, state: &State, session: Option<&str>, lead: Option<&str>) -> Choice {
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
         let Some(names) = names else { return Choice::Nothing };
@@ -511,7 +511,7 @@ impl Browsers {
         match picked.or_else(|| order.iter().find(paired)) {
             Some(id) if connected(id) => Choice::Use(id.clone()),
             Some(id) => Choice::Gone(id.clone(), names(id).unwrap_or_default()),
-            // No order: the first that acts, before a Look only one (the user, 2026-12-09).
+            // No order: the first that acts, before a Read only one (the user, 2026-12-09).
             None => {
                 let settings = self.settings();
                 let usable = || state.browsers.iter().filter(|b| is_default(b) && names(&b.id).is_some());
@@ -542,7 +542,7 @@ impl Browsers {
         let _ = send.send(json!({"event": "browserRefused", "session": session, "tool": tool, "why": why, "site": site}));
     }
 
-    /// The Look only browser an acting call of `session`'s would go to, the user not having let the task act there:
+    /// The Read only browser an acting call of `session`'s would go to, the user not having let the task act there:
     /// its id and name, for the card that asks them.
     pub fn needs_grant(&self, session: &str, task: &Value, tool: &str, args: &Value) -> Option<(String, String)> {
         // A script or an upload is never granted: refused as it comes (call_on), no card asked.
@@ -562,7 +562,7 @@ impl Browsers {
         Some((to, name))
     }
 
-    /// The user let `session` (named `task`) act in browser `id` though it's Look only: its own tabs there, from now on.
+    /// The user let `session` (named `task`) act in browser `id` though it's Read only: its own tabs there, from now on.
     pub fn grant(&self, session: &str, id: &str, task: &str) {
         let new = self.state.lock().unwrap().grants.insert((session.into(), id.into()), task.into()).is_none();
         self.granted(new);
@@ -821,7 +821,7 @@ impl Browsers {
     /// The user's settings for the browser: `{"blocked": ["*.bank.com", …], "dialogs": false}`, sites no task may
     /// use, and whether pages' dialogs are replaced in agents' tabs (experimental, off unless turned on).
     pub fn settings(&self) -> Value {
-        // A file there but unreadable fails closed: every browser Look only ("*") until it's fixed or removed.
+        // A file there but unreadable fails closed: every browser Read only ("*") until it's fixed or removed.
         // Its blocked sites unknown too: every site ("*"), so no page's address or title is told to a task.
         let mut settings = self.read_settings().unwrap_or_else(|_| json!({"lookOnly": ["*"], "blocked": ["*"]}));
         if !settings["blocked"].is_array() {
@@ -840,7 +840,7 @@ impl Browsers {
     fn read_settings(&self) -> Result<Value, String> {
         let unreadable = |e: String| {
             format!(
-                "Zero's browser settings ({}) can't be read ({e}): every browser is Look only and closed to agents until the file is fixed or removed",
+                "Zero's browser settings ({}) can't be read ({e}): every browser is Read only and closed to agents until the file is fixed or removed",
                 self.file.display()
             )
         };
@@ -869,12 +869,12 @@ impl Browsers {
         std::fs::rename(&part, &self.file).map_err(|e| e.to_string())
     }
 
-    /// Whether the user made browser `id` Look only (Settings › Browsers), or every browser is ("*": settings unread).
+    /// Whether the user made browser `id` Read only (Settings › Browsers), or every browser is ("*": settings unread).
     fn look_only(settings: &Value, id: &str) -> bool {
         settings["lookOnly"].as_array().is_some_and(|ids| ids.iter().any(|i| i == id || i == "*"))
     }
 
-    /// A browser that attached saying it kept Look only on (`hello`'s `lookOnly`), its id one the user never set: on.
+    /// A browser that attached saying it kept Read only on (`hello`'s `lookOnly`), its id one the user never set: on.
     /// A browser paired again comes back under a new id, so its switch holds; the user's own "Let agents act" for an id
     /// (`letAct`) stands. The browser's word only turns it on.
     fn keep_look_only(&self, hello: &Value) {
@@ -982,7 +982,7 @@ impl Browsers {
         for (session, light) in &state.lights {
             let _ = send.send(json!({"event": "browserState", "session": session, "state": light}));
         }
-        // Its Look only switch, on or off, before any call: the extension keeps it and refuses acting calls itself too.
+        // Its Read only switch, on or off, before any call: the extension keeps it and refuses acting calls itself too.
         let _ = send.send(json!({"event": "browserLookOnly", "on": Self::look_only(&self.settings(), &id)}));
         // Its grants, when it has any (a browser paired again under the same id): told again on each change.
         let granted = state.granted(&id);
@@ -1409,19 +1409,19 @@ impl Browsers {
                 }
                 // The standalone opens no Chrome: one pairs its extension with it.
                 if crate::own::STANDALONE {
-                    return Err("Zero for Chrome isn't connected to Zero. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero extension paired (Zero's Settings › Devices › Add a browser extension).".into());
+                    return Err("Zero for Chrome isn't connected to Zero. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero extension paired (Zero's Settings › Browsers › Add a Chrome).".into());
                 }
                 return Err("Zero for Chrome isn't connected, though Zero opened Chrome (its extension may be off, or Chrome hasn't finished starting). End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to check Chrome has the Zero extension on (Zero's Settings › Browsers).".into());
             };
             let (send, to) = (browser.send.clone(), browser.id.clone());
             let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
             let shown = format!("{} ({to})", names.and_then(|n| n(&to)).unwrap_or_else(|| browser.name.clone()));
-            // Look only: refused here, before the browser hears it; what looks goes with the switch (the extension's check).
+            // Read only: refused here, before the browser hears it; what looks goes with the switch (the extension's check).
             // Read again: the user may have turned it on while the call waited for Chrome to open.
             let look_only = Self::look_only(&self.settings(), &to);
             // The user let this task act there: for this call (its card's Allow once), or for the task.
             let mine = session.filter(|s| !s.is_empty()).map(|s| (s.to_string(), to.clone()));
-            // Never a script or an upload: those stay Look only's, granted or not.
+            // Never a script or an upload: those stay Read only's, granted or not.
             let scripted = scripts(tool, &args);
             let granted =
                 look_only && !scripted && (once.as_deref() == Some(to.as_str()) || mine.is_some_and(|key| state.grants.contains_key(&key)));
@@ -1437,7 +1437,7 @@ impl Browsers {
                 let scheme = url.split(':').next().unwrap_or("").chars().take(20).collect::<String>();
                 Self::tell_refused(&browser.send, session, tool, "lookOnly", &args);
                 return Err(format!(
-                    "In a Look only browser a task goes only to web pages (http, https) or about:blank, never a {scheme}: URL, even where the user lets it act."
+                    "In a Read only browser a task goes only to web pages (http, https) or about:blank, never a {scheme}: URL, even where the user lets it act."
                 ));
             }
             task["lookOnly"] = json!(look_only);

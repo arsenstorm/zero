@@ -464,7 +464,7 @@ async fn the_default_is_the_first_in_the_users_order_and_never_another() {
     assert_eq!((&woken["used"], &woken["connected"]), (&json!(true), &json!(true)), "{woken}");
 }
 
-/// With no order (the user, 2026-12-09), a Look only Chrome is never the default while one that acts is connected:
+/// With no order (the user, 2026-12-09), a Read only Chrome is never the default while one that acts is connected:
 /// it attached first, yet a new task's first call goes to the other.
 #[tokio::test]
 async fn with_no_order_a_look_only_chrome_is_never_the_default() {
@@ -473,7 +473,7 @@ async fn with_no_order_a_look_only_chrome_is_never_the_default() {
     chrome(&zerod, &b);
     chrome(&zerod, &a);
     assert_eq!(served(&zerod, "s3", "s3").await, Ok(a.clone()));
-    // Alone, it is still the default: a look goes to it (what acts is refused there as Look only).
+    // Alone, it is still the default: a look goes to it (what acts is refused there as Read only).
     zerod.browsers.detach(&a);
     assert_eq!(served(&zerod, "s4", "s4").await, Ok(b.clone()));
 }
@@ -784,7 +784,7 @@ async fn a_links_end_detaches_its_browser() {
     panic!("still attached after its link ended: {}", zerod.browsers.list(None));
 }
 
-/// Look only kept by the extension (L1): a browser paired again comes back with a new key, and zerod has no word for
+/// Read only kept by the extension (L1): a browser paired again comes back with a new key, and zerod has no word for
 /// it; the extension's own word in its hello turns the switch on, never off.
 #[tokio::test]
 async fn a_paired_extension_that_kept_look_only_comes_back_look_only() {
@@ -795,7 +795,7 @@ async fn a_paired_extension_that_kept_look_only_comes_back_look_only() {
     assert!(zerod.browsers.is_look_only(&device), "{}", zerod.browsers.settings());
 }
 
-/// The popup's ops over the link: its links go to this machine's page (it links on loopback), and its Look only
+/// The popup's ops over the link: its links go to this machine's page (it links on loopback), and its Read only
 /// button turns its own switch on.
 #[tokio::test]
 async fn a_paired_extensions_popup_links_to_the_local_page_and_turns_look_only_on() {

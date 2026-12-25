@@ -129,7 +129,7 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         _ => {}
     }
     // browser_tabs' and browser_tab_new's browser: picked as browser_select picks it, before anything is asked of the
-    // browser it names (its Look only card, below).
+    // browser it names (its Read only card, below).
     if crate::browser::names_tabs(tool)
         && let Some(want) = args.as_object_mut().and_then(|a| a.remove("browser"))
     {
@@ -337,7 +337,7 @@ async fn call_elsewhere(zerod: &Zerod, session: &str, task: &Value, tool: &str, 
 }
 
 /// What a linked machine `key` asks of this one's browsers for one of its tasks (devices::PEER_OPS): the browsers it may
-/// use, a call in one, made here as a task of this machine's would make it (its own group, its tabs, Look only and its
+/// use, a call in one, made here as a task of this machine's would make it (its own group, its tabs, Read only and its
 /// card, Zero's consoles, the blocked sites), and the words its task is told of it there. The task is named
 /// `id@machine` by the link's key: never by what the line says.
 pub(crate) async fn peer(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
@@ -511,11 +511,11 @@ fn told_here(zerod: &Zerod, machine: &str, args: &Value) -> Result<Value, String
     zerod.daemon.notify_from(task, "zero", &words).map(|_| Value::Null)
 }
 
-/// An acting call in a Look only browser: the user's card, Allow once (the browser's id, for this call alone), Allow
+/// An acting call in a Read only browser: the user's card, Allow once (the browser's id, for this call alone), Allow
 /// for this task (its own tabs there, kept until the task ends or the user takes it back in Settings › Browsers), or
-/// Deny (refused as Look only refuses). Never asked for a script or an upload (`browser::scripts`), which stay refused.
+/// Deny (refused as Read only refuses). Never asked for a script or an upload (`browser::scripts`), which stay refused.
 /// The card names the task by its label (as its other cards do), the browser, and the call's tools and sites in zerod's
-/// own words; it goes to the user, never a worker's lead: only the user lifts Look only.
+/// own words; it goes to the user, never a worker's lead: only the user lifts Read only.
 #[allow(clippy::too_many_arguments)]
 async fn grant(
     zerod: &Zerod, session: &str, identity: crate::ask::AgentIdentity, label: &str, task: &Value, id: &str, name: &str, tool: &str,
@@ -524,7 +524,7 @@ async fn grant(
     use super::desktop::{DENY, FOR_TASK, ONCE, approve_as};
     let title = format!("Let {label} act in {name}?");
     let body = format!(
-        "{name} is Look only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
+        "{name} is Read only. The task asks to act there: {}. Allow for this task: in its own tabs in {name} until it ends, \
 or until you take it back in Settings › Browsers. It can then click, type and navigate there as the accounts signed in, \
 and read what the pages show. Scripts and uploads stay blocked, so their cookies and storage stay barred.",
         crate::browser::shown_call(tool, args)
@@ -681,7 +681,7 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value, rem
         }
         // The popup's links into Zero's page: Settings › Browsers, where the user sets this browser up.
         "browserLinks" => Ok(json!({"settings": base.map(|base| format!("{base}/settings/browsers"))})),
-        // The popup's Look only: this browser's own switch on, never off (that's the user's, in Zero) and never another's.
+        // The popup's Read only: this browser's own switch on, never off (that's the user's, in Zero) and never another's.
         "browserLookOnlyOn" => zerod.browsers.save_settings(&json!({"lookOnly": {id: true}})).map(|_| Value::Null),
         "browserGiveTab" => {
             let session = zerod.daemon.resolve(asked["session"].as_str().ok_or("Which task?")?)?;
@@ -691,7 +691,7 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value, rem
             let title = asked["title"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| "Untitled".into());
             let text = if zerod.browsers.is_look_only(id) {
                 format!(
-                    "The user gave you a Chrome tab to read: tab {tab}, \"{title}\" ({url}). This browser is Look only: read it with browser_read, browser_text, browser_find or a screenshot, never act in it; browser_tab_close gives it back."
+                    "The user gave you a Chrome tab to read: tab {tab}, \"{title}\" ({url}). This browser is Read only: read it with browser_read, browser_text, browser_find or a screenshot, never act in it; browser_tab_close gives it back."
                 )
             } else {
                 format!(
