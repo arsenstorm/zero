@@ -3866,7 +3866,7 @@ const browserKept: {
   dialogs: false,
   lookOnly: [],
 };
-// The user's grants to act in a Look only browser (browser.rs grants): by browser id, the tasks let act there.
+// The user's grants to act in a Read only browser (browser.rs grants): by browser id, the tasks let act there.
 const browserGrants = new Map<string, { session: string; task: string }[]>();
 const grantsOf = (id: string) => browserGrants.get(id) ?? [];
 const pairedAt = new Map<string, number>();
@@ -4805,7 +4805,7 @@ export const ops: Record<
     if (Array.isArray(next.order)) {
       browserKept.order = next.order.map(String);
     }
-    // Look only, merged per browser id as zerod does ({id: true|false}).
+    // Read only, merged per browser id as zerod does ({id: true|false}).
     const look = next.lookOnly;
     if (look && typeof look === "object" && !Array.isArray(look)) {
       const set = new Set(browserKept.lookOnly);
@@ -4855,7 +4855,7 @@ export const ops: Record<
     relayed = !!r.on;
     return null;
   },
-  // A check's switch: the user let the task act in this browser though it's Look only (its card's Allow for this task),
+  // A check's switch: the user let the task act in this browser though it's Read only (its card's Allow for this task),
   // as zerod's grant.
   mockGrant: (_ws, r) => {
     const id = String(r.browser);
