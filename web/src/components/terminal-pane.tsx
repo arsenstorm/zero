@@ -59,7 +59,7 @@ export function TerminalPane() {
       await zero.loadDevices();
       if (answer?.waiting) {
         setSaid(
-          "Waiting for approval: approve it in Settings › Devices on the Mac, or from a device that has Terminal, within 10 minutes."
+          "Waiting for approval: approve it in Settings › Machines on the Mac, or from a device that has Terminal, within 10 minutes."
         );
       }
     } catch (e) {

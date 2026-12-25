@@ -723,7 +723,7 @@ test("settings", async ({ page, isMobile }) => {
   await shot(page, "settings-slack-connect");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.goto("/settings/devices");
-  await page.getByRole("button", { name: "Add a phone or browser" }).click();
+  await page.getByRole("button", { name: "Add device" }).click();
   await expect(
     dialog.getByRole("img", { name: "QR code of the link" })
   ).toBeVisible();
@@ -1048,7 +1048,7 @@ test("network", async ({ page, isMobile }) => {
     );
     await expect(rows.first()).toContainText("This machine");
     await shot(page, "network-devices");
-    await page.getByRole("button", { name: "Add a phone or browser" }).click();
+    await page.getByRole("button", { name: "Add device" }).click();
     const dialog = page.getByRole("dialog");
     const mac = dialog.getByRole("region", { name: "Add a machine" });
     const level = async () =>

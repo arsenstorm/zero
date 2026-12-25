@@ -81,7 +81,7 @@ test("Shortcuts lists every key in the table", () => {
 });
 
 test("a link by a setting's id opens its page at its row; an unknown id opens none", () => {
-  expect(rowHref("agentBrowsers")).toBe("/settings/browsers#agents-chromes");
+  expect(rowHref("agentBrowsers")).toBe("/settings/browsers#chrome-for-agents");
   expect(rowHref("terminalApp")).toBe("/settings/general#terminal-app");
   expect(rowHref("accounts")).toBe("/settings/agents#accounts");
   // An id that split keeps landing: links already sent name it.

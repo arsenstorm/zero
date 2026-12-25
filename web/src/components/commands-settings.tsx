@@ -62,8 +62,8 @@ export function CommandsSettings() {
   return (
     <Frame error={error} retry={retry} title="Commands">
       <p className="text-muted px-1 text-sm text-pretty md:-mt-4 md:px-0">
-        An agent's command runs on your Mac after you approve it on a card.
-        These rules let some commands run with no card, and keep others on one.
+        Agents need your approval to run a command on your Mac. These rules
+        skip it for some commands and always ask for others.
       </p>
       {!retry && (
         <Skeleton data={settings} label="Loading the rules" sample={{}}>
@@ -104,21 +104,21 @@ export function CommandsSettings() {
 
 // What each list does and where it stops, in the words zerod decides by (run_rules.rs `decide`).
 const how = [
-  "Run without asking: a command that starts with these words runs with no card.",
-  "Always ask: a command with these words in order gets a card, and it wins over Run without asking. `git push` also catches `git --no-pager push` and `/usr/bin/git push`.",
-  "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always gets a card.",
-  "With no rule, Zero's reviewer decides for tasks on Claude Code. Codex and OpenCode tasks always get a card.",
-  "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`). To run one with no card, add it to Run without asking.",
+  "Run without asking: a command that starts with these words runs without your approval.",
+  "Always ask: a command with these words, in order, always needs your approval. It wins over Run without asking. `git push` also matches `git --no-pager push` and `/usr/bin/git push`.",
+  "A command that chains, pipes or redirects, or that starts a shell or an interpreter (`bash`, `python`, `npx`), always needs your approval.",
+  "With no rule, Zero's reviewer decides for Claude Code tasks. Codex and OpenCode tasks always need your approval.",
+  "The reviewer never allows a build tool or package manager (`make`, `npm`, `cargo`). To skip approval for one, add it to Run without asking.",
 ];
 // What the rules and the reviewer can't promise (build-dev/web/review-auto-approve-r6.md, its last list).
 const limits = [
   "Zero's reviewer is a model that reads words the task chose. A task can talk it into allowing a command.",
   "Always ask matches words, not what runs. An alias, a script or a tool's own alias can reach the same program.",
-  "Run without asking trusts what it runs, in any folder: a script, Makefile or file the task wrote runs too. A `git commit` that a rule runs skips your git hooks.",
-  "In a task that started with no repository, git doesn't work inside the task's folder for a command a rule runs.",
+  "Run without asking trusts what the command runs, in any folder, including a script, Makefile or file the task wrote. A `git commit` that a rule runs skips your git hooks.",
+  "If a task started with no repository, git commands that a rule runs don't work in its folder.",
   "In Unrestricted, the task can change PATH, its shell's start files and its repository's config. A command you approve can then run the task's own program.",
   "A repository that an earlier task left in a folder is trusted when you start a task there.",
-  "The lists of shells, build tools and git words hold what Zero knows of, not everything.",
+  "The lists of shells, build tools and git words hold only what Zero knows of.",
 ];
 const list = "text-faint flex flex-col gap-2 text-sm leading-5 text-pretty";
 

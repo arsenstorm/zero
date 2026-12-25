@@ -2810,7 +2810,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   const rows = list.locator("li");
   await expect(rows.first()).toContainText("This browser");
   const dialog = page.getByRole("dialog");
-  const add = page.getByRole("button", { name: "Add a phone or browser" });
+  const add = page.getByRole("button", { name: "Add device" });
   if (process.env.ZERO_URL) {
     // Started without --relay: hello says so, and Add is off from the start with zerod's words.
     await expect(add).toBeDisabled();
@@ -3029,7 +3029,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await shot(page, "inbox-allow-relayed");
   // The other gates over a relay: Add device and Remove for another device, and every MCP edit.
   await page.goto("/settings/devices");
-  const add = page.getByRole("button", { name: "Add a phone or browser" });
+  const add = page.getByRole("button", { name: "Add device" });
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", ON_THE_MACHINE_ITSELF);
   const rows = page.locator('ul[aria-label="Phones and browsers"] li');

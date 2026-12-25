@@ -98,7 +98,7 @@ function Walking({
   }
   return partial ? (
     <span className="text-muted text-[13px]">
-      Some sizes weren't counted in time
+      Some sizes are still unknown
     </span>
   ) : null;
 }
@@ -107,7 +107,7 @@ function Walking({
 // narrow page wraps the sample as it wraps what lands.
 const sampleWhy: Record<string, string> = {
   transcripts: "Active tasks use them",
-  archived: "You delete an archived task from the archive",
+  archived: "Remove archived tasks from the archive",
   snapshots:
     "Active tasks rewind with them, or another Zero on this machine made them",
   uploads: "An active task uses them, or they are less than one hour old",
@@ -194,7 +194,7 @@ export function StorageSettings() {
     [clear, clearing]
   );
   return (
-    <Frame error={error} title="Zero's own files">
+    <Frame error={error} title="Zero's files">
       <Skeleton
         data={data?.kinds.length ? data : undefined}
         label="Counting what Zero keeps"
@@ -203,7 +203,7 @@ export function StorageSettings() {
         {(s) => (
           <Section
             accessory={<Walking partial={s.partial} walking={s.walking} />}
-            title="What Zero keeps"
+            title="Zero's files"
           >
             {s.kinds.map((row) => (
               <KindRow key={row.kind} onClear={setClearing} row={row} />
@@ -296,7 +296,7 @@ function WorktreeLine({
   return (
     <Row
       detail={w.why ? `${folder} · ${w.why}` : folder}
-      title={w.branch ?? "Detached HEAD"}
+      title={w.branch ?? "No branch"}
     >
       {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
       <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
@@ -366,7 +366,7 @@ export function WorktreesSettings() {
     <Frame error={error} title="Project copies">
       <Skeleton
         data={shown}
-        label="Finding the worktrees"
+        label="Finding project copies"
         sample={sampleWorktrees(shape)}
       >
         {(d) =>
@@ -396,8 +396,8 @@ export function WorktreesSettings() {
           ) : (
             <EmptyState
               card
-              detail="The projects Zero's tasks ran in have only their main checkout."
-              title="No worktrees"
+              detail="Tasks have made no copies of your projects."
+              title="No project copies"
             />
           )
         }
@@ -421,7 +421,7 @@ export function DiskSettings() {
     <Frame title="Disk space">
       <Parts
         parts={[
-          ["Zero's own files", StorageSettings],
+          ["Zero's files", StorageSettings],
           ["Project copies", WorktreesSettings],
         ]}
         path="/settings/disk"

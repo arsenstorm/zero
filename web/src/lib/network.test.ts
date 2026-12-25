@@ -315,7 +315,7 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
   expect(
     deviceRows(devices, true, pairings).map((r) => [r.name, r.detail])
   ).toEqual([
-    ["This machine", "This page runs on it"],
+    ["This machine", "This page runs here"],
     ["Mac mini", undefined],
     ["Studio", undefined],
     ["MacBook Air", "Waiting for you to check its code"],
@@ -334,7 +334,7 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
     id: "me",
     name: "This machine",
     kind: "mac",
-    detail: "This page reaches it",
+    detail: "This page connects through it",
   });
   // On its own page with no other Mac, no This Mac row: the browsers only.
   expect(

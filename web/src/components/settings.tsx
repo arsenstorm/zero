@@ -625,12 +625,15 @@ export function Section({
   accessory,
   hides,
   untitled,
+  note,
   children,
 }: {
   title: string;
   accessory?: ReactNode;
   hides?: string[];
   untitled?: boolean;
+  // A line under the rows that holds for all of them ("These apply to this browser only."), said once.
+  note?: string;
   children: ReactNode;
 }) {
   const part = useContext(PartOf);
@@ -667,6 +670,7 @@ export function Section({
       >
         <InSection.Provider value={title}>{children}</InSection.Provider>
       </ul>
+      {note ? <p className="text-muted pt-2 text-[13px]">{note}</p> : null}
     </section>
   );
 }
@@ -1034,7 +1038,7 @@ export function NotificationsSettings() {
                     takeBackTitle(s),
                     s,
                   ])}
-                  label="Undo an answer"
+                  label="Time to undo an answer"
                   onChange={saveTakeBack}
                   value={takeBackOf(loaded)}
                 />
@@ -1103,14 +1107,7 @@ function Agents({
   );
   return (
     <div className="flex flex-col gap-8">
-      <Section
-        hides={
-          stuck.when === "never"
-            ? [setting("stuckThresholds").title]
-            : undefined
-        }
-        title="How agents work"
-      >
+      <Section title="How agents work">
         <Row setting="archiveDone">
           <Choice
             choices={archiveChoices}
@@ -1126,21 +1123,22 @@ function Agents({
             onChange={savePlain}
           />
         </Row>
-        <Row setting="stuckCommands">
+        <Row
+          detail={stuck.when === "never" ? undefined : thresholdsLine(stuck)}
+          setting="stuckCommands"
+        >
+          {stuck.when !== "never" && (
+            <button className={control} onClick={openThresholds} type="button">
+              Change
+            </button>
+          )}
           <Choice
             choices={stuckWhen}
-            label="When a command looks stuck"
+            label="Stuck commands"
             onChange={saveWhen}
             value={stuck.when}
           />
         </Row>
-        {stuck.when !== "never" && (
-          <Row detail={thresholdsLine(stuck)} setting="stuckThresholds">
-            <button className={control} onClick={openThresholds} type="button">
-              Change
-            </button>
-          </Row>
-        )}
       </Section>
       <GitSection change={change} settings={settings} />
       {thresholds ? (
@@ -1176,10 +1174,10 @@ export function AgentInternals({
     [change]
   );
   return (
-    <Section title="Agent internals">
+    <Section note="Changes apply when a task next starts." title="Agents">
       <Row setting="subagents">
         <Switch
-          label="Let agents use their own subagents"
+          label="Let agents use hidden subagents"
           on={settings.subagents ?? false}
           onChange={saveSubagents}
         />
@@ -1206,7 +1204,7 @@ export function AgentInternals({
       <Row setting="placesCommand">
         <TextSetting
           kept={settings.places ?? ""}
-          label="Task places command"
+          label="Folder command"
           placeholder="Command"
           save={savePlaces}
         />
@@ -1282,7 +1280,7 @@ function CompactWindow({
       ) : null}
       <Choice
         choices={[
-          ["CLI's default", 0],
+          ["Agent's default", 0],
           ...compactSizes.map((s): [string, number] => [`${s / 1000}k`, s]),
           ["Other", -1],
         ]}
@@ -1355,20 +1353,20 @@ function Thresholds({
     <Dialog onOpenChange={openChange} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={submit}>
-          <DialogTitle>Stuck commands</DialogTitle>
+          <DialogTitle>What counts as stuck</DialogTitle>
           {line(
-            "Hung after",
-            "No output and no CPU for this long.",
+            "No activity for",
+            "No output and no CPU use for this long.",
             <Choice
               choices={minutes([1, 3, 5, 10, 15])}
-              label="Hung after"
+              label="No activity for"
               onChange={setHung}
               value={stuck.hungMinutes}
             />
           )}
           {line(
-            "Past its usual time",
-            "How many times its usual time, and never sooner than the least.",
+            "Slower than usual",
+            "This many times its usual time, and at least this long.",
             <div className="flex gap-1">
               <Choice
                 choices={[2, 3, 5, 10].map((t): [string, number] => [
@@ -1388,7 +1386,7 @@ function Thresholds({
             </div>
           )}
           <label className={fieldLabel}>
-            Never stop commands containing
+            Never stop commands that contain
             <input
               className={field}
               data-1p-ignore
@@ -1520,7 +1518,7 @@ export function ProjectsSettings() {
               ))}
               {!listed.length && (
                 <EmptyState
-                  detail="Add one in New task's folder pick."
+                  detail="Pick a folder in New task to add one."
                   row
                   title="No projects yet"
                 />
@@ -1689,7 +1687,10 @@ function AgentWrites({
   }
   return (
     <Section title="Agents">
-      <Row detail="Each needs your approval." title={title}>
+      <Row
+        setting={settingKey === "slackPosts" ? "slackPosts" : "linearWrites"}
+        title={title}
+      >
         <Switch
           disabled={!settings}
           label={title}
@@ -1734,7 +1735,7 @@ export function GitHubSettings() {
             listed.github ? (
               <Section title="Connection">
                 <Row
-                  detail="Through the GitHub CLI on Zero's machine, signed in as it already is."
+                  detail="Uses GitHub CLI's sign-in on Zero's machine."
                   title={`Connected as ${listed.github}`}
                 />
               </Section>
@@ -1841,14 +1842,14 @@ export function LinearSettings() {
           }
         </Skeleton>
       )}
-      <OpenLinks service="linear" setting="openLinear" />
       <AgentWrites
-        after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
+        after="Zero asks Linear for write access only while this is on. To apply it, disconnect Linear and connect it again."
         connected={!!integrations?.linear}
         service="Linear"
         setting="linearChanges"
         title="Let agents make changes"
       />
+      <OpenLinks service="linear" setting="openLinear" />
       {integrations?.linear ? (
         <DangerRow
           action="Disconnect"
@@ -1906,7 +1907,7 @@ export function SlackSettings() {
                     Connect Slack
                   </button>
                 }
-                title="Workspaces"
+                title="Connected workspaces"
               >
                 {listed.slack.map(({ team }) => (
                   <SlackRow
@@ -1927,14 +1928,14 @@ export function SlackSettings() {
           }
         </Skeleton>
       )}
-      <OpenLinks service="slack" setting="openSlack" />
       <AgentWrites
-        after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
+        after="To change this, add or remove chat:write in your Slack app's User Token Scopes. Reinstall the app, then connect Slack again with the new token."
         connected={!!integrations?.slack.length}
         service="Slack"
         setting="slackPosts"
         title="Let agents post"
       />
+      <OpenLinks service="slack" setting="openSlack" />
       {connecting ? <SlackConnect onClose={closeConnect} /> : null}
       {disconnecting ? (
         <Confirm

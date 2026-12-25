@@ -73,7 +73,7 @@ interface Kept {
   lookOnly?: string[];
   order?: string[];
 }
-// A task the user let act in a Look only browser (its card's Allow for this task), until it ends or is taken back.
+// A task the user let act in a Read only browser (its card's Allow for this task), until it ends or is taken back.
 interface Grant {
   session: string;
   task: string;
@@ -97,10 +97,10 @@ const sample: Device = {
 };
 const extension = (d: Device) => d.kind === "extension";
 const LOOK_HINT =
-  "Agents read everything in the tabs you give them, links and tokens included, and can use it elsewhere. Look only stops them acting, not reading. Turning it on or off takes back the tasks you let act.";
-// What a task let act in a Look only Chrome still can't do (zerod refuses browser_js and browser_upload under a grant).
+  "Agents can read everything in the tabs you share, including links and tokens, and can use it elsewhere. Read only stops them clicking or typing, not reading. Changing it takes back the tasks you let act.";
+// What a task let act in a Read only Chrome still can't do (zerod refuses browser_js and browser_upload under a grant).
 const GRANT_LIMIT = "no scripts or uploads";
-// zerod couldn't read the settings file: every browser is Look only, and saving is refused (its words say why).
+// zerod couldn't read the settings file: every browser is Read only, and saving is refused (its words say why).
 const ALL = "*";
 const connected = (a: Attached) => a.connected !== false;
 
@@ -117,7 +117,7 @@ export function BrowsersSettings() {
   );
   const [error, setError] = useState<string | null>(null);
   // Read again whenever zerod says its browsers changed: which are connected, and the settings, as zerod may turn a
-  // browser's Look only on by itself (one paired again that kept it). A read refused is said and asked again then.
+  // browser's Read only on by itself (one paired again that kept it). A read refused is said and asked again then.
   useBrowsersRead(() => {
     zero.readKept<Kept>("browserSettings").then(
       (k) => {
@@ -145,7 +145,7 @@ export function BrowsersSettings() {
       }
       const next = { ...kept, ...given };
       setKept(next);
-      // Look only is saved per browser (saveLook): never the whole list from here.
+      // Read only is saved per browser (saveLook): never the whole list from here.
       const { lookOnly: _, ...rest } = next;
       try {
         await zero.call("saveBrowserSettings", { browser: rest });
@@ -158,7 +158,7 @@ export function BrowsersSettings() {
     [kept]
   );
   const saveOrder = useCallback((order: string[]) => save({ order }), [save]);
-  // One browser's Look only, merged by zerod per id (saving the whole list could undo another device's change).
+  // One browser's Read only, merged by zerod per id (saving the whole list could undo another device's change).
   const saveLook = useCallback(
     async (id: string, on: boolean) => {
       if (!kept) {
@@ -248,7 +248,7 @@ export function BrowsersSettings() {
           <div className="flex flex-col gap-8">
             <Section
               accessory={inApp ? null : <AddChrome />}
-              title="Agents' Chromes"
+              title="Chrome for agents"
             >
               {list.length ? (
                 <Chromes
@@ -275,12 +275,12 @@ export function BrowsersSettings() {
             {inApp ? null : <ChromeExtension />}
             <Section title="Dialogs">
               <Row
-                detail="Alerts and prompts answer at once; the agent is told."
-                title="Replace pages' dialogs in agents' tabs"
+                detail="Alerts and prompts in agents' tabs close at once, and the agent is told."
+                title="Answer pop-ups for agents"
               >
                 <span className={`${tag} text-muted`}>Experimental</span>
                 <Switch
-                  label="Replace pages' dialogs in agents' tabs"
+                  label="Answer pop-ups for agents"
                   on={k.dialogs}
                   onChange={saveDialogs}
                 />
@@ -458,7 +458,7 @@ function Chromes({
   });
 }
 
-// A Chrome: whether it's connected and new tasks use it; its handle, Use first and Look only in the open, its ⋯ (and
+// A Chrome: whether it's connected and new tasks use it; its handle, Make default and Read only in the open, its ⋯ (and
 // the same items on right-click) to order it from the keyboard.
 function BrowserRow({
   browser: d,
@@ -573,7 +573,7 @@ function BrowserRow({
               className={`${tag} text-muted shrink-0`}
               title="New tasks use it unless you pick another"
             >
-              Used first
+              Default
             </span>
           ) : null}
         </span>
@@ -581,8 +581,8 @@ function BrowserRow({
           className={`${rowDetail} leading-[18px] text-pretty md:leading-4`}
         >
           {on
-            ? `Zero for Chrome · Connected${on.version ? ` · Zero ${on.version}` : ""}`
-            : "Zero for Chrome · Not connected"}
+            ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
+            : "Not connected"}
         </span>
       </div>
       <div
@@ -590,21 +590,21 @@ function BrowserRow({
       >
         {many && !isFirst ? (
           <button className={control} onClick={first} type="button">
-            Use first
+            Make default
           </button>
         ) : null}
         <span
           className="text-muted flex items-center gap-2 text-[13px] max-md:ml-auto"
           title={
             unread
-              ? "Zero couldn't read its settings file: every Chrome is Look only until it can."
+              ? "Zero can't read its browser settings, so every Chrome is read only for now."
               : LOOK_HINT
           }
         >
-          Look only
+          Read only
           <Switch
             disabled={unread}
-            label={`Look only for ${d.name}`}
+            label={`Read only for ${d.name}`}
             on={lookOnly}
             onChange={toggleLook}
           />
@@ -636,7 +636,7 @@ function BrowserRow({
   return many ? <RowMenu items={items}>{line}</RowMenu> : line;
 }
 
-// The tasks the user let act in this Look only Chrome, under its row (zerod clears them as its switch turns).
+// The tasks the user let act in this Read only Chrome, under its row (zerod clears them as its switch turns).
 function Grants({
   browser,
   granted,
@@ -668,7 +668,7 @@ function Grants({
   );
 }
 
-// A task the user let act in this Look only Chrome: its name, to its task, and Take back.
+// A task the user let act in this Read only Chrome: its name, to its task, and Take back.
 function GrantLine({
   browser,
   grant,
@@ -793,9 +793,8 @@ function AddChrome() {
             <div className="flex flex-col gap-1.5">
               <DialogTitle>Add a Chrome</DialogTitle>
               <DialogDescription>
-                Copy this link, then paste it in Zero for Chrome's Pair page in
-                that Chrome. Without a relay, it pairs a Chrome on this machine
-                only.
+                Copy this link, then paste it in Zero for Chrome's Pair page.
+                Without --relay, it works only for a Chrome on this machine.
               </DialogDescription>
             </div>
             <button

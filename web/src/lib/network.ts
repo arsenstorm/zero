@@ -423,7 +423,7 @@ export function deviceRows(
             name: "This machine",
             kind: "mac",
             // With parity the console lists it too: it reaches the machine, it doesn't run on it.
-            detail: relayed ? "This page reaches it" : "This page runs on it",
+            detail: relayed ? "This page connects through it" : "This page runs here",
           },
         ]
       : [];

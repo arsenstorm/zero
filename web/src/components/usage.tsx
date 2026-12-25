@@ -209,11 +209,11 @@ const bars = { normal: "bg-ink/40", high: "bg-orange", critical: "bg-red" };
 // Why an account shows no windows: its plan has none, it is at its limit, or no figures came yet.
 function noWindows(usage: Usage | undefined, now: number) {
   if (usage?.noLimits) {
-    return "No plan limits: its plan has no windows to use up.";
+    return "This plan has no usage limits.";
   }
   return usage && limited(usage, now)
-    ? "At its limit. Its CLI hasn't said how much of each window it has used."
-    : "No usage figures yet. They show once a task has run on it.";
+    ? "At its limit. No usage figures yet."
+    : "No usage yet. Figures show after its first task.";
 }
 
 export function UsageTiles({
@@ -258,7 +258,7 @@ export function UsageTiles({
               />
             </span>
             <span className="text-muted text-[11px] tabular-nums">
-              {live ? resetAt : "Reset since it was read"}
+              {live ? resetAt : "Reset since the last check"}
             </span>
           </div>
         );

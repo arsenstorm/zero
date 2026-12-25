@@ -7,8 +7,8 @@ import { AgentDefaults, Frame, PartOf, useLit } from "./settings";
 import { Accounts, Models } from "./sign-ins";
 import { ActivityCard } from "./usage";
 
-// Settings › Agents, and where the rail's usage ring opens: what agents have done, their accounts and models, and how
-// they work. Each part an anchor (#activity, #accounts, #models), there from the start so a link lands before the data
+// Settings › Agents, and where the rail's usage ring opens: their accounts and models, how they work, and what they
+// have done. Each part an anchor (#activity, #accounts, #models), there from the start so a link lands before the data
 // comes.
 export function AgentsSettings() {
   // The parts above an anchor grow as their data comes: it's kept at the top until they're drawn (2 s at most), or the
@@ -16,9 +16,6 @@ export function AgentsSettings() {
   useKeptInView();
   return (
     <Frame title="Agents">
-      <Part id="activity" label="Activity">
-        <Activity />
-      </Part>
       <Part id="accounts" label="Accounts">
         <Accounts />
       </Part>
@@ -26,6 +23,9 @@ export function AgentsSettings() {
         <Models />
       </Part>
       <AgentDefaults />
+      <Part id="activity" label="Activity">
+        <Activity />
+      </Part>
     </Frame>
   );
 }

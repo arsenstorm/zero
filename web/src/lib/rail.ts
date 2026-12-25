@@ -45,6 +45,8 @@ export interface Accounts {
   lastTurn: Record<string, number>;
   /** A shared account this machine can't take over, and why (lease.rs `NOT_IN_ACCOUNT`). An older zerod leaves it out. */
   lease?: Record<string, string>;
+  /** Of those, the accounts signed out (a refused renewal), which Sign in again mends. An older zerod leaves it out. */
+  signedOut?: string[];
   /** Each account, the machines that have it: this one first, then each linked one. An older zerod leaves it out. */
   machines?: Record<string, string[]>;
   refused: Record<string, string[]>;
@@ -75,20 +77,21 @@ export const accountsOf = (
   machines: answer?.machines,
   keychain: answer?.keychain,
   lease: answer?.lease,
+  signedOut: answer?.signedOut,
 });
 
-// Where an account is, under its name: nothing when only here, else here and the linked machines that have it too.
+// Where an account is, under its name: nothing when only here, else the linked machines that have it too.
 export function machinesLine(names: string[] | undefined) {
   const others = names?.slice(1) ?? [];
   if (others.length === 0) {
     return null;
   }
   if (others.length === 1) {
-    return `Here and on ${others[0]}`;
+    return `Also on ${others[0]}`;
   }
   return others.length === 2
-    ? `Here, on ${others[0]} and ${others[1]}`
-    : `Here and on ${others.length} more`;
+    ? `Also on ${others[0]} and ${others[1]}`
+    : `Also on ${others.length} other machines`;
 }
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
@@ -149,11 +152,11 @@ export function stale(usage: Usage, now: number): string | null {
   }
   const minutes = Math.floor((now - read) / 60);
   if (minutes < 60) {
-    return `Read ${minutes} min ago`;
+    return `Checked ${minutes} min ago`;
   }
   return minutes < 48 * 60
-    ? `Read ${Math.floor(minutes / 60)} h ago`
-    : `Read ${Math.floor(minutes / 1440)} days ago`;
+    ? `Checked ${Math.floor(minutes / 60)} h ago`
+    : `Checked ${Math.floor(minutes / 1440)} days ago`;
 }
 
 // When a window resets, at a glance (the Mac's UsageMeter.resets): how long until within a day, else its day and time.
@@ -168,6 +171,16 @@ export function resets(at: number, now: number) {
   return `Resets ${new Date(at * 1000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
 }
 
+// An account at its limit, in words with when it ends; null when it isn't.
+export function atLimitLine(usage: Usage | undefined, now: number) {
+  if (!(usage && limited(usage, now))) {
+    return null;
+  }
+  return usage.resetsAt
+    ? `At its limit until ${stamp(usage.resetsAt * 1000, now * 1000)}`
+    : "At its limit";
+}
+
 // An account's usage in words, a line each (the Mac's UsageAccount.details): its limit, its windows, how old they are.
 export function usageDetails(usage: Usage, now: number) {
   if (usage.noLimits) {
@@ -175,11 +188,7 @@ export function usageDetails(usage: Usage, now: number) {
   }
   const clock = (at: number) => stamp(at * 1000, now * 1000);
   return [
-    ...(limited(usage, now)
-      ? [
-          `At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`,
-        ]
-      : []),
+    ...[atLimitLine(usage, now)].filter((s) => s !== null),
     ...["5 hours", "7 days"].flatMap((name) => {
       const w = usage.windows.find((x) => x.name === name);
       if (!w) {

@@ -54,7 +54,7 @@ export function Found() {
         </PartOf.Provider>
       ))}
       <p className="no-match text-muted text-sm">
-        No setting's name has these words.
+        {`No settings match "${query.trim()}".`}
       </p>
     </div>
   );

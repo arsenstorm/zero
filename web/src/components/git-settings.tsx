@@ -74,11 +74,11 @@ export function GitSection({
   return (
     <Section hides={git.enabled ? undefined : ["Signing key"]} title="Git">
       <Row
-        detail="Agents sign commits with their own key, not yours."
-        title="Agents commit as their own account"
+        detail="Agents' commits use their own name and key, not yours."
+        title="Commit as a separate GitHub account"
       >
         <Switch
-          label="Agents commit as their own account"
+          label="Commit as a separate GitHub account"
           on={git.enabled}
           onChange={saveEnabled}
         />
@@ -103,7 +103,7 @@ export function GitSection({
           detail={
             key
               ? (keyTitle ?? short(key))
-              : "None yet: until Zero has one, agents commit as you."
+              : "None yet. Agents commit as you until you add one."
           }
           title="Signing key"
         >
@@ -112,8 +112,8 @@ export function GitSection({
               className={`${tag} shrink-0 ${keyTitle ? "text-green" : "text-orange"}`}
               title={
                 keyTitle
-                  ? "One of the account's signing keys: its commits show as Verified"
-                  : "Add it to the account as a signing key, or its commits show as Unverified"
+                  ? "On the account: commits show as Verified"
+                  : "Add it to the account as a signing key, or commits show as Unverified"
               }
             >
               {keyTitle ? `On ${git.login}` : `Not on ${git.login}`}
@@ -143,12 +143,12 @@ function PushRow({
   );
   return (
     <Row
-      detail="Rather than SSH, which may wait on your own key."
-      title="Push with the GitHub CLI's sign-in"
+      detail="Uses GitHub CLI's sign-in, so pushes don't wait for your SSH key."
+      title="Push over HTTPS"
     >
       <Switch
         disabled={!!git.scopedToken}
-        label="Push with the GitHub CLI's sign-in"
+        label="Push over HTTPS"
         on={!!(git.httpsPush || git.scopedToken)}
         onChange={savePush}
         title={

@@ -16,9 +16,9 @@ import { Row, Section, Switch } from "./settings";
 // are off and disabled, the reason on hover.
 const why: Record<Exclude<Permission, "on">, string> = {
   off: "Turn on Show notifications first.",
-  ask: "Turn on Show notifications first: the browser asks you.",
+  ask: "Turn on Show notifications first.",
   blocked:
-    "The browser blocks them for this page: allow them in its site settings, left of the address.",
+    "This browser blocks notifications here. Allow them in the site settings, left of the address bar.",
   unsupported: "This browser can't show notifications.",
 };
 // The browser's switch's own hover.

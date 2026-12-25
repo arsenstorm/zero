@@ -59,7 +59,7 @@ export function GeneralSettings() {
   );
   return (
     <Frame error={error} retry={retry} title="General">
-      <Section title="Look">
+      <Section note="Applies to this browser only." title="Look">
         <Row setting="theme">
           <Choice
             choices={appearances}
@@ -72,7 +72,9 @@ export function GeneralSettings() {
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
           {(loaded) => (
-            <Section title="Typing and opening">
+            // Frame's gap between sections, as Skeleton wraps them in its own box.
+            <div className="flex flex-col gap-8 md:gap-10">
+            <Section note="These apply to this browser only." title="Typing">
               <Row setting="suggestFiles">
                 <Switch
                   label={setting("suggestFiles").title}
@@ -88,6 +90,8 @@ export function GeneralSettings() {
                   value={paused}
                 />
               </Row>
+            </Section>
+            <Section title="Terminal and keys">
               <Row setting="terminalApp">
                 <TextSetting
                   kept={loaded.terminal ?? ""}
@@ -102,6 +106,7 @@ export function GeneralSettings() {
                 </Link>
               </Row>
             </Section>
+            </div>
           )}
         </Skeleton>
       )}

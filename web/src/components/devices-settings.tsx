@@ -84,15 +84,15 @@ const put = (text: string) =>
 const ZERO_PAIR = /^zero:\/\/pair\?\S+/u;
 
 const noRelayAdd =
-  "Zero isn't on a relay: start it with --relay to add a phone or a browser elsewhere.";
+  "To add a device on another network, start Zero with --relay.";
 
 // Until the list comes, Skullet draws two rows in its shape.
 // What removing a device does, by its kind (this browser's own says more).
 const removed: Record<Device["kind"], string> = {
-  mac: "Both machines forget each other, and its tasks leave this list. It keeps the sign-ins and the Secret Key it already took, so set a new Secret Key and sign out of Claude and Codex on it.",
+  mac: "The two machines unlink, and its tasks leave this list. It keeps the sign-ins and Secret Key it already has. Make a new Secret Key, and sign out of Claude and Codex on it.",
   phone: "It can't reach Zero until you add it again.",
   extension:
-    "Agents can't use this Chrome any more. To add it again, copy a new link in Add device.",
+    "Agents can't use this Chrome any more. To add it again, use Add a Chrome in Settings › Browsers.",
   browser:
     "This signs out Zero's page in that browser. To come back, pair it again with a new link.",
 };
@@ -123,7 +123,7 @@ const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({
 // A pairing with another Mac to check: `listed` once `tunnel` has shown it, so its leaving there means it ended.
 type Check = MacPairing & { listed?: boolean };
 
-// Settings › Your devices: the phones and browsers you use Zero from (this browser first). Settings › Machines: the
+// Settings › Devices: the phones and browsers you use Zero from (this browser first). Settings › Machines: the
 // Macs agents run on (this one, those linked, those in your account not linked here), who may open a terminal on this
 // one, and the tailnet. One page each; the Chromes agents use are Browsers'.
 export const DevicesSettings = () => <Members machines={false} />;
@@ -177,7 +177,7 @@ const withThisOne = (rows: DeviceRow[], through: boolean): DeviceRow[] =>
           id: "me",
           name: "This machine",
           kind: "mac",
-          detail: through ? "This page reaches it" : "This page runs on it",
+          detail: through ? "This page connects through it" : "This page runs here",
         },
         ...rows,
       ];
@@ -193,8 +193,8 @@ const machineWords = {
   shape: "machines",
 };
 const deviceWords = {
-  title: "Your devices",
-  add: "Add a phone or browser",
+  title: "Devices",
+  add: "Add device",
   section: "Phones and browsers",
   none: "No devices yet",
   noneDetail: "Add a phone or a browser to reach Zero from it.",
@@ -332,11 +332,10 @@ function Members({ machines }: { machines: boolean }) {
       {words.add}
     </button>
   );
-  // Its one section named as the page (Machines): no heading of its own, its Add on the page's heading line.
-  const untitled = words.section === words.title;
+  // Its one section says what the page's name says: no heading of its own, its Add on the page's heading line.
   return (
     <Frame
-      actions={untitled ? addButton : undefined}
+      actions={addButton}
       error={error}
       title={words.title}
     >
@@ -359,7 +358,7 @@ function Members({ machines }: { machines: boolean }) {
           <Section
             accessory={addButton}
             title={words.section}
-            untitled={untitled}
+            untitled
           >
             {list.map(line)}
             {!(list.length || old.length) && (
@@ -379,11 +378,11 @@ function Members({ machines }: { machines: boolean }) {
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-base font-medium md:text-sm">
-                      Not seen lately
+                      Not used lately
                     </span>
                     <span className="text-muted truncate text-sm">
                       {old.length === 1 ? "1 device" : `${old.length} devices`},
-                      not seen for 30 days
+                      not used in 30 days
                     </span>
                   </span>
                 </button>
@@ -441,7 +440,7 @@ function Members({ machines }: { machines: boolean }) {
       {removingOld ? (
         <Confirm
           action="Remove all"
-          detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
+          detail="None of them was used in 30 days. They can't reach Zero until you add them again."
           onClose={stopRemovingOld}
           run={runRemoveOld}
           title={
@@ -858,8 +857,8 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       <h3 className="text-sm font-semibold">Add a machine</h3>
       <div className="flex items-center gap-3 text-[13px] text-pretty">
         <span className="min-w-0 flex-1">
-          On the other machine: open its page's Settings › Devices › Add device,
-          then paste this link.
+          Copy this link. On the other machine, paste it in Settings › Machines
+          › Add a Mac.
         </span>
         <button
           className={`${ghost} shrink-0`}
@@ -1149,7 +1148,7 @@ function TerminalAccess() {
             {error ??
               (through
                 ? "A shell on this Mac, as you. Agents can't open one, and nothing typed in it is kept."
-                : "A terminal opens from your other devices, through the relay.")}
+                : "Open a terminal on this Mac from your other devices.")}
           </span>
         </span>
         {mine?.terminal ? (
@@ -1194,7 +1193,7 @@ function WaitingAllow({
         </span>
         <span className={rowDetail}>
           {can
-            ? "Approve it only if you asked from that device just now. Here it takes no passkey: script in this page, or an agent with desktop tools, could approve too."
+            ? "Approve only if you asked from that device just now. No passkey is needed here, so a script in this page or an agent with desktop tools could approve too."
             : "Approve it on the Mac, or from a device that has Terminal."}
         </span>
       </span>

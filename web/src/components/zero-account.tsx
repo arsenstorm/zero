@@ -1738,7 +1738,7 @@ function SignedIn({
               ))}
               {canAttach ? (
                 <Row
-                  detail={`Paired with this browser, not in your account yet.${loaded.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
+                  detail={`Paired with this browser, not in your account yet.${loaded.machines.length ? " After you add it, set your Secret Key on it or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
                   title="This machine"
                 >
                   <button
@@ -2020,13 +2020,13 @@ function whereThisIs({
 // What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step.
 function WhereYouAre(facts: Parameters<typeof standing>[0]) {
   return (
-    <Section title="Where you are">
+    <Section title="Setup">
       {standing(facts).map((r) => (
         <Row detail={r.detail} key={r.name} title={r.name}>
           <span
             className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}
           >
-            {r.ok ? "Done" : "Not yet"}
+            {r.ok ? "Done" : "To do"}
           </span>
         </Row>
       ))}
@@ -2092,7 +2092,7 @@ function AccountSection({
         </Row>
       )}
       <Row
-        detail="A new machine joins your machines with it."
+        detail="Lets a new browser or machine join your machines."
         title="Secret Key"
       >
         <button

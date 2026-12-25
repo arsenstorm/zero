@@ -63,7 +63,7 @@ async function answered(tab: Page) {
     timeout: 20_000,
   });
   await expect(
-    tab.getByRole("button", { name: "Add a phone or browser" })
+    tab.getByRole("button", { name: "Add device" })
   ).toBeVisible();
   await expect(tab.getByText("didn't take that pair link")).toHaveCount(0);
 }
@@ -234,7 +234,7 @@ test("a link cut after zerod took the code pairs by the key", async ({
 test("through the relay, what is done on zerod's machine is off, and says why", async () => {
   await answered(page);
   // Add device opens, and says where a device and the extension are added: no link is made through the relay.
-  await page.getByRole("button", { name: "Add a phone or browser" }).click();
+  await page.getByRole("button", { name: "Add device" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Through the relay, this page adds no device"
   );

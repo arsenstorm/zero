@@ -14,7 +14,12 @@ import {
 import { cameBack } from "../lib/came-back";
 import { useCopied } from "../lib/copy";
 import { capital, guessName } from "../lib/models";
-import { accountsOf, limited, machinesLine, type Usage } from "../lib/rail";
+import {
+  accountsOf,
+  atLimitLine,
+  machinesLine,
+  type Usage,
+} from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import {
@@ -263,7 +268,7 @@ export function Accounts() {
             {!listed.signins.length && (
               <EmptyState
                 card
-                detail="Add one to sign an agent in, or to give it an API key."
+                detail="Add a subscription or an API key for your agents."
                 title="No accounts yet"
               />
             )}
@@ -519,8 +524,8 @@ const others: Partial<Record<Provider, Way[]>> = {
   codex: [{ flow: "codex" }],
 };
 const otherWords: Partial<Record<Flow, string>> = {
-  token: "Use a long-lived token",
-  codex: "Use a device code",
+  token: "Use a token instead",
+  codex: "Use a code instead",
 };
 
 // One way besides the sign-in.
@@ -629,8 +634,15 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
-  // Why this machine can't take a shared account over: said in place of where it is, as it matters more.
+  // What's wrong with it, said in red in place of its plan and where it is: its lease's note (signed out, or this
+  // machine can't renew it), else its limit.
   const lease = useZero((s) => s.accounts?.lease?.[signin.id]);
+  // Signed out (a refused renewal): Sign in again in the row, in place of its usage and chevron.
+  const signedOut = useZero(
+    (s) => !!s.accounts?.signedOut?.includes(signin.id)
+  );
+  const problem = signin.pending ? null : (lease ?? atLimitLine(usage, now));
+  const offerAgain = signedOut && !signin.pending && signin.kind === "codexHome";
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -697,10 +709,11 @@ function AccountLine({
                 {signin.label}
               </span>
               <span
-                // The lease's reason wraps: cut, a phone (no hover title) couldn't read it.
-                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${lease && !signin.pending ? "text-pretty" : "truncate"}`}
+                // A problem wraps: cut, a phone (no hover title) couldn't read it.
+                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${problem ? "text-red text-pretty" : "truncate"}`}
                 title={
-                  lease ?? (machines?.length ? machines.join(", ") : undefined)
+                  problem ??
+                  (machines?.length ? machines.join(", ") : undefined)
                 }
               >
                 {signin.pending ? (
@@ -709,35 +722,36 @@ function AccountLine({
                     Signing in…
                   </>
                 ) : (
-                  (lease ??
+                  (problem ??
                   [detail(signin), machinesLine(machines)]
                     .filter(Boolean)
                     .join(" · "))
                 )}
               </span>
             </span>
-            {usage && limited(usage, now) && (
-              <span className="bg-red/12 text-red shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
-                At its limit
-              </span>
-            )}
             {isDefault && !signin.pending && (
               <span
                 className={`${tag} text-muted shrink-0`}
-                title="New tasks run as it unless you pick another"
+                title="New tasks use this account"
               >
                 Default
               </span>
             )}
-            {!signin.pending && (
+            {!(signin.pending || offerAgain) && (
               <Icon
                 className={`text-muted size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
                 name="chevron-right"
               />
             )}
           </button>
-          {!signin.pending && (
-            <AccountUsage cli={signin.cli} now={now} usage={usage} />
+          {offerAgain ? (
+            <button className={`${ghost} shrink-0`} onClick={again} type="button">
+              Sign in again
+            </button>
+          ) : (
+            !signin.pending && (
+              <AccountUsage cli={signin.cli} now={now} usage={usage} />
+            )
           )}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -785,15 +799,14 @@ function AtLimit({ signin }: { signin: SignIn }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[13px] font-medium">
-            Use when another account reaches its limit
+            Take over when others hit their limit
           </p>
           <p className="text-muted text-[12px]">
-            A task that reaches its limit on another account carries on as this
-            one.
+            Tasks continue on this account when theirs runs out.
           </p>
         </div>
         <Switch
-          label="Use when another account reaches its limit"
+          label="Take over when others hit their limit"
           on={use}
           onChange={turn}
         />
@@ -850,7 +863,7 @@ export function Models() {
   return (
     <>
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <h2 className={partTitle}>Models</h2>
+        <h2 className={partTitle}>Models you added</h2>
         <button className={ghost} onClick={openAdd} ref={add} type="button">
           <Icon className="size-4" name="plus" />
           Add model
@@ -925,7 +938,7 @@ function availability(
 ) {
   return accounts.length &&
     accounts.every((a) => refused[a.id]?.includes(model.id))
-    ? "None of your accounts can use it"
+    ? "No account can use it"
     : null;
 }
 
@@ -1024,7 +1037,7 @@ export function AddModel({
       const list = withModel(added, model);
       if (!list) {
         return setError(
-          "Zero hasn't read your models yet. Wait for the list, then add it again."
+          "The model list is still loading. Try again in a moment."
         );
       }
       setBusy(true);
@@ -1158,7 +1171,7 @@ function ModelAgent({
   );
 }
 
-// An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
+// An account's name, as the Mac's NameSheet: asked as "Name this account" while it has only its agent's name.
 // Renamed at once (zero.guess); a refusal in the page's error line.
 function RenameAccount({
   signin,
@@ -1184,9 +1197,9 @@ function RenameAccount({
       label={unnamed ? "Save" : "Rename"}
       onClose={onClose}
       // As the Mac asks it: whose, so its e-mail is the likely answer.
-      placeholder="Its e-mail, or a name"
+      placeholder="An e-mail or a name"
       save={save}
-      title={unnamed ? "Whose account is this?" : "Rename"}
+      title={unnamed ? "Name this account" : "Rename"}
       value={unnamed ? "" : signin.label}
     />
   );
@@ -1376,8 +1389,8 @@ function RemoveAccount({
           </DialogTitle>
           <DialogDescription>
             {signin.pending
-              ? "It goes from the list. Start again to sign it in."
-              : `${shared ? `It goes from every machine that has it: ${machines?.join(", ")}. ` : ""}Its tasks can't restart as it, and it has to be signed in again to come back.`}
+              ? "Add it again to sign in."
+              : `${shared ? `It is removed from ${machines?.join(", ")}. ` : ""}Its tasks can't restart on it until you add it again.`}
           </DialogDescription>
         </div>
         <DialogFooter>
@@ -1438,13 +1451,13 @@ function AgainCard({
 // What each way of signing in does, in a line.
 const flowSays: Record<Flow, string> = {
   login:
-    "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it.",
+    "Claude Code signs in on Zero's machine. This page never sees the sign-in.",
   token:
-    "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it.",
+    "Claude Code makes a token that lasts a year. It stays on Zero's machine, and this page never sees it.",
   chatgpt:
-    "ChatGPT's sign-in page opens in a new tab; the account shows here once you're in. Codex keeps it on Zero's machine.",
+    "ChatGPT's sign-in page opens in a new tab. The account shows here when you finish.",
   codex:
-    "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it.",
+    "Type the code on ChatGPT's page to sign Codex in. This page never sees the sign-in.",
 };
 
 // Where a sign-in stands once named: signed in, refused, or its CLI still starting (nothing once it has).
@@ -1675,7 +1688,7 @@ function SignInFlow({
     <>
       <div className="flex flex-col gap-1.5">
         <h4 className={sheetTitle}>
-          {flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}
+          {flow === "token" ? "Use a token instead" : `Sign in with ${name}`}
         </h4>
         <p className={sheetSays}>{flowSays[flow]}</p>
       </div>
@@ -1792,7 +1805,7 @@ function OnItsPage({
 
 // Why a sign-in ended with no account, said with what to do.
 const endedWords = (reason?: string) =>
-  `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.`;
+  `${reason ? `${capital(reason)}.` : "Sign-in didn't finish."} Try again for a new code.`;
 
 // A token's name, asked before its sign-in starts: zerod can't name a token.
 function NameForm({
@@ -2079,7 +2092,7 @@ function KeyForm({
           {provider
             ? `Given to OpenCode as ${provider.variable}.`
             : "Billed per use."}{" "}
-          Zero keeps it on its machine and never shows it again.
+          It stays on Zero's machine, and Zero never shows it again.
         </p>
       </div>
       {provider ? (

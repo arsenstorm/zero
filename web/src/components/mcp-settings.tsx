@@ -149,7 +149,7 @@ export function McpSettings() {
     }
     zero.deleteMcpServer(deleting.id).then(
       () => zero.loadMcpServers(),
-      (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
+      (e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
     );
     toAdd();
   }, [deleting, toAdd]);
@@ -159,20 +159,23 @@ export function McpSettings() {
           .map((id) => workspaces.find((w) => w.id === id)?.name ?? id)
           .join(", ")
       : "Every workspace";
+  const addButton = (
+    <button className={ghost} onClick={addServer} type="button">
+      <Icon className="size-4" name="plus" />
+      Add server
+    </button>
+  );
   return (
-    <Frame error={error} retry={retry} title="Tools">
+    <Frame
+      actions={addButton}
+      error={error}
+      retry={retry}
+      title="MCP servers"
+    >
       {!retry && (
         <Skeleton data={servers} label="Loading the servers" sample={sample}>
           {(listed) => (
-            <Section
-              accessory={
-                <button className={ghost} onClick={addServer} type="button">
-                  <Icon className="size-4" name="plus" />
-                  Add server
-                </button>
-              }
-              title="MCP servers"
-            >
+            <Section accessory={addButton} title="MCP servers" untitled>
               {listed.map((server) => (
                 <ServerRow
                   edit={setEditing}
@@ -209,11 +212,11 @@ export function McpSettings() {
       ) : null}
       {deleting ? (
         <Confirm
-          action="Delete"
-          detail="Agents get it no more, from each task's next start."
+          action="Remove"
+          detail="Agents lose its tools when a task next starts."
           onClose={stopDeleting}
           run={runDelete}
-          title={`Delete ${deleting.name}?`}
+          title={`Remove ${deleting.name}?`}
         />
       ) : null}
     </Frame>
@@ -260,23 +263,23 @@ function ServerLine({
       {s.command && s.enabled ? (
         <DropdownMenuItem
           onClick={reload}
-          title="Running tasks start it again with what's saved"
+          title="Running tasks restart it with these settings."
         >
           <Icon name="arrow-rotate-clockwise" />
-          Reload in running tasks
+          Restart in running tasks
         </DropdownMenuItem>
       ) : null}
       {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
       {s.signedIn || needs ? (
         <DropdownMenuItem onClick={signInIt}>
           <Icon name="key" />
-          {s.signedIn ? "Reauthenticate" : "Sign in"}
+          {s.signedIn ? "Sign in again" : "Sign in"}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={removeIt}>
         <Icon name="trash" />
-        Delete
+        Remove
       </DropdownMenuItem>
     </>
   );
@@ -308,11 +311,11 @@ function ServerLine({
                   className="bg-orange/12 text-orange shrink-0 rounded-full px-2 py-px text-xs font-medium"
                   title={
                     s.notNow
-                      ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in."
+                      ? "You chose Not now, so Zero won't ask again. Tasks can't use it until you sign in."
                       : "Tasks can't use it until you sign in."
                   }
                 >
-                  Sign-in required
+                  Sign-in needed
                 </span>
               ) : null}
             </span>

@@ -26,7 +26,7 @@ function blocked(ts: Tailscale) {
     return "Turn on MagicDNS and HTTPS certificates for your tailnet";
   }
   return ts.taken
-    ? "Something else is served on port 443 of this machine's Tailscale name"
+    ? "Another app uses port 443 on this machine's Tailscale name"
     : null;
 }
 
@@ -69,7 +69,7 @@ export function TailscaleSettings() {
   }
   const why = ts ? blocked(ts) : null;
   return (
-    <Section title="Remote access">
+    <Section title="Tailscale">
       <Row
         detail={
           ts?.serving && ts.url ? (
@@ -77,10 +77,10 @@ export function TailscaleSettings() {
               {ts.url}
             </a>
           ) : (
-            "At this machine's ts.net name. Each browser there still pairs with a code."
+            "Browsers on your Tailscale network can open this page. Each one still needs a code."
           )
         }
-        title="This page on your tailnet"
+        title="Open Zero over Tailscale"
       >
         {ts?.serving ? (
           <button
@@ -104,8 +104,8 @@ export function TailscaleSettings() {
         )}
       </Row>
       <li className="text-faint border-t-0! pb-3 text-sm text-pretty">
-        Zero for Chrome on your other machines connects to this Mac over
-        Tailscale while this is on, and through the relay when it isn't.
+        While this is on, Zero for Chrome on your other machines connects over
+        Tailscale.
       </li>
       {ts?.serving ? (
         <Row
@@ -119,7 +119,7 @@ export function TailscaleSettings() {
                 . It works once, for 10 minutes.
               </>
             ) : (
-              "A code pairs one browser on your tailnet."
+              "Each code pairs one browser, once, within 10 minutes."
             )
           }
           title="Pair a browser"

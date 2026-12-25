@@ -81,9 +81,9 @@ test("old figures say how old", () => {
     limited: false,
     windows: [{ name: "7 days", used: 0, readAt: now - minutes * 60 }],
   });
-  expect(stale(old(45), now)).toBe("Read 45 min ago");
-  expect(stale(old(180), now)).toBe("Read 3 h ago");
-  expect(stale(old(3 * 1440), now)).toBe("Read 3 days ago");
+  expect(stale(old(45), now)).toBe("Checked 45 min ago");
+  expect(stale(old(180), now)).toBe("Checked 3 h ago");
+  expect(stale(old(3 * 1440), now)).toBe("Checked 3 days ago");
 });
 
 test("the accounts shown: the last used first, then the most used, those at a limit last", () => {
@@ -228,9 +228,9 @@ test("a dragged tile lands past each tile whose middle it crossed; those between
 test("machinesLine: nothing when only here; here and the linked machines that have it", () => {
   expect(machinesLine(undefined)).toBeNull();
   expect(machinesLine(["MacBook"])).toBeNull();
-  expect(machinesLine(["MacBook", "Studio"])).toBe("Here and on Studio");
+  expect(machinesLine(["MacBook", "Studio"])).toBe("Also on Studio");
   expect(machinesLine(["MacBook", "Studio", "M1"])).toBe(
-    "Here, on Studio and M1"
+    "Also on Studio and M1"
   );
-  expect(machinesLine(["a", "b", "c", "d"])).toBe("Here and on 3 more");
+  expect(machinesLine(["a", "b", "c", "d"])).toBe("Also on 3 other machines");
 });

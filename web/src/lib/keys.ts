@@ -81,7 +81,7 @@ export const keys = {
   rewindCancel: { does: "Rewind: cancel", chord: { key: "Escape" } },
   pick: { does: "Pick an answer in an ask", label: "1–9" },
   takeBack: {
-    does: "Take back your last answer, within Settings › Inbox's time",
+    does: "Take back your last answer, within its undo time",
     chord: { key: "Escape" },
   },
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },

@@ -55,22 +55,22 @@ test("heavy work goes to any machine but its own", () => {
     [mac("m1", "M1"), mac("compute", "compute")]
   );
   expect(workChoices(rows[2], rows)).toEqual([
-    ["Heavy work stays", ""],
+    ["Heavy work runs here", ""],
     ["Heavy work on this machine", "own"],
     ["Heavy work on compute", "compute"],
   ]);
   // Its target removed since: said, not shown as here.
   const lost = { ...rows[2], limits: limits("m1", { heavyWorkOn: "gone" }) };
   expect(workChoices(lost, rows).at(-1)).toEqual([
-    "Heavy work on a removed machine",
+    "Heavy work on a machine that was removed",
     "gone",
   ]);
 });
 
 test("a row says what its limits do", () => {
-  expect(limitsLine(limits("a"))).toBe("Its tasks use the memory they need");
+  expect(limitsLine(limits("a"))).toBe("No limit: tasks use the memory they need.");
   expect(limitsLine(limits("a", { memoryBudget: 8 * GB }))).toBe(
-    "Over 8 GB, its tasks are told, and slowed on Linux. When memory is short, Zero stops their largest command."
+    "Over 8 GB, its tasks are warned, and slowed on Linux. When memory runs low, Zero stops their largest command."
   );
 });
 
