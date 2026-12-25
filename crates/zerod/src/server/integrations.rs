@@ -62,7 +62,7 @@ async fn slack(zerod: &Zerod, request: &Request) -> Result<Value, String> {
             &args,
             Write {
                 allowed,
-                setting: "Settings › Slack › Let agents post",
+                setting: "Settings › Apps › Slack › Let agents post",
                 title: "Post to Slack?".into(),
                 said: None,
                 preview: None,
@@ -91,7 +91,7 @@ async fn linear(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         let why = "It's a mutation".to_string();
         // A change said in words when Zero can name its issue and all it gives (one read); else the call as it is.
         let said = if allowed && args["approval"].is_null() { said(zerod, query, &args["variables"]).await } else { None };
-        let setting = "Settings › Linear › Let agents make changes";
+        let setting = "Settings › Apps › Linear › Let agents make changes";
         let write = match said {
             Some(said) => Write {
                 allowed,

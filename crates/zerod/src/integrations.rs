@@ -956,7 +956,7 @@ impl Integrations {
             };
             match accounts.iter().find(named) {
                 Some(account) => account.token.clone(),
-                None if accounts.is_empty() => return Err("Slack isn't connected to Zero: the user connects it in Settings › Slack".into()),
+                None if accounts.is_empty() => return Err("Slack isn't connected to Zero: the user connects it in Settings › Apps › Slack".into()),
                 None => {
                     let names: Vec<&str> = accounts.iter().map(|a| a.team.name.as_str()).collect();
                     return Err(format!("No Slack workspace {}: Zero is connected to {}", workspace.unwrap_or_default(), names.join(", ")));
@@ -986,7 +986,7 @@ impl Integrations {
                 let error = reply.body["error"].as_str().unwrap_or("no answer");
                 if let Some(needed) = reply.body["needed"].as_str().filter(|_| error == "missing_scope") {
                     return Err(format!(
-                        "Slack {method}: missing_scope: Zero's Slack app hasn't {needed}. The user adds it to the app's User Token Scopes in Slack, reinstalls the app and connects Slack again in Settings › Slack"
+                        "Slack {method}: missing_scope: Zero's Slack app hasn't {needed}. The user adds it to the app's User Token Scopes in Slack, reinstalls the app and connects Slack again in Settings › Apps › Slack"
                     ));
                 }
                 return Err(format!("Slack {method}: {error}"));

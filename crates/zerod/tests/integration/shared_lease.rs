@@ -652,6 +652,7 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
     assert!(!a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"), "said once");
     assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+    assert_eq!(a.signins.refused_renewals(), vec![id.clone()], "signed out: the page offers Sign in again");
     // The exchanges before the refusal asked for reads: that ask taken first.
     let _ = tokio::time::timeout(Duration::from_millis(10), a.signins.read_now.notified()).await;
     let quiet = tokio::time::timeout(Duration::from_millis(200), a.signins.read_now.notified());
@@ -659,6 +660,7 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert!(quiet.await.is_err(), "a refused renewal isn't read again at every exchange");
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED), "said on the other machine's row too");
+    assert_eq!(b.signins.refused_renewals(), vec![id.clone()], "signed out there too");
     // The lease's rounds go on, the witness answering both: the note stays where it is.
     for _ in 0..5 {
         minutes(1).await;
@@ -673,6 +675,7 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     assert_eq!(a.signins.lease_note(&id), None);
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id), None, "gone everywhere once it renews");
+    assert!(a.signins.refused_renewals().is_empty() && b.signins.refused_renewals().is_empty());
 }
 
 /// Seen 2026-12-23: three linked machines, the holder's renewal refused. A copy (no word of its own on it) gave the
@@ -1141,7 +1144,8 @@ async fn an_attached_machine_takes_the_lease_and_one_on_no_account_is_told_why_a
     assert!(alone.daemon.signins.claude_login(&id).unwrap()["refreshToken"].is_string(), "busy: its login as it was");
     let listed = crate::tunnel::call(&alone_socket, json!({"op": "signIns"})).await.unwrap();
     let note = listed["lease"][&id].as_str().unwrap_or_default();
-    assert!(note.contains("isn't in your Zero account"), "said on its row: {}", listed["lease"]);
+    assert!(note.contains("add it to your Zero account"), "said on its row: {}", listed["lease"]);
+    assert_eq!(listed["signedOut"], json!([]), "not in the account isn't signed out: no Sign in again");
     // Attached at last: answered 200, and the note goes.
     server.devices.lock().unwrap().insert(zerod::images::base64(zerod::account::signing(&alone).unwrap().verifying_key().as_bytes()));
     console_round(&alone, &alone_home, &server).await;

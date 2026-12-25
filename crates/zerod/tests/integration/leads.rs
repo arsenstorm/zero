@@ -816,7 +816,7 @@ async fn a_worker_on_a_copy_no_new_token_reaches_tells_its_lead_it_couldnt_sign_
     }
     let text = told.get(1).and_then(|m| m["message"]["content"].as_str()).unwrap_or_else(|| panic!("the lead never heard: {told:?}"));
     assert!(text.contains("Worker Fix failed: Claude Code couldn't sign in"), "{text}");
-    assert!(text.contains("Sign in to its account again in Settings → Accounts"), "{text}");
+    assert!(text.contains("Sign in to it again in Settings › Agents"), "{text}");
     let failure = w.daemon.get(&worker).unwrap().failure.unwrap();
     assert_eq!(
         failure.again.as_deref(),

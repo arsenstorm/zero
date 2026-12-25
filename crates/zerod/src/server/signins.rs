@@ -275,6 +275,8 @@ fn list(zerod: &Zerod) -> Value {
     listed["atLimit"] = json!(at_limit);
     // Why this machine can't take a shared login over, where the lease's witness said (lease.rs `NOT_IN_ACCOUNT`).
     listed["lease"] = json!(daemon.signins.lease_notes());
+    // Of those, the ones signed out (a refused renewal), which a new sign-in mends: the page's Sign in again.
+    listed["signedOut"] = json!(daemon.signins.refused_renewals());
     // The machines that have each account, by name: this one, and each linked Mac that said it has it.
     let elsewhere = daemon.signins.elsewhere();
     let devices = zerod.integrations.devices.list();

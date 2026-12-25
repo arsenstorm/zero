@@ -424,7 +424,7 @@ pub async fn op(
                 zerod,
                 "asked",
                 format!(
-                    "{by} asks to open terminals on this Mac. Approve it in Settings › Devices on this Mac, or from a device \
+                    "{by} asks to open terminals on this Mac. Approve it in Settings › Machines on this Mac, or from a device \
                      that has Terminal; it waits 10 minutes."
                 ),
             );

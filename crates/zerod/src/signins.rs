@@ -1794,6 +1794,13 @@ impl SignIns {
         notes
     }
 
+    /// The logins whose renewal was refused (`lease::RENEWAL_REFUSED`): signed out, so the page offers Sign in again.
+    pub fn refused_renewals(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.live.lock().unwrap().refused.iter().cloned().collect();
+        ids.sort();
+        ids
+    }
+
     /// The logins whose folder lost its refresh token since the last call: their CLIs to start again.
     pub fn take_lost(&self) -> Vec<String> {
         self.live.lock().unwrap().lost.drain().collect()
@@ -2042,14 +2049,14 @@ impl SignIns {
         let title = cli.title();
         let accounts: Vec<SignIn> = self.list().into_iter().filter(|s| s.cli == cli && !s.pending).collect();
         let Some(first) = self.default_for(cli) else {
-            return format!("{title} runs in Zero on an account signed in to Zero: add one in Settings › Agents");
+            return format!("{title} needs an account: add one in Settings › Agents");
         };
         let signed_out = self.signed_out.lock().unwrap().clone();
         let signed_in: Vec<&SignIn> = accounts.iter().filter(|s| !signed_out.contains(&s.id)).collect();
         // The default first: it is the one a task starts as, and signing it in again is the user's nearest step,
         // whatever other accounts there are.
         if signed_out.contains(&first.id) || signed_in.is_empty() {
-            return format!("{}'s sign-in expired: sign in again in Settings › Agents", first.label);
+            return format!("{} is signed out: sign in again in Settings › Agents", first.label);
         }
         let refused = |s: &&SignIn| model.is_some_and(|model| self.refused(&s.id).iter().any(|m| m == model));
         if let Some(model) = model.filter(|_| signed_in.iter().all(refused)) {

@@ -846,14 +846,14 @@ fn why_no_account_can_start_a_task_is_said_as_it_is() {
     let home = temp_dir("signins-none-to-start");
     let store = SignIns::open(&home);
     let why = || store.none_to_start(Provider::Codex, NOW, None, |at| format!("t+{}", at - NOW));
-    assert_eq!(why(), "Codex runs in Zero on an account signed in to Zero: add one in Settings › Agents");
+    assert_eq!(why(), "Codex needs an account: add one in Settings › Agents");
     let account = |label: &str, plan: &str| account_in(&store, label, plan);
     let own = account("me@example.com", "plus");
     assert!(store.start_as(Provider::Codex, NOW, None).is_some(), "one to start as: nothing to say");
     store.signed_out(&own.id);
-    assert_eq!(why(), "me@example.com's sign-in expired: sign in again in Settings › Agents");
+    assert_eq!(why(), "me@example.com is signed out: sign in again in Settings › Agents");
     let team = account("me@work.example", "team");
-    assert_eq!(why(), "me@example.com's sign-in expired: sign in again in Settings › Agents", "the default, by its name");
+    assert_eq!(why(), "me@example.com is signed out: sign in again in Settings › Agents", "the default, by its name");
     // Signed in again, and at its limit: the Team account is free, and not one to take over unasked.
     // (A read of its usage with its plan's figures is what says an account is signed in again.)
     let full = zerod::model::UsageWindow { name: "5 hours".into(), used: 1.0, resets_at: Some(NOW + 7_200), ..Default::default() };

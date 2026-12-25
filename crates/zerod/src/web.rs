@@ -366,7 +366,7 @@ async fn tailnet(web: Arc<Web>, mut stream: TcpStream, head: Head, early: Vec<u8
         }
         ("GET", "/ws") => socket(web.clone(), stream, &head, early, false).await,
         ("GET", "/pair") => {
-            refuse(&mut stream, "404 Not Found", "Make a code in Settings › Devices on a page that's paired, under Tailscale").await
+            refuse(&mut stream, "404 Not Found", "Make a code in Settings › Machines › Tailscale on a page that's paired").await
         }
         // Zero for Chrome on another machine, by a paired extension's key alone (tunnel::Door::Tailnet).
         ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::LINK_EXTENSION).as_str()) => {

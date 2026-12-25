@@ -1100,7 +1100,7 @@ pub fn report(worker: &Conversation, attention: Attention) -> String {
         }
         Attention::Failed => match worker.failure.as_ref() {
             Some(failure) if failure.kind == crate::model::FailureKind::SignIn => format!(
-                "failed: {} couldn't sign in: {}. Sign in to its account again in Settings → Accounts.",
+                "failed: {} couldn't sign in: {}. Sign in to it again in Settings › Agents.",
                 worker.provider.title(),
                 failure.message.trim_end_matches('.')
             ),

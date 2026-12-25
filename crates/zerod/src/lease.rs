@@ -33,9 +33,9 @@ pub const SILENT: Duration = Duration::from_secs(5 * 60);
 /// How long macOS's sleep is held for the logins held here to let go (`power`).
 pub const BEFORE_SLEEP: Duration = Duration::from_secs(5);
 /// What a sign-in's row says while the witness answers 403 (`Answer::NotInAccount`).
-pub const NOT_IN_ACCOUNT: &str = "This machine isn't in your Zero account, so it can't take this sign-in over.";
+pub const NOT_IN_ACCOUNT: &str = "This machine can't renew this sign-in until you add it to your Zero account.";
 /// What a sign-in's row says, on every linked machine, while its holder's CLI refuses to renew it (`renewal_refused`).
-pub const RENEWAL_REFUSED: &str = "Its sign-in couldn't be renewed: sign in to it again in Settings → Accounts.";
+pub const RENEWAL_REFUSED: &str = "Signed out. Sign in to it again.";
 /// Back from away, how long a CLI's start on a borrowed login waits for a linked Mac to give it (`SignIns::wait_current`).
 pub const AWAY_WAIT: Duration = Duration::from_secs(10);
 /// A machine asks for the lease when its access token ends within this (ms).
