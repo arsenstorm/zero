@@ -6,7 +6,7 @@ const APP_SUFFIX = /\.app$/u;
 
 // A task's state: Nucleo's icon, the words for screen readers and on hover. Filled and in its own colour, it has something
 // for the user; the states that ask nothing are outlines in one grey, told apart by their shapes, as heavy as the
-// sidebar's other icons. Working is the Mac's Spinner (its icon, arrow-rotate-clockwise, is for menus).
+// sidebar's other icons. A reply is filled read or not: reading it only greys it. Working is the Mac's Spinner (its icon, arrow-rotate-clockwise, is for menus).
 // Its classes, whole for Tailwind to find: the mark's (the icon, a dot, the pill's wash at 12%) and the pill's word,
 // darker where the Mac's has a text colour of its own (4.7:1 on the wash).
 const blue = {
@@ -60,15 +60,15 @@ function glyphSize(size: "row" | "pill") {
 }
 
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
-  const [name] = icons[state] ?? icons.idle;
-  const tint = tintOf(state).mark;
+  const [name, colours] = icons[state] ?? icons.idle;
+  const tint = colours.mark;
   if (state === "working") {
     return <Spinner className={tint} size={size === "pill" ? 10 : 16} />;
   }
   return (
     <Icon
       className={`${glyphSize(size)} ${tint}`}
-      fill={icons[state]?.[1] === quiet ? "outline" : "glyph"}
+      fill={colours === quiet && state !== "read" ? "outline" : "glyph"}
       name={name}
     />
   );
