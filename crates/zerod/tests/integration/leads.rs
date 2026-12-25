@@ -897,7 +897,14 @@ async fn a_task_on_a_copy_carries_on_once_the_holder_answers_and_is_signed_out_o
     let task = w.daemon.start(Provider::Claude, "do it", options).unwrap();
     let first = lead_runtime(&w).await;
     first.said("user", 1).await;
-    refused_then_answered(&w, &first, &mut asked).await;
+    first.say(revoked());
+    tokio::time::timeout(Duration::from_secs(5), asked.changed()).await.expect("the linked Macs asked").unwrap();
+    // A CLI's start back from away gives up waiting for the login (signins.rs `wait_current`): no answer for this one.
+    w.daemon.signins.back_from_away();
+    assert!(!w.daemon.signins.wait_current("held-elsewhere", zerod::lease::AWAY_WAIT).await);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(w.claude.lock().unwrap().len(), 1, "not carried on before a linked Mac answers");
+    w.daemon.signins.take_shared("holder", &copy_given());
     let second = nth_runtime(&w, 1).await;
     assert!(second.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("renewed"));
     assert!(switched(&w, &task).is_empty(), "the same account");

@@ -276,11 +276,20 @@ impl Daemon {
         tokio::task::spawn_blocking(move || crate::snapshots::take(Path::new(&cwd), &name)).await.ok().flatten()
     }
 
+    /// Back from away, a task on a borrowed login waits a little for a linked Mac to give it before its CLI starts and
+    /// reads it (signins.rs `wait_current`).
+    async fn wait_current_login(&self, session: &Session) {
+        if let Some(id) = session.summary().signin {
+            self.signins.wait_current(&id, crate::lease::AWAY_WAIT).await;
+        }
+    }
+
     /// A new thread for a conversation that has none: rewound to its first message, or (OpenCode, which can't be
     /// handed a conversation) rewound anywhere, the earlier conversation then going with the message as context.
     pub(super) async fn restart(&self, session: &Session, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
         // A task from before Zero kept its sign-in with it, its CLI long gone: on the default, said once.
         self.recover_signin(session, None);
+        self.wait_current_login(session).await;
         let mut conversation = session.snapshot();
         let context =
             (conversation.provider == Provider::Opencode && !conversation.items.is_empty()).then(|| crate::handoff::context(&conversation));
@@ -364,6 +373,7 @@ impl Daemon {
 
     async fn resume_thread(&self, id: &str, session: &Session) -> Result<(), String> {
         self.recover_signin(session, None);
+        self.wait_current_login(session).await;
         let mut conversation = session.snapshot();
         // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
         // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.

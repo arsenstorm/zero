@@ -495,6 +495,52 @@ async fn a_task_s_401_asks_for_the_lease_at_once() {
     assert!(b.signins.holds(&id) && refreshes(&b, &id));
 }
 
+/// Seen 2026-12-25: a Mac woke from four hours asleep and started a task's CLI on a borrowed login at once, before any
+/// linked Mac had given it what changed meanwhile. Back from away, a CLI's start on a borrowed login waits up to
+/// `lease::AWAY_WAIT` for a linked Mac to give it, once per time away; one held here waits for the lease alone.
+#[tokio::test(start_paused = true)]
+async fn back_from_away_a_borrowed_logins_start_waits_a_little_for_a_linked_macs_login() {
+    let (a, b, witness) = (machine("away-wait-a"), machine("away-wait-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    let limit = zerod::lease::AWAY_WAIT;
+    let at = Instant::now();
+    assert!(b.signins.wait_current(&id, limit).await && at.elapsed().is_zero(), "never away: no wait");
+    b.signins.back_from_away();
+    let at = Instant::now();
+    let given = async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        give(&a, &b);
+    };
+    let (current, ()) = tokio::join!(b.signins.wait_current(&id, limit), given);
+    assert!(current && at.elapsed() < Duration::from_secs(3), "until it's given: {:?}", at.elapsed());
+    b.signins.back_from_away();
+    let at = Instant::now();
+    assert!(!b.signins.wait_current(&id, limit).await && at.elapsed() >= limit, "nothing given: the bound");
+    let at = Instant::now();
+    b.signins.wait_current(&id, limit).await;
+    assert!(at.elapsed().is_zero(), "once per time away");
+    a.signins.back_from_away();
+    let at = Instant::now();
+    let (held, _) = tokio::join!(a.signins.wait_current(&id, limit), round(&a, &witness));
+    assert!(held && a.signins.holds(&id) && at.elapsed() < Duration::from_secs(1), "held here: the lease read again");
+}
+
+/// A Mac linked to none, back from sleep: its own logins are no other machine's, so a CLI's start waits for nothing,
+/// and a refusal there is no token to wait for.
+#[tokio::test(start_paused = true)]
+async fn a_machine_linked_to_none_back_from_sleep_starts_on_its_own_logins_at_once() {
+    let a = machine("away-alone");
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    a.signins.harvest(&id);
+    a.signins.before_sleep();
+    a.signins.back_from_away();
+    assert!(!a.signins.borrowed(&id), "its own, never leased");
+    let at = Instant::now();
+    assert!(a.signins.wait_current(&id, zerod::lease::AWAY_WAIT).await && at.elapsed().is_zero());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_machine_linked_to_none_asks_no_witness_and_keeps_its_login_as_it_is() {
     let (a, witness) = (machine("lease-alone"), Fake::default());

@@ -145,13 +145,14 @@ impl Daemon {
 
     /// A task on a borrowed login (a copy of one held on another Mac, Claude's or Codex's), refused as signed out: its
     /// CLI ran on an older token than its holder's (it ran out, or the holder renewed it since). The linked Macs are
-    /// asked for it (signins.rs `want_current`); once one gives it, or this machine holds it, the task carries on as the
-    /// same account, once (`renewed`), its agent told why. None within a minute (the holder away, or signed out
-    /// itself): as any account signed out (`switch_away`).
+    /// asked for it (signins.rs `want_fresh`); once one gives it (`gifts`), or this machine holds it, the task carries
+    /// on as the same account, once (`renewed`), its agent told why. None within a minute (the holder away, or signed
+    /// out itself): as any account signed out (`switch_away`).
     fn renew_copy(&self, conversation: &Conversation, signin: &str) {
         let signin = signin.to_string();
         self.switching.lock().unwrap().insert(conversation.id.clone());
-        self.signins.want_current(&signin);
+        let asked = self.signins.gifts(&signin);
+        self.signins.want_fresh();
         // A login under a lease: the witness is asked to give it to this machine, whose CLI then refreshes it.
         self.signins.want_take(&signin);
         let (me, conversation) = (self.me.clone(), conversation.clone());
@@ -160,7 +161,7 @@ impl Daemon {
             let mut renewed = false;
             for _ in 0..60 {
                 let Some(daemon) = me.upgrade() else { return };
-                if daemon.signins.current(&signin) || daemon.signins.holds(&signin) {
+                if daemon.signins.gifts(&signin) > asked || daemon.signins.holds(&signin) {
                     renewed = true;
                     break;
                 }

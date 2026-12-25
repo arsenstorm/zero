@@ -215,8 +215,10 @@ struct Live {
     asleep: bool,
     /// Whole logins, where this zerod has no store to keep them in.
     kept: std::collections::HashMap<String, String>,
-    /// Logins whose folder here may be older than the linked Macs' (`want_current`), until one gives it.
+    /// Logins whose folder here may be older than the linked Macs' (back from away), until one gives it.
     stale: std::collections::HashSet<String>,
+    /// How many times a linked Mac has given each login since zerod started (`take_login`).
+    gifts: std::collections::HashMap<String, u64>,
 }
 
 pub struct SignIns {
@@ -1206,16 +1208,40 @@ impl SignIns {
         shares
     }
 
-    /// `id`'s folder here may be older than its holder's login (a task's CLI was refused it): every linked Mac is asked
-    /// for its sign-ins, and it's current again once one gives it (`take_login`).
-    pub fn want_current(&self, id: &str) {
-        self.live.lock().unwrap().stale.insert(id.into());
-        self.want_fresh();
+    /// Whether `id`'s folder has what the linked Macs gave of it since this machine was back from away.
+    fn current(&self, id: &str) -> bool {
+        !self.live.lock().unwrap().stale.contains(id)
     }
 
-    /// Whether `id`'s folder has what the linked Macs gave of it since it was wanted (`want_current`).
-    pub fn current(&self, id: &str) -> bool {
-        !self.live.lock().unwrap().stale.contains(id)
+    /// How many times a linked Mac has given `id` (`take_login`): a wait for its holder's answer (daemon `renew_copy`)
+    /// ends when this passes what it was as it asked.
+    pub fn gifts(&self, id: &str) -> u64 {
+        self.live.lock().unwrap().gifts.get(id).copied().unwrap_or(0)
+    }
+
+    /// A linked Mac gave `id`, its folder written: it's current, and a wait for its answer ends.
+    fn given(&self, id: &str) {
+        let mut live = self.live.lock().unwrap();
+        live.stale.remove(id);
+        *live.gifts.entry(id.into()).or_default() += 1;
+    }
+
+    /// Before a task's CLI starts on `id` and reads its login: back from away, a borrowed one waits up to `limit` for a
+    /// linked Mac to give it, or for this machine to hold it again, once per time away; then it starts as it is.
+    /// Whether it's current, or held.
+    pub async fn wait_current(&self, id: &str, limit: std::time::Duration) -> bool {
+        let waits = || self.borrowed(id) && !self.current(id);
+        if waits() {
+            self.want_fresh();
+        }
+        // ponytail: looked at five times a second, ten seconds at most once per time away; a notice if that ever costs.
+        let until = tokio::time::Instant::now() + limit;
+        while waits() && tokio::time::Instant::now() < until {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        let current = !waits();
+        self.live.lock().unwrap().stale.remove(id);
+        current
     }
 
     /// A copy's token ran out here: every linked Mac is asked for its sign-ins, so its holder gives the new one.
@@ -1364,7 +1390,7 @@ impl SignIns {
             if self.copy_token(&signin.id) != before {
                 self.signed_out.lock().unwrap().remove(&signin.id);
             }
-            self.live.lock().unwrap().stale.remove(&signin.id);
+            self.given(&signin.id);
             return changed;
         }
         // An older zerod's access token alone: never over a folder that may refresh now.
@@ -1373,7 +1399,7 @@ impl SignIns {
             changed |= written.is_ok();
             self.signed_out.lock().unwrap().remove(&signin.id);
         }
-        self.live.lock().unwrap().stale.remove(&signin.id);
+        self.given(&signin.id);
         changed
     }
 
@@ -1393,9 +1419,10 @@ impl SignIns {
     }
 
     /// Whether `id`'s folder here has its access token alone, its refresh token elsewhere: a copy, or a rotating login
-    /// whose lease another machine holds. A 401 there is a token to wait for or a lease to take, not a sign-out.
+    /// whose lease another machine holds, or this one held until it reads the lease again (back from away). A 401
+    /// there is a token to wait for or a lease to take, not a sign-out. One no machine ever held is this one's own.
     pub fn borrowed(&self, id: &str) -> bool {
-        self.is_copy(id) || (self.whole(id).is_some() && !self.holds(id))
+        self.is_copy(id) || (!self.holds(id) && self.lease(id).is_some_and(|l| l.holder.is_some()) && self.whole(id).is_some())
     }
 
     /// Whether `id`'s usage read here is to have Codex renew it: a ChatGPT login this machine may refresh (the lease's
@@ -1460,6 +1487,9 @@ impl SignIns {
     /// Back from away (a start, a sleep, links up after none): nothing here refreshes until the lease is read again.
     pub fn back_from_away(&self) {
         self.let_go_of_all(false);
+        // Each folder may be older than the linked Macs' until one gives it again (`wait_current`).
+        let rotating = self.rotating();
+        self.live.lock().unwrap().stale.extend(rotating);
         self.take_now.notify_one();
     }
 
