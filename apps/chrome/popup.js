@@ -116,7 +116,7 @@ function drawAway(status, pairing) {
         "unlinked",
         "",
         "Pair this Chrome with Zero",
-        "Copy a link in Zero's Settings › Devices, then paste it on the pairing page.",
+        "Copy a link in Zero's Settings › Browsers › Add a Chrome, then paste it on the pairing page.",
         [button("Pair", "fill", openPairing)]
       )
     );

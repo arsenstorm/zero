@@ -9,7 +9,7 @@ export const COLOR = "blue";
 export const open = () => linkPort();
 
 export const NOT_CONNECTED =
-  "Pair this Chrome with Zero: in Zero's page, Settings › Devices › Add a browser extension, then paste its link here.";
+  "Pair this Chrome with Zero: in Zero's page, Settings › Browsers › Add a Chrome, then paste its link here.";
 export const PAIR_PAGE = "pair.html";
 
 /** This Chrome's pairing, for the popup: false until it's paired, then what it paired as (its name). */
