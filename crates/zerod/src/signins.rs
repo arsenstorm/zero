@@ -926,9 +926,28 @@ impl SignIns {
     }
 
     /// Whether Claude Code keeps `id`'s login in its folder's Keychain item here: on a Mac, but for a copy in a build
-    /// without the Keychain, which Claude Code reads from its file until a lease taken here put it in the item.
+    /// without the Keychain, which Claude Code reads from its file until its folder has an item (`found_claude_item`).
     fn claude_in_keychain(&self, id: &str) -> bool {
         cfg!(target_os = "macos") && !(self.values_in_file && self.is_copy(id) && !self.kept.lock().unwrap().keychained.contains(id))
+    }
+
+    /// A copy's folder, in a build without the Keychain, that has a Claude Code item: a lease taken here put it there, or
+    /// Claude Code made one itself (seen on a linked Mac, 2026-12-25), and from then on it reads that item alone, never
+    /// the file. Kept as keychained, so the copy's login is read and written there.
+    fn found_claude_item(&self, id: &str) {
+        if !cfg!(target_os = "macos") || !self.values_in_file || !self.is_copy(id) || self.kept.lock().unwrap().keychained.contains(id) {
+            return;
+        }
+        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
+        let reader = self.claude_items.lock().unwrap().clone();
+        // ponytail: the item read at each look until it's there; the time of the last look kept if the reads ever cost.
+        if !matches!(reader(&service, &claude_user()), Ok(Some(_))) {
+            return;
+        }
+        let mut kept = self.kept.lock().unwrap();
+        if kept.keychained.insert(id.into()) {
+            let _ = self.persist(&kept);
+        }
     }
 
     /// A Claude item from the Keychain (`claude_items`), as last read: never waited on. The Keychain's question can wait
@@ -1040,6 +1059,7 @@ impl SignIns {
     pub fn set_claude_login(&self, id: &str, login: &serde_json::Value) -> Result<(), String> {
         own_id(id)?;
         let folder = self.folder(Provider::Claude, id)?;
+        self.found_claude_item(id);
         // Claude Code on a Mac reads the file when its folder has no Keychain item (tried 2026-12-06): where a build
         // without the Keychain keeps a copy. A whole login (a lease taken here) goes in the item, where Claude Code
         // keeps what it refreshes, and the folder's login stays there from then on.
@@ -1509,6 +1529,7 @@ impl SignIns {
         if signin.cli == Provider::Codex {
             return self.codex_login(id);
         }
+        self.found_claude_item(id);
         if !self.claude_in_keychain(id) {
             return self.claude_login(id);
         }

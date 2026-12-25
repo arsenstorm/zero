@@ -905,6 +905,32 @@ async fn on_a_mac_the_holders_claude_code_item_has_the_whole_login_and_loses_its
     assert!(item(&a)["refreshToken"].is_null() && item(&a)["accessToken"] == "at-1", "lost: the access token alone");
 }
 
+/// Seen 2026-12-25 on a linked Mac running the standalone: Claude Code had made a Keychain item of its own in a copy's
+/// folder at 14:10 and read only that from then on, while Zero wrote the holder's renewals into the folder's file; a
+/// task there woke at 23:11 on the item's old token, refused as revoked. A copy's folder with an item gets them there.
+#[cfg(target_os = "macos")]
+#[tokio::test(start_paused = true)]
+async fn a_copys_folder_with_a_claude_code_item_of_its_own_gets_the_holders_renewals_there() {
+    let (a, b, witness) = (machine("copy-item-a"), machine("copy-item-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    let key =
+        format!("{}|{}", zerod::signins::claude_keychain(Some(&b.home.join("claude-homes").join(&id))), zerod::signins::claude_user());
+    // Claude Code in B's folder saves its item, the login it read and a server's sign-in of its own.
+    let server = json!({"accessToken": "mcp-1", "refreshToken": "mcp-r", "expiresAt": zerod::now_ms() + 3_600_000});
+    let theirs = json!({"claudeAiOauth": folder(&b, &id), "mcpOAuth": {"linear|ab12": server}});
+    b.values.lock().unwrap().insert(key.clone(), theirs.to_string());
+    refreshed(&a, &id, &login("at-2", "rt-2", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    let item: Value = serde_json::from_str(&b.values.lock().unwrap()[&key]).unwrap();
+    assert_eq!(item["claudeAiOauth"]["accessToken"], "at-2", "the holder's renewal, where Claude Code reads it");
+    assert!(item["claudeAiOauth"]["refreshToken"].is_null(), "never the refresh token");
+    assert_eq!(item["mcpOAuth"]["linear|ab12"], server, "its own server's sign-in kept");
+    assert_eq!(folder(&b, &id)["accessToken"], "at-2", "read back from there");
+}
+
 /// curl as the witness's client runs it: each config it was given, and canned answers in turn.
 #[derive(Default)]
 struct Curl {

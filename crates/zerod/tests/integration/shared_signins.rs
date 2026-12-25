@@ -333,7 +333,7 @@ async fn the_mac_that_gives_its_sign_ins_to_another_for_the_first_time_leaves_a_
 
 /// The one item a build without the Keychain reads there (signins.rs `set_claude_items`): the Claude Code item of an
 /// account folder of its own, to give that login. Never any other item, and never a write before a lease is taken or
-/// lost here (lease.rs, shared_lease.rs).
+/// lost here (lease.rs, shared_lease.rs), but a copy's login into the item its Claude Code made.
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_written() {
@@ -376,14 +376,15 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
     assert_eq!(shared["mcp"]["amie|cd34"]["accessToken"], "amie-access");
     assert!(shared["mcp"]["copied|ef56"].is_null());
     assert!(!shared.to_string().contains("mcp-refresh"), "a refresh token never leaves");
-    // A copy's item is never read: Zero wrote it (a file of its own in a build without the Keychain).
+    // A copy's login goes in its item, where Claude Code reads it. Without the Keychain, the item is read first to see
+    // whether its Claude Code made one, as it does (seen 2026-12-25), never into a file it no longer reads then.
     read.lock().unwrap().clear();
     assert!(signins.take_shared("holder", &given_login("copied", "you@example.com", "at-copy", 1)));
-    signins.shared();
-    // A read on its own thread lands in a moment, if there's one.
-    tokio::time::sleep(Duration::from_millis(200)).await;
     let copy = zerod::signins::claude_keychain(Some(&a.home.join("claude-homes").join("copied")));
-    assert!(!read.lock().unwrap().contains(&copy), "a copy's item is never read: {:?}", read.lock().unwrap());
+    if cfg!(feature = "standalone") {
+        assert!(read.lock().unwrap().contains(&copy), "its item looked for: {:?}", read.lock().unwrap());
+    }
+    assert_eq!(*written.lock().unwrap(), [copy], "the copy's login written there, and nothing else");
 }
 
 #[tokio::test]
