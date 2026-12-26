@@ -262,6 +262,32 @@ fn a_sandboxed_tasks_cli_is_found_under_its_bwraps() {
     assert_eq!(under(12), (12, vec![]), "no sandbox (macOS, Full access): its process is its CLI");
 }
 
+/// A view a zerod before 2026-12-26 left in a task's group (its outer bwrap ended, the view re-parented to systemd) is
+/// ended; one zerod holds, a child of one started since, a process of the task's that isn't a view, or a view under
+/// zerod (handed over, not yet attached) never is.
+#[test]
+fn a_view_nothing_holds_in_a_tasks_group_is_a_stray() {
+    use std::collections::HashMap;
+    // 20: the task's CLI tree's root; 21 its inner bwrap; 22 a bwrap it started since; 30 an orphaned view, 31 a dev
+    // server it holds; 40 a detached command of a Full-access task; 50 a handed-over agent's outer bwrap.
+    let info = HashMap::from([
+        (20, ("zerod", 1)),
+        (21, ("bwrap", 20)),
+        (22, ("bwrap", 21)),
+        (30, ("bwrap", 2338)),
+        (31, ("node", 30)),
+        (40, ("vite", 2338)),
+        (50, ("bwrap", 7)),
+    ]);
+    let strays = zerod::budget::strays(
+        &[20, 21, 22, 30, 31, 40, 50],
+        &[20, 21],
+        |pid| info.get(&pid).map(|(n, p)| (n.to_string(), *p)),
+        |pid| pid == 50,
+    );
+    assert_eq!(strays, vec![30]);
+}
+
 /// By hand, on a machine with live tasks (it only reads /proc): `ZERO_LIVE=task=pid,…`, each pid a process zerod
 /// started for a task (its CLI, or the outer bwrap of a sandboxed one). What it would stop is never a CLI or its sandbox.
 #[test]

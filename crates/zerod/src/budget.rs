@@ -338,8 +338,31 @@ fn place(zerod: &Zerod, groups: &crate::cgroup::Groups, roots: &[(String, i32)],
     for (task, pids) in &pids {
         groups.place(task, pids);
     }
+    // What a zerod before this fix left: views whose outer bwrap ended without them (a stop, the CLI exiting), each
+    // still holding its agent or dev servers, re-parented to systemd and out of every task's sight (compute,
+    // 2026-12-25). Their first process ended, the kernel ends the rest of each.
+    let zerod_pid = std::process::id() as i32;
+    for (task, members) in groups.members() {
+        let known = pids.get(task.as_str()).map(Vec::as_slice).unwrap_or_default();
+        let info = |pid| crate::uses::info(pid).map(|i| (i.name().to_string(), i.ppid as i32));
+        for pid in strays(&members, known, info, |pid| crate::peer::descends_from(pid, zerod_pid)) {
+            eprintln!("zerod: ended a sandbox of task {task} that nothing of zerod's held (pid {pid})");
+            crate::sys::kill(pid, crate::sys::SIGKILL);
+        }
+    }
     let live: Vec<String> = zerod.daemon.list().into_iter().map(|c| c.id).collect();
     groups.sweep(&live.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+/// The views in a task's group (`members`) that nothing zerod holds for the task is under: a bwrap neither in a tree
+/// zerod placed (`known`), nor a child of one (started since they were read), nor under zerod itself (an agent handed
+/// over and not yet attached, a server's). `info`: a process's name and parent.
+pub fn strays(members: &[i32], known: &[i32], info: impl Fn(i32) -> Option<(String, i32)>, ours: impl Fn(i32) -> bool) -> Vec<i32> {
+    (members.iter().copied())
+        .filter(|pid| !known.contains(pid))
+        .filter(|pid| info(*pid).is_some_and(|(name, parent)| name == "bwrap" && !known.contains(&parent)))
+        .filter(|pid| !ours(*pid))
+        .collect()
 }
 
 /// How a tree is stopped: a process and what it started (left.rs), or a server by its name, through its supervisor.

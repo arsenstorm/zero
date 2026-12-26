@@ -85,6 +85,17 @@ impl Groups {
         }
     }
 
+    /// Each task's group and the processes in it now, its task's or not.
+    pub fn members(&self) -> Vec<(String, Vec<i32>)> {
+        let Ok(entries) = std::fs::read_dir(&self.tasks) else { return vec![] };
+        let read = |dir: &Path| std::fs::read_to_string(dir.join("cgroup.procs")).unwrap_or_default();
+        (entries.flatten().filter(|e| e.path().is_dir()))
+            .map(|e| {
+                (e.file_name().to_string_lossy().into_owned(), read(&e.path()).split_whitespace().filter_map(|p| p.parse().ok()).collect())
+            })
+            .collect()
+    }
+
     /// The groups of tasks not in `live` removed: an empty one goes, one still holding a process stays.
     pub fn sweep(&self, live: &[&str]) {
         let Ok(entries) = std::fs::read_dir(&self.tasks) else { return };
