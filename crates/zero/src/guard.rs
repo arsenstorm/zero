@@ -165,7 +165,7 @@ fn server(words: &[String]) -> Option<Vec<String>> {
         "npm" | "pnpm" | "yarn" | "bun" | "deno" | "turbo" | "nx" => {
             // `dev:api` serves, `dev:seed` and `start:migrate` run once.
             let long = |a: &str| {
-                let once = a.split_once(':').is_some_and(|(_, then)| ONCE.iter().any(|o| then.starts_with(o)));
+                let once = a.split(':').nth(1).is_some_and(|then| ONCE.contains(&then));
                 !once && SCRIPTS.iter().any(|s| a == *s || a.starts_with(&format!("{s}:")))
                     || a.ends_with(":serve")
                     || a.ends_with(":watch")
@@ -425,6 +425,7 @@ mod tests {
             "nx run app:serve",
             "node --watch server.js",
             "npm run dev:web",
+            "npm run dev:checkout",
         ] {
             assert!(refused(command), "refused: {command}");
         }
@@ -475,6 +476,7 @@ mod tests {
             "tmux ls",
             "npm run dev:seed",
             "pnpm start:migrate",
+            "npm run dev:db:reset",
         ] {
             assert!(!refused(command), "left alone: {command}");
         }
