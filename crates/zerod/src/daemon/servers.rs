@@ -9,6 +9,9 @@
 //! a turn isn't Zero's to see, so it finds it asleep: `zero server start --keep-alive` is for a server used that way.
 //! Until names resolve here (`zero server setup`), a server's link is its port, so none sleeps.
 //!
+//! A server that ignores $PORT and listens on one it picks (vite's 5173) is found there while it starts: its port and
+//! link become that one, read from its tree's listening sockets.
+//!
 //! A server an agent started on its own (`bun run dev &`) is taken in (`adopt_servers`): a process left running with
 //! its task's ZERO_SESSION in its own environment (left.rs; launchd's child, so its tree leads nowhere) that listens
 //! on a TCP port. It's reached on its port, never its name, so a connection open to it counts as use, names or not.
@@ -25,6 +28,8 @@ use crate::servers::{BACKOFF, FAILED_WITHIN, POLL, READY_WITHIN, Server, Spec, S
 
 use super::Daemon;
 
+/// How often a starting server's sockets are looked at for a port it picked itself (lsof, on macOS).
+const PICKED_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 /// How long a server goes unused before it sleeps, unless the user set it (Settings › Machines).
 const IDLE: u64 = 15;
 /// What the user set (budget.rs follows it): none, the default; 0, never.
@@ -134,6 +139,18 @@ impl Daemon {
             return;
         }
         self.servers.update(id, |s| (s.asleep, s.state) = (true, State::Starting));
+    }
+
+    /// The port a starting server listens on instead of its own (`vite` keeps its 5173 whatever $PORT says): the lowest
+    /// its tree listens on that no other server here has, if it doesn't listen on its own.
+    fn picked_port(&self, server: &Server) -> Option<u16> {
+        let pids: Vec<i32> = crate::left::tree(server.pid as i32).into_iter().map(|(p, _)| p).collect();
+        let ports: Vec<u16> = crate::servers::listening(&pids).into_iter().map(|(_, port)| port).collect();
+        let others: Vec<u16> = self.servers.all().iter().filter(|s| s.id != server.id).map(|s| s.port).collect();
+        if ports.contains(&server.port) {
+            return None;
+        }
+        ports.into_iter().filter(|port| !others.contains(port)).min()
     }
 
     /// Whether `task` may run a server in folder `real` (canonical): a folder of its tree, or a worktree of a repository
@@ -415,6 +432,8 @@ impl Daemon {
         tokio::spawn(async move {
             let mut exits: Vec<tokio::time::Instant> = vec![];
             let (mut pid, mut since, mut told) = (None, tokio::time::Instant::now(), false);
+            // When its sockets were last looked at for a port it picked itself.
+            let mut probed = tokio::time::Instant::now();
             // When a turn last ran in its task's tree, or names last didn't resolve here: unused counts from then.
             let mut turned = tokio::time::Instant::now();
             loop {
@@ -451,7 +470,7 @@ impl Daemon {
                 }
                 // Started again by an op (restart): a fresh start.
                 if pid != Some(server.pid) {
-                    (pid, since, told) = (Some(server.pid), tokio::time::Instant::now(), false);
+                    (pid, since, told, probed) = (Some(server.pid), tokio::time::Instant::now(), false, tokio::time::Instant::now());
                     exits.clear();
                 }
                 if matches!(server.state, State::Exposed | State::Failed | State::Stopping) {
@@ -498,6 +517,13 @@ impl Daemon {
                     let Some(daemon) = me.upgrade() else { return };
                     if ready {
                         daemon.servers.update(&id, |s| s.state = State::Running);
+                    } else if probed.elapsed() >= PICKED_EVERY
+                        && let Some(port) = {
+                            probed = tokio::time::Instant::now();
+                            daemon.picked_port(&server)
+                        }
+                    {
+                        daemon.servers.update(&id, |s| (s.port, s.link) = (port, format!("http://localhost:{port}")));
                     } else if !told && since.elapsed() >= READY_WITHIN {
                         told = true;
                         let what = server.ready.clone().unwrap_or_else(|| format!("port {}", server.port));

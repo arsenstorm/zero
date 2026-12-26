@@ -193,3 +193,21 @@ async fn one_outside_its_tasks_folders_is_stopped_when_unused_and_the_task_told(
     );
     Daemon::set_server_idle_minutes(None);
 }
+
+#[tokio::test]
+async fn a_zero_server_that_listens_on_a_port_it_picks_is_found_there() {
+    let w = world("picked-port");
+    let task = w.task();
+    // It ignores $PORT, as vite does with its 5173: Zero's port stays empty, the server answers on its own.
+    let picked = free_port();
+    let command = format!("PORT={picked} {}", crate::servers::stand_in_command());
+    let given =
+        w.daemon.start_server(&task, zerod::servers::Spec { name: "picked-web".into(), command, ..Default::default() }, false).unwrap();
+    assert_ne!(given.port, picked);
+    let server = until_state(&w.daemon, &task, "picked-web", State::Running).await;
+    assert_eq!(server.port, picked, "its port read from its sockets: {server:?}");
+    assert!(server.link.ends_with(&format!(":{picked}")), "its link too: {}", server.link);
+    assert_eq!(get(picked), Some("hello from picked-web".into()));
+    w.daemon.stop_server(&task, "picked-web", false).await.unwrap();
+    assert_eq!(get(picked), None, "stopped");
+}
