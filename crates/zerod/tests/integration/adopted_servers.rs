@@ -52,6 +52,13 @@ async fn started(command: &str, port: u16, cwd: &std::path::Path, session: Optio
     panic!("the stand-in never listened on {port}");
 }
 
+/// The stand-in run as `program` (a link to it by that name), as `started` takes a command.
+fn as_program(w: &World, program: &str) -> String {
+    let link = w.home.join(program);
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &link).unwrap();
+    format!("'{}' servers::stand_in --exact --ignored --test-threads=1 -q", link.display())
+}
+
 /// The server `task` has on `port`.
 fn adopted(w: &World, task: &str, port: u16) -> Option<Server> {
     w.daemon.servers(Some(task)).into_iter().find(|s| s.port == port)
@@ -88,13 +95,15 @@ async fn a_server_an_agent_left_running_is_its_tasks_and_sleeps_when_unused() {
     Daemon::set_server_idle_minutes(Some(1));
     let task = w.task();
     end_turn(&w).await;
-    let (port, users, others, tool) = (free_port(), free_port(), free_port(), free_port());
+    let (port, users, others, tool, cli) = (free_port(), free_port(), free_port(), free_port(), free_port());
     left_running(port, &w.project, Some(&task)).await;
     // A tool's daemon a build started (sccache's compile server): the task's, listening, and no dev server.
     let sccache = w.home.join("sccache");
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &sccache).unwrap();
     let daemon = format!("'{}' servers::stand_in --exact --ignored --test-threads=1 -q", sccache.display());
     let tool_pid = started(&daemon, tool, &w.project, Some(&task)).await;
+    // An agent CLI's own background service a command started (`opencode serve --service`): no dev server either.
+    let cli_pid = started(&as_program(&w, "opencode.exe"), cli, &w.project, Some(&task)).await;
     // The user's own server, started in their terminal, and another Zero's task's: never this task's.
     let user_pid = left_running(users, &w.project, None).await;
     let other_pid = left_running(others, &w.project, Some("another-task")).await;
@@ -107,8 +116,8 @@ async fn a_server_an_agent_left_running_is_its_tasks_and_sleeps_when_unused() {
     assert!(server.command.contains("servers::stand_in"), "its command kept: {}", server.command);
     assert!(server.name.ends_with(&format!("-{port}")), "named by its folder and port: {}", server.name);
     let left: Vec<String> = found.get(&task).into_iter().flatten().map(|t| t.name.clone()).collect();
-    assert!(left.len() == 1 && left[0].contains("sccache"), "a server, not left running; the tool's daemon is: {left:?}");
-    assert!(w.daemon.servers(None).iter().all(|s| ![users, others, tool].contains(&s.port)), "{:?}", w.daemon.servers(None));
+    assert!(left.len() == 2 && left.iter().any(|l| l.contains("sccache")) && left.iter().any(|l| l.contains("opencode")), "{left:?}");
+    assert!(w.daemon.servers(None).iter().all(|s| ![users, others, tool, cli].contains(&s.port)), "{:?}", w.daemon.servers(None));
     look(&w.daemon, &mut finder);
     assert_eq!(w.daemon.servers(None).len(), 1, "taken in once");
 
@@ -139,7 +148,7 @@ async fn a_server_an_agent_left_running_is_its_tasks_and_sleeps_when_unused() {
     assert!(!woken.adopted && !woken.asleep, "{woken:?}");
     assert_eq!(get(port), Some(format!("hello from {}", slept.name)), "on its port again");
     w.daemon.stop_server(&task, &slept.name, false).await.unwrap();
-    let _ = std::process::Command::new("kill").args([user_pid, other_pid, tool_pid].map(|p| p.to_string())).status();
+    let _ = std::process::Command::new("kill").args([user_pid, other_pid, tool_pid, cli_pid].map(|p| p.to_string())).status();
     Daemon::set_server_idle_minutes(None);
 }
 
@@ -248,4 +257,44 @@ async fn a_zero_server_slow_to_take_its_port_keeps_it() {
     let log = w.daemon.server_logs(&task, "slow-web", 20, true).unwrap_or_default();
     assert_eq!((server.port, server.state), (given.port, State::Running), "{server:?}\n{log}");
     w.daemon.stop_server(&task, "slow-web", false).await.unwrap();
+}
+
+#[tokio::test]
+async fn one_taken_in_before_it_was_known_as_no_dev_server_is_let_go_untouched() {
+    // A zerod before the rule took in an agent CLI's own background service: the next one forgets it, still running.
+    let w = world("adopted-let-go");
+    let task = w.task();
+    let port = free_port();
+    let pid = started(&as_program(&w, "opencode.exe"), port, &w.project, Some(&task)).await;
+    let record = Server {
+        id: "letgo1".into(),
+        name: format!("project-{port}"),
+        task: task.clone(),
+        cwd: w.project.to_string_lossy().into_owned(),
+        command: "opencode serve --service".into(),
+        port,
+        state: State::Running,
+        link: format!("http://localhost:{port}"),
+        from_task: true,
+        pid,
+        adopted: true,
+        ..Default::default()
+    };
+    let home = w.home.clone();
+    drop(w);
+    std::fs::create_dir_all(home.join("servers")).unwrap();
+    std::fs::write(home.join("servers/servers.json"), serde_json::to_vec(&[record]).unwrap()).unwrap();
+    let next = Daemon::open(&home, crate::servers::runtime(&Default::default())).unwrap();
+    for _ in 0..100 {
+        if next.servers(None).is_empty() {
+            break;
+        }
+        tick().await;
+    }
+    assert!(next.servers(None).is_empty(), "let go: {:?}", next.servers(None));
+    for _ in 0..40 {
+        tick().await;
+    }
+    assert!(get(port).is_some(), "and left running");
+    let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
 }

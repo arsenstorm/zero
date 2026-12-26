@@ -50,7 +50,7 @@ pub(crate) fn world(name: &str) -> World {
     World { daemon, home, project, claude }
 }
 
-fn runtime(claude: &Arc<Mutex<Vec<Seen>>>) -> Runtime {
+pub(crate) fn runtime(claude: &Arc<Mutex<Vec<Seen>>>) -> Runtime {
     let seen = claude.clone();
     Arc::new(move |_: &Conversation, _: &std::path::Path, _: &[String]| {
         let (transport, recorder) = play(vec![]);

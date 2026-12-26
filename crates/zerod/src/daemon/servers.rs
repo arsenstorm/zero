@@ -439,6 +439,15 @@ impl Daemon {
             let (mut probed, mut own) = (tokio::time::Instant::now(), None);
             // When a turn last ran in its task's tree, or names last didn't resolve here: unused counts from then.
             let mut turned = tokio::time::Instant::now();
+            // Taken in by a zerod before its kind was known as no dev server (TOOL_DAEMONS): forgotten, left running.
+            if let Some(daemon) = me.upgrade()
+                && let Some(server) = daemon.servers.get(&id)
+                && server.adopted
+                && crate::uses::arguments(server.pid as i32).is_some_and(|(args, _)| tool_daemon(&args))
+            {
+                daemon.servers.remove(&id);
+                return;
+            }
             loop {
                 let Some(daemon) = me.upgrade() else { return };
                 let Some(server) = daemon.servers.get(&id) else { return };
@@ -576,8 +585,23 @@ impl Daemon {
 
 /// Background services a build or tool starts for itself (sccache's compile server, which Zero's shared build cache
 /// routes Rust builds through; adb's; Gradle's and Kotlin's daemons; watchman): long-running and listening, but every
-/// build's, not a task's dev server. Matched on a word of the command, its last part after `/` or `.`.
+/// build's, not a task's dev server. Matched on any word of the command: its name (`sccache`) or its last dotted part
+/// (a Java main class).
 const TOOL_DAEMONS: [&str; 5] = ["sccache", "adb", "GradleDaemon", "KotlinCompileDaemon", "watchman"];
+/// The agent CLIs Zero runs: a command can start one's own background service (`opencode serve --service`), which
+/// outlives it and is the user's, not a task's dev server. Matched on the program only (or the script an interpreter
+/// runs, `node …/bin/opencode`), so a server with a folder of that name in its arguments isn't taken for one.
+const AGENT_CLIS: [&str; 3] = ["opencode", "codex", "claude"];
+
+/// Whether `args` run one of TOOL_DAEMONS or AGENT_CLIS.
+fn tool_daemon(args: &[String]) -> bool {
+    let words = |arg: &String| {
+        let name = arg.rsplit('/').next().unwrap_or(arg).to_string();
+        [name.split('.').next().unwrap_or_default().to_string(), name.rsplit('.').next().unwrap_or_default().to_string()]
+    };
+    args.iter().flat_map(words).any(|w| TOOL_DAEMONS.contains(&w.as_str()))
+        || args.iter().take(2).flat_map(words).any(|w| AGENT_CLIS.contains(&w.as_str()))
+}
 
 /// A process left running that may be its task's server, before its sockets are looked at.
 struct Candidate {
@@ -604,7 +628,6 @@ fn candidates(task: &str, thing: &crate::left::Thing) -> Vec<Candidate> {
         return vec![];
     }
     let marker = format!("ZERO_SESSION={task}");
-    let tool = |arg: &String| arg.rsplit(['/', '.']).next().is_some_and(|word| TOOL_DAEMONS.contains(&word));
     let (mut found, mut stack) = (vec![], vec![(root, 0)]);
     while let Some((pid, depth)) = stack.pop() {
         let Some((args, env)) = crate::uses::arguments(pid) else { continue };
@@ -615,7 +638,7 @@ fn candidates(task: &str, thing: &crate::left::Thing) -> Vec<Candidate> {
             continue;
         }
         let zeros = env.iter().any(|v| v.starts_with("ZERO_EXIT=") || v.starts_with("ZERO_SERVER="));
-        if !env.contains(&marker) || zeros || args.iter().any(tool) {
+        if !env.contains(&marker) || zeros || tool_daemon(&args) {
             continue;
         }
         let Some(info) = crate::uses::info(pid) else { continue };
