@@ -143,6 +143,7 @@ fn an_agent_writes_only_where_its_work_is() {
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
         ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("the standalone's folder", w.beside.join("agent-env.sh").display().to_string()),
+        ("the OpenCode plugin that checks its shell commands", w.beside.join("opencode/index.js").display().to_string()),
         ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
         ("a cargo program on the user's PATH", h(".cargo/bin/tool")),
         ("a bun program on the user's PATH", h(".bun/bin/tool")),

@@ -328,8 +328,15 @@ const CODEX_NO_BROWSER: &[&str] =
 /// under the profile, its servers' sign-ins kept in its home, as the profile closes the Keychain.
 pub fn codex_app_server(subagents: bool) -> Vec<String> {
     let profiled: &[&str] = if crate::seatbelt::armed() { CODEX_IN_PROFILE } else { &[] };
-    let fixed = [&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, profiled].concat();
+    let checked = codex_hook(crate::own::tools());
+    let fixed =
+        [&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, profiled, checked].concat();
     fixed.into_iter().map(String::from).chain(codex_compact()).collect()
+}
+
+/// The standalone's Codex checks each shell command with its `zero` first (codex::HOOK), once the user trusts it.
+pub fn codex_hook(tools: Option<&crate::own::Tools>) -> &'static [&'static str] {
+    if tools.is_some() { &["-c", crate::codex::HOOK] } else { &[] }
 }
 
 /// Codex under the profile: no Keychain, so its servers' sign-ins in its home.
@@ -528,6 +535,7 @@ impl Provider {
                 CODEX_NO_BROWSER,
                 if crate::seatbelt::armed() { CODEX_IN_PROFILE } else { &[] },
                 if subagents() { &[] } else { CODEX_NO_SUBAGENTS },
+                codex_hook(crate::own::tools()),
                 &compact.iter().map(String::as_str).collect::<Vec<_>>(),
             ]
             .concat(),

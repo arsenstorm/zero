@@ -634,6 +634,7 @@ pub async fn start(
     session: &Session, transport: Transport, prompt: &str, images: &[String], model: Option<&str>, effort: Option<&str>,
 ) -> Result<(), String> {
     handshake(session, transport).await?;
+    hook_trust(session).await;
     let conversation = session.snapshot();
     let (approvals, sandbox) = policy(conversation.permissions);
     let mut params = json!({"cwd": conversation.cwd, "model": model, "approvalPolicy": approvals, "approvalsReviewer": reviewer(conversation.permissions), "sandbox": sandbox, "developerInstructions": instructions(conversation.plain_answers, conversation.permissions)});
@@ -653,6 +654,7 @@ pub async fn resume(session: &Session, transport: Transport) -> Result<(), Strin
         return Err("This session never got as far as a thread, so there is nothing to resume".into());
     }
     handshake(session, transport).await?;
+    hook_trust(session).await;
     // Taken over from another provider: Codex imports the conversation as a thread of its own.
     let thread = match conversation.thread.clone() {
         Some(thread) => thread,
@@ -737,6 +739,117 @@ async fn import(session: &Session, path: &str) -> Result<String, String> {
     Err("Codex took too long to take over the conversation".into())
 }
 
+/// Zero's check before Codex runs a shell command (`zero server check`, zero's guard.rs), given to the standalone's Codex
+/// as a `-c` override (adapter::codex_app_server), which Codex lists as a "session flags" hook. Codex runs a hook only
+/// once it's trusted by its hash, kept in its config.toml's `hooks.state`, which a task's own Codex can't write (its
+/// home links the user's own file, outside the profile): the user is asked once (server::ask_codex_hook_trust), and
+/// zerod writes that one entry on their yes (`trust_hook`). Its command never changes, so neither does its hash.
+pub const HOOK: &str = r#"hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command="zero server check",timeout=10}]}]"#;
+const HOOK_COMMAND: &str = "zero server check";
+
+/// Zero's hook not trusted yet, for the user to be asked: its task, key, hash, and the config.toml trust goes in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HookTrust {
+    pub task: String,
+    pub key: String,
+    pub hash: String,
+    pub config: std::path::PathBuf,
+}
+
+static ASK_TRUST: std::sync::OnceLock<Box<dyn Fn(HookTrust) + Send + Sync>> = std::sync::OnceLock::new();
+
+/// How to ask the user to trust Zero's hook, given once (server::ask_codex_hook_trust).
+pub fn ask_trust_with(ask: Box<dyn Fn(HookTrust) + Send + Sync>) {
+    let _ = ASK_TRUST.set(ask);
+}
+
+/// Asks the user to trust Zero's hook, through what `ask_trust_with` gave.
+pub fn ask_trust(trust: HookTrust) {
+    if let Some(ask) = ASK_TRUST.get() {
+        ask(trust)
+    }
+}
+
+/// Zero's hook in `hooks/list`'s answer, when Codex doesn't trust it yet (never, or its hash changed): its key and hash.
+pub fn untrusted_hook(listed: &Value) -> Option<(String, String)> {
+    let hooks = listed["data"].as_array()?.iter().flat_map(|entry| entry["hooks"].as_array().cloned().unwrap_or_default());
+    let ours = hooks.into_iter().find(|h| h["source"] == "sessionFlags" && h["command"] == HOOK_COMMAND)?;
+    if !matches!(ours["trustStatus"].as_str(), Some("untrusted" | "modified")) {
+        return None;
+    }
+    Some((ours["key"].as_str()?.to_string(), ours["currentHash"].as_str()?.to_string()))
+}
+
+/// The `config/value/write` that trusts Zero's hook in `config`: one entry merged into `hooks.state`, the others kept.
+/// The key goes in the value, as a key path splits at every dot and the key has some.
+pub fn trust_request(id: u64, config: &std::path::Path, key: &str, hash: &str) -> Value {
+    json!({"id": id, "method": "config/value/write", "params": {"keyPath": "hooks.state", "value": {key: {"trusted_hash": hash}},
+        "mergeStrategy": "upsert", "filePath": config}})
+}
+
+/// Writes the trust of Zero's hook into `config` through a Codex of zerod's own, under no profile, on the user's yes:
+/// Codex writes its own file (through a link, as Zero's Codex homes have it), keeping its form and its other entries.
+pub fn trust_hook(config: &std::path::Path, key: &str, hash: &str) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    let argv = crate::adapter::login_shell(&["codex", "app-server"]);
+    let mut child = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Codex didn't start: {e}"))?;
+    let lines = [
+        json!({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "zero", "title": "Zero", "version": env!("CARGO_PKG_VERSION")}, "capabilities": null}}),
+        json!({"method": "initialized"}),
+        trust_request(2, config, key, hash),
+    ];
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    for line in lines {
+        writeln!(stdin, "{line}").map_err(|e| e.to_string())?;
+    }
+    let stdout = child.stdout.take().ok_or("no stdout")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+            if message["id"] == 2 {
+                let _ = tx.send(message);
+                return;
+            }
+        }
+    });
+    let answer = rx.recv_timeout(std::time::Duration::from_secs(30));
+    drop(stdin);
+    let _ = child.kill();
+    let _ = child.wait();
+    match answer {
+        Ok(message) if message["result"]["status"] == "ok" => Ok(()),
+        Ok(message) => Err(message["error"]["message"].as_str().unwrap_or("Codex refused the change").to_string()),
+        Err(_) => Err("Codex didn't answer".into()),
+    }
+}
+
+/// Asks the user to trust Zero's hook, if Codex doesn't yet: the standalone's Codex alone, whose `zero` has the check.
+async fn hook_trust(session: &Session) {
+    if crate::own::tools().is_none() {
+        return;
+    }
+    let conversation = session.snapshot();
+    let Ok(listed) = session.request(|id| json!({"id": id, "method": "hooks/list", "params": {"cwds": [conversation.cwd]}})).await else {
+        return;
+    };
+    let Some((key, hash)) = untrusted_hook(&listed) else { return };
+    let env = crate::process::SESSION_ENV.lock().unwrap().get(&conversation.id).cloned().unwrap_or_default();
+    let home = env.iter().find(|(name, _)| name == "CODEX_HOME").map(|(_, home)| std::path::PathBuf::from(home));
+    let home = home.or_else(|| std::env::var_os("CODEX_HOME").map(Into::into));
+    let Some(home) = home.or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".codex"))) else { return };
+    // The user's own file, through the link Zero's Codex homes have to it.
+    let config = home.join("config.toml");
+    let config = config.canonicalize().unwrap_or(config);
+    ask_trust(HookTrust { task: conversation.id, key, hash, config })
+}
+
 async fn handshake(session: &Session, transport: Transport) -> Result<(), String> {
     session.attach(transport);
     session
@@ -785,6 +898,29 @@ pub async fn interrupt(session: &Session) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zeros_hook_is_found_untrusted_and_trusted_by_one_entry() {
+        let hook = |trust: &str| {
+            json!({"data": [{"cwd": "/w", "hooks": [
+            {"key": "/u/hooks.json:stop:0:0", "command": "zero server check", "source": "user", "trustStatus": "untrusted", "currentHash": "sha256:u"},
+            {"key": "/<session-flags>/config.toml:pre_tool_use:0:0", "command": "zero server check", "source": "sessionFlags",
+             "trustStatus": trust, "currentHash": "sha256:z"}]}]})
+        };
+        let ours = Some(("/<session-flags>/config.toml:pre_tool_use:0:0".to_string(), "sha256:z".to_string()));
+        assert_eq!(untrusted_hook(&hook("untrusted")), ours);
+        assert_eq!(untrusted_hook(&hook("modified")), ours, "changed since it was trusted");
+        assert_eq!(untrusted_hook(&hook("trusted")), None);
+        assert_eq!(untrusted_hook(&hook("managed")), None);
+        assert_eq!(untrusted_hook(&json!({"data": [{"hooks": []}]})), None, "none passed: nothing to trust");
+        let write = trust_request(2, std::path::Path::new("/Users/u/.codex/config.toml"), "/<s>/config.toml:k", "sha256:z");
+        assert_eq!(
+            write["params"],
+            json!({"keyPath": "hooks.state", "value": {"/<s>/config.toml:k": {"trusted_hash": "sha256:z"}},
+            "mergeStrategy": "upsert", "filePath": "/Users/u/.codex/config.toml"})
+        );
+        assert!(HOOK.contains(&format!("command=\"{HOOK_COMMAND}\"")));
+    }
 
     #[test]
     fn the_shell_codex_wraps_commands_in_is_not_shown() {

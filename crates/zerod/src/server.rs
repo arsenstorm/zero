@@ -902,6 +902,66 @@ pub fn offer_models(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     });
 }
 
+/// Codex runs Zero's check of its shell commands (codex::HOOK) only once it's trusted, an entry in the user's own
+/// config.toml: the user is asked once per hash, and zerod writes it on their yes alone. "Not now" is kept (its hash in
+/// `codex-hook.json`), so it isn't asked again; an ask left to lapse is asked again at a later start.
+pub fn ask_codex_hook_trust(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
+    let kept = daemon.home().join("codex-hook.json");
+    let declined = move || -> Vec<String> { std::fs::read(&kept).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default() };
+    let open: Arc<std::sync::Mutex<std::collections::HashMap<String, crate::codex::HookTrust>>> = Default::default();
+    let (asks, made, said_no) = (Arc::downgrade(inbox), open.clone(), declined.clone());
+    let weak = Arc::downgrade(daemon);
+    crate::codex::ask_trust_with(Box::new(move |trust| {
+        let (Some(inbox), Some(daemon)) = (asks.upgrade(), weak.upgrade()) else { return };
+        if said_no().contains(&trust.hash) || made.lock().unwrap().values().any(|t| t.hash == trust.hash) {
+            return;
+        }
+        let Some(conversation) = daemon.get(&trust.task) else { return };
+        let agent = crate::bridge::identity(&conversation, &crate::bridge::hostname());
+        let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, "Let Zero check Codex's shell commands?", agent, 0);
+        ask.body = format!(
+            "Zero gives its Codex tasks a hook, `zero server check`, that refuses a dev server or watcher started by hand \
+             and says to run it with `zero server` instead, so Zero can see, sleep and stop it. Codex runs a hook only once \
+             you trust it. Trust adds one entry to {}: `[hooks.state.\"{}\"]` with `trusted_hash = \"{}\"`. It trusts that \
+             exact hook and nothing else; if it ever changes, Codex stops running it until it's trusted again. Not now: Codex \
+             tasks are only told to use `zero server`.",
+            trust.config.display(),
+            trust.key,
+            trust.hash
+        );
+        ask.options = vec!["Trust it".into(), "Not now".into()];
+        let id = inbox.create(ask, false).id;
+        made.lock().unwrap().insert(id, trust);
+    }));
+    let (mut events, home) = (inbox.subscribe(), daemon.home().to_path_buf());
+    tokio::spawn(async move {
+        loop {
+            let ask = match events.recv().await {
+                Ok(crate::inbox::InboxEvent::Ask(ask)) if ask.state.is_final() => ask,
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            };
+            let Some(trust) = open.lock().unwrap().remove(&ask.id) else { continue };
+            match ask.state {
+                crate::ask::AskState::Answered if ask.choice == Some(0) => {
+                    let written =
+                        tokio::task::spawn_blocking(move || crate::codex::trust_hook(&trust.config, &trust.key, &trust.hash)).await;
+                    if let Ok(Err(error)) | Err(error) = written.map_err(|e| e.to_string()) {
+                        eprintln!("zerod: couldn't trust Zero's hook in Codex: {error}")
+                    }
+                }
+                // Not now, or a reply that declines it.
+                crate::ask::AskState::Declined => {
+                    let mut no = declined();
+                    no.push(trust.hash);
+                    let _ = std::fs::write(home.join("codex-hook.json"), serde_json::to_vec(&no).unwrap_or_default());
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
 /// A task with a blocking ask open (`zero ask --block`) hears nothing else until it's answered, but urgent news
 /// (following::Heard::Urgent): the inbox tells the daemon which tasks those are.
 pub fn hold_while_blocked(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {

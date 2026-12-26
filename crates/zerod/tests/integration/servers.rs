@@ -223,6 +223,47 @@ async fn a_task_runs_a_server_in_a_worktree_of_its_repository_outside_its_folder
     assert!(claimed.is_err_and(|e| e.contains("folder")), "no link back from the repository");
 }
 
+/// Codex runs Zero's check of its shell commands only once the user trusts it (codex::HOOK): asked once per hash, on a
+/// card naming the file and the entry. "Not now" is kept, so it isn't asked again; a yes isn't taken for a no.
+#[tokio::test]
+async fn the_user_is_asked_once_to_trust_zeros_codex_hook() {
+    use zerod::codex::{HookTrust, ask_trust};
+    let w = world("servers-hook-trust");
+    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    inbox.configure(Duration::from_millis(20), 600);
+    zerod::server::ask_codex_hook_trust(&w.daemon, &inbox);
+    let task = w.task();
+    let trust = |hash: &str| HookTrust {
+        task: task.clone(),
+        key: "/<session-flags>/config.toml:pre_tool_use:0:0".into(),
+        hash: hash.into(),
+        config: "/Users/u/.codex/config.toml".into(),
+    };
+    let card = |hash: &str| inbox.open_asks().into_iter().filter(|a| a.body.contains(hash)).collect::<Vec<_>>();
+    ask_trust(trust("sha256:one"));
+    ask_trust(trust("sha256:one"));
+    let asked = card("sha256:one");
+    assert_eq!(asked.len(), 1, "one card while it's open");
+    assert_eq!(
+        (asked[0].title.as_str(), &asked[0].options[..]),
+        ("Let Zero check Codex's shell commands?", &["Trust it".to_string(), "Not now".into()][..])
+    );
+    for named in ["/Users/u/.codex/config.toml", "[hooks.state.\"/<session-flags>/config.toml:pre_tool_use:0:0\"]", "zero server check"] {
+        assert!(asked[0].body.contains(named), "the card says {named}: {}", asked[0].body);
+    }
+    inbox.choose(&asked[0].id, 1);
+    for _ in 0..200 {
+        if std::fs::read_to_string(w.home.join("codex-hook.json")).is_ok_and(|t| t.contains("sha256:one")) {
+            break;
+        }
+        tick().await;
+    }
+    ask_trust(trust("sha256:one"));
+    assert!(card("sha256:one").is_empty(), "not now is kept");
+    ask_trust(trust("sha256:two"));
+    assert_eq!(card("sha256:two").len(), 1, "a changed hook is asked about again");
+}
+
 #[tokio::test]
 async fn a_server_outlives_its_zerod_and_the_next_one_adopts_it() {
     let w = world("servers-adopt");

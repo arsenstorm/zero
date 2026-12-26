@@ -654,8 +654,10 @@ impl Daemon {
             }
         }
         // The standalone's OpenCode tasks: OpenCode's folders of Zero's own, never the user's (seatbelt.rs).
+        // And the standalone's plugin that checks their shell commands, in every mode (own::opencode_config).
         if conversation.provider == Provider::Opencode {
             env.extend(crate::seatbelt::opencode_environment(conversation.permissions));
+            env.extend(crate::own::opencode_config(crate::own::tools()));
         }
         if conversation.permissions == crate::model::Permissions::Auto && crate::seatbelt::armed() {
             env.push(("GIT_CONFIG_PARAMETERS".into(), crate::seatbelt::AUTO_GIT.into()));

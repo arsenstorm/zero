@@ -47,8 +47,6 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     env.extend(crate::own::sockets());
     // And a standalone's Claude agents, the `zero` built beside it (own::agent_env).
     env.extend(crate::own::agent_env_variable());
-    // And its OpenCode agents, its plugin that checks their shell commands (own::opencode_config).
-    env.extend(crate::own::opencode_config(crate::own::tools()));
     env
 }
 

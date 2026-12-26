@@ -1733,6 +1733,9 @@ pub(crate) mod isolated {
             ("OPENCODE_CONFIG_CONTENT", json!({"plugins": [tools.opencode]}))
         );
         assert_eq!(zerod::own::opencode_config(None), None, "Zero's runs as before");
+        // And its Codex agents, a hook given by -c, which runs once the user trusts it (codex::HOOK).
+        assert_eq!(zerod::adapter::codex_hook(Some(&tools)), ["-c", zerod::codex::HOOK]);
+        assert!(zerod::adapter::codex_hook(None).is_empty());
 
         let zero = zerod::claude::command_with(&conversation, false, None, None, false, None);
         assert_eq!(after(&zero, "--settings").as_deref(), Some(zerod::claude::NO_IDLE_COMPACTION));
