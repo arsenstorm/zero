@@ -92,6 +92,11 @@ impl Daemon {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        // Its callers give up on a task still attached, so said: a view that outlived its bwrap held the task this way,
+        // unseen (2026-12-25).
+        if session.is_attached() {
+            eprintln!("zerod: {}'s agent was stopped and its output is still open 5 s later", session.id());
+        }
         if let Some((names, pids)) = runs {
             self.watch_runs(session.id(), names, pids)
         }
@@ -560,6 +565,7 @@ impl Daemon {
                     next.restart = true;
                     self.keep_next(&conversation.id, next);
                 } else {
+                    eprintln!("zerod: {}'s login lost its refresh token here: its agent starts again", conversation.id);
                     self.take_offline(&session).await;
                 }
             }
