@@ -146,7 +146,7 @@ impl Daemon {
         let _ = std::fs::write(self.home.join(STOPPED), serde_json::to_vec(&cut).unwrap_or_default());
         for session in self.sessions() {
             if session.is_attached() {
-                session.stop();
+                session.stop_all();
                 session.forget_kept()
             }
         }

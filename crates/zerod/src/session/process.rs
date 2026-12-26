@@ -96,7 +96,7 @@ pub(crate) fn end_under(pid: i32) {
     }
 }
 
-/// Ends the process `pid`, its group and everything under it (`end_under`): every stop of an agent's process.
+/// Ends the process `pid`, its group and everything under it (`end_under`): an agent's process nothing takes over.
 pub(crate) fn end_tree(pid: i32) {
     end_under(pid);
     kill(-pid, SIGKILL);
@@ -151,6 +151,16 @@ impl Session {
         }
     }
 
+    /// `stop`, and everything under its process ended too (`end_under`): its commands in groups and sessions of their
+    /// own, which a plain stop leaves running for zerod to watch (Daemon::take_offline's runs, after a switch). The
+    /// user's Stop, and zerod ending.
+    pub fn stop_all(&self) {
+        if let Some(pid) = self.pid() {
+            end_under(pid)
+        }
+        self.stop();
+    }
+
     /// Ends the runtime's process; the session stays, offline, to be resumed.
     pub fn stop(&self) {
         let generation = {
@@ -161,15 +171,15 @@ impl Session {
                 && inner.out.is_some()
                 && let Some(pid) = inner.pid
             {
-                end_tree(pid);
+                kill(-pid, SIGKILL);
                 return;
             }
             match inner.child.as_mut() {
-                // Its output ends when it and everything it started are gone (a command in a session of its own holds
-                // it open), and that takes the session offline.
+                // Its output ends when it and everything it started (its process group) are gone, and that takes the
+                // session offline. Held in on Linux, its view goes with it (bwrap.rs `supervise`).
                 Some(child) => {
                     if let Some(pid) = child.id().and_then(|pid| i32::try_from(pid).ok()) {
-                        end_tree(pid);
+                        kill(-pid, SIGKILL);
                     }
                     let _ = child.start_kill();
                     return;

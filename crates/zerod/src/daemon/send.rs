@@ -1059,7 +1059,7 @@ impl Daemon {
             *stopped = true;
             return Ok(());
         }
-        session.stop();
+        session.stop_all();
         Ok(())
     }
 
