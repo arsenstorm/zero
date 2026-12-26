@@ -161,12 +161,16 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                build/test, playwright test, xcodebuild). Waits while another runs, saying what and its place, then runs
                it and exits with its code. Not for dev servers: they never end. zero heavy alone: the line)
   zero server  start NAME [--cwd DIR] [--port N|auto] [--ready URL] [--host NAME]... [--keep-alive] -- command...   (a dev server
-               Zero runs for this task: in its folder or a worker's, under its limits, on a port of its own (from
+               Zero runs for this task: in its folder, a worker's or a worktree of their repositories (any folder
+               with Full access), under its limits, on a port of its own (from
                41000-41999 unless given), outliving your turns and Zero's restarts, started again when it exits, and
                stopped when the task is put away. Reached by its zero.test name and unused for 15 minutes (the
                user's setting), it sleeps, and the next request to its name starts it again; --keep-alive: never.
                {port} in the command is its port, as are $PORT and $ZERO_SERVER_PORT. Waits until it answers, then
-               prints its link. Workers of the same task see it.)
+               prints its link. Workers of the same task see it. One argument after -- is a shell line, run as
+               given; several are quoted one word each.)
+  zero server  check   (a hook's check: reads a CLI's tool call as JSON on stdin and exits 2 with the zero server
+               command to run instead when it starts a dev server or watcher by hand)
   zero server  expose NAME --port N [--host NAME]...   (names a port Zero didn't start: the user's, or Full access)
   zero server  list | logs NAME [--lines N] | restart NAME | stop NAME
   zero server  setup [--remove] [--dry-run] [--os macos|linux]   (the user's, once, with their password: .test

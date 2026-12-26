@@ -79,6 +79,9 @@ fn found(command: &str) -> Option<(Vec<String>, Option<String>)> {
 /// Script names that run until stopped, in package.json and the like.
 const SCRIPTS: [&str; 6] = ["dev", "start", "serve", "server", "preview", "watch"];
 
+/// What a script named `dev:…` or `start:…` does once and ends.
+const ONCE: [&str; 11] = ["seed", "migrate", "setup", "db", "build", "test", "lint", "clean", "reset", "check", "init"];
+
 /// Programs whose `--watch` runs them until stopped.
 const WATCHES: [&str; 13] =
     ["node", "jest", "vitest", "mocha", "rollup", "esbuild", "tsup", "babel", "sass", "tailwindcss", "postcss", "nodemon", "tsx"];
@@ -133,7 +136,8 @@ fn server(words: &[String]) -> Option<Vec<String>> {
         // A shell's -c, a terminal multiplexer's window: the command inside.
         "sh" | "bash" | "zsh" | "dash" => {
             let at = args.iter().position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))?;
-            return found(args.get(at + 1)?).map(|(s, _)| s);
+            // One that changes folder first runs whole, so it still does (`bash -c 'cd web && bun run dev'`).
+            return found(args.get(at + 1)?).and_then(|(s, folder)| if folder.is_some() { with_env(rest) } else { Some(s) });
         }
         "tmux"
             if args.iter().any(|a| {
@@ -159,8 +163,12 @@ fn server(words: &[String]) -> Option<Vec<String>> {
         }
         // A package's script that runs until stopped (`npm run dev`, `bun dev`, `pnpm --filter web dev:api`), or watch mode.
         "npm" | "pnpm" | "yarn" | "bun" | "deno" | "turbo" | "nx" => {
+            // `dev:api` serves, `dev:seed` and `start:migrate` run once.
             let long = |a: &str| {
-                SCRIPTS.iter().any(|s| a == *s || a.starts_with(&format!("{s}:"))) || a.ends_with(":serve") || a.ends_with(":watch")
+                let once = a.split_once(':').is_some_and(|(_, then)| ONCE.iter().any(|o| then.starts_with(o)));
+                !once && SCRIPTS.iter().any(|s| a == *s || a.starts_with(&format!("{s}:")))
+                    || a.ends_with(":serve")
+                    || a.ends_with(":watch")
             };
             has("--watch") || script(args).is_some_and(long)
         }
@@ -416,6 +424,7 @@ mod tests {
             "yarn workspace web dev",
             "nx run app:serve",
             "node --watch server.js",
+            "npm run dev:web",
         ] {
             assert!(refused(command), "refused: {command}");
         }
@@ -464,6 +473,8 @@ mod tests {
             "kubectl get pods --watch",
             "tmux kill-session -t serve",
             "tmux ls",
+            "npm run dev:seed",
+            "pnpm start:migrate",
         ] {
             assert!(!refused(command), "left alone: {command}");
         }
@@ -477,6 +488,8 @@ mod tests {
         assert!(why.contains("zero server start site --port 3001 -- next dev -p 3001"), "{why}");
         let why = refusal("bash -lc 'npm run dev -- --host 0.0.0.0'", "/work/My App").unwrap();
         assert!(why.contains("zero server start my-app -- npm run dev -- --host 0.0.0.0"), "{why}");
+        let why = refusal("bash -lc 'cd web && bun run dev'", "/work/site").unwrap();
+        assert!(why.contains("zero server start site -- bash -lc 'cd web && bun run dev'"), "{why}");
     }
 
     #[test]
