@@ -198,6 +198,31 @@ async fn a_task_runs_servers_in_its_own_or_its_workers_folders_and_its_tree_sees
     w.daemon.stop_server(&lead, "web-2", true).await.unwrap();
 }
 
+/// A worktree of a repository the task's tree works in is its work too, wherever it is (`git worktree add ../wt`): its
+/// server runs there. A folder whose `.git` only claims it, with no link back from the repository, is not.
+#[tokio::test]
+async fn a_task_runs_a_server_in_a_worktree_of_its_repository_outside_its_folder() {
+    let w = world("servers-worktree");
+    let lead = w.task();
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let ran = std::process::Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(ran.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ran.stderr));
+    };
+    git(&w.project, &["init", "-q"]);
+    git(&w.project, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"]);
+    let tree = temp_dir("servers-worktree-wt").join("wt");
+    git(&w.project, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    let there = Spec { cwd: Some(tree.to_str().unwrap().into()), ..spec("wt-web") };
+    w.daemon.start_server(&lead, there, true).expect("a worktree of its repository");
+    until_state(&w.daemon, &lead, "wt-web", State::Running).await;
+    w.daemon.stop_server(&lead, "wt-web", true).await.unwrap();
+
+    let claims = temp_dir("servers-worktree-claims");
+    std::fs::write(claims.join(".git"), format!("gitdir: {}/.git/worktrees/wt\n", w.project.display())).unwrap();
+    let claimed = w.daemon.start_server(&lead, Spec { cwd: Some(claims.to_str().unwrap().into()), ..spec("wt-claim") }, true);
+    assert!(claimed.is_err_and(|e| e.contains("folder")), "no link back from the repository");
+}
+
 #[tokio::test]
 async fn a_server_outlives_its_zerod_and_the_next_one_adopts_it() {
     let w = world("servers-adopt");

@@ -706,3 +706,22 @@ pub async fn token_status() -> serde_json::Value {
     });
     serde_json::json!({"configured": true, "login": login, "expires": expiry})
 }
+
+/// The repository `path` is in, as its git folder (a worktree's, the main one's it shares): two folders with the same
+/// are one repository's. A worktree counts only with the repository's link back to it, as git checks, so a `.git` file
+/// that only claims a repository isn't taken for one of its worktrees.
+pub fn common_dir(path: &Path) -> Option<PathBuf> {
+    let top = path.ancestors().find(|dir| dir.join(".git").exists())?;
+    let dot = top.join(".git");
+    if dot.is_dir() {
+        return dot.canonicalize().ok();
+    }
+    let pointer = std::fs::read_to_string(&dot).ok()?;
+    let tree = top.join(pointer.trim().strip_prefix("gitdir:")?.trim());
+    let back = std::fs::read_to_string(tree.join("gitdir")).ok()?;
+    if Path::new(back.trim()).canonicalize().ok()? != dot.canonicalize().ok()? {
+        return None;
+    }
+    let common = std::fs::read_to_string(tree.join("commondir")).ok()?;
+    tree.join(common.trim()).canonicalize().ok()
+}

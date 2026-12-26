@@ -123,8 +123,14 @@ impl Daemon {
         }
         let cwd = PathBuf::from(spec.cwd.clone().unwrap_or_else(|| conversation.cwd.clone()));
         let real = cwd.canonicalize().map_err(|_| format!("Its folder isn't there: {}", cwd.display()))?;
-        if from_task && !self.tree_folders(task).iter().any(|folder| real.starts_with(folder)) {
-            return Err(format!("A task's server runs in its own folder or one of its workers' folders, not {}", cwd.display()));
+        // Its work: a folder of its tree, or a worktree of a repository one of them is in (`git worktree add ../wt`).
+        let repository = crate::git::common_dir(&real);
+        let ours = |folder: &PathBuf| real.starts_with(folder) || repository.is_some() && crate::git::common_dir(folder) == repository;
+        if from_task && !self.tree_folders(task).iter().any(ours) {
+            return Err(format!(
+                "A task's server runs in its own folder, one of its workers' folders or a worktree of their repositories, not {}",
+                cwd.display()
+            ));
         }
         if self.servers.named(&name).is_some() {
             return Err(format!("{name} is already a server on this machine: zero server restart {name}, or another name"));
