@@ -657,7 +657,12 @@ impl Daemon {
         // And the standalone's plugin that checks their shell commands, in every mode (own::opencode_config).
         if conversation.provider == Provider::Opencode {
             env.extend(crate::seatbelt::opencode_environment(conversation.permissions));
-            env.extend(crate::own::opencode_config(crate::own::tools()));
+            let theirs = env.iter().rfind(|(name, _)| name == "OPENCODE_CONFIG_CONTENT").map(|(_, v)| v.clone());
+            let theirs = theirs.or_else(|| std::env::var("OPENCODE_CONFIG_CONTENT").ok());
+            if let Some(config) = crate::own::opencode_config(crate::own::tools(), theirs.as_deref()) {
+                env.retain(|(name, _)| name != "OPENCODE_CONFIG_CONTENT");
+                env.push(config);
+            }
         }
         if conversation.permissions == crate::model::Permissions::Auto && crate::seatbelt::armed() {
             env.push(("GIT_CONFIG_PARAMETERS".into(), crate::seatbelt::AUTO_GIT.into()));

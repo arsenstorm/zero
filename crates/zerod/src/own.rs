@@ -131,10 +131,18 @@ pub fn tools_in(folder: &Path, exe: &Path, socket: &Path) -> std::io::Result<Too
 }
 
 /// OpenCode's config on top of the user's, for the standalone's agents: its plugin (`Tools::opencode`), which OpenCode
-/// adds to the user's own plugins. None outside the standalone.
-pub fn opencode_config(tools: Option<&Tools>) -> Option<(String, String)> {
+/// adds to the user's own plugins. A config the user already gives in `OPENCODE_CONFIG_CONTENT` (`theirs`) is kept,
+/// the plugin added to its "plugins" (comments and all, as OpenCode reads it); one that isn't a JSON object is left as it is, without the plugin, rather than
+/// broken. None outside the standalone.
+pub fn opencode_config(tools: Option<&Tools>, theirs: Option<&str>) -> Option<(String, String)> {
     let tools = tools?;
-    Some(("OPENCODE_CONFIG_CONTENT".into(), serde_json::json!({"plugins": [tools.opencode]}).to_string()))
+    let mut config: serde_json::Value = match theirs {
+        Some(text) => serde_json::from_str(&crate::seatbelt::without_comments(text)).ok()?,
+        None => serde_json::json!({}),
+    };
+    let plugins = config.as_object_mut()?.entry("plugins").or_insert_with(|| serde_json::json!([]));
+    plugins.as_array_mut()?.push(tools.opencode.clone().into());
+    Some(("OPENCODE_CONFIG_CONTENT".into(), config.to_string()))
 }
 
 /// Set once, at start.

@@ -1726,12 +1726,20 @@ pub(crate) mod isolated {
         assert!(script.contains("\"execute.before\"") && script.contains("\"server\", \"check\""), "{script}");
         let package: Value = serde_json::from_str(&std::fs::read_to_string(opencode.join("package.json")).unwrap()).unwrap();
         assert_eq!((&package["type"], &package["main"]), (&json!("module"), &json!("index.js")));
-        let (key, value) = zerod::own::opencode_config(Some(&tools)).unwrap();
+        let (key, value) = zerod::own::opencode_config(Some(&tools), None).unwrap();
         assert_eq!(
             (key.as_str(), serde_json::from_str::<Value>(&value).unwrap()),
             ("OPENCODE_CONFIG_CONTENT", json!({"plugins": [tools.opencode]}))
         );
-        assert_eq!(zerod::own::opencode_config(None), None, "Zero's runs as before");
+        assert_eq!(zerod::own::opencode_config(None, None), None, "Zero's runs as before");
+        // A config the user gives there already is kept, the plugin added; one Zero can't read is left as it is.
+        let theirs = r#"{"model":"x/y","plugins":["/theirs"]}"#;
+        let (_, value) = zerod::own::opencode_config(Some(&tools), Some(theirs)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&value).unwrap(), json!({"model": "x/y", "plugins": ["/theirs", tools.opencode]}));
+        let (_, value) = zerod::own::opencode_config(Some(&tools), Some("{ // theirs\n \"model\": \"x/y\", }")).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&value).unwrap(), json!({"model": "x/y", "plugins": [tools.opencode]}));
+        assert_eq!(zerod::own::opencode_config(Some(&tools), Some("[]")), None);
+        assert_eq!(zerod::own::opencode_config(Some(&tools), Some(r#"{"plugins":"one"}"#)), None);
         // And its Codex agents, a hook given by -c, which runs once the user trusts it (codex::HOOK).
         assert_eq!(zerod::adapter::codex_hook(Some(&tools)), ["-c", zerod::codex::HOOK]);
         assert!(zerod::adapter::codex_hook(None).is_empty());
