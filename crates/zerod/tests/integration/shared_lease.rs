@@ -977,6 +977,29 @@ async fn a_copys_folder_with_a_claude_code_item_of_its_own_gets_the_holders_rene
     assert_eq!(folder(&b, &id)["accessToken"], "at-2", "read back from there");
 }
 
+/// As on the M1 (2026-12-25): the copy here is the holder's latest, but Claude Code's item made before the last renewal
+/// holds a revoked token. The holder's next gift, the same login again, puts the current one in the item.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_claude_code_item_older_than_its_copy_gets_the_current_login_at_the_next_gift() {
+    let (a, b, witness) = (machine("stale-item-a"), machine("stale-item-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    let key =
+        format!("{}|{}", zerod::signins::claude_keychain(Some(&b.home.join("claude-homes").join(&id))), zerod::signins::claude_user());
+    let stale = json!({"claudeAiOauth": folder(&b, &id)});
+    refreshed(&a, &id, &login("at-2", "rt-2", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert_eq!(folder(&b, &id)["accessToken"], "at-2", "the copy is current");
+    b.values.lock().unwrap().insert(key.clone(), stale.to_string());
+    round(&a, &witness).await;
+    give(&a, &b);
+    let item: Value = serde_json::from_str(&b.values.lock().unwrap()[&key]).unwrap();
+    assert_eq!(item["claudeAiOauth"]["accessToken"], "at-2", "the current login, where Claude Code reads it");
+}
+
 /// curl as the witness's client runs it: each config it was given, and canned answers in turn.
 #[derive(Default)]
 struct Curl {
