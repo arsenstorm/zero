@@ -1,8 +1,9 @@
 import {
   linkOpens,
-  linkShown,
   type Server,
+  serverNote,
   serversOf,
+  serverTip,
   stateLook,
   useServers,
 } from "../lib/servers";
@@ -11,8 +12,9 @@ import {
 export const linkLook =
   "font-medium underline decoration-dashed decoration-faint underline-offset-[3px] hover:decoration-muted";
 
-// A dev server on its task's row: its state as a pill with its name (red when failed), then its link. 22 px tall in
-// every state, so a row never moves as a server starts, runs or fails; the words cut before the row's edge.
+// A dev server on its task's row: a dot in its state's colour and its name, which opens it. Its link starts with the
+// same name, so the row doesn't say it twice: the tip has it whole. A word at the end only for what the dot can't say
+// (serverNote). 22 px tall in every state, so a row never moves as a server starts, runs or fails.
 export function ServerChip({
   server: s,
   machine,
@@ -22,32 +24,40 @@ export function ServerChip({
   machine?: string;
 }) {
   const look = stateLook(s.state);
+  const note = serverNote(s, machine);
   return (
-    <span className="flex h-[22px] min-w-0 items-center gap-1.5 text-[12px] leading-4">
+    <span
+      className="flex h-[22px] min-w-0 items-center gap-2 text-[12px] leading-4"
+      title={serverTip(s, machine)}
+    >
       <span
-        className={`inline-flex h-[22px] min-w-0 shrink items-center gap-1 rounded-full bg-current/12 pr-2 pl-1.5 font-medium ${look.tint}`}
-        title={`${s.name} · ${look.word}`}
-      >
-        <span
-          aria-hidden
-          className="size-1.5 shrink-0 rounded-full bg-current"
-        />
-        <span className={`truncate ${look.text}`}>{s.name}</span>
-        <span className="sr-only">{look.word}</span>
-      </span>
+        aria-hidden
+        className={`size-1.5 shrink-0 rounded-full bg-current ${look.tint}`}
+      />
+      {/* As tall as the row: the cut would take its underline too, and a finger has more to press. */}
       {linkOpens(s) ? (
         <a
-          className={`${linkLook} text-ink min-w-0 truncate`}
+          className={`${linkLook} text-ink min-w-0 truncate leading-[22px]`}
           href={s.link}
           rel="noreferrer"
           target="_blank"
-          title={s.link}
         >
-          {linkShown(s.link)}
+          {s.name}
         </a>
+      ) : (
+        <span className="text-muted min-w-0 truncate font-medium">
+          {s.name}
+        </span>
+      )}
+      {s.state === "running" ? (
+        <span className="sr-only">{look.word}</span>
       ) : null}
-      {machine ? (
-        <span className="text-faint min-w-0 truncate">on {machine}</span>
+      {note ? (
+        <span
+          className={`ml-auto max-w-1/2 shrink-0 truncate ${s.state === "running" ? "text-muted" : look.text}`}
+        >
+          {note}
+        </span>
       ) : null}
     </span>
   );

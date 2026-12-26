@@ -69,6 +69,18 @@ const TRAILING_SLASHES = /\/+$/u;
 export const linkShown = (link: string) =>
   link.replace(SCHEME, "").replace(TRAILING_SLASHES, "");
 
+// A link by localhost says nothing of the machine it's on; one by name does (`web.compute.zero.test`).
+const elsewhere = (link: string, machine?: string) =>
+  machine && LOCALHOST.test(link) ? `on ${machine}` : "";
+
+/** What its row says after its name, if anything: its state unless it runs, or the machine its link leaves out. */
+export const serverNote = ({ state, link }: Server, machine?: string) =>
+  state === "running" ? elsewhere(link, machine) : stateLook(state).word;
+
+/** Its row's tip: its name, state and link in full. */
+export const serverTip = ({ name, state, link }: Server, machine?: string) =>
+  `${name} · ${stateLook(state).word} · ${linkShown(link)} ${elsewhere(link, machine)}`.trim();
+
 type Doc = EventTarget & { visibilityState: DocumentVisibilityState };
 
 // One poll for every viewer: `read` at once and every `every` ms while at least one views and the page is visible.

@@ -5,7 +5,9 @@ import {
   linkShown,
   poller,
   type Server,
+  serverNote,
   serversOf,
+  serverTip,
   stateLook,
 } from "./servers";
 
@@ -214,5 +216,32 @@ describe("a server's link", () => {
   test("without its scheme", () => {
     expect(linkShown("http://localhost:41000")).toBe("localhost:41000");
     expect(linkShown("https://web.zero.test/")).toBe("web.zero.test");
+  });
+});
+
+describe("a server's row", () => {
+  const at = (state: Server["state"], link: string) =>
+    ({ name: "web", state, link }) as Server;
+  const named = "https://web.box.zero.test/";
+  const local = "http://localhost:41003";
+
+  test("says its state only when it isn't running", () => {
+    expect(serverNote(at("running", local))).toBe("");
+    expect(serverNote(at("failed", local))).toBe("Failed");
+    expect(serverNote(at("asleep", named), "Build box")).toBe("Asleep");
+  });
+
+  test("names its machine only when its link doesn't", () => {
+    expect(serverNote(at("running", named), "Build box")).toBe("");
+    expect(serverNote(at("running", local), "Build box")).toBe("on Build box");
+  });
+
+  test("has the whole of it in its tip", () => {
+    expect(serverTip(at("running", named), "Build box")).toBe(
+      "web · Running · web.box.zero.test"
+    );
+    expect(serverTip(at("failed", local), "Build box")).toBe(
+      "web · Failed · localhost:41003 on Build box"
+    );
   });
 });
