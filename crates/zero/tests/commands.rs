@@ -981,6 +981,36 @@ fn server_commands_go_through_zerod() {
     assert_eq!(zerod_sent(&ran)[0]["server"], json!({"name": "defense", "port": 3003, "hosts": []}));
     let ran = zero.run(&["server", "start", "api"], &AGENT, "");
     assert_eq!(ran.code, Some(1), "no command: its usage");
+    // Several arguments keep each one a word; one is shell text as given.
+    let quoted = zero.run(&["server", "start", "web", "--", "sh", "-c", "PORT=$PORT bun dev", "PORT=1"], &AGENT, "");
+    assert_eq!(zerod_sent(&quoted)[0]["server"]["command"], "sh -c 'PORT=$PORT bun dev' PORT=1");
+    let text = zero.run(&["server", "start", "web", "--", "cd app && bun dev"], &AGENT, "");
+    assert_eq!(zerod_sent(&text)[0]["server"]["command"], "cd app && bun dev");
+}
+
+/// `zero server check`: Claude Code's and Codex's hook before a shell command. A server started by hand is refused
+/// (exit 2, the `zero server` command on stderr); anything else passes, silently, without reaching Zero.
+#[test]
+fn server_check_refuses_a_server_started_by_hand() {
+    let zero = daemon("server-check", json!({}), json!({}));
+    let hook = |command: &str| {
+        json!({"tool_name": "Bash", "tool_input": {"command": command, "run_in_background": true}, "cwd": "/w/shop"}).to_string()
+    };
+    let ran = zero.run(&["server", "check"], &AGENT, &hook("bun run dev &"));
+    assert_eq!(ran.code, Some(2), "{}", ran.stderr);
+    assert!(
+        ran.stderr.starts_with(
+            "Zero runs dev servers and watchers, so it can see, sleep and stop them. Run: zero server start shop -- bun run dev\n"
+        ),
+        "{}",
+        ran.stderr
+    );
+    let ran = zero.run(&["server", "check"], &AGENT, &hook("zero heavy -- cargo test"));
+    assert_eq!((ran.code, ran.stderr.as_str(), ran.stdout.as_str()), (Some(0), "", ""));
+    let argv = json!({"tool_input": {"command": ["bash", "-lc", "npm run dev"]}}).to_string();
+    assert_eq!(zero.run(&["server", "check"], &AGENT, &argv).code, Some(2), "Codex's argv form");
+    assert_eq!(zero.run(&["server", "check"], &AGENT, "not json").code, Some(0), "what it can't read passes");
+    assert!(zero.seen.lock().unwrap().is_empty(), "never reaches Zero");
 }
 
 /// `zero server setup`: the root steps for zero.test, printed with --dry-run (for either system) and never run by a

@@ -12,7 +12,12 @@ pub fn server() -> ! {
     let name = || given.get(1).cloned().unwrap_or_else(|| usage());
     match given.first().map(String::as_str) {
         Some("start") => {
-            let command = given.get(2..).filter(|rest| !rest.is_empty()).map(|rest| rest.join(" ")).unwrap_or_else(|| usage());
+            // One argument is shell text as given (`-- "cd app && bun dev"`); several keep each one a word.
+            let command = match given.get(2..).unwrap_or_default() {
+                [] => usage(),
+                [one] => one.clone(),
+                many => many.iter().map(|a| crate::guard::quoted(a)).collect::<Vec<_>>().join(" "),
+            };
             let port = flag("port").filter(|p| p != "auto").map(|p| p.parse::<u16>().unwrap_or_else(|_| usage()));
             let cwd = crate::tasks::full_path(&flag("cwd").unwrap_or_else(|| ".".into()));
             let keep = flag("keep-alive").map(|_| true);
@@ -74,6 +79,8 @@ pub fn server() -> ! {
             println!("zero: {} stopped", name());
         }
         Some("setup") => setup(),
+        // The agents' CLIs' hook before a shell command (guard.rs).
+        Some("check") => crate::guard::check(),
         _ => usage(),
     }
     std::process::exit(0)

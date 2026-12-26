@@ -3,6 +3,7 @@
 //! is its own (help.rs): the Swift one, retired, printed the whole reference.
 
 mod asks;
+mod guard;
 mod heavy;
 mod help;
 mod servers;
