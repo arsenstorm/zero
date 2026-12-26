@@ -10,7 +10,8 @@
 //! Until names resolve here (`zero server setup`), a server's link is its port, so none sleeps.
 //!
 //! A server that ignores $PORT and listens on one it picks (vite's 5173) is found there while it starts: its port and
-//! link become that one, read from its tree's listening sockets.
+//! link become that one, read from its tree's listening sockets in its first minute. Its own port answering within
+//! that minute takes it back (one slow to take $PORT that listened elsewhere first).
 //!
 //! A server an agent started on its own (`bun run dev &`) is taken in (`adopt_servers`): a process left running with
 //! its task's ZERO_SESSION in its own environment (left.rs; launchd's child, so its tree leads nowhere) that listens
@@ -142,7 +143,8 @@ impl Daemon {
     }
 
     /// The port a starting server listens on instead of its own (`vite` keeps its 5173 whatever $PORT says): the lowest
-    /// its tree listens on that no other server here has, if it doesn't listen on its own.
+    /// its tree listens on that no other server here has, if it doesn't listen on its own. Taken for the first minute
+    /// only provisionally (supervise): its own answering later wins.
     fn picked_port(&self, server: &Server) -> Option<u16> {
         let pids: Vec<i32> = crate::left::tree(server.pid as i32).into_iter().map(|(p, _)| p).collect();
         let ports: Vec<u16> = crate::servers::listening(&pids).into_iter().map(|(_, port)| port).collect();
@@ -178,7 +180,8 @@ impl Daemon {
     /// are looked at only when `look` (one look for them all, every few looks: it's lsof on macOS).
     pub fn adopt_servers(&self, found: &mut std::collections::BTreeMap<String, Vec<crate::left::Thing>>, look: bool) {
         let all = self.servers.all();
-        let pids: std::collections::HashSet<i32> = all.iter().filter(|s| s.pid > 0).map(|s| s.pid as i32).collect();
+        let pids: std::collections::HashSet<i32> =
+            all.iter().filter(|s| s.pid > 0 && !s.asleep && self.servers.alive(s)).map(|s| s.pid as i32).collect();
         // A server, or what one taken in runs under (a shell waiting on it).
         let holds =
             |thing: &crate::left::Thing| thing.pid().is_some_and(|pid| crate::left::tree(pid).iter().any(|(p, _)| pids.contains(p)));
@@ -432,8 +435,8 @@ impl Daemon {
         tokio::spawn(async move {
             let mut exits: Vec<tokio::time::Instant> = vec![];
             let (mut pid, mut since, mut told) = (None, tokio::time::Instant::now(), false);
-            // When its sockets were last looked at for a port it picked itself.
-            let mut probed = tokio::time::Instant::now();
+            // When its sockets were last looked at for a port it picked itself, and its own port while it's on that one.
+            let (mut probed, mut own) = (tokio::time::Instant::now(), None);
             // When a turn last ran in its task's tree, or names last didn't resolve here: unused counts from then.
             let mut turned = tokio::time::Instant::now();
             loop {
@@ -470,7 +473,8 @@ impl Daemon {
                 }
                 // Started again by an op (restart): a fresh start.
                 if pid != Some(server.pid) {
-                    (pid, since, told, probed) = (Some(server.pid), tokio::time::Instant::now(), false, tokio::time::Instant::now());
+                    (pid, since, told, probed, own) =
+                        (Some(server.pid), tokio::time::Instant::now(), false, tokio::time::Instant::now(), None);
                     exits.clear();
                 }
                 if matches!(server.state, State::Exposed | State::Failed | State::Stopping) {
@@ -518,11 +522,13 @@ impl Daemon {
                     if ready {
                         daemon.servers.update(&id, |s| s.state = State::Running);
                     } else if probed.elapsed() >= PICKED_EVERY
+                        && since.elapsed() < READY_WITHIN
                         && let Some(port) = {
                             probed = tokio::time::Instant::now();
                             daemon.picked_port(&server)
                         }
                     {
+                        own = own.or(Some(server.port));
                         daemon.servers.update(&id, |s| (s.port, s.link) = (port, format!("http://localhost:{port}")));
                     } else if !told && since.elapsed() >= READY_WITHIN {
                         told = true;
@@ -535,6 +541,17 @@ impl Daemon {
                                 daemon.servers.tail(&id, TAIL, false)
                             ),
                         );
+                    }
+                } else if let Some(given) = own {
+                    // On a port it picked: until READY_WITHIN, its own port answering wins (one slow to take $PORT that
+                    // listened elsewhere first, an asset server); after that, the picked one is its port.
+                    drop(daemon);
+                    if since.elapsed() >= READY_WITHIN {
+                        own = None;
+                    } else if crate::servers::ready(given, None).await {
+                        own = None;
+                        let Some(daemon) = me.upgrade() else { return };
+                        daemon.servers.update(&id, |s| (s.port, s.link) = (given, format!("http://localhost:{given}")));
                     }
                 } else if !server.keep_alive
                     && !turning
@@ -579,7 +596,8 @@ struct Candidate {
 /// ZERO_SESSION, and isn't one of Zero's own detached commands (a watch, a run: they keep an exit file) or servers,
 /// nor a tool's daemon. macOS keeps Apple's own programs' environments to themselves, so a shell or another of
 /// theirs waiting on the server (`sh -c 'cd wt && bun run dev'`) is looked through, to the first processes under it
-/// whose environment can be read: those are what's taken in and stopped, never the shell, whose own isn't known.
+/// whose environment can be read: those are what's taken in and stopped, never the shell, whose own isn't known. A
+/// shell only: anything else hidden (Terminal, which runs the user's login and a task's CLI under it) is no one's.
 fn candidates(task: &str, thing: &crate::left::Thing) -> Vec<Candidate> {
     let Some(root) = thing.pid() else { return vec![] };
     if crate::uses::info(root).is_none_or(|i| i.ppid != 1) {
@@ -591,7 +609,7 @@ fn candidates(task: &str, thing: &crate::left::Thing) -> Vec<Candidate> {
     while let Some((pid, depth)) = stack.pop() {
         let Some((args, env)) = crate::uses::arguments(pid) else { continue };
         if env.is_empty() {
-            if depth < 4 {
+            if depth < 4 && crate::left::shell(&args) {
                 stack.extend(crate::uses::children(pid).into_iter().map(|child| (child, depth + 1)));
             }
             continue;

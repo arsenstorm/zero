@@ -207,15 +207,18 @@ pub(crate) fn tree(pid: i32) -> Vec<(i32, uses::BsdInfo)> {
 }
 
 /// The task a process was started for, from its environment. macOS keeps Apple's own programs' environments to
-/// themselves: one of those (a shell waiting on what it runs, `sh -c 'cd wt && bun run dev'`) is the task's that the
-/// first processes under it that can be read are, a few levels down.
+/// themselves: a shell of theirs waiting on what it runs (`sh -c 'cd wt && bun run dev'`) is the task's that the first
+/// processes under it that can be read are, a few levels down. Only a shell: Terminal, say, runs the user's login and
+/// a task's CLI under it, and is no task's.
 fn session_of(pid: i32, depth: usize) -> Option<String> {
-    let (_, env) = uses::arguments(pid)?;
+    let (args, env) = uses::arguments(pid)?;
     if env.is_empty() {
-        return if depth < 4 { uses::children(pid).into_iter().find_map(|child| session_of(child, depth + 1)) } else { None };
+        let under = || uses::children(pid).into_iter().find_map(|child| session_of(child, depth + 1));
+        return if depth < 4 && shell(&args) { under() } else { None };
     }
-    // A dev server Zero runs for the task (servers.rs) is Zero's to show and stop, not something left running.
-    if env.iter().any(|v| v.starts_with("ZERO_SERVER=")) {
+    // A dev server Zero runs for the task (servers.rs), or a command it runs detached (a watch, a run: they keep an
+    // exit file), is Zero's to show and stop, not something left running.
+    if env.iter().any(|v| v.starts_with("ZERO_SERVER=") || v.starts_with("ZERO_EXIT=")) {
         return None;
     }
     env.into_iter().find_map(|v| v.strip_prefix("ZERO_SESSION=").map(String::from)).filter(|s| !s.is_empty())
@@ -240,6 +243,11 @@ fn name(pid: i32, depth: usize) -> String {
         }
     }
     shorten(&std::iter::once(program.as_str()).chain(args.iter().skip(1).map(String::as_str)).collect::<Vec<_>>().join(" "))
+}
+
+/// Whether `args` run a shell.
+pub(crate) fn shell(args: &[String]) -> bool {
+    args.first().is_some_and(|a| uses::SHELLS.contains(&a.rsplit('/').next().unwrap_or(a).trim_start_matches('-')))
 }
 
 fn shorten(text: &str) -> String {

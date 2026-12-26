@@ -10,6 +10,18 @@ use zerod::daemon::Daemon;
 use zerod::left::{Finder, Root, Thing};
 use zerod::servers::{Server, State};
 
+/// A stand-in for a server slow to take $PORT that listens elsewhere first (an asset server at once, the app after a
+/// build): another port now, its own 8 seconds on.
+#[test]
+#[ignore]
+fn slow_stand_in() {
+    let _early = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    std::thread::sleep(Duration::from_secs(8));
+    let port: u16 = std::env::var("PORT").unwrap().parse().unwrap();
+    let _own = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    std::thread::sleep(Duration::from_secs(60));
+}
+
 /// A port nothing listens on now.
 fn free_port() -> u16 {
     std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port()
@@ -210,4 +222,30 @@ async fn a_zero_server_that_listens_on_a_port_it_picks_is_found_there() {
     assert_eq!(get(picked), Some("hello from picked-web".into()));
     w.daemon.stop_server(&task, "picked-web", false).await.unwrap();
     assert_eq!(get(picked), None, "stopped");
+}
+
+#[tokio::test]
+async fn a_zero_server_slow_to_take_its_port_keeps_it() {
+    let w = world("slow-port");
+    let task = w.task();
+    let exe = std::env::current_exe().unwrap();
+    let command = format!("'{}' adopted_servers::slow_stand_in --exact --ignored --test-threads=1 -q", exe.display());
+    let given =
+        w.daemon.start_server(&task, zerod::servers::Spec { name: "slow-web".into(), command, ..Default::default() }, false).unwrap();
+    // Listening elsewhere first may move it there a while; once its own port answers, within the minute, it's that.
+    let mut last = None;
+    for _ in 0..600 {
+        last = w.daemon.servers(Some(&task)).into_iter().find(|s| s.name == "slow-web");
+        if last.as_ref().is_some_and(|s| {
+            s.port == given.port && s.state == State::Running && std::net::TcpStream::connect(("127.0.0.1", given.port)).is_ok()
+        }) {
+            break;
+        }
+        tick().await;
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let server = last.unwrap();
+    let log = w.daemon.server_logs(&task, "slow-web", 20, true).unwrap_or_default();
+    assert_eq!((server.port, server.state), (given.port, State::Running), "{server:?}\n{log}");
+    w.daemon.stop_server(&task, "slow-web", false).await.unwrap();
 }
