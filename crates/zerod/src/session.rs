@@ -27,7 +27,7 @@ use crate::{acp, claude, codex, now_ms};
 
 use pages::turn_start;
 pub use process::{Handoff, Transport, stderr_len};
-pub(crate) use process::{ZOMBIE, end_under};
+pub(crate) use process::{ZOMBIE, end_tree};
 pub use turns::{Message, ModelChoice};
 
 #[derive(Clone)]

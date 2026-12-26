@@ -477,10 +477,11 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
             sources.insert(folder.clone(), source);
         }
     }
-    // Not --die-with-parent: its parent is the thread that started it, and zerod's graceful restart (an exec) ends every
-    // thread but one, which killed every held agent it handed over (2026-12-24). An agent a zerod that crashed leaves is
-    // ended by the next one (Session::end_left), and systemd ends the unit's whole cgroup with it.
-    let mut args: Vec<String> = ["--new-session", "--unshare-pid"].map(String::from).to_vec();
+    // --die-with-parent: bwrap's parent is `zerod sandbox`, which stays as its supervisor (`supervise`), never a thread of
+    // zerod's, whose graceful restart (an exec) ends every thread but one and killed every held agent it handed over
+    // (2026-12-24). Without it, a stop ended the outer bwrap and left the view, in a session of its own, running
+    // (2026-12-25): its first process, which holds the pid namespace, dies with the outer, and the kernel ends the rest.
+    let mut args: Vec<String> = ["--die-with-parent", "--new-session", "--unshare-pid"].map(String::from).to_vec();
     let top = if root == Some(Mount::Writable) { "--bind" } else { "--ro-bind" };
     args.extend([top, "/", "/", "--dev", "/dev", "--proc", "/proc"].map(String::from));
     for folder in profile.own_temporary.iter().filter(|f| f.starts_with("/dev")) {
@@ -552,7 +553,30 @@ pub fn sandbox(args: Vec<String>) -> ! {
     }
     view.extend(["--scoped".into(), "--".into()]);
     view.extend(args[1 + PARAMS..].iter().cloned());
-    exec(BWRAP, &view)
+    supervise(BWRAP, &view)
+}
+
+/// bubblewrap started as this process's child, which this process waits for and exits as: bwrap dies with its parent
+/// (--die-with-parent), and its view with it, whatever ends this process or bwrap (a stop's SIGKILL to the group, the
+/// CLI exiting with its commands still running, an OOM kill). Started and waited for on the main thread, which lives
+/// until the exit: the parent bwrap watches is that thread.
+// ponytail: one idle `zerod sandbox` per view (a few MB); bwrap's own --json-status-fd if that ever counts.
+#[cfg(unix)]
+fn supervise(program: &str, args: &[String]) -> ! {
+    use std::os::unix::process::ExitStatusExt;
+    let status = std::process::Command::new(program).args(args).status();
+    match status {
+        Ok(status) => std::process::exit(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0))),
+        Err(error) => {
+            eprintln!("zerod: couldn't start {program}: {error}");
+            std::process::exit(78)
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn supervise(program: &str, args: &[String]) -> ! {
+    exec(program, args)
 }
 
 #[cfg(unix)]

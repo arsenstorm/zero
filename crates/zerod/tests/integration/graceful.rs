@@ -22,7 +22,9 @@ use zerod::model::{Conversation, ItemKind, Status};
 /// notes each start's pid and every line it hears; answers Zero's control requests; echoes each message, as
 /// `--replay-user-messages` does; and runs its turns in order. The turn asked to GO starts a command that ticks into
 /// `ticks` (until `stop` exists: Drop's way to end it where no process list can be read), in a group of its own (as a
-/// CLI runs a background command), says "started", and finishes only once `release` exists.
+/// CLI runs a background command), says "started", and finishes only once `release` exists. The turn asked to EXIT
+/// does the same, then once `exit` exists exits with its command still running, as a CLI that crashed or was killed
+/// for memory.
 const CLAUDE: &str = r#"#!/usr/bin/env python3
 import json, os, queue, subprocess, sys, threading, time
 DIR = "@DIR@"
@@ -61,9 +63,13 @@ while True:
     n += 1
     content = message["message"]["content"]
     text = content if isinstance(content, str) else " ".join(c.get("text", "") for c in content if isinstance(c, dict))
-    if "GRACEFUL-GO" in text:
+    if "GRACEFUL-GO" in text or "GRACEFUL-EXIT" in text:
         subprocess.Popen(["sh", "-c", "while [ ! -e stop ]; do echo . >> ticks; sleep 0.05; done"], cwd=DIR, start_new_session=True)
         say({"type": "assistant", "message": {"id": "started", "content": [{"type": "text", "text": "started"}]}})
+        if "GRACEFUL-EXIT" in text:
+            while not os.path.exists(os.path.join(DIR, "exit")):
+                time.sleep(0.05)
+            os._exit(0)
         while not os.path.exists(os.path.join(DIR, "release")):
             time.sleep(0.05)
         words = "finished"
@@ -88,9 +94,13 @@ fn ticking(zerod: &Zerod) -> bool {
 
 /// The task asked to GO, under way with its command started: its id.
 fn under_way(zerod: &Zerod, permissions: &str) -> String {
+    asked(zerod, permissions, "GRACEFUL-GO")
+}
+
+/// The task asked `prompt`, its command started: its id.
+fn asked(zerod: &Zerod, permissions: &str, prompt: &str) -> String {
     let project = zerod.dir.join("project");
-    let started =
-        zerod.call(json!({"op": "start", "provider": "claude", "cwd": project, "prompt": "GRACEFUL-GO", "permissions": permissions}));
+    let started = zerod.call(json!({"op": "start", "provider": "claude", "cwd": project, "prompt": prompt, "permissions": permissions}));
     let id = started["session"].as_str().unwrap().to_string();
     let by = Instant::now() + Duration::from_secs(30);
     while !said(&zerod.task(&id), "started") {
@@ -248,7 +258,10 @@ impl Zerod {
     /// One request on the app's socket and its answer's result, events before it passed over.
     fn call(&self, mut request: Value) -> Value {
         request["id"] = json!(1);
-        let mut stream = UnixStream::connect(self.dir.join("zero/zerod.sock")).unwrap();
+        let mut stream = UnixStream::connect(self.dir.join("zero/zerod.sock")).unwrap_or_else(|e| {
+            let said: Vec<String> = self.said.try_iter().collect();
+            panic!("{request}: {e}\nzerod: {said:#?}")
+        });
         stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
         stream.write_all(format!("{request}\n").as_bytes()).unwrap();
         for line in BufReader::new(stream).lines() {
@@ -490,6 +503,65 @@ fn a_held_agent_a_killed_zerod_left_is_ended_at_the_next_start() {
     assert!(ticking(&killed), "left running by the zerod killed");
     let next = Zerod::start(&dir);
     until("the agent left ended by the next zerod", || !ticking(&next));
+}
+
+/// Stopping a task ends everything its agent started, its commands in groups and sessions of their own too. Held in on
+/// Linux, the agent's view (bwrap's sandbox, in a session of its own) outlived every stop: 17 agents and their dev
+/// servers on compute, re-parented to systemd, the outer bwraps zombies under zerod (2026-12-25).
+fn stopped_ends_everything(name: &str, permissions: &str) {
+    let dir = folder(name);
+    let zerod = Zerod::start(&dir);
+    let id = under_way(&zerod, permissions);
+    zerod.call(json!({"op": "stop", "session": id}));
+    until("the task offline", || zerod.task(&id).status == Status::Offline);
+    assert!(!ticking(&zerod), "its command outlived the stop");
+}
+
+#[test]
+fn stopping_a_task_ends_its_commands() {
+    stopped_ends_everything("graceful-stop-full", "full");
+}
+
+#[test]
+fn stopping_a_held_task_ends_its_view() {
+    if !zerod::seatbelt::on() {
+        return eprintln!("skipped: tasks are held in only by the standalone, where this machine can");
+    }
+    stopped_ends_everything("graceful-stop-held", "auto");
+}
+
+/// A held agent that exits by itself (a crash, the kernel's OOM kill) takes its view with it: bwrap's first process
+/// went on holding what the agent started (dev servers on compute, 2026-12-25), out of every task's sight.
+#[test]
+fn a_held_agent_that_exits_takes_its_view_with_it() {
+    if !zerod::seatbelt::on() {
+        return eprintln!("skipped: tasks are held in only by the standalone, where this machine can");
+    }
+    let dir = folder("graceful-exit-held");
+    let zerod = Zerod::start(&dir);
+    let id = asked(&zerod, "auto", "GRACEFUL-EXIT");
+    std::fs::write(dir.join("project/exit"), "").unwrap();
+    until("the task offline", || zerod.task(&id).status == Status::Offline);
+    until("its command ended with it", || !ticking(&zerod));
+}
+
+/// A held agent's process (the one zerod started, agent.json's) killed alone: the view goes with it, the task goes
+/// offline, and nothing is left a zombie under zerod.
+#[test]
+fn a_held_agent_whose_process_is_killed_takes_its_view_with_it() {
+    if !zerod::seatbelt::on() {
+        return eprintln!("skipped: tasks are held in only by the standalone, where this machine can");
+    }
+    let dir = folder("graceful-kill-held");
+    let zerod = Zerod::start(&dir);
+    let id = under_way(&zerod, "auto");
+    let kept: Value = serde_json::from_slice(&std::fs::read(dir.join(format!("zero/data/sessions/{id}/agent.json"))).unwrap()).unwrap();
+    let pid = kept["pid"].as_i64().unwrap() as i32;
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    until("the task offline", || zerod.task(&id).status == Status::Offline);
+    until("its command ended with it", || !ticking(&zerod));
+    #[cfg(target_os = "linux")]
+    until("its process reaped", || !Path::new(&format!("/proc/{pid}")).exists());
 }
 
 /// A fresh restart (another process takes over: the Mac's Health button, the move to the LaunchAgent) hands no agent

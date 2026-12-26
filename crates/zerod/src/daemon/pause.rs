@@ -146,9 +146,6 @@ impl Daemon {
         let _ = std::fs::write(self.home.join(STOPPED), serde_json::to_vec(&cut).unwrap_or_default());
         for session in self.sessions() {
             if session.is_attached() {
-                if let Some(pid) = session.pid() {
-                    crate::session::end_under(pid)
-                }
                 session.stop();
                 session.forget_kept()
             }
@@ -582,9 +579,7 @@ fn note_pause(session: &Session, words: &str) {
     session.change(Change::Item { item });
 }
 
-use crate::sys::kill;
-
 /// A handed-over process nothing takes over: stopped, with what it started, so it doesn't run on unseen.
 fn stop_group(pid: i32) {
-    kill(-pid, 9);
+    crate::session::end_tree(pid);
 }

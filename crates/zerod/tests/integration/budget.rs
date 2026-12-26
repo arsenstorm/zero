@@ -244,8 +244,10 @@ async fn a_machines_server_idle_time_is_set_with_its_limits() {
 fn a_sandboxed_tasks_cli_is_found_under_its_bwraps() {
     use std::collections::HashMap;
     // compute, 2026-12-24: zerod, bwrap, bwrap, claude, and Chrome's crash handlers a Playwright run left.
-    let names = HashMap::from([(10, "bwrap"), (11, "bwrap"), (12, "claude"), (13, "chrome_crashpad"), (14, "chrome_crashpad")]);
-    let children = HashMap::from([(10, vec![11]), (11, vec![14, 12, 13])]);
+    // From 2026-12-26, `zerod sandbox` (9) stays to supervise the outer bwrap.
+    let names =
+        HashMap::from([(9, "zerod"), (10, "bwrap"), (11, "bwrap"), (12, "claude"), (13, "chrome_crashpad"), (14, "chrome_crashpad")]);
+    let children = HashMap::from([(9, vec![10]), (10, vec![11]), (11, vec![14, 12, 13])]);
     let started = HashMap::from([(10, 100), (11, 100), (12, 100), (13, 5000), (14, 5001)]);
     let under = |root| {
         zerod::budget::cli_under(
@@ -256,6 +258,7 @@ fn a_sandboxed_tasks_cli_is_found_under_its_bwraps() {
         )
     };
     assert_eq!(under(10), (12, vec![13, 14]), "the CLI, then what was left");
+    assert_eq!(under(9), (12, vec![13, 14]), "under the sandbox's supervisor too");
     assert_eq!(under(12), (12, vec![]), "no sandbox (macOS, Full access): its process is its CLI");
 }
 

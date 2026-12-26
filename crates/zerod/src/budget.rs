@@ -348,15 +348,16 @@ pub enum How {
     Server(String),
 }
 
-/// A task's CLI and what its commands left behind, under its sandbox. On Linux a sandboxed task's process is bwrap,
-/// whose only child, bwrap too, is the sandbox's first process (bwrap.rs, --unshare-pid): it runs the CLI, its first
+/// A task's CLI and what its commands left behind, under its sandbox. On Linux a sandboxed task's process is `zerod
+/// sandbox`, whose only child is bwrap, whose only child, bwrap too, is the sandbox's first process (bwrap.rs, --unshare-pid): it runs the CLI, its first
 /// child, and takes on the orphans of the CLI's commands. Not sandboxed, the task's process is its CLI. Without this,
 /// the inner bwrap was taken for an MCP server holding the whole task (compute, 2026-12-24): nothing to stop.
 pub fn cli_under(
     root: i32, name: impl Fn(i32) -> Option<String>, children: impl Fn(i32) -> Vec<i32>, started: impl Fn(i32) -> u64,
 ) -> (i32, Vec<i32>) {
     let bwrap = |pid| name(pid).as_deref() == Some("bwrap");
-    if !bwrap(root) {
+    // `zerod sandbox`, which stays as the outer bwrap's parent (bwrap.rs `supervise`).
+    if !bwrap(root) && name(root).as_deref() != Some("zerod") {
         return (root, vec![]);
     }
     let mut top = root;

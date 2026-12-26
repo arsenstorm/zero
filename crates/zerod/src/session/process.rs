@@ -96,6 +96,12 @@ pub(crate) fn end_under(pid: i32) {
     }
 }
 
+/// Ends the process `pid`, its group and everything under it (`end_under`): every stop of an agent's process.
+pub(crate) fn end_tree(pid: i32) {
+    end_under(pid);
+    kill(-pid, SIGKILL);
+}
+
 impl Session {
     /// Once zerod is up: ends the process an earlier zerod left running for this session (its group), unless it's the
     /// one attached now. Only the very process kept: still there, started when it was, leading its own group. True
@@ -125,10 +131,9 @@ impl Session {
         if kept.pid <= 1 || !there() {
             return false;
         }
-        end_under(kept.pid);
         // ponytail: on Windows this is taskkill's walk, as the job zerod put it in isn't known by pid after a restart;
         // reopening it by name (sys::end_job, the task's id) when Windows hands agents over (plan 1.7, later).
-        kill(-kept.pid, SIGKILL);
+        end_tree(kept.pid);
         // Gone before anything resumes the task: a moment, as the signal is the kernel's to deliver.
         for _ in 0..200 {
             if !there() {
@@ -156,15 +161,15 @@ impl Session {
                 && inner.out.is_some()
                 && let Some(pid) = inner.pid
             {
-                kill(-pid, SIGKILL);
+                end_tree(pid);
                 return;
             }
             match inner.child.as_mut() {
-                // Its output ends when it and everything it started (its process group) are gone, and that takes the
-                // session offline.
+                // Its output ends when it and everything it started are gone (a command in a session of its own holds
+                // it open), and that takes the session offline.
                 Some(child) => {
                     if let Some(pid) = child.id().and_then(|pid| i32::try_from(pid).ok()) {
-                        kill(-pid, SIGKILL);
+                        end_tree(pid);
                     }
                     let _ = child.start_kill();
                     return;
