@@ -38,7 +38,7 @@ pub(crate) struct World {
     pub daemon: Arc<Daemon>,
     pub home: std::path::PathBuf,
     pub project: std::path::PathBuf,
-    claude: Arc<Mutex<Vec<Seen>>>,
+    pub claude: Arc<Mutex<Vec<Seen>>>,
 }
 
 pub(crate) fn world(name: &str) -> World {
@@ -93,6 +93,10 @@ pub(crate) async fn tick() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     std::thread::sleep(Duration::from_millis(2));
 }
+
+/// Held by each test that sets the servers' idle time, one setting for the whole program (daemon/servers.rs): two
+/// at once, the first done puts it back while the other still waits on it.
+pub(crate) static IDLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 pub(crate) fn spec(name: &str) -> Spec {
     Spec { name: name.into(), command: stand_in_command(), ..Default::default() }
@@ -384,6 +388,7 @@ async fn the_page_lists_every_linked_machines_servers_and_reaches_them_there() {
 
 #[tokio::test(start_paused = true)]
 async fn a_server_unused_for_the_idle_time_sleeps_unless_kept_alive() {
+    let _idle = IDLE.lock().await;
     let w = world("servers-idle");
     Daemon::set_server_idle_minutes(Some(1));
     w.daemon.names.noted(true, false);

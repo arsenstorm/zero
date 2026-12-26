@@ -58,8 +58,13 @@ pub struct Thing {
 
 impl Thing {
     pub fn pid(&self) -> Option<i32> {
+        self.process().map(|(pid, ..)| pid)
+    }
+
+    /// A process's pid, when it started (the kernel's seconds), and whether it leads a group of its own.
+    pub(crate) fn process(&self) -> Option<(i32, u64, bool)> {
         match self.stop {
-            Stop::Process { pid, .. } => Some(pid),
+            Stop::Process { pid, start, group } => Some((pid, start, group)),
             _ => None,
         }
     }
@@ -189,7 +194,7 @@ impl Finder {
 }
 
 /// `pid` and everything under it, with what the kernel says of each.
-fn tree(pid: i32) -> Vec<(i32, uses::BsdInfo)> {
+pub(crate) fn tree(pid: i32) -> Vec<(i32, uses::BsdInfo)> {
     let (mut all, mut stack) = (vec![], vec![pid]);
     while let Some(pid) = stack.pop() {
         let Some(info) = uses::info(pid) else { continue };
@@ -240,33 +245,39 @@ fn shorten(text: &str) -> String {
 pub async fn stop(thing: &Thing) -> Result<(), String> {
     match &thing.stop {
         Stop::Process { pid, start, group } => {
-            let alive = |(pid, start): &(i32, u64)| uses::info(*pid).is_some_and(|i| i.start_sec == *start && i.status != SZOMB);
-            if !alive(&(*pid, *start)) {
-                return Ok(());
-            }
-            let all: Vec<(i32, u64)> = tree(*pid).into_iter().map(|(p, i)| (p, i.start_sec)).collect();
-            let signal = |signal: i32| {
-                if *group {
-                    kill(-pid, signal);
-                }
-                for each in all.iter().filter(|each| alive(each)) {
-                    kill(each.0, signal);
-                }
-            };
-            signal(SIGTERM);
-            let began = Instant::now();
-            while all.iter().any(alive) && began.elapsed() < GRACE {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            if all.iter().any(alive) {
-                signal(SIGKILL);
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
+            stop_process(*pid, *start, *group).await;
             Ok(())
         }
         Stop::Simulator { udid } => run(&["xcrun", "simctl", "shutdown", udid]).await.map(|_| ()),
         Stop::Container { runtime, id } => run(&[runtime.program(), "stop", id]).await.map(|_| ()),
         Stop::Compose { runtime, project } => run(&[runtime.program(), "compose", "-p", project, "stop"]).await.map(|_| ()),
+    }
+}
+
+/// Stops the process `pid` (that started at `start`) and what it started: SIGTERM, then SIGKILL for whatever is still
+/// there after a grace period; its whole group too when it leads one (`group`).
+pub(crate) async fn stop_process(pid: i32, start: u64, group: bool) {
+    let alive = |(pid, start): &(i32, u64)| uses::info(*pid).is_some_and(|i| i.start_sec == *start && i.status != SZOMB);
+    if !alive(&(pid, start)) {
+        return;
+    }
+    let all: Vec<(i32, u64)> = tree(pid).into_iter().map(|(p, i)| (p, i.start_sec)).collect();
+    let signal = |signal: i32| {
+        if group {
+            kill(-pid, signal);
+        }
+        for each in all.iter().filter(|each| alive(each)) {
+            kill(each.0, signal);
+        }
+    };
+    signal(SIGTERM);
+    let began = Instant::now();
+    while all.iter().any(alive) && began.elapsed() < GRACE {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    if all.iter().any(alive) {
+        signal(SIGKILL);
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -610,6 +621,8 @@ pub async fn follow(daemon: Arc<crate::daemon::Daemon>) {
                 let tasks = daemon.left_roots();
                 let roots: Vec<Root> = tasks.iter().map(|t| Root { session: t.id.clone(), pid: t.pid, idle: t.idle }).collect();
                 let mut found = finder.processes(&roots);
+                // What listens is a server: the task's servers list it, and it sleeps and stops as they do.
+                daemon.adopt_servers(&mut found, ticks.is_multiple_of(OUTSIDE_EVERY));
                 if learned || ticks.is_multiple_of(OUTSIDE_EVERY) {
                     let known: HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
                     let now = crate::now_ms();

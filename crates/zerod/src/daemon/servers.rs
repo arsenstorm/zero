@@ -8,6 +8,12 @@
 //! starting in its tree starts it too, as its agent may reach it on its port. A request straight to its port outside
 //! a turn isn't Zero's to see, so it finds it asleep: `zero server start --keep-alive` is for a server used that way.
 //! Until names resolve here (`zero server setup`), a server's link is its port, so none sleeps.
+//!
+//! A server an agent started on its own (`bun run dev &`) is taken in (`adopt_servers`): a process left running with
+//! its task's ZERO_SESSION in its own environment (left.rs; launchd's child, so its tree leads nowhere) that listens
+//! on a TCP port. It's reached on its port, never its name, so a connection open to it counts as use, names or not.
+//! Its sleep is a stop; the next wake starts its command again in its folder under its task's limits, Zero's own from
+//! then on, when that folder is its task's or a worker's; elsewhere it's forgotten and the task shows it was stopped.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -53,6 +59,11 @@ fn unused_since(port: u16, ran: Instant) -> Option<Instant> {
         Some((_, last)) => Some((*last).max(ran)),
         None => Some(ran),
     }
+}
+
+/// `port` in use now: what's open to it read from its sockets (a server taken in, reached on its port).
+fn used_now(port: u16) {
+    IN_USE.lock().unwrap().entry(port).or_insert((0, Instant::now())).1 = Instant::now();
 }
 
 impl Daemon {
@@ -105,11 +116,23 @@ impl Daemon {
             .any(|c| matches!(c.status, crate::model::Status::Working | crate::model::Status::Waiting) && root_of(&parents, &c.id) == root)
     }
 
-    /// Stops the server `id` for going unused: its process and all it started, its record kept, asleep.
+    /// Stops the server `id` for going unused: its process and all it started, its record kept, asleep. One taken in
+    /// that Zero can't start again is forgotten, and its task shows it was stopped.
     pub async fn sleep_server(&self, id: &str) {
         let Some(server) = self.servers.get(id) else { return };
         self.servers.update(id, |s| s.state = State::Stopping);
         self.servers.stop(&server).await;
+        if server.adopted && !self.may_start_again(&server) {
+            self.servers.remove(id);
+            self.notice(
+                &server.task,
+                &format!(
+                    "Zero stopped {}, a server on port {} this task started on its own in {}, after it went unused. Zero can't start it again from there: `zero server start` runs one it can.",
+                    server.name, server.port, server.cwd
+                ),
+            );
+            return;
+        }
         self.servers.update(id, |s| (s.asleep, s.state) = (true, State::Starting));
     }
 
@@ -122,6 +145,78 @@ impl Daemon {
         let repository = crate::git::common_dir(real);
         let ours = |folder: &PathBuf| real.starts_with(folder) || repository.is_some() && crate::git::common_dir(folder) == repository;
         self.tree_folders(task).iter().any(ours)
+    }
+
+    /// Whether a server taken in may be started again by Zero: its command known, in a folder where a task's
+    /// `zero server start` may run one (`runs_in_tree`).
+    fn may_start_again(&self, server: &Server) -> bool {
+        let real = Path::new(&server.cwd).canonicalize();
+        !server.command.is_empty() && real.is_ok_and(|real| self.runs_in_tree(&server.task, &real))
+    }
+
+    /// Takes in as their tasks' servers the processes in `found` (left.rs: what each task left running) that an
+    /// agent's command let go to launchd with the task's ZERO_SESSION in their own environment (a process group
+    /// shared with one isn't enough to stop it unasked), and that listen on a TCP port (theirs or one they started).
+    /// What's a server, or holds one, leaves `found`: shown with the task's servers, not as left running. The sockets
+    /// are looked at only when `look` (one look for them all, every few looks: it's lsof on macOS).
+    pub fn adopt_servers(&self, found: &mut std::collections::BTreeMap<String, Vec<crate::left::Thing>>, look: bool) {
+        let all = self.servers.all();
+        let pids: std::collections::HashSet<i32> = all.iter().filter(|s| s.pid > 0).map(|s| s.pid as i32).collect();
+        // A server, or what one taken in runs under (a shell waiting on it).
+        let holds =
+            |thing: &crate::left::Thing| thing.pid().is_some_and(|pid| crate::left::tree(pid).iter().any(|(p, _)| pids.contains(p)));
+        if !pids.is_empty() {
+            found.values_mut().for_each(|things| things.retain(|thing| !holds(thing)));
+        }
+        let candidates: Vec<Candidate> = if look {
+            found.iter().flat_map(|(task, things)| things.iter().flat_map(|thing| candidates(task, thing))).collect()
+        } else {
+            vec![]
+        };
+        if !candidates.is_empty() {
+            self.adopt_candidates(candidates, &all, found);
+        }
+        found.retain(|_, things| !things.is_empty());
+    }
+
+    /// Takes in each of `candidates` that listens, on a port no server here has, and takes what it's found under out
+    /// of `found`.
+    fn adopt_candidates(
+        &self, candidates: Vec<Candidate>, all: &[Server], found: &mut std::collections::BTreeMap<String, Vec<crate::left::Thing>>,
+    ) {
+        let listening = crate::servers::listening(&candidates.iter().flat_map(|c| c.tree.iter().copied()).collect::<Vec<_>>());
+        for c in candidates {
+            // ponytail: the lowest port its tree listens on (vite's 5173 before workerd's 8787); a choice per server if
+            // one listens on several that matter.
+            let Some(port) = listening.iter().filter(|(pid, _)| c.tree.contains(pid)).map(|(_, port)| *port).min() else { continue };
+            if all.iter().any(|s| s.port == port) {
+                continue;
+            }
+            let cwd = crate::servers::folder_of(c.pid).unwrap_or_default();
+            let server = Server {
+                id: crate::ask::new_id(),
+                name: adopted_name(&cwd, port),
+                task: c.task.clone(),
+                command: c.args.iter().map(|a| super::terminals::quoted(a)).collect::<Vec<_>>().join(" "),
+                cwd,
+                port,
+                state: State::Running,
+                link: format!("http://localhost:{port}"),
+                from_task: true,
+                pid: c.pid as u32,
+                pgid: if c.group { c.pid as u32 } else { 0 },
+                started: c.started,
+                since: c.started as i64 * 1000,
+                adopted: true,
+                ..Default::default()
+            };
+            if self.servers.add(server.clone()).is_ok() {
+                self.supervise(server.id);
+                if let Some(things) = found.get_mut(&c.task) {
+                    things.retain(|t| t.pid() != Some(c.thing));
+                }
+            }
+        }
     }
 
     /// Starts `spec` for `task`: in its folder or one of its workers' when a task asks (`from_task`), under its
@@ -306,7 +401,8 @@ impl Daemon {
         ]);
         let (pid, pgid, started) = self.servers.launch(id, &argv, &cwd, &env)?;
         self.servers.update(id, |s| {
-            (s.pid, s.pgid, s.started, s.since, s.state, s.asleep) = (pid, pgid, started, crate::servers::now_ms(), State::Starting, false)
+            (s.pid, s.pgid, s.started, s.since, s.state, s.asleep) = (pid, pgid, started, crate::servers::now_ms(), State::Starting, false);
+            s.adopted = false;
         });
         Ok(())
     }
@@ -332,10 +428,16 @@ impl Daemon {
                     daemon.servers.remove(&id);
                     return;
                 }
+                // Taken in, it ended on its own (its agent stopped it): forgotten, not started again.
+                if server.adopted && !server.asleep && server.state != State::Stopping && !daemon.servers.alive(&server) {
+                    daemon.servers.remove(&id);
+                    return;
+                }
                 let turning = daemon.tree_turning(&server.task);
                 // Names don't resolve here: its link is localhost, whose use Zero doesn't see and which can't wake it,
-                // so it counts as used, and once they resolve it has the idle time from then.
-                if turning || !daemon.names.resolving() {
+                // so it counts as used, and once they resolve it has the idle time from then. One taken in is reached
+                // on its port either way, its use read from its sockets below.
+                if turning || (!daemon.names.resolving() && !server.adopted) {
                     turned = tokio::time::Instant::now();
                 }
                 // Asleep: a request to its name (reach_server) or a turn in its tree starts it, a fresh start below.
@@ -413,8 +515,13 @@ impl Daemon {
                     && let Some(idle) = Self::server_idle()
                     && unused_since(server.port, since.max(turned)).is_some_and(|at| at.elapsed() >= idle)
                 {
-                    daemon.sleep_server(&id).await;
-                    continue;
+                    // Taken in: a connection open to its port (a page's live reload) is use, the idle time again from now.
+                    if server.adopted && crate::servers::connected(server.port) {
+                        used_now(server.port);
+                    } else {
+                        daemon.sleep_server(&id).await;
+                        continue;
+                    }
                 } else {
                     drop(daemon);
                 }
@@ -422,6 +529,72 @@ impl Daemon {
             }
         });
     }
+}
+
+/// Background services a build or tool starts for itself (sccache's compile server, which Zero's shared build cache
+/// routes Rust builds through; adb's; Gradle's and Kotlin's daemons; watchman): long-running and listening, but every
+/// build's, not a task's dev server. Matched on a word of the command, its last part after `/` or `.`.
+const TOOL_DAEMONS: [&str; 5] = ["sccache", "adb", "GradleDaemon", "KotlinCompileDaemon", "watchman"];
+
+/// A process left running that may be its task's server, before its sockets are looked at.
+struct Candidate {
+    task: String,
+    /// The thing left running it's found under: itself, or a shell waiting on it.
+    thing: i32,
+    pid: i32,
+    started: u64,
+    group: bool,
+    args: Vec<String>,
+    /// It and everything it started: any of them may be what listens (`bun run dev`, its node, its workerd).
+    tree: Vec<i32>,
+}
+
+/// What in `thing` may be `task`'s server: `thing` itself when launchd has it and its own environment has the task's
+/// ZERO_SESSION, and isn't one of Zero's own detached commands (a watch, a run: they keep an exit file) or servers,
+/// nor a tool's daemon. macOS keeps Apple's own programs' environments to themselves, so a shell or another of
+/// theirs waiting on the server (`sh -c 'cd wt && bun run dev'`) is looked through, to the first processes under it
+/// whose environment can be read: those are what's taken in and stopped, never the shell, whose own isn't known.
+fn candidates(task: &str, thing: &crate::left::Thing) -> Vec<Candidate> {
+    let Some(root) = thing.pid() else { return vec![] };
+    if crate::uses::info(root).is_none_or(|i| i.ppid != 1) {
+        return vec![];
+    }
+    let marker = format!("ZERO_SESSION={task}");
+    let tool = |arg: &String| arg.rsplit(['/', '.']).next().is_some_and(|word| TOOL_DAEMONS.contains(&word));
+    let (mut found, mut stack) = (vec![], vec![(root, 0)]);
+    while let Some((pid, depth)) = stack.pop() {
+        let Some((args, env)) = crate::uses::arguments(pid) else { continue };
+        if env.is_empty() {
+            if depth < 4 {
+                stack.extend(crate::uses::children(pid).into_iter().map(|child| (child, depth + 1)));
+            }
+            continue;
+        }
+        let zeros = env.iter().any(|v| v.starts_with("ZERO_EXIT=") || v.starts_with("ZERO_SERVER="));
+        if !env.contains(&marker) || zeros || args.iter().any(tool) {
+            continue;
+        }
+        let Some(info) = crate::uses::info(pid) else { continue };
+        let tree = crate::left::tree(pid).into_iter().map(|(p, _)| p).collect();
+        found.push(Candidate {
+            task: task.to_string(),
+            thing: root,
+            pid,
+            started: info.start_sec,
+            group: info.pgid == pid as u32,
+            args,
+            tree,
+        });
+    }
+    found
+}
+
+/// A name for a server taken in: its folder's, made a server name, and its port (`kk-review-3212`).
+fn adopted_name(cwd: &str, port: u16) -> String {
+    let folder = Path::new(cwd).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let mut name: String = folder.chars().map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() { c } else { '-' }).take(30).collect();
+    name = name.trim_matches('-').to_string();
+    if name.is_empty() { format!("server-{port}") } else { format!("{name}-{port}") }
 }
 
 /// The top of `id`'s tree: its lead's lead, and on.

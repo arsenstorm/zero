@@ -102,6 +102,10 @@ pub struct Server {
     /// starting meanwhile, so a zerod that doesn't know this starts it again at once.
     #[serde(default)]
     pub asleep: bool,
+    /// Started by an agent on its own, not by Zero (daemon/servers.rs `adopt_servers`): stopped by its process and
+    /// what it started, as it may share another's group; forgotten when it ends; Zero's own once Zero starts it again.
+    #[serde(default)]
+    pub adopted: bool,
 }
 
 /// Every server this zerod runs, kept in `servers/servers.json` beside their logs.
@@ -236,9 +240,13 @@ impl Servers {
         kept[kept.len().saturating_sub(lines)..].join("\n")
     }
 
-    /// Stops its whole group: asked, then made to after GRACE.
+    /// Stops its whole group: asked, then made to after GRACE. One taken in: its process and what it started, its
+    /// group too only when it leads one.
     #[cfg(unix)]
     pub async fn stop(&self, server: &Server) {
+        if server.adopted && self.alive(server) {
+            return crate::left::stop_process(server.pid as i32, server.started, server.pgid == server.pid).await;
+        }
         if server.pgid <= 1 || !self.alive(server) {
             return;
         }
@@ -270,6 +278,103 @@ impl Servers {
 /// Whether nothing listens on the port on loopback.
 pub fn free(port: u16) -> bool {
     std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
+/// The TCP ports each of `pids` listens on, as (pid, port).
+#[cfg(target_os = "linux")]
+pub fn listening(pids: &[i32]) -> Vec<(i32, u16)> {
+    let ports: std::collections::HashMap<u64, u16> =
+        sockets().into_iter().filter(|s| s.1 == LISTEN).map(|(port, _, inode)| (inode, port)).collect();
+    let socket = |fd: std::fs::DirEntry| -> Option<u16> {
+        let link = std::fs::read_link(fd.path()).ok()?;
+        ports.get(&link.to_str()?.strip_prefix("socket:[")?.strip_suffix(']')?.parse().ok()?).copied()
+    };
+    let fds = |pid: i32| std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten();
+    pids.iter().flat_map(|&pid| fds(pid).filter_map(socket).map(move |port| (pid, port))).collect()
+}
+
+/// Whether a connection to `port` is open: a socket on it, on this side, established.
+#[cfg(target_os = "linux")]
+pub fn connected(port: u16) -> bool {
+    sockets().into_iter().any(|(local, state, _)| local == port && state == ESTABLISHED)
+}
+
+/// A process's folder.
+#[cfg(target_os = "linux")]
+pub fn folder_of(pid: i32) -> Option<String> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(target_os = "linux")]
+const ESTABLISHED: u8 = 0x01;
+#[cfg(target_os = "linux")]
+const LISTEN: u8 = 0x0A;
+
+/// Every TCP socket the kernel lists for zerod's network: its local port, state and inode.
+#[cfg(target_os = "linux")]
+fn sockets() -> Vec<(u16, u8, u64)> {
+    let parse = |line: &str| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let port = u16::from_str_radix(fields.get(1)?.rsplit(':').next()?, 16).ok()?;
+        Some((port, u8::from_str_radix(fields.get(3)?, 16).ok()?, fields.get(9)?.parse().ok()?))
+    };
+    let tables = ["/proc/net/tcp", "/proc/net/tcp6"].map(|table| std::fs::read_to_string(table).unwrap_or_default());
+    tables.iter().flat_map(|table| table.lines().skip(1).filter_map(parse)).collect()
+}
+
+/// The TCP ports each of `pids` listens on, as (pid, port): lsof's, as macOS gives a process's sockets to no simpler
+/// call. One lsof for them all.
+#[cfg(target_os = "macos")]
+pub fn listening(pids: &[i32]) -> Vec<(i32, u16)> {
+    if pids.is_empty() {
+        return vec![];
+    }
+    let pids = pids.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    let (mut pid, mut found) = (0, vec![]);
+    for line in lsof(&["-Fpn", "-a", "-p", &pids, "-iTCP", "-sTCP:LISTEN"]) {
+        if let Some(each) = line.strip_prefix('p') {
+            pid = each.parse().unwrap_or(0);
+        } else if let Some(port) = line.strip_prefix('n').and_then(|n| n.rsplit(':').next()?.parse().ok()) {
+            found.push((pid, port));
+        }
+    }
+    found
+}
+
+/// Whether a connection to `port` is open: a socket on it, on this side, established.
+#[cfg(target_os = "macos")]
+pub fn connected(port: u16) -> bool {
+    let local = format!(":{port}");
+    let names = lsof(&["-Fn", &format!("-iTCP:{port}"), "-sTCP:ESTABLISHED"]);
+    names.iter().filter_map(|l| l.strip_prefix('n')).any(|n| n.split("->").next().is_some_and(|l| l.ends_with(&local)))
+}
+
+/// A process's folder.
+#[cfg(target_os = "macos")]
+pub fn folder_of(pid: i32) -> Option<String> {
+    lsof(&["-Fn", "-a", "-p", &pid.to_string(), "-d", "cwd"]).iter().find_map(|l| l.strip_prefix('n').map(String::from))
+}
+
+/// lsof's lines (its -F output, a field's letter first) for `args`.
+#[cfg(target_os = "macos")]
+fn lsof(args: &[&str]) -> Vec<String> {
+    let Ok(out) = std::process::Command::new("/usr/sbin/lsof").arg("-nP").args(args).output() else { return vec![] };
+    String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn listening(_: &[i32]) -> Vec<(i32, u16)> {
+    vec![]
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn connected(_: u16) -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn folder_of(_: i32) -> Option<String> {
+    None
 }
 
 /// What holds the port, as ` (pid 123, node)`, when lsof can say.

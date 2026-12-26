@@ -11,6 +11,8 @@ mod account;
 #[cfg(unix)]
 mod adopt;
 #[cfg(unix)]
+mod adopted_servers;
+#[cfg(unix)]
 mod agents_socket;
 #[cfg(unix)]
 mod alerts;
