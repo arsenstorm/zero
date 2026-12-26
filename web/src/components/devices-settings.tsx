@@ -177,7 +177,9 @@ const withThisOne = (rows: DeviceRow[], through: boolean): DeviceRow[] =>
           id: "me",
           name: "This machine",
           kind: "mac",
-          detail: through ? "This page connects through it" : "This page runs here",
+          detail: through
+            ? "This page connects through it"
+            : "This page runs here",
         },
         ...rows,
       ];
@@ -334,11 +336,7 @@ function Members({ machines }: { machines: boolean }) {
   );
   // Its one section says what the page's name says: no heading of its own, its Add on the page's heading line.
   return (
-    <Frame
-      actions={addButton}
-      error={error}
-      title={words.title}
-    >
+    <Frame actions={addButton} error={error} title={words.title}>
       {knew ? <KnewKey {...knew} /> : null}
       <Lately />
       <Skeleton
@@ -355,11 +353,7 @@ function Members({ machines }: { machines: boolean }) {
         }))}
       >
         {(list) => (
-          <Section
-            accessory={addButton}
-            title={words.section}
-            untitled
-          >
+          <Section accessory={addButton} title={words.section} untitled>
             {list.map(line)}
             {!(list.length || old.length) && (
               <EmptyState detail={words.noneDetail} row title={words.none} />

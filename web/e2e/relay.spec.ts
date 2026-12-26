@@ -62,9 +62,7 @@ async function answered(tab: Page) {
   await expect(tab.locator("[aria-busy=true]")).toHaveCount(0, {
     timeout: 20_000,
   });
-  await expect(
-    tab.getByRole("button", { name: "Add device" })
-  ).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Add device" })).toBeVisible();
   await expect(tab.getByText("didn't take that pair link")).toHaveCount(0);
 }
 

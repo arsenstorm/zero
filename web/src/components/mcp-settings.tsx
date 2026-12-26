@@ -166,12 +166,7 @@ export function McpSettings() {
     </button>
   );
   return (
-    <Frame
-      actions={addButton}
-      error={error}
-      retry={retry}
-      title="MCP servers"
-    >
+    <Frame actions={addButton} error={error} retry={retry} title="MCP servers">
       {!retry && (
         <Skeleton data={servers} label="Loading the servers" sample={sample}>
           {(listed) => (

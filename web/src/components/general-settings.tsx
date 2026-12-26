@@ -74,38 +74,38 @@ export function GeneralSettings() {
           {(loaded) => (
             // Frame's gap between sections, as Skeleton wraps them in its own box.
             <div className="flex flex-col gap-8 md:gap-10">
-            <Section note="These apply to this browser only." title="Typing">
-              <Row setting="suggestFiles">
-                <Switch
-                  label={setting("suggestFiles").title}
-                  on={files}
-                  onChange={suggestFiles}
-                />
-              </Row>
-              <Row setting="pausedSend">
-                <Choice
-                  choices={pausedSends}
-                  label={setting("pausedSend").title}
-                  onChange={savePaused}
-                  value={paused}
-                />
-              </Row>
-            </Section>
-            <Section title="Terminal and keys">
-              <Row setting="terminalApp">
-                <TextSetting
-                  kept={loaded.terminal ?? ""}
-                  label={setting("terminalApp").title}
-                  placeholder={loaded.terminalApp}
-                  save={saveTerminal}
-                />
-              </Row>
-              <Row setting="shortcuts">
-                <Link className={control} to="/settings/shortcuts">
-                  Show
-                </Link>
-              </Row>
-            </Section>
+              <Section note="These apply to this browser only." title="Typing">
+                <Row setting="suggestFiles">
+                  <Switch
+                    label={setting("suggestFiles").title}
+                    on={files}
+                    onChange={suggestFiles}
+                  />
+                </Row>
+                <Row setting="pausedSend">
+                  <Choice
+                    choices={pausedSends}
+                    label={setting("pausedSend").title}
+                    onChange={savePaused}
+                    value={paused}
+                  />
+                </Row>
+              </Section>
+              <Section title="Terminal and keys">
+                <Row setting="terminalApp">
+                  <TextSetting
+                    kept={loaded.terminal ?? ""}
+                    label={setting("terminalApp").title}
+                    placeholder={loaded.terminalApp}
+                    save={saveTerminal}
+                  />
+                </Row>
+                <Row setting="shortcuts">
+                  <Link className={control} to="/settings/shortcuts">
+                    Show
+                  </Link>
+                </Row>
+              </Section>
             </div>
           )}
         </Skeleton>

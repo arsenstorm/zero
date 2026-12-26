@@ -11,6 +11,8 @@ import { upTo } from "./wait";
 const NEW_PAGE_CHUNK =
   /\/(?<chunk>assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;
 const NEW_PATH = /\/new$/u;
+const AT_LIMIT = /^At its limit/u;
+const AT_LIMIT_UNTIL = /^At its limit until /u;
 const TASK_PATH = /\/t\//u;
 const ISNT_RIGHT = /isn't right/u;
 const SECRET_KEY = /secret|key/iu;
@@ -2425,7 +2427,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   // Its own row, not the added model's note that names it.
   const home = claude.locator("li").filter({ hasText: YOU_HOME_EXAMPLE });
   const opener = home.getByRole("button", { name: YOU_HOME_EXAMPLE });
-  await expect(home.getByText(/^At its limit/)).toBeVisible();
+  await expect(home.getByText(AT_LIMIT)).toBeVisible();
   // Opened: a tile a window, what's used and when it resets.
   await opener.click();
   await expect(opener).toHaveAttribute("aria-expanded", "true");
@@ -2980,7 +2982,7 @@ test("Settings › Accounts: activity and usage", async () => {
   const home = page
     .locator('ul[aria-label="Claude Code accounts"] li')
     .filter({ hasText: "you@home.example" });
-  await expect(home.getByText(/^At its limit until /)).toHaveCount(1);
+  await expect(home.getByText(AT_LIMIT_UNTIL)).toHaveCount(1);
   await shot(page, "settings-accounts-activity");
 });
 

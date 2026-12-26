@@ -14,12 +14,7 @@ import {
 import { cameBack } from "../lib/came-back";
 import { useCopied } from "../lib/copy";
 import { capital, guessName } from "../lib/models";
-import {
-  accountsOf,
-  atLimitLine,
-  machinesLine,
-  type Usage,
-} from "../lib/rail";
+import { accountsOf, atLimitLine, machinesLine, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import {
@@ -611,6 +606,52 @@ function AgentTile({
   );
 }
 
+// What's wrong with an account, said in red in place of its plan and where it is: its lease's note (signed out, or
+// this machine can't renew it), else its limit. Signed out (a refused renewal), its row offers Sign in again in place
+// of its usage and chevron, and the line needn't say it too.
+function useAccountProblem(
+  signin: SignIn,
+  usage: Usage | undefined,
+  now: number
+) {
+  const lease = useZero((s) => s.accounts?.lease?.[signin.id]);
+  const signedOut = useZero(
+    (s) => !!s.accounts?.signedOut?.includes(signin.id)
+  );
+  if (signin.pending) {
+    return { problem: null, offerAgain: false };
+  }
+  const offerAgain = signedOut && signin.kind === "codexHome";
+  const said = offerAgain ? "Signed out" : lease;
+  return { problem: said ?? atLimitLine(usage, now), offerAgain };
+}
+
+// An account row's end: Sign in again when it is signed out, else its usage (none while it signs in).
+function AccountEnd({
+  signin,
+  offerAgain,
+  again,
+  usage,
+  now,
+}: {
+  signin: SignIn;
+  offerAgain: boolean;
+  again: () => void;
+  usage?: Usage;
+  now: number;
+}) {
+  if (offerAgain) {
+    return (
+      <button className={`${ghost} shrink-0`} onClick={again} type="button">
+        Sign in again
+      </button>
+    );
+  }
+  return signin.pending ? null : (
+    <AccountUsage cli={signin.cli} now={now} usage={usage} />
+  );
+}
+
 function AccountLine({
   signin,
   isDefault,
@@ -634,17 +675,7 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
-  // What's wrong with it, said in red in place of its plan and where it is: its lease's note (signed out, or this
-  // machine can't renew it), else its limit.
-  const lease = useZero((s) => s.accounts?.lease?.[signin.id]);
-  // Signed out (a refused renewal): Sign in again in the row, in place of its usage and chevron.
-  const signedOut = useZero(
-    (s) => !!s.accounts?.signedOut?.includes(signin.id)
-  );
-  const offerAgain = signedOut && !signin.pending && signin.kind === "codexHome";
-  // With Sign in again beside it, the line needn't say it too.
-  const said = offerAgain ? "Signed out" : lease;
-  const problem = signin.pending ? null : (said ?? atLimitLine(usage, now));
+  const { problem, offerAgain } = useAccountProblem(signin, usage, now);
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -746,15 +777,13 @@ function AccountLine({
               />
             )}
           </button>
-          {offerAgain ? (
-            <button className={`${ghost} shrink-0`} onClick={again} type="button">
-              Sign in again
-            </button>
-          ) : (
-            !signin.pending && (
-              <AccountUsage cli={signin.cli} now={now} usage={usage} />
-            )
-          )}
+          <AccountEnd
+            again={again}
+            now={now}
+            offerAgain={offerAgain}
+            signin={signin}
+            usage={usage}
+          />
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`More for ${signin.label}`}

@@ -45,13 +45,13 @@ export interface Accounts {
   lastTurn: Record<string, number>;
   /** A shared account this machine can't take over, and why (lease.rs `NOT_IN_ACCOUNT`). An older zerod leaves it out. */
   lease?: Record<string, string>;
-  /** Of those, the accounts signed out (a refused renewal), which Sign in again mends. An older zerod leaves it out. */
-  signedOut?: string[];
   /** Each account, the machines that have it: this one first, then each linked one. An older zerod leaves it out. */
   machines?: Record<string, string[]>;
   refused: Record<string, string[]>;
   /** A sign-in made again: its pending id to the account it went into (kept ten minutes, as `failed`). */
   replaced: Record<string, string>;
+  /** Of those, the accounts signed out (a refused renewal), which Sign in again mends. An older zerod leaves it out. */
+  signedOut?: string[];
   signins: SignIn[];
   usage: Record<string, Usage>;
 }

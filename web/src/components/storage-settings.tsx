@@ -97,9 +97,7 @@ function Walking({
     return <span className="text-muted text-[13px]">Counting…</span>;
   }
   return partial ? (
-    <span className="text-muted text-[13px]">
-      Some sizes are still unknown
-    </span>
+    <span className="text-muted text-[13px]">Some sizes are still unknown</span>
   ) : null;
 }
 

@@ -62,8 +62,8 @@ export function CommandsSettings() {
   return (
     <Frame error={error} retry={retry} title="Commands">
       <p className="text-muted px-1 text-sm text-pretty md:-mt-4 md:px-0">
-        Agents need your approval to run a command on your Mac. These rules
-        skip it for some commands and always ask for others.
+        Agents need your approval to run a command on your Mac. These rules skip
+        it for some commands and always ask for others.
       </p>
       {!retry && (
         <Skeleton data={settings} label="Loading the rules" sample={{}}>
