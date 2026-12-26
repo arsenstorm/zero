@@ -1736,6 +1736,12 @@ pub(crate) mod isolated {
         // And its Codex agents, a hook given by -c, which runs once the user trusts it (codex::HOOK).
         assert_eq!(zerod::adapter::codex_hook(Some(&tools)), ["-c", zerod::codex::HOOK]);
         assert!(zerod::adapter::codex_hook(None).is_empty());
+        // The hook reaches Codex as one argument, `^`, `$` and quotes intact: the shell takes the args as "$@".
+        let mut args = vec!["codex", "app-server"];
+        args.extend(zerod::adapter::codex_hook(Some(&tools)));
+        let argv = zerod::adapter::codex_in_shell(Some(std::path::Path::new("/x/agent-env.sh")), &args);
+        assert!(argv[2].ends_with("exec \"$@\" -c \"shell_environment_policy.set.PATH=$PATH\""), "{argv:?}");
+        assert_eq!(argv.last().map(String::as_str), Some(zerod::codex::HOOK));
 
         let zero = zerod::claude::command_with(&conversation, false, None, None, false, None);
         assert_eq!(after(&zero, "--settings").as_deref(), Some(zerod::claude::NO_IDLE_COMPACTION));

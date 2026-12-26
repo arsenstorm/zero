@@ -933,7 +933,7 @@ pub fn ask_codex_hook_trust(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
         let id = inbox.create(ask, false).id;
         made.lock().unwrap().insert(id, trust);
     }));
-    let (mut events, home) = (inbox.subscribe(), daemon.home().to_path_buf());
+    let (mut events, home, answers) = (inbox.subscribe(), daemon.home().to_path_buf(), Arc::downgrade(inbox));
     tokio::spawn(async move {
         loop {
             let ask = match events.recv().await {
@@ -942,8 +942,11 @@ pub fn ask_codex_hook_trust(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
                 Err(_) => return,
             };
             let Some(trust) = open.lock().unwrap().remove(&ask.id) else { continue };
+            // The user's yes in Zero alone: an answer read back from asks.jsonl, which any process of theirs can write,
+            // isn't one.
+            let theirs = answers.upgrade().is_some_and(|inbox| inbox.answered_here(&ask.id));
             match ask.state {
-                crate::ask::AskState::Answered if ask.choice == Some(0) => {
+                crate::ask::AskState::Answered if ask.choice == Some(0) && theirs => {
                     let written =
                         tokio::task::spawn_blocking(move || crate::codex::trust_hook(&trust.config, &trust.key, &trust.hash)).await;
                     if let Ok(Err(error)) | Err(error) = written.map_err(|e| e.to_string()) {

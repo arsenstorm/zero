@@ -269,6 +269,13 @@ async fn the_user_is_asked_once_to_trust_zeros_codex_hook() {
     assert!(card("sha256:one").is_empty(), "not now is kept");
     ask_trust(trust("sha256:two"));
     assert_eq!(card("sha256:two").len(), 1, "a changed hook is asked about again");
+
+    // A worker's: the card is still the user's, never its lead's to answer.
+    let worker = w.daemon.spawn(&task, Provider::Claude, "fix", Options::default()).unwrap();
+    ask_trust(HookTrust { task: worker.clone(), ..trust("sha256:three") });
+    let asked = card("sha256:three");
+    assert_eq!(asked.len(), 1, "the user is asked");
+    assert_eq!(asked[0].agent.name, format!("zerod-{worker}"), "about the worker");
 }
 
 #[tokio::test]

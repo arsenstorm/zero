@@ -8,7 +8,7 @@
 //!   `agentAsk` (zero_ask, zero_run; zero_note keeps its path).
 //! - the user's: server/inbox.rs `agentAsk` for zero_mcp (an MCP server only the user can approve), cli.rs `create`
 //!   from Claude Code's hooks (its own question picker and tool permissions, which need the user's answer back),
-//!   bridge.rs (the CLIs' own approvals and questions, secrets), server.rs offer_models, join.rs, mcp_auth.rs,
+//!   bridge.rs (the CLIs' own approvals and questions, secrets), server.rs offer_models and ask_codex_hook_trust, join.rs, mcp_auth.rs,
 //!   server/desktop.rs (app grants), server/integrations.rs (permit's write approvals), integrations.rs and
 //!   server/connection.rs (notes), inbox.rs (its own notes, `zero done --ask`, which a worker never makes), and
 //!   server/inbox.rs `create` (a client's own ask on zerod's socket, outside any task).
