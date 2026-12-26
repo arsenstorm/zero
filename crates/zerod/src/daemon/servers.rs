@@ -124,9 +124,11 @@ impl Daemon {
         let cwd = PathBuf::from(spec.cwd.clone().unwrap_or_else(|| conversation.cwd.clone()));
         let real = cwd.canonicalize().map_err(|_| format!("Its folder isn't there: {}", cwd.display()))?;
         // Its work: a folder of its tree, or a worktree of a repository one of them is in (`git worktree add ../wt`).
+        // Anywhere for a Full access task, which runs anything anywhere already.
         let repository = crate::git::common_dir(&real);
         let ours = |folder: &PathBuf| real.starts_with(folder) || repository.is_some() && crate::git::common_dir(folder) == repository;
-        if from_task && !self.tree_folders(task).iter().any(ours) {
+        let full = conversation.permissions == crate::model::Permissions::Full;
+        if from_task && !full && !self.tree_folders(task).iter().any(ours) {
             return Err(format!(
                 "A task's server runs in its own folder, one of its workers' folders or a worktree of their repositories, not {}",
                 cwd.display()

@@ -221,6 +221,13 @@ async fn a_task_runs_a_server_in_a_worktree_of_its_repository_outside_its_folder
     std::fs::write(claims.join(".git"), format!("gitdir: {}/.git/worktrees/wt\n", w.project.display())).unwrap();
     let claimed = w.daemon.start_server(&lead, Spec { cwd: Some(claims.to_str().unwrap().into()), ..spec("wt-claim") }, true);
     assert!(claimed.is_err_and(|e| e.contains("folder")), "no link back from the repository");
+
+    let options =
+        Options { cwd: Some(w.project.to_str().unwrap().into()), permissions: Some(zerod::model::Permissions::Full), ..Default::default() };
+    let full = w.daemon.start(Provider::Claude, "hi", options).unwrap();
+    let anywhere = Spec { cwd: Some(claims.to_str().unwrap().into()), ..spec("wt-full") };
+    w.daemon.start_server(&full, anywhere, true).expect("a Full access task runs one anywhere");
+    w.daemon.stop_server(&full, "wt-full", true).await.unwrap();
 }
 
 /// Codex runs Zero's check of its shell commands only once the user trusts it (codex::HOOK): asked once per hash, on a
