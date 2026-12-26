@@ -5,7 +5,8 @@
 //! A process is a task's when it's under its CLI as a command (uses.rs tells those from its MCP servers), or, let go
 //! to launchd, when its environment has the task's ZERO_SESSION (every process its commands start inherits it) or
 //! it's in the process group of a command seen under the CLI. macOS keeps Apple's own programs' environments to
-//! themselves, so one of those let go between two samples isn't known as anyone's. Simulators and containers aren't
+//! themselves, so one of those is known by what runs under it (`session_of`), and one with nothing readable under it
+//! let go between two samples isn't known as anyone's. Simulators and containers aren't
 //! the task's processes: they're read from its commands (`simctl boot`, `docker run`, `compose up`; `hint`) and
 //! matched against what runs (`simulators`, `containers`), read-only.
 
@@ -158,7 +159,8 @@ impl Finder {
             }
             let key = (pid, info.start_sec);
             seen.insert(key);
-            let owner = self.owners.entry(key).or_insert_with(|| session_of(pid)).clone().or_else(|| self.groups.get(&info.pgid).cloned());
+            let owner =
+                self.owners.entry(key).or_insert_with(|| session_of(pid, 0)).clone().or_else(|| self.groups.get(&info.pgid).cloned());
             if let Some(owner) = owner.filter(|o| sessions.contains(o.as_str()))
                 && let Some(thing) = self.thing(pid, 0, interval, &mut cpu)
             {
@@ -204,9 +206,14 @@ pub(crate) fn tree(pid: i32) -> Vec<(i32, uses::BsdInfo)> {
     all
 }
 
-/// The task a process was started for, from its environment.
-fn session_of(pid: i32) -> Option<String> {
+/// The task a process was started for, from its environment. macOS keeps Apple's own programs' environments to
+/// themselves: one of those (a shell waiting on what it runs, `sh -c 'cd wt && bun run dev'`) is the task's that the
+/// first processes under it that can be read are, a few levels down.
+fn session_of(pid: i32, depth: usize) -> Option<String> {
     let (_, env) = uses::arguments(pid)?;
+    if env.is_empty() {
+        return if depth < 4 { uses::children(pid).into_iter().find_map(|child| session_of(child, depth + 1)) } else { None };
+    }
     // A dev server Zero runs for the task (servers.rs) is Zero's to show and stop, not something left running.
     if env.iter().any(|v| v.starts_with("ZERO_SERVER=")) {
         return None;
