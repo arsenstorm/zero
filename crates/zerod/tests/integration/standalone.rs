@@ -1699,7 +1699,10 @@ pub(crate) mod isolated {
         let after = |command: &[String], flag: &str| command.iter().position(|a| a == flag).map(|i| command[i + 1].clone());
         let command = zerod::claude::command_with(&conversation, false, None, None, false, Some(&tools));
         let settings: Value = serde_json::from_str(&after(&command, "--settings").unwrap()).unwrap();
-        assert_eq!(settings, json!({"idleCompaction": false, "enabledPlugins": {"zero@zero": false}}));
+        // Dev servers go through Zero (`zero server`): one started by hand is refused before it runs (zero's guard.rs).
+        let check =
+            json!({"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "zero server check", "timeout": 10}]}]});
+        assert_eq!(settings, json!({"idleCompaction": false, "enabledPlugins": {"zero@zero": false}, "hooks": check}));
         let config: Value = serde_json::from_str(&after(&command, "--mcp-config").unwrap()).unwrap();
         assert_eq!(config["mcpServers"], json!({"zero": server}));
         assert_eq!(after(&command, "--plugin-dir"), Some(tools.plugin.clone()));
@@ -1717,6 +1720,19 @@ pub(crate) mod isolated {
         let manifest: Value = serde_json::from_str(&std::fs::read_to_string(plugin.join(".claude-plugin/plugin.json")).unwrap()).unwrap();
         assert_eq!((&manifest["name"], &manifest["hooks"], &manifest["mcpServers"]), (&json!("zero"), &Value::Null, &Value::Null));
         assert!(!plugin.join(".mcp.json").exists() && !plugin.join("hooks").exists());
+
+        // Its OpenCode agents get the same check as a plugin: a package folder beside it, named in the environment.
+        let opencode = std::path::Path::new(&tools.opencode);
+        let script = std::fs::read_to_string(opencode.join("index.js")).unwrap();
+        assert!(script.contains("\"execute.before\"") && script.contains("\"server\", \"check\""), "{script}");
+        let package: Value = serde_json::from_str(&std::fs::read_to_string(opencode.join("package.json")).unwrap()).unwrap();
+        assert_eq!((&package["type"], &package["main"]), (&json!("module"), &json!("index.js")));
+        let (key, value) = zerod::own::opencode_config(Some(&tools)).unwrap();
+        assert_eq!(
+            (key.as_str(), serde_json::from_str::<Value>(&value).unwrap()),
+            ("OPENCODE_CONFIG_CONTENT", json!({"plugins": [tools.opencode]}))
+        );
+        assert_eq!(zerod::own::opencode_config(None), None, "Zero's runs as before");
 
         let zero = zerod::claude::command_with(&conversation, false, None, None, false, None);
         assert_eq!(after(&zero, "--settings").as_deref(), Some(zerod::claude::NO_IDLE_COMPACTION));

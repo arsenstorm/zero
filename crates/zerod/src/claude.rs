@@ -67,8 +67,10 @@ pub struct Claude {
 /// Claude compacts an idle conversation before its prompt cache expires: a cache write saved, the conversation lost to a
 /// summary. Off for Zero's runs only, on top of the user's own settings.
 pub const NO_IDLE_COMPACTION: &str = r#"{"idleCompaction":false}"#;
-/// The standalone's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (own::tools).
-const OWN_TOOLS_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false}}"#;
+/// The standalone's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (own::tools). Its own `zero`
+/// checks each shell command first and refuses a dev server or watcher started by hand (`zero server check`): agents'
+/// own servers ran a Mac out of memory where Zero couldn't see, sleep or stop them.
+const OWN_TOOLS_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false},"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"zero server check","timeout":10}]}]}}"#;
 
 /// The settings Zero's Claude runs take, with the standalone's own tools or without.
 pub fn settings(tools: Option<&Tools>) -> &'static str {

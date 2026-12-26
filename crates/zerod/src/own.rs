@@ -101,6 +101,8 @@ pub struct Tools {
     pub exe: String,
     pub socket: String,
     pub plugin: String,
+    /// Its OpenCode agents' plugin package: the same check of shell commands as Claude's hook (`zero server check`).
+    pub opencode: String,
 }
 
 static TOOLS: OnceLock<Tools> = OnceLock::new();
@@ -119,8 +121,19 @@ pub fn tools_in(folder: &Path, exe: &Path, socket: &Path) -> std::io::Result<Too
     std::fs::create_dir_all(plugin.join(".claude-plugin"))?;
     let manifest = serde_json::json!({"name": "zero", "description": "Zero's skills for its agents", "skills": "./skills/"});
     std::fs::write(plugin.join(".claude-plugin/plugin.json"), manifest.to_string())?;
+    let opencode = folder.join("opencode");
+    std::fs::create_dir_all(&opencode)?;
+    std::fs::write(opencode.join("index.js"), include_str!("../../../plugin/opencode/index.js"))?;
+    std::fs::write(opencode.join("package.json"), r#"{"name":"zero-servers","version":"1.0.0","type":"module","main":"index.js"}"#)?;
     let absolute = |path: &Path| std::path::absolute(path).unwrap_or(path.into()).to_string_lossy().into_owned();
-    Ok(Tools { exe: absolute(exe), socket: absolute(socket), plugin: absolute(&plugin) })
+    Ok(Tools { exe: absolute(exe), socket: absolute(socket), plugin: absolute(&plugin), opencode: absolute(&opencode) })
+}
+
+/// OpenCode's config on top of the user's, for the standalone's agents: its plugin (`Tools::opencode`), which OpenCode
+/// adds to the user's own plugins. None outside the standalone.
+pub fn opencode_config(tools: Option<&Tools>) -> Option<(String, String)> {
+    let tools = tools?;
+    Some(("OPENCODE_CONFIG_CONTENT".into(), serde_json::json!({"plugins": [tools.opencode]}).to_string()))
 }
 
 /// Set once, at start.
