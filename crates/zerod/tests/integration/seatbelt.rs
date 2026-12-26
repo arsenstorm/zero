@@ -51,6 +51,7 @@ fn world_with(name: &str, permissions: Permissions, before: impl Fn(&Path)) -> W
     write(&beside.join("zerod-serve.log"), "pair with code 123 456");
     write(&beside.join("agent-env.sh"), "export AGENT_ENV=1\n");
     write(&beside.join("plugin/skills/zero/SKILL.md"), "skill");
+    write(&beside.join("plugin/opencode/index.js"), "export default {}");
     write(&beside.join("zerod/claude-homes/own/.claude.json"), "own");
     write(&beside.join("zerod/claude-homes/other/.claude.json"), "other");
     write(&home.join(".claude/settings.json"), "{}");
@@ -123,6 +124,7 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
         ("its own account's folder", b("zerod/claude-homes/own/.claude.json")),
         ("its environment script", b("agent-env.sh")),
         ("its skills", b("plugin/skills/zero/SKILL.md")),
+        ("its OpenCode plugin, which OpenCode loads under its profile", b("plugin/opencode/index.js")),
     ] {
         assert!(runs(&w, &format!("cat '{path}'")), "an agent couldn't read {what}");
     }
@@ -143,7 +145,7 @@ fn an_agent_writes_only_where_its_work_is() {
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
         ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("the standalone's folder", w.beside.join("agent-env.sh").display().to_string()),
-        ("the OpenCode plugin that checks its shell commands", w.beside.join("opencode/index.js").display().to_string()),
+        ("the OpenCode plugin that checks its shell commands", w.beside.join("plugin/opencode/index.js").display().to_string()),
         ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
         ("a cargo program on the user's PATH", h(".cargo/bin/tool")),
         ("a bun program on the user's PATH", h(".bun/bin/tool")),

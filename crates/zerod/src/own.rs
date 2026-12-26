@@ -121,7 +121,8 @@ pub fn tools_in(folder: &Path, exe: &Path, socket: &Path) -> std::io::Result<Too
     std::fs::create_dir_all(plugin.join(".claude-plugin"))?;
     let manifest = serde_json::json!({"name": "zero", "description": "Zero's skills for its agents", "skills": "./skills/"});
     std::fs::write(plugin.join(".claude-plugin/plugin.json"), manifest.to_string())?;
-    let opencode = folder.join("opencode");
+    // Inside the plugin folder, which the agents' profiles let them read (seatbelt.rs) and never write.
+    let opencode = plugin.join("opencode");
     std::fs::create_dir_all(&opencode)?;
     std::fs::write(opencode.join("index.js"), include_str!("../../../plugin/opencode/index.js"))?;
     std::fs::write(opencode.join("package.json"), r#"{"name":"zero-servers","version":"1.0.0","type":"module","main":"index.js"}"#)?;
