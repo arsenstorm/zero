@@ -65,11 +65,7 @@ function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
     return <Spinner className={tint} size={size === "pill" ? 10 : 16} />;
   }
   return (
-    <Icon
-      className={`${glyphSize(size)} ${tint}`}
-      fill="glyph"
-      name={name}
-    />
+    <Icon className={`${glyphSize(size)} ${tint}`} fill="glyph" name={name} />
   );
 }
 
