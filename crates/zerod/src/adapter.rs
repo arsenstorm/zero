@@ -199,12 +199,15 @@ Zero shows it there, on their Mac and their phone. To send the user to a setting
 (e.g. [Agents' browsers](zero://settings/agentBrowsers)): it opens Settings at that row, lit. Never words to follow.";
 
 /// One heavy run at a time on a machine (heavy.rs): agents' own commands are their CLI's, so they're asked to take a
-/// place for them. Every agent's prompt carries it, so it stays short. Only the standalone's `zero` (crates/zero) has
+/// place for them; and dev servers through Zero (servers.rs), whose hook refuses one started by hand (zero's guard.rs). Every agent's prompt carries it, so it stays short. Only the standalone's `zero` (crates/zero) has
 /// `zero heavy`; the Mac app's has none, so its agents aren't told.
 pub const HEAVY: &str = if crate::own::STANDALONE {
     "Run builds, test suites and browser tests (cargo build or test, swift build, make, npm or bun run build or test, \
 playwright test) through `zero heavy -- command`: Zero runs one at a time on this machine so its memory holds, and it \
-waits its turn, so run it in the background or with a long timeout. Never a dev server through it (use `zero server`). "
+waits its turn, so run it in the background or with a long timeout. Start dev servers and watchers (anything that \
+listens on a port or runs until stopped) only with `zero server start NAME -- command` (--cwd DIR for another folder, a \
+worktree too; it sets $PORT): never with `&`, nohup, tmux or a background option, which Zero refuses, nor through \
+`zero heavy`. "
 } else {
     ""
 };

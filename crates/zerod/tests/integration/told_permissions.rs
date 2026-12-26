@@ -64,6 +64,7 @@ async fn claude_and_codex_are_told_their_tasks_permissions() {
     };
     let told = format!("{INSTRUCTIONS} {HEAVY}{}", permissions_note(Permissions::Full, false, LINUX));
     assert_eq!(HEAVY.contains("`zero heavy -- command`"), zerod::own::STANDALONE, "only the standalone's zero has heavy");
+    assert_eq!(HEAVY.contains("`zero server start NAME -- command`"), zerod::own::STANDALONE, "and zero server");
     assert_eq!(instructions(false, Permissions::Full), told);
 
     let (argv, _) = start(Provider::Claude);
