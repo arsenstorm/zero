@@ -31,13 +31,28 @@ pub fn refusal(command: &str, cwd: &str) -> Option<String> {
     let (server, folder) = found(command)?;
     let line = server.iter().map(|w| quoted(w)).collect::<Vec<_>>().join(" ");
     let name = name_for(folder.as_deref().unwrap_or(cwd));
-    let at = folder.map(|f| format!(" --cwd {}", quoted(&f))).unwrap_or_default();
+    let mut at = folder.map(|f| format!(" --cwd {}", quoted(&f))).unwrap_or_default();
+    // A port it's given is the one Zero waits on.
+    if let Some(port) = port_of(&server) {
+        at.push_str(&format!(" --port {port}"));
+    }
     Some(format!(
         "Zero runs dev servers and watchers, so it can see, sleep and stop them. Run: zero server start {name}{at} -- {line}\n\
-         It runs in this folder unless --cwd names another (a worktree too), sets $PORT and puts its port in {{port}}, \
-         and outlives your turns: zero server list | logs {name} | stop {name}. For a short check, run it under timeout: \
-         timeout 30 {line}"
+         It runs in this folder unless --cwd names another (a worktree too), sets $PORT and puts its port in {{port}} (a \
+         server that ignores $PORT takes {{port}} in its own port flag), and outlives your turns: zero server list | logs \
+         {name} | stop {name}. For a short check, run it under timeout: timeout 30 {line}"
     ))
+}
+
+/// The port `words` give their server: `PORT=N` before it, or `-p N`, `--port N`, `--port=N` after.
+fn port_of(words: &[String]) -> Option<u16> {
+    words.iter().enumerate().find_map(|(at, word)| {
+        let value = match word.as_str() {
+            "-p" | "--port" => words.get(at + 1).map(String::as_str),
+            w => w.strip_prefix("PORT=").or_else(|| w.strip_prefix("--port=")),
+        };
+        value.and_then(|v| v.parse().ok())
+    })
 }
 
 /// The server or watcher `command` starts, as words, and the folder a `cd` before it moved to.
@@ -64,9 +79,24 @@ fn found(command: &str) -> Option<(Vec<String>, Option<String>)> {
 /// Script names that run until stopped, in package.json and the like.
 const SCRIPTS: [&str; 6] = ["dev", "start", "serve", "server", "preview", "watch"];
 
-/// A package manager's own commands: `npm install serve` installs one, it starts none.
-const PACKAGES: &str =
-    "install i add remove rm uninstall un ci update up upgrade info view why ls list link outdated audit create init publish";
+/// Programs whose `--watch` runs them until stopped.
+const WATCHES: [&str; 13] =
+    ["node", "jest", "vitest", "mocha", "rollup", "esbuild", "tsup", "babel", "sass", "tailwindcss", "postcss", "nodemon", "tsx"];
+
+/// The script a package manager's arguments run: the first word past its flags (and a flag's value), `run`, and a
+/// workspace's name. `npm install serve` runs `install`; `pnpm --filter web dev` runs `dev`.
+fn script(args: &[String]) -> Option<&str> {
+    let mut at = 0;
+    while let Some(arg) = args.get(at) {
+        match arg.as_str() {
+            "--filter" | "-F" | "--prefix" | "-C" | "--cwd" | "--dir" | "-w" | "--workspace" | "workspace" => at += 2,
+            "run" | "run-script" | "task" => at += 1,
+            flag if flag.starts_with('-') => at += 1,
+            word => return Some(word),
+        }
+    }
+    None
+}
 
 /// The server `words` start, as the words to run it with: none when it isn't one.
 fn server(words: &[String]) -> Option<Vec<String>> {
@@ -105,7 +135,13 @@ fn server(words: &[String]) -> Option<Vec<String>> {
             let at = args.iter().position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))?;
             return found(args.get(at + 1)?).map(|(s, _)| s);
         }
-        "tmux" => return args.iter().find_map(|a| found(a).map(|(s, _)| s)),
+        "tmux"
+            if args.iter().any(|a| {
+                matches!(a.as_str(), "new" | "new-session" | "new-window" | "neww" | "split-window" | "splitw" | "send-keys" | "send")
+            }) =>
+        {
+            return args.iter().find_map(|a| found(a).map(|(s, _)| s));
+        }
         "screen" => {
             let mut at = 0;
             while args.get(at).is_some_and(|a| a.starts_with('-')) {
@@ -123,8 +159,10 @@ fn server(words: &[String]) -> Option<Vec<String>> {
         }
         // A package's script that runs until stopped (`npm run dev`, `bun dev`, `pnpm --filter web dev:api`), or watch mode.
         "npm" | "pnpm" | "yarn" | "bun" | "deno" | "turbo" | "nx" => {
-            let script = |a: &&str| SCRIPTS.iter().any(|s| a == s || a.starts_with(&format!("{s}:")));
-            !first.is_some_and(|f| PACKAGES.split(' ').any(|p| p == f)) && (has("--watch") || positional.iter().any(script))
+            let long = |a: &str| {
+                SCRIPTS.iter().any(|s| a == *s || a.starts_with(&format!("{s}:"))) || a.ends_with(":serve") || a.ends_with(":watch")
+            };
+            has("--watch") || script(args).is_some_and(long)
         }
         "python" | "python3" => {
             let module = args.iter().position(|a| a == "-m").and_then(|at| args.get(at + 1..));
@@ -158,7 +196,7 @@ fn server(words: &[String]) -> Option<Vec<String>> {
         "tsc" => has("--watch") || has("-w"),
         // Waits on a pull request or a run, and ends: not a watcher.
         "gh" => false,
-        _ => rest[0].ends_with("bin/dev") || has("--watch"),
+        _ => rest[0].ends_with("bin/dev") || WATCHES.contains(&program) && has("--watch"),
     };
     serves.then(|| with_env(rest))?
 }
@@ -324,10 +362,11 @@ fn name_for(folder: &str) -> String {
     if name.is_empty() { "web".into() } else { name.chars().take(40).collect::<String>().trim_end_matches('-').to_string() }
 }
 
-/// `arg` as one word for a shell: as it is, unless it's empty or has a space, then in single quotes. `$PORT`, `{port}`
-/// and `NAME=value` stay as they are, for the server's shell to read.
+/// `arg` as one word for a shell: as it is when every character is plain, else in single quotes. `$PORT`, `{port}` and
+/// `NAME=value` stay as they are, for the server's shell to read.
 pub fn quoted(arg: &str) -> String {
-    if !arg.is_empty() && !arg.chars().any(|c| c.is_whitespace() || c == '\'') {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-${}".contains(c);
+    if !arg.is_empty() && arg.chars().all(plain) {
         return arg.to_string();
     }
     format!("'{}'", arg.replace('\'', "'\\''"))
@@ -374,6 +413,9 @@ mod tests {
             "wrangler dev",
             "php -S localhost:8000",
             "jest --watch",
+            "yarn workspace web dev",
+            "nx run app:serve",
+            "node --watch server.js",
         ] {
             assert!(refused(command), "refused: {command}");
         }
@@ -415,6 +457,13 @@ mod tests {
             "zero heavy -- cargo test &",
             "export PATH=\"$HOME/bin:$PATH\" && cargo test",
             "cat package.json | jq .scripts.dev",
+            "bun test server",
+            "pnpm --filter server build",
+            "nx test server",
+            "grep -rn -- \"--watch\" src",
+            "kubectl get pods --watch",
+            "tmux kill-session -t serve",
+            "tmux ls",
         ] {
             assert!(!refused(command), "left alone: {command}");
         }
@@ -423,7 +472,9 @@ mod tests {
     #[test]
     fn the_refusal_gives_the_zero_server_command() {
         let why = refusal("cd ../wt && PORT=4000 bun run dev &", "/work/my-app").unwrap();
-        assert!(why.contains("zero server start wt --cwd ../wt -- PORT=4000 bun run dev"), "{why}");
+        assert!(why.contains("zero server start wt --cwd ../wt --port 4000 -- PORT=4000 bun run dev"), "{why}");
+        let why = refusal("next dev -p 3001", "/work/site").unwrap();
+        assert!(why.contains("zero server start site --port 3001 -- next dev -p 3001"), "{why}");
         let why = refusal("bash -lc 'npm run dev -- --host 0.0.0.0'", "/work/My App").unwrap();
         assert!(why.contains("zero server start my-app -- npm run dev -- --host 0.0.0.0"), "{why}");
     }
@@ -436,5 +487,8 @@ mod tests {
         assert_eq!(super::quoted("a b"), "'a b'");
         assert_eq!(super::quoted("it's"), "'it'\\''s'");
         assert_eq!(super::quoted(""), "''");
+        assert_eq!(super::quoted("a;b"), "'a;b'");
+        assert_eq!(super::quoted("*.ts"), "'*.ts'");
+        assert_eq!(super::quoted("--port={port}"), "--port={port}");
     }
 }
