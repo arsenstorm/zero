@@ -1700,8 +1700,7 @@ pub(crate) mod isolated {
         let command = zerod::claude::command_with(&conversation, false, None, None, false, Some(&tools));
         let settings: Value = serde_json::from_str(&after(&command, "--settings").unwrap()).unwrap();
         // Dev servers go through Zero (`zero server`): one started by hand is refused before it runs (zero's guard.rs).
-        let check =
-            json!({"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "zero server check", "timeout": 10}]}]});
+        let check = json!({"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [{"type": "command", "command": "zero server check", "timeout": 10}]}]});
         assert_eq!(settings, json!({"idleCompaction": false, "enabledPlugins": {"zero@zero": false}, "hooks": check}));
         let config: Value = serde_json::from_str(&after(&command, "--mcp-config").unwrap()).unwrap();
         assert_eq!(config["mcpServers"], json!({"zero": server}));
