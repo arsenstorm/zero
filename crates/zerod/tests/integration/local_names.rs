@@ -56,8 +56,8 @@ fn echo_on(address: &str) -> u16 {
     serve(address, None)
 }
 
-/// An echo upstream that refuses every Host but `localhost` as vite does (403 "Blocked request. This host"), upgrades
-/// too, and counts its refusals.
+/// An echo upstream that refuses every Host but `localhost` as vite 8 does, and counts its refusals: a chunked 403
+/// "Blocked request. This host", and for an upgrade the `ws` library's 400, which says nothing of the Host.
 fn refusing() -> (u16, Arc<AtomicUsize>) {
     let refused = Arc::new(AtomicUsize::new(0));
     (serve("127.0.0.1:0", Some(refused.clone())), refused)
@@ -94,7 +94,11 @@ fn echo_one(stream: std::net::TcpStream, refused: Option<Arc<AtomicUsize>>) {
         let lower = head.to_ascii_lowercase();
         let host = lower.split("\r\nhost: ").nth(1).and_then(|rest| rest.split("\r\n").next()).unwrap_or("").to_string();
         let refuse = refused.as_ref().filter(|_| host.split(':').next() != Some("localhost"));
-        if lower.contains("\r\nupgrade: websocket") && refuse.is_none() {
+        if lower.contains("\r\nupgrade: websocket") && refuse.is_some() {
+            let _ = out.write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 11\r\n\r\nBad Request");
+            return;
+        }
+        if lower.contains("\r\nupgrade: websocket") {
             let _ = out.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
             let _ = std::io::copy(&mut reader, &mut out);
             return;
@@ -119,7 +123,10 @@ fn echo_one(stream: std::net::TcpStream, refused: Option<Arc<AtomicUsize>>) {
             let why = format!(
                 "Blocked request. This host (\"{host}\") is not allowed.\nTo allow this host, add \"{host}\" to `server.allowedHosts`."
             );
-            let _ = write!(out, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{why}", why.len());
+            let _ = write!(out, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n");
+            if !head.starts_with("HEAD ") {
+                let _ = write!(out, "{:x}\r\n{why}\r\n0\r\n\r\n", why.len());
+            }
             continue;
         }
         if head.starts_with("GET /redirect ") {
@@ -160,6 +167,17 @@ pub(crate) async fn response(stream: &mut TlsStream<TcpStream>) -> (String, Stri
     let mut body = vec![0; length];
     stream.read_exact(&mut body).await.unwrap();
     (head.lines().next().unwrap().to_string(), String::from_utf8(body).unwrap())
+}
+
+/// One answer's head on `stream`, its body left unread.
+async fn head_of(stream: &mut TlsStream<TcpStream>) -> String {
+    let mut head = vec![];
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte).await.unwrap();
+        head.push(byte[0]);
+    }
+    String::from_utf8(head).unwrap()
 }
 
 /// The DNS answer for `name` of `kind` (1 A, 28 AAAA): its rcode and its addresses.
@@ -456,30 +474,52 @@ async fn a_server_that_refuses_its_name_is_reached_with_a_loopback_host() {
     let (status, echoed) = response(&mut stream).await;
     assert!(status.ends_with("200 OK") && echoed.contains(&format!("Host: localhost:{upstream}\r\n")), "{echoed}");
     assert_eq!(refused.load(Ordering::SeqCst), 1, "the next request goes with the loopback Host from the start");
-    let mut head = vec![];
-    let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        stream.read_exact(&mut byte).await.unwrap();
-        head.push(byte[0]);
-    }
-    let head = String::from_utf8(head).unwrap();
+    let head = head_of(&mut stream).await;
     assert!(head.contains(&format!("\r\nLocation: https://{name}/landed\r\n")), "a redirect to localhost goes back to the name: {head}");
 
-    let (status, _) = get(&n.m, n.tls, "picky.example.test", "GET / HTTP/1.1\r\nHost: picky.example.test\r\n\r\n").await;
-    assert_eq!(status, "HTTP/1.1 403 Forbidden", "a --host name is the app's to allow");
+    let mut stream = connect_to(&n.m, n.tls, "picky.example.test").await.unwrap();
+    stream.write_all(b"GET / HTTP/1.1\r\nHost: picky.example.test\r\n\r\n").await.unwrap();
+    assert!(head_of(&mut stream).await.starts_with("HTTP/1.1 403 Forbidden"), "a --host name is the app's to allow");
+
+    // A HEAD's 403 has no body to look in: passed on, never waited on.
+    let (other, _) = refusing();
+    n.m.zerod.daemon.expose_server(&task, "heady", other, vec![], false).unwrap();
+    let name = format!("heady.{}.zero.test", local_names::machine());
+    let mut stream = connect_to(&n.m, n.tls, &name).await.unwrap();
+    stream.write_all(format!("HEAD / HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
+    let head = tokio::time::timeout(std::time::Duration::from_secs(5), head_of(&mut stream)).await.expect("a HEAD's answer");
+    assert!(head.starts_with("HTTP/1.1 403 Forbidden"), "{head}");
 
     // A first request with a body that's refused: answered, never buffered to send again; the next goes on loopback.
     let (other, refused) = refusing();
     n.m.zerod.daemon.expose_server(&task, "posty", other, vec![], false).unwrap();
     let name = format!("posty.{}.zero.test", local_names::machine());
     let post = format!("POST /p HTTP/1.1\r\nHost: {name}\r\nContent-Length: 5\r\n\r\nhello");
-    assert_eq!(get(&n.m, n.tls, &name, &post).await.0, "HTTP/1.1 403 Forbidden");
+    let mut stream = connect_to(&n.m, n.tls, &name).await.unwrap();
+    stream.write_all(post.as_bytes()).await.unwrap();
+    let mut refusal = String::new();
+    stream.read_to_string(&mut refusal).await.unwrap();
+    assert!(refusal.starts_with("HTTP/1.1 403 Forbidden") && refusal.contains("Blocked request"), "answered whole: {refusal}");
     let (status, echoed) = get(&n.m, n.tls, &name, &post).await;
     assert!(status.ends_with("200 OK") && echoed.ends_with("hello"), "{echoed}");
     assert_eq!(refused.load(Ordering::SeqCst), 1);
 }
 
-/// vite's HMR: an upgrade refused for its Host is sent again with a loopback Host, and passes.
+/// `name`'s WebSocket upgrade through `tls` passes both ways.
+async fn upgrades(m: &Mac, tls: SocketAddr, name: &str) {
+    let mut ws = connect_to(m, tls, name).await.unwrap();
+    let upgrade = format!("GET /hmr HTTP/1.1\r\nHost: {name}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+    ws.write_all(upgrade.as_bytes()).await.unwrap();
+    let head = head_of(&mut ws).await;
+    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    ws.write_all(b"ping").await.unwrap();
+    let mut pong = [0u8; 4];
+    ws.read_exact(&mut pong).await.unwrap();
+    assert_eq!(&pong, b"ping");
+}
+
+/// vite's HMR: its upgrade, refused with a 400 that says nothing of the Host, passes once the page's GET has put the
+/// server in loopback mode.
 #[tokio::test]
 async fn a_refused_websocket_upgrade_passes_with_a_loopback_host() {
     let n = named("names-refusing-ws").await;
@@ -487,20 +527,8 @@ async fn a_refused_websocket_upgrade_passes_with_a_loopback_host() {
     let task = n.m.task().await;
     n.m.zerod.daemon.expose_server(&task, "hmr", upstream, vec![], false).unwrap();
     let name = format!("hmr.{}.zero.test", local_names::machine());
-    let mut tls = connect_to(&n.m, n.tls, &name).await.unwrap();
-    let upgrade = format!("GET /hmr HTTP/1.1\r\nHost: {name}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
-    tls.write_all(upgrade.as_bytes()).await.unwrap();
-    let mut head = vec![];
-    let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        tls.read_exact(&mut byte).await.unwrap();
-        head.push(byte[0]);
-    }
-    assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
-    tls.write_all(b"ping").await.unwrap();
-    let mut pong = [0u8; 4];
-    tls.read_exact(&mut pong).await.unwrap();
-    assert_eq!(&pong, b"ping");
+    assert_eq!(get(&n.m, n.tls, &name, &format!("GET / HTTP/1.1\r\nHost: {name}\r\n\r\n")).await.0, "HTTP/1.1 200 OK");
+    upgrades(&n.m, n.tls, &name).await;
     assert_eq!(refused.load(Ordering::SeqCst), 1);
 }
 
@@ -520,5 +548,6 @@ async fn a_linked_machines_server_that_refuses_its_name_is_reached_with_a_loopba
         assert!(echoed.contains(&format!("\r\nHost: localhost:{upstream}\r\n")), "{echoed}");
         assert!(echoed.contains(&format!("X-Forwarded-Host: {name}\r\n")), "{echoed}");
     }
+    upgrades(&a, tls, &name).await;
     assert_eq!(refused.load(Ordering::SeqCst), 1);
 }

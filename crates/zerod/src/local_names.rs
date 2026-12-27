@@ -38,8 +38,8 @@ const PROBE: &str = "zero.test";
 const HEAD_MAX: usize = 64 * 1024;
 
 /// This machine's names: its CA, made once, whether the user's setup is done, the linked machines' servers' names
-/// (`refresh`), the streams other machines have open to servers here (`peer_stream`), and the servers' own names that
-/// a server refused for its Host (`proxy`), kept while zerod runs.
+/// (`refresh`), the streams other machines have open to servers here (`peer_stream`), and the servers' own names (and
+/// ports) that a server refused for its Host (`proxy`), kept while zerod runs.
 pub struct Names {
     file: PathBuf,
     ca: Mutex<Option<Arc<Ca>>>,
@@ -47,7 +47,7 @@ pub struct Names {
     plain: AtomicBool,
     remote: Mutex<Vec<Remote>>,
     streams: Mutex<HashMap<String, Arc<Stream>>>,
-    loopback: Mutex<HashSet<String>>,
+    loopback: Mutex<HashSet<(String, u16)>>,
 }
 
 /// A linked machine's server: its names (its own there and its hosts), the machine's key, its name and port there.
@@ -440,13 +440,16 @@ fn head(raw: &str, name: &str, peer: SocketAddr, loopback: Option<&str>) -> Resu
     Ok(Head { text, body, upgrade: upgrade && connection_upgrade, host: sent_host, head_only, expect })
 }
 
-/// A request or answer head off `from`: None at the connection's end, or a head too big.
+/// A request or answer head off `from`: None at the connection's end; an error for a head too big.
 async fn read_head(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<Option<Vec<u8>>> {
     let mut raw = vec![];
     loop {
         let before = raw.len();
-        if from.read_until(b'\n', &mut raw).await? == 0 || raw.len() > HEAD_MAX {
+        if from.read_until(b'\n', &mut raw).await? == 0 {
             return Ok(None);
+        }
+        if raw.len() > HEAD_MAX {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "a head too big"));
         }
         if &raw[before..] == b"\r\n" && before > 0 {
             return Ok(Some(raw));
@@ -508,13 +511,14 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
     let Some(to) = target(zerod, name) else { return answer(&mut write, 421, "No server has this name").await };
-    let Some(raw) = read_head(&mut read).await? else { return Ok(()) };
+    let Ok(Some(raw)) = read_head(&mut read).await else { return Ok(()) };
     let raw = String::from_utf8_lossy(&raw).into_owned();
     let names = &zerod.daemon.names;
     let (Target::Here(port) | Target::There { port, .. }) = &to;
     let loopback = format!("localhost:{port}");
     let own = name.ends_with(".zero.test");
-    let mut rewrite = own && names.loopback.lock().unwrap().contains(name);
+    let key = (name.to_string(), *port);
+    let mut rewrite = own && names.loopback.lock().unwrap().contains(&key);
     let mut first = match head(&raw, name, peer, rewrite.then_some(&loopback[..])) {
         Ok(first) => first,
         Err((code, why)) => return answer(&mut write, code, why).await,
@@ -531,9 +535,9 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let mut sent = false;
     if own && !rewrite && !first.expect {
         send(&first, &mut read, &mut upstream).await?;
-        let (got, refused) = first_answer(&mut upstream).await?;
+        let (got, refused) = first_answer(&mut upstream, first.head_only).await?;
         if refused {
-            names.loopback.lock().unwrap().insert(name.to_string());
+            names.loopback.lock().unwrap().insert(key);
         }
         if refused && matches!(first.body, Body::None) {
             (first, rewrite) = (head(&raw, name, peer, Some(&loopback)).expect("read once already"), true);
@@ -573,9 +577,9 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             break;
         }
         // A later request that's wrong ends the connection: the answers going back are the server's to write.
-        next = match read_head(&mut read).await? {
-            Some(raw) => head(&String::from_utf8_lossy(&raw), name, peer, rewrite.then_some(&loopback[..])).ok(),
-            None => None,
+        next = match read_head(&mut read).await {
+            Ok(Some(raw)) => head(&String::from_utf8_lossy(&raw), name, peer, rewrite.then_some(&loopback[..])).ok(),
+            _ => None,
         };
     }
     up_write.shutdown().await
@@ -604,17 +608,17 @@ async fn send(request: &Head, from: &mut (impl AsyncBufReadExt + Unpin), to: &mu
     Ok(())
 }
 
-/// What a server answers when it refuses a request for its Host: vite's, webpack-dev-server's.
-const REFUSALS: [&[u8]; 2] = [b"Blocked request. This host", b"Invalid Host header"];
+/// What a server answers when it refuses a request for its Host: vite's (a chunked 403).
+const REFUSALS: [&[u8]; 1] = [b"Blocked request. This host"];
 /// How much of a 403's body is read to look for one.
 const REFUSAL_MAX: usize = 4096;
 
-/// A connection's first answer: its head, and for a 403 its body up to REFUSAL_MAX; the bytes read, and whether it
-/// refused the request for its Host. The rest of the answer, if any, is left to read.
-async fn first_answer(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<(Vec<u8>, bool)> {
+/// A connection's first answer: its head, and for a 403 its body up to REFUSAL_MAX (none for a HEAD); the bytes
+/// read, and whether it refused the request for its Host. The rest of the answer, if any, is left to read.
+async fn first_answer(from: &mut (impl AsyncBufReadExt + Unpin), head_only: bool) -> std::io::Result<(Vec<u8>, bool)> {
     let Some(mut got) = read_head(from).await? else { return Ok((vec![], false)) };
     let text = String::from_utf8_lossy(&got).to_ascii_lowercase();
-    if text.split(' ').nth(1) != Some("403") {
+    if head_only || text.split(' ').nth(1) != Some("403") {
         return Ok((got, false));
     }
     let length = header(&text, "content-length").and_then(|v| v.parse::<usize>().ok());
@@ -640,15 +644,23 @@ fn header<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 
 /// A server's answers in loopback mode, one at a time, each Location to `loopback` back on the name the client asked
 /// for (`back`), as nginx's proxy_redirect. `heads` says, for each request sent, whether it was a HEAD. After a 101,
-/// bytes as they come.
+/// bytes as they come. The client's side is shut at the end, whatever ended it.
 async fn answers(
     mut from: impl AsyncBufReadExt + Unpin, mut to: impl AsyncWrite + Unpin, mut heads: tokio::sync::mpsc::UnboundedReceiver<bool>,
     loopback: String, back: String,
+) {
+    let _ = relay(&mut from, &mut to, &mut heads, &loopback, &back).await;
+    let _ = to.shutdown().await;
+}
+
+async fn relay(
+    from: &mut (impl AsyncBufReadExt + Unpin), to: &mut (impl AsyncWrite + Unpin), heads: &mut tokio::sync::mpsc::UnboundedReceiver<bool>,
+    loopback: &str, back: &str,
 ) -> std::io::Result<()> {
-    while let Some(raw) = read_head(&mut from).await? {
+    while let Some(raw) = read_head(from).await? {
         let text = String::from_utf8_lossy(&raw);
         let fixed = text.split("\r\n").map(|line| match line.split_once(':') {
-            Some((key, value)) if key.trim().eq_ignore_ascii_case("location") => match redirected(value.trim(), &loopback, &back) {
+            Some((key, value)) if key.trim().eq_ignore_ascii_case("location") => match redirected(value.trim(), loopback, back) {
                 Some(location) => format!("{key}: {location}"),
                 None => line.to_string(),
             },
@@ -659,7 +671,7 @@ async fn answers(
         let lower = text.to_ascii_lowercase();
         let status: u16 = lower.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
         if status == 101 {
-            tokio::io::copy(&mut from, &mut to).await?;
+            tokio::io::copy(from, to).await?;
             break;
         }
         if status < 200 {
@@ -669,15 +681,15 @@ async fn answers(
             continue;
         }
         if let Some(n) = header(&lower, "content-length").and_then(|v| v.parse::<u64>().ok()) {
-            tokio::io::copy(&mut (&mut from).take(n), &mut to).await?;
+            tokio::io::copy(&mut (&mut *from).take(n), to).await?;
         } else if header(&lower, "transfer-encoding").is_some_and(|v| v.contains("chunked")) {
-            copy_chunked(&mut from, &mut to).await?;
+            copy_chunked(from, to).await?;
         } else {
-            tokio::io::copy(&mut from, &mut to).await?;
+            tokio::io::copy(from, to).await?;
             break;
         }
     }
-    to.shutdown().await
+    Ok(())
 }
 
 /// `location` back on `back` if it's on `loopback` (`http://localhost:5173/x`: `https://<name>/x`).
