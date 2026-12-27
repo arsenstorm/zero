@@ -427,9 +427,35 @@ fn a_graceful_restart_interrupts_nothing() {
 
     // A dev server, answering.
     let server = zerod.call(json!({"op": "serverStart", "session": id, "server": {"name": "grace",
-        "command": format!("{noted}; exec python3 -m http.server \"$PORT\" --bind 127.0.0.1")}}));
+        "command": format!("{noted}; exec python3 -u -m http.server \"$PORT\" --bind 127.0.0.1")}}));
     let port = server["port"].as_u64().unwrap() as u16;
-    until("the server answering", || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    let by = Instant::now() + Duration::from_secs(30);
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+        if Instant::now() > by {
+            // Why not: its row, its log and exit, what it noted, what its task was told and what zerod said.
+            let rows = zerod.call(json!({"op": "servers"}));
+            let files = std::fs::read_dir(dir.join("zero/data/servers")).into_iter().flatten().flatten().map(|e| e.path());
+            let read = |p: PathBuf| format!("{}: {}", p.display(), std::fs::read_to_string(&p).unwrap_or_default());
+            let logs: Vec<String> = files.filter(|p| p.extension().is_none_or(|e| e != "json")).map(read).collect();
+            let said: Vec<String> = zerod.said.try_iter().collect();
+            let (pgids, heard) = (zerod.file("pgids"), zerod.file("heard"));
+            // Its processes (its group's) and what they listen on, as the kernel has them.
+            let group = rows[0]["pgid"].as_u64().unwrap_or(0).to_string();
+            let ps =
+                Command::new("ps").args(["-A", "-o", "pid=,ppid=,pgid=,stat=,command="]).output().map(|o| o.stdout).unwrap_or_default();
+            let ps: Vec<String> = String::from_utf8_lossy(&ps)
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2) == Some(group.as_str()))
+                .map(String::from)
+                .collect();
+            let lsof = Command::new("lsof").args(["-nP", "-a", "-g", &group, "-iTCP"]).output().map(|o| o.stdout).unwrap_or_default();
+            let lsof = String::from_utf8_lossy(&lsof);
+            panic!(
+                "the server answering on {port}: {rows:#}\n{logs:#?}\nits group: {ps:#?}\nits sockets: {lsof}\npgids: {pgids}\nheard: {heard}\nzerod: {said:#?}"
+            );
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
     until("the run going", || std::fs::read_to_string(&pgids).unwrap_or_default().lines().count() >= 2 + approves as usize);
 
     let fds_before = descriptors(&zerod, &id, "before");
