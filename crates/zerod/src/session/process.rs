@@ -241,7 +241,8 @@ impl Session {
             // to the next zerod (hand_off), so nothing the runtime said is lost between the two.
             let (mut pending, mut chunk) = (leftover, vec![0u8; 64 * 1024]);
             // Its process looked at every EXIT_EVERY: once it's gone, what it wrote is read until the pipe is quiet,
-            // then it's ended, whatever else still holds its output open (a command it left, in a session of its own).
+            // then it's ended, whatever else still holds its output open (a command it left, in a session of its own),
+            // and the pipe is read on and dropped below.
             let (mut every, mut exited) = (tokio::time::interval(EXIT_EVERY), None::<Instant>);
             loop {
                 while let Some(end) = pending.iter().position(|b| *b == b'\n') {
@@ -279,6 +280,12 @@ impl Session {
                 }
             }
             session.ended(generation);
+            // Its process gone, what still holds its output (a command it left) is read to its end and dropped: a
+            // closed pipe's SIGPIPE would end it at its next write, and what it left runs on (left.rs).
+            // ponytail: read by this zerod only; after a restart's exec the pipe closes and such a write ends it.
+            if exited.is_some() {
+                tokio::spawn(async move { tokio::io::copy(&mut reader, &mut tokio::io::sink()).await });
+            }
         });
     }
 
