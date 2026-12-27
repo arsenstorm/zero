@@ -104,7 +104,12 @@ impl Daemon {
     }
 
     /// Starts the server again if it's asleep. Many at once (a page's first load): the first to find it asleep starts it.
+    /// A tool's daemon or an agent CLI's service is never started again: forgotten instead.
     fn wake_server(&self, server: &Server, why: &str) {
+        if server.asleep && runs_tool(server) {
+            self.servers.remove(&server.id);
+            return;
+        }
         let mut woke = false;
         self.servers.update(&server.id, |s| woke = std::mem::replace(&mut s.asleep, false));
         if woke && let Err(error) = self.launch_server(&server.id) {
@@ -170,7 +175,7 @@ impl Daemon {
     /// `zero server start` may run one (`runs_in_tree`).
     fn may_start_again(&self, server: &Server) -> bool {
         let real = Path::new(&server.cwd).canonicalize();
-        !server.command.is_empty() && real.is_ok_and(|real| self.runs_in_tree(&server.task, &real))
+        !server.command.is_empty() && !runs_tool(server) && real.is_ok_and(|real| self.runs_in_tree(&server.task, &real))
     }
 
     /// Takes in as their tasks' servers the processes in `found` (left.rs: what each task left running) that an
@@ -439,11 +444,12 @@ impl Daemon {
             let (mut probed, mut own) = (tokio::time::Instant::now(), None);
             // When a turn last ran in its task's tree, or names last didn't resolve here: unused counts from then.
             let mut turned = tokio::time::Instant::now();
-            // Taken in by a zerod before its kind was known as no dev server (TOOL_DAEMONS): forgotten, left running.
+            // Taken in by a zerod before its kind was known as no dev server (TOOL_DAEMONS, AGENT_CLIS), or started again
+            // by a wake as a server of Zero's from such a record: forgotten, left running, never started again.
+            let process = |server: &Server| crate::uses::arguments(server.pid as i32).is_some_and(|(args, _)| tool_daemon(&args));
             if let Some(daemon) = me.upgrade()
                 && let Some(server) = daemon.servers.get(&id)
-                && server.adopted
-                && crate::uses::arguments(server.pid as i32).is_some_and(|(args, _)| tool_daemon(&args))
+                && (runs_tool(&server) || server.adopted && process(&server))
             {
                 daemon.servers.remove(&id);
                 return;
@@ -601,6 +607,11 @@ fn tool_daemon(args: &[String]) -> bool {
     };
     args.iter().flat_map(words).any(|w| TOOL_DAEMONS.contains(&w.as_str()))
         || args.iter().take(2).flat_map(words).any(|w| AGENT_CLIS.contains(&w.as_str()))
+}
+
+/// Whether a server's recorded command runs one of TOOL_DAEMONS or AGENT_CLIS.
+fn runs_tool(server: &Server) -> bool {
+    tool_daemon(&crate::left::words(&server.command))
 }
 
 /// A process left running that may be its task's server, before its sockets are looked at.

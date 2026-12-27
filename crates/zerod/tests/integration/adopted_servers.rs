@@ -298,3 +298,56 @@ async fn one_taken_in_before_it_was_known_as_no_dev_server_is_let_go_untouched()
     assert!(get(port).is_some(), "and left running");
     let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
 }
+
+#[tokio::test]
+async fn a_tool_or_agent_cli_command_is_never_a_server_zero_starts_again() {
+    // What a zerod before the rule left: the user's OpenCode service taken in and asleep, and the same service
+    // started again by a wake as a Zero server of the task (no longer marked taken in).
+    let w = world("adopted-never-again");
+    let task = w.task();
+    let (asleep_port, woken_port) = (free_port(), free_port());
+    let woken_pid = started(&as_program(&w, "opencode.exe"), woken_port, &w.project, Some(&task)).await;
+    let command = format!("'{}' serve --service", w.home.join("opencode.exe").display());
+    let asleep = Server {
+        id: "asleep1".into(),
+        name: format!("home-{asleep_port}"),
+        task: task.clone(),
+        cwd: w.project.to_string_lossy().into_owned(),
+        command: command.clone(),
+        port: asleep_port,
+        from_task: true,
+        adopted: true,
+        asleep: true,
+        ..Default::default()
+    };
+    let woken = Server {
+        id: "woken1".into(),
+        name: format!("home-{woken_port}"),
+        port: woken_port,
+        state: State::Running,
+        pid: woken_pid,
+        adopted: false,
+        asleep: false,
+        ..asleep.clone()
+    };
+    let home = w.home.clone();
+    drop(w);
+    std::fs::create_dir_all(home.join("servers")).unwrap();
+    std::fs::write(home.join("servers/servers.json"), serde_json::to_vec(&[asleep, woken]).unwrap()).unwrap();
+    let next = Daemon::open(&home, crate::servers::runtime(&Default::default())).unwrap();
+    // A turn would wake the asleep one: never started again, both forgotten.
+    next.send(&task, zerod::session::Message::text("go on"), Default::default()).await.unwrap();
+    for _ in 0..100 {
+        if next.servers(None).is_empty() {
+            break;
+        }
+        tick().await;
+    }
+    assert!(next.servers(None).is_empty(), "forgotten: {:?}", next.servers(None));
+    for _ in 0..40 {
+        tick().await;
+    }
+    assert!(get(asleep_port).is_none(), "the asleep one never started again");
+    assert!(get(woken_port).is_some(), "the running one let go, still running");
+    let _ = std::process::Command::new("kill").arg(woken_pid.to_string()).status();
+}

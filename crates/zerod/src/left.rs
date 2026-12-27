@@ -400,7 +400,7 @@ pub fn hint(command: &str, cwd: &str, output: &str) -> Option<Hint> {
 }
 
 /// A command's words, as a shell splits them on spaces and quotes (near enough to read it by).
-fn words(command: &str) -> Vec<String> {
+pub(crate) fn words(command: &str) -> Vec<String> {
     let (mut words, mut word, mut quote, mut any) = (vec![], String::new(), None, false);
     for c in command.chars() {
         match (quote, c) {
