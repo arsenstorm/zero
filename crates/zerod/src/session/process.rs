@@ -194,6 +194,8 @@ impl Session {
     /// Connects a runtime's stdio to the session and starts reading it.
     pub fn attach(&self, transport: Transport) {
         let Transport { mut reader, mut writer, child, pid, fds, leftover, said_from } = transport;
+        // A process to look at for its exit (`process_gone`): none for a runtime that isn't one (a test's stand-in).
+        let has_process = pid.is_some() || child.is_some();
         let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
         let (stop, mut stopped) = oneshot::channel::<oneshot::Sender<Vec<u8>>>();
         let writing = tokio::spawn(async move {
@@ -243,7 +245,10 @@ impl Session {
             // Its process looked at every EXIT_EVERY: once it's gone, what it wrote is read until the pipe is quiet,
             // then it's ended, whatever else still holds its output open (a command it left, in a session of its own),
             // and the pipe is read on and dropped below.
+            // No timer at all without a process, and none that fires in a burst after a jump of time (a test's paused
+            // time): a session without one reads as it did before.
             let (mut every, mut exited) = (tokio::time::interval(EXIT_EVERY), None::<Instant>);
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 while let Some(end) = pending.iter().position(|b| *b == b'\n') {
                     let line: Vec<u8> = pending.drain(..=end).collect();
@@ -271,7 +276,7 @@ impl Session {
                         if let Ok(give) = give { let _ = give.send(pending); }
                         return;
                     }
-                    _ = every.tick(), if exited.is_none() => {
+                    _ = every.tick(), if has_process && exited.is_none() => {
                         if session.process_gone(generation) {
                             exited = Some(Instant::now());
                         }
