@@ -23,8 +23,8 @@ use zerod::model::{Conversation, ItemKind, Status};
 /// `--replay-user-messages` does; and runs its turns in order. The turn asked to GO starts a command that ticks into
 /// `ticks` (until `stop` exists: Drop's way to end it where no process list can be read), in a group of its own (as a
 /// CLI runs a background command), says "started", and finishes only once `release` exists. The turn asked to EXIT
-/// does the same, then once `exit` exists exits with its command still running, as a CLI that crashed or was killed
-/// for memory.
+/// does the same, its command writing to the agent's output too, then once `exit` exists exits with its command still
+/// running, as a CLI that crashed or was killed for memory.
 const CLAUDE: &str = r#"#!/usr/bin/env python3
 import json, os, queue, subprocess, sys, threading, time
 DIR = "@DIR@"
@@ -64,7 +64,10 @@ while True:
     content = message["message"]["content"]
     text = content if isinstance(content, str) else " ".join(c.get("text", "") for c in content if isinstance(c, dict))
     if "GRACEFUL-GO" in text or "GRACEFUL-EXIT" in text:
-        subprocess.Popen(["sh", "-c", "while [ ! -e stop ]; do echo . >> ticks; sleep 0.05; done"], cwd=DIR, start_new_session=True)
+        # The EXIT turn's command also writes to the agent's output, which it holds: after the agent, its next write
+        # finds zerod still reading, not a closed pipe whose SIGPIPE would end it.
+        out = "; echo ." if "GRACEFUL-EXIT" in text else ""
+        subprocess.Popen(["sh", "-c", "while [ ! -e stop ]; do echo . >> ticks%s; sleep 0.05; done" % out], cwd=DIR, start_new_session=True)
         say({"type": "assistant", "message": {"id": "started", "content": [{"type": "text", "text": "started"}]}})
         if "GRACEFUL-EXIT" in text:
             while not os.path.exists(os.path.join(DIR, "exit")):
@@ -565,7 +568,7 @@ fn viewed() -> bool {
 
 /// An agent that exits by itself while a command it started in a session of its own holds its output open: the task
 /// goes offline all the same, as its process is gone (the Mac workflow hung on it, 2026-12-26), and the command runs
-/// on, as left.rs has it.
+/// on, as left.rs has it, writing to that output after the task went offline.
 #[test]
 fn an_agent_that_exits_goes_offline_with_its_command_left_running() {
     let dir = folder("graceful-exit-full");
@@ -575,7 +578,9 @@ fn an_agent_that_exits_goes_offline_with_its_command_left_running() {
     until("the task offline", || zerod.task(&id).status == Status::Offline);
     // Held in a view (the standalone on Linux holds even a Full task), the view ends it instead.
     if !viewed() {
-        assert!(ticking(&zerod), "the command it left runs on");
+        // A second of its writes to the agent's output after the task went offline (twenty), and still alive.
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(ticking(&zerod), "the command it left runs on, its writes to the agent's output read");
     }
 }
 
