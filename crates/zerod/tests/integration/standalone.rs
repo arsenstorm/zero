@@ -1268,12 +1268,14 @@ async fn a_browser_changes_workspaces_and_settings_in_the_standalone() {
 }
 
 /// A workspace's tasks in the user's own order (the sidebar's Manual sort), kept by zerod so every browser shows the
-/// same: its leads' ids as arranged after a drag, replaced whole. Listed with the workspace (`tasks`; none until it
-/// is arranged), told to every page by the `workspaces` event, and kept across a restart. A task gone, one named
-/// twice and an id that is no task's are left out; a workspace that isn't one is refused; no agent arranges any.
+/// same: its leads' ids, and each lead's workers', as arranged after a drag, replaced whole. Listed with the workspace
+/// (`tasks`; none until it is arranged), told to every page by the `workspaces` event, and kept across a
+/// restart. A task gone, one named twice and an id that is no task's are left out; a workspace that isn't one is
+/// refused; no agent arranges any.
 #[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_workspaces_tasks_are_kept_in_the_users_order() {
+    use zerod::model::Provider;
     let (port, daemon, _) = served("web-task-order").await;
     let mut socket = paired(port).await;
     assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
@@ -1299,6 +1301,14 @@ async fn a_workspaces_tasks_are_kept_in_the_users_order() {
     let renamed = json!({"workspace": {"id": "zero", "name": "Zero", "glyph": "globe", "color": "", "tasks": ["x"]}});
     assert_eq!(socket.call("saveWorkspace", renamed).await["ok"], true);
     assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!(order), "kept through a save");
+    // A lead's workers in the same list, as the user dragged them under it.
+    let workers = ["four", "five"].map(|prompt| {
+        let options = zerod::daemon::Options { parent: Some(started[0].clone()), workspace: Some("zero".into()), ..Default::default() };
+        daemon.start(Provider::Claude, prompt, options).unwrap()
+    });
+    let mixed = [workers[1].clone(), workers[0].clone(), started[1].clone(), started[0].clone()];
+    assert_eq!(socket.call("arrangeTasks", json!({"workspace": "zero", "sessions": mixed})).await["ok"], true);
+    assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!(mixed), "workers keep their places");
     // Replaced whole by the next; an empty list is none again.
     assert_eq!(socket.call("arrangeTasks", json!({"workspace": "zero", "sessions": [started[1]]})).await["ok"], true);
     assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!([started[1]]));

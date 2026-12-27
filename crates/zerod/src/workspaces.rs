@@ -36,8 +36,8 @@ pub struct Workspace {
     /// Its tasks' agents follow the answer rules (adapter::ANSWERS); unset, as Settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plain_answers: Option<bool>,
-    /// Its leads in the user's own order (the sidebar's Manual sort, `arrange`); empty until they arrange them. A task
-    /// not in it is new since: the page shows it on top.
+    /// Its tasks in the user's own order (the sidebar's Manual sort, `arrange`), its leads and each one's workers in one
+    /// list; empty until they arrange them. A task not in it is new since: the page shows a lead on top, a worker last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<String>,
 }

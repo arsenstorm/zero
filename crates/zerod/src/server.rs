@@ -1273,8 +1273,9 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             let _ = zerod.notices.send("workspaces");
             Ok(json!(ordered))
         }
-        // A workspace's leads in the user's own order (the sidebar's Manual sort), kept here so every page shows the
-        // same. Only tasks there are: one gone, or an id that is none's, is left out.
+        // A workspace's tasks in the user's own order (the sidebar's Manual sort): its leads, and each one's workers in
+        // the same list, kept here so every page shows the same. Only tasks there are: one gone, or an id that is
+        // none's, is left out.
         "arrangeTasks" => {
             let workspace = request.workspace_id().ok_or("Which workspace?")?;
             let sessions = request.sessions.clone().ok_or("Which tasks, in which order?")?;
