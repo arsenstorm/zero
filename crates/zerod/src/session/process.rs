@@ -240,6 +240,9 @@ impl Session {
             // Its own lines, not a buffered reader's: stopped for a restart, what's read and not yet a whole line goes
             // to the next zerod (hand_off), so nothing the runtime said is lost between the two.
             let (mut pending, mut chunk) = (leftover, vec![0u8; 64 * 1024]);
+            // Its process looked at every EXIT_EVERY: once it's gone, what it wrote is read until the pipe is quiet,
+            // then it's ended, whatever else still holds its output open (a command it left, in a session of its own).
+            let (mut every, mut exited) = (tokio::time::interval(EXIT_EVERY), None::<Instant>);
             loop {
                 while let Some(end) = pending.iter().position(|b| *b == b'\n') {
                     let line: Vec<u8> = pending.drain(..=end).collect();
@@ -255,6 +258,9 @@ impl Session {
                         return;
                     }
                 }
+                if exited.is_some_and(|at| at.elapsed() >= EXIT_GRACE) {
+                    break;
+                }
                 tokio::select! {
                     read = reader.read(&mut chunk) => match read {
                         Ok(0) | Err(_) => break,
@@ -264,10 +270,40 @@ impl Session {
                         if let Ok(give) = give { let _ = give.send(pending); }
                         return;
                     }
+                    _ = every.tick(), if exited.is_none() => {
+                        if session.process_gone(generation) {
+                            exited = Some(Instant::now());
+                        }
+                    }
+                    _ = tokio::time::sleep(EXIT_QUIET), if exited.is_some() => break,
                 }
             }
             session.ended(generation);
         });
+    }
+
+    /// Whether the process this attach talks to has exited: its output can stay open after it (`attach`). A command
+    /// it left runs on, as left.rs has it; only the task goes offline.
+    fn process_gone(&self, generation: u64) -> bool {
+        let mut inner = self.lock();
+        if inner.generation != generation || inner.out.is_none() {
+            return false;
+        }
+        let pid = inner.pid;
+        match (inner.child.as_mut(), pid) {
+            // Reaped here, its status kept by tokio for `ended` to read. Its pid goes with it: no longer its, nothing
+            // may signal it (`stop_all`) or hand it over meanwhile.
+            (Some(child), _) => {
+                let gone = matches!(child.try_wait(), Ok(Some(_)));
+                if gone {
+                    inner.pid = None;
+                }
+                gone
+            }
+            // Handed over by the zerod before: still this process's child, a zombie until `ended` reaps it.
+            (None, Some(pid)) => crate::uses::info(pid).is_none_or(|i| i.status == SZOMB),
+            (None, None) => false,
+        }
     }
 
     /// Whether hand_off would hand its process over: one attached, with its pid and pipes.
@@ -664,6 +700,11 @@ const SILENT: Duration = Duration::from_secs(10 * 60);
 const REPEATS: usize = 5;
 
 const WATCH_EVERY: Duration = Duration::from_secs(15);
+/// How often an attached process is looked at for its exit, how long its pipe must be quiet after it before the
+/// session is ended, and how long its output is read after it at most (a command it left may go on writing).
+const EXIT_EVERY: Duration = Duration::from_secs(1);
+const EXIT_QUIET: Duration = Duration::from_millis(300);
+const EXIT_GRACE: Duration = Duration::from_secs(3);
 
 /// CPU between two looks (15 s apart) that counts as working: a third of a percent of a core.
 const BUSY_NANOS: u64 = 50_000_000;
