@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { openGoTo } from "../lib/app-shell";
 import { shownState } from "../lib/board";
 import {
@@ -34,6 +35,7 @@ import {
   arranged,
   byOrder,
   dropAt,
+  heldIn,
   leadsHere,
   makeWay,
   setMachine,
@@ -259,6 +261,10 @@ export function Sidebar() {
     (ids: string[]) => arrange(space, arranged(allHere.current, ids)),
     [space]
   );
+  const dropWorkers = useCallback(
+    (ids: string[]) => arrange(space, ids),
+    [space]
+  );
   // Only other machines have the workspace shown: zerod here keeps no order for it, so its tasks aren't dragged.
   const arrangeable = !space.startsWith("@");
   // Another machine's tasks: muted while it is away, and since or until when on their state's tip.
@@ -367,6 +373,7 @@ export function Sidebar() {
   const leadRow = (row: BoardRow, isElsewhere: boolean) => (
     <Lead
       arrange={isElsewhere || !arrangeable ? undefined : drop}
+      arrangeWorkers={isElsewhere || !arrangeable ? undefined : dropWorkers}
       elsewhere={isElsewhere}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
@@ -375,6 +382,7 @@ export function Sidebar() {
       lead={row}
       mac={machineOf.get(row.device ?? "")}
       opened={opened}
+      order={isElsewhere ? undefined : order}
       path={at?.lead === row.session ? at.path.join(" ") : ""}
       seen={seen}
       tasks={tasks}
@@ -803,11 +811,17 @@ const settle = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
 // its new order.
 let dropped: { id: string; top: number } | null = null;
 
-// A press on a lead that moves 4 px drags it with its workers; the other leads make way by its height, and let go it
-// takes the slot it is over: the workspace's order is then as arranged (the Mac's `reorder`). The
-// task still opens on the press, as the Mac's. A mouse or a pen only: a finger scrolls the list.
-function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
-  const row = e.currentTarget.closest<HTMLElement>("li[data-lead]");
+const rowId = (row: HTMLElement) =>
+  row.dataset.worker ?? row.dataset.lead ?? "";
+
+// A press on a lead, or on a worker, that moves 4 px drags it with its workers; the rows beside it (the other leads, or
+// the same task's other workers) make way by its height, and let go it takes the slot it is over: `drop` is given them
+// as arranged (the Mac's `reorder`). The task still opens on the press, as the Mac's. A mouse or a pen only: a finger
+// scrolls the list.
+function dragRow(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
+  const row = e.currentTarget.closest<HTMLElement>(
+    "li[data-worker], li[data-lead]"
+  );
   const list = row?.parentElement;
   if (
     !(row && list) ||
@@ -817,26 +831,27 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
   ) {
     return;
   }
-  const grip = e.currentTarget;
   const from = e.clientY;
-  let leads: HTMLElement[] = [];
+  let rows: HTMLElement[] = [];
   let heights: number[] = [];
   let y = 0;
-  const at = () => leads.indexOf(row);
+  const at = () => rows.indexOf(row);
   const move = (m: globalThis.PointerEvent) => {
     y = m.clientY - from;
-    if (!leads.length) {
+    if (!rows.length) {
       if (Math.abs(y) < 4) {
         return;
       }
-      grip.setPointerCapture(m.pointerId);
-      leads = [
-        ...list.querySelectorAll<HTMLElement>(":scope > li[data-lead]"),
+      row.setPointerCapture(m.pointerId);
+      rows = [
+        ...list.querySelectorAll<HTMLElement>(
+          ":scope > :is(li[data-worker], li[data-lead])"
+        ),
       ].filter((l) => l.offsetParent);
-      // A lead's slot: to the next one's top (the pixel between included), the last its own height.
-      heights = leads.map((l, i) =>
-        i + 1 < leads.length
-          ? leads[i + 1].offsetTop - l.offsetTop
+      // A row's slot: to the next one's top (the pixel between included), the last its own height.
+      heights = rows.map((l, i) =>
+        i + 1 < rows.length
+          ? rows[i + 1].offsetTop - l.offsetTop
           : l.offsetHeight
       );
       Object.assign(row.style, {
@@ -845,7 +860,7 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
         background: "var(--color-sidebar)",
         borderRadius: "8px",
       });
-      for (const l of leads) {
+      for (const l of rows) {
         if (l !== row) {
           l.style.transition = reducedMotion()
             ? ""
@@ -853,9 +868,12 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
         }
       }
     }
+    if (row.dataset.worker) {
+      y = heldIn(heights, at(), y);
+    }
     const to = dropAt(heights, at(), y);
     row.style.transform = `translateY(${y}px)`;
-    leads.forEach((l, i) => {
+    rows.forEach((l, i) => {
       if (l !== row) {
         l.style.transform = `translateY(${makeWay(i, at(), to, heights[at()])}px)`;
       }
@@ -865,13 +883,13 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
     removeEventListener("pointermove", move);
     removeEventListener("pointerup", end);
     removeEventListener("pointercancel", end);
-    if (!leads.length) {
+    if (!rows.length) {
       return;
     }
     const was = at();
     const to = u.type === "pointerup" ? dropAt(heights, was, y) : was;
     const top = row.offsetTop + y;
-    for (const l of leads) {
+    for (const l of rows) {
       Object.assign(l.style, {
         transform: "",
         transition: "",
@@ -888,8 +906,20 @@ function dragLead(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
       );
       return;
     }
-    const ids = leads.map((l) => l.dataset.lead ?? "");
+    const ids = rows.map(rowId);
     ids.splice(to, 0, ...ids.splice(was, 1));
+    if (row.dataset.worker) {
+      // Drawn in its new place at once, to settle there from where it was let go (useGlide has only the leads).
+      flushSync(() => drop(ids));
+      row.animate(
+        [
+          { transform: `translateY(${top - row.offsetTop}px)` },
+          { transform: "none" },
+        ],
+        settle
+      );
+      return;
+    }
     dropped = { id: ids[to], top };
     drop(ids);
   };
@@ -1031,11 +1061,13 @@ interface Hover {
 // Memoized: the list's rows draw again only when their own props change (not as a card comes and goes).
 const Lead = memo(function LeadRow({
   arrange: drop,
+  arrangeWorkers,
   lead,
   elsewhere,
   mac,
   tasks,
   opened,
+  order,
   path,
   holding,
   isOpen,
@@ -1045,6 +1077,8 @@ const Lead = memo(function LeadRow({
 }: {
   // A drag let go: the leads shown, as now arranged. The leads in the workspace shown alone.
   arrange?: (ids: string[]) => void;
+  // The same for one task's workers.
+  arrangeWorkers?: (ids: string[]) => void;
   lead: BoardRow;
   elsewhere: boolean;
   // Another machine's: muted while it is away, as last seen; away or paused, since or until when on its state's tip.
@@ -1052,6 +1086,8 @@ const Lead = memo(function LeadRow({
   tasks: Summary[];
   // The tasks whose workers are unfolded: the user's own choice, never forced by a worker being open.
   opened: ReadonlySet<string>;
+  // The workspace's tasks as dragged.
+  order?: string[];
   // The worker rows from it down to the open task, space-separated: folded, they still show (alone) until the user
   // leaves it.
   path: string;
@@ -1090,13 +1126,14 @@ const Lead = memo(function LeadRow({
   // A card waiting under it, at any depth: the row needs the user, and opens that card (the oldest) directly.
   const { called, to } = leadOpens(lead, tasks);
   const { session } = lead;
-  const on = (id: string) => ({
+  // `letGo`: what a drag of the row arranges; none where it can't be dragged.
+  const on = (id: string, letGo?: (ids: string[]) => void) => ({
     onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
     onPointerLeave: hover.leave,
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       hover.press();
-      if (drop && id === session) {
-        dragLead(e, drop);
+      if (letGo) {
+        dragRow(e, letGo);
       }
       // A task opens on the press (lib/press.ts), where its link goes: a lead with a card waiting under it opens
       // that card.
@@ -1112,7 +1149,7 @@ const Lead = memo(function LeadRow({
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
         {/* Its menu open: the row stays lit, as under the pointer. */}
-        <div className="group/row relative select-none" {...on(lead.session)}>
+        <div className="group/row relative select-none" {...on(session, drop)}>
           <SidebarMenuButton
             className={`group-data-popup-open/row:bg-row-hover scroll-mt-5 scroll-mb-7 ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
             isActive={isOpen}
@@ -1152,11 +1189,13 @@ const Lead = memo(function LeadRow({
       />
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       <Workers
+        arrange={arrangeWorkers}
         hover={on}
         lead={lead}
         machine={mac?.name}
         name={lead.task}
         opened={opened}
+        order={order}
         parent={session}
         path={path}
         rails={[]}
@@ -1172,11 +1211,13 @@ const Lead = memo(function LeadRow({
 // step further in, its chevron as a lead's. Folded, only the one on the way to the open task. `rails`: for each worker
 // above, whether its branch runs on past these rows.
 function Workers({
+  arrange: drop,
   lead,
   parent,
   name,
   tasks,
   opened,
+  order,
   path,
   rails,
   toggle,
@@ -1184,6 +1225,8 @@ function Workers({
   seen,
   machine,
 }: {
+  // A drag let go: these workers, as now arranged, under the same task.
+  arrange?: (ids: string[]) => void;
   lead: BoardRow;
   // The lead's machine, when another's: on its servers' chips.
   machine?: string;
@@ -1191,15 +1234,16 @@ function Workers({
   name: string;
   tasks: Summary[];
   opened: ReadonlySet<string>;
+  order?: string[];
   path: string;
   rails: { id: string; on: boolean }[];
   toggle: (task: string) => void;
-  hover: (id: string) => object;
+  hover: (id: string, letGo?: (ids: string[]) => void) => object;
   seen: (id: string) => Seen | null;
 }) {
   const all = opened.has(parent);
   const way = path.split(" ");
-  const listed = workersOf(tasks, parent).filter(
+  const listed = workersOf(tasks, parent, order).filter(
     (w) => all || way.includes(w.id)
   );
   if (!listed.length || rails.length > 20) {
@@ -1217,14 +1261,14 @@ function Workers({
         const last = n === listed.length - 1;
         const named = nameOf(worker);
         return (
-          <SidebarMenuItem key={worker.id}>
+          <SidebarMenuItem data-worker={worker.id} key={worker.id}>
             <TaskRowMenu id={worker.id} name={named} workers={own}>
               <div className="group/row relative select-none">
                 <SidebarMenuButton
                   className="data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none md:pl-1"
                   render={<Link draggable={false} {...taskTo(worker.id)} />}
                   size="task"
-                  {...on(worker.id)}
+                  {...on(worker.id, all ? drop : undefined)}
                 >
                   <Branch rails={rails} />
                   <Name name={named} said={said(seen(worker.id))} />
@@ -1255,11 +1299,13 @@ function Workers({
               />
             ) : null}
             <Workers
+              arrange={drop}
               hover={on}
               lead={lead}
               machine={machine}
               name={named}
               opened={opened}
+              order={order}
               parent={worker.id}
               path={path}
               rails={[...rails, { id: worker.id, on: !last }]}

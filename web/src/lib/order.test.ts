@@ -4,6 +4,7 @@ import {
   begun,
   byOrder,
   dropAt,
+  heldIn,
   makeWay,
   onMachine,
   pairable,
@@ -11,6 +12,7 @@ import {
   taskOrder,
   type View,
   walked,
+  withOthers,
 } from "./order";
 import type { BoardRow } from "./zero";
 
@@ -245,4 +247,58 @@ test("a task is introduced to one of its machine's or this one's, never to a thi
     "here",
     "far2",
   ]);
+});
+
+test("a lead's workers as dragged under it, at any depth; one new since at the end", () => {
+  const steps = (dragged: string[]) =>
+    taskOrder({
+      rows: rows.filter((r) => r.session === "needs"),
+      tasks: [...tasks, task("w-c", "needs"), task("deeper", "w-a")],
+      workspace: "zero",
+      view: view({ opened: new Set(["needs", "w-a"]) }),
+      order: dragged,
+    });
+  expect(steps([])).toEqual(["needs", "w-a", "deep", "deeper", "w-b", "w-c"]);
+  expect(steps(["w-b", "w-a", "needs", "deeper", "deep"])).toEqual([
+    "needs",
+    "w-b",
+    "w-a",
+    "deeper",
+    "deep",
+    "w-c",
+  ]);
+});
+
+test("a drag keeps the order of the tasks it didn't move: leads and each lead's workers share one list", () => {
+  const kept = ["a", "b", "w-2", "w-1", "x-1"];
+  expect(withOthers(["b", "a"], kept)).toEqual(["b", "a", "w-2", "w-1", "x-1"]);
+  expect(withOthers(["w-1", "w-3", "w-2"], kept)).toEqual([
+    "w-1",
+    "w-3",
+    "w-2",
+    "a",
+    "b",
+    "x-1",
+  ]);
+  expect(withOthers(["w-1"])).toEqual(["w-1"]);
+});
+
+test("a row dragged while its task is open: stepping goes by the new order", () => {
+  const kept = begun(null, ["a", "b", "c"], "b", "a,b,c");
+  expect(begun(kept, ["b", "a", "c"], "b", "a,b,c")).toBe(kept);
+  expect(begun(kept, ["b", "a", "c"], "b", "b,a,c")).toEqual({
+    order: ["b", "a", "c"],
+    at: "b",
+    dragged: "b,a,c",
+  });
+});
+
+test("a worker's drag stops at its lead's first and last worker", () => {
+  const heights = [36, 72, 36];
+  expect(heldIn(heights, 1, -20)).toBe(-20);
+  expect(heldIn(heights, 1, -200)).toBe(-36);
+  expect(heldIn(heights, 0, 500)).toBe(108);
+  // At either end it lands there.
+  expect(dropAt(heights, 2, heldIn(heights, 2, -900))).toBe(0);
+  expect(dropAt(heights, 0, heldIn(heights, 0, 900))).toBe(2);
 });

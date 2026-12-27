@@ -180,14 +180,15 @@ export function useTaskSteps(id: string) {
     path: placeOf(tasks, id)?.path,
     order,
   });
-  walk = begun(walk, live, id);
+  const dragged = order?.join();
+  walk = begun(walk, live, id, dragged);
   const steps = walked(walk, live, id);
   const at = steps.indexOf(id);
   const go = (to: number) => {
     if (to < 0 || to >= steps.length) {
       return;
     }
-    walk = { order: steps, at: steps[to] };
+    walk = { order: steps, at: steps[to], dragged };
     navigate(taskTo(steps[to]));
   };
   // From the task open now, in the order as it is now.

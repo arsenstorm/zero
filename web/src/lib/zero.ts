@@ -404,7 +404,8 @@ export interface Workspace {
   id: string;
   name: string;
   plainAnswers?: boolean;
-  // Its leads as the user dragged them, top to bottom (arrangeTasks); absent while never arranged.
+  // Its leads as the user dragged them, top to bottom, and each lead's workers among them (arrangeTasks); absent while
+  // never arranged.
   tasks?: string[];
 }
 
@@ -4448,8 +4449,21 @@ export const teamOf = (tasks: Summary[], lead: string): Summary[] =>
     .filter((t) => t.parent === lead)
     .flatMap((t) => [t, ...teamOf(tasks, t.id)]);
 
-export const workersOf = (tasks: Summary[], lead: string) =>
-  tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
+// A task's workers as the user dragged them (`order`: their workspace's `tasks`); one never dragged after them, oldest
+// first.
+export function workersOf(
+  tasks: Summary[],
+  lead: string,
+  order: string[] = []
+): Summary[] {
+  const place = (t: Summary) => {
+    const at = order.indexOf(t.id);
+    return at < 0 ? order.length : at;
+  };
+  return tasks
+    .filter((t) => t.parent === lead)
+    .sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : 1));
+}
 
 // Where a task sits in the sidebar: the lead whose row it's under, and the worker rows from that lead's down to it
 // (shown though folded, so its own row shows). None for a lead.

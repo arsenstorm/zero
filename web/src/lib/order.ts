@@ -38,6 +38,14 @@ export function dropAt(heights: number[], from: number, y: number): number {
   }
   return to;
 }
+// A worker's drag held among its own rows: `y` no further than its first or last place, as it goes to no other lead.
+export const heldIn = (heights: number[], from: number, y: number) => {
+  const sum = (some: number[]) => some.reduce((n, h) => n + h, 0);
+  return Math.max(
+    -sum(heights.slice(0, from)),
+    Math.min(y, sum(heights.slice(from + 1)))
+  );
+};
 // How far the lead at `i` makes way while the one at `from` would land at `to`: by the dragged one's height.
 export function makeWay(i: number, from: number, to: number, height: number) {
   if (from < to && i > from && i <= to) {
@@ -97,13 +105,13 @@ export function taskOrder(o: {
   view: View;
   // The worker rows from the open task's lead down to it (placeOf): folded, they still show.
   path?: string[];
-  // The workspace's leads as dragged (its `tasks`).
+  // The workspace's tasks as dragged (its `tasks`): its leads, and each one's workers.
   order?: string[];
 }): string[] {
   const ids: string[] = [];
   const under = (parent: string, depth: number) => {
     const all = o.view.opened.has(parent);
-    for (const w of workersOf(o.tasks, parent)) {
+    for (const w of workersOf(o.tasks, parent, o.order)) {
       if ((all || o.path?.includes(w.id)) && depth < 50) {
         ids.push(w.id);
         under(w.id, depth + 1);
@@ -180,11 +188,23 @@ export const rereadView = () => {
   change(current());
 };
 export const useView = () => useSyncExternalStore(onView, current, () => none);
-// A drag let go: the workspace's leads as now arranged, kept by zerod (`arrangeTasks`, its `tasks`, shared with every
-// browser and shown at once).
-export const arrange = (workspace: string, sessions: string[]) =>
+// The workspace's list after a drag of `ids` (its leads, or one task's workers, as now arranged): the rest keep their
+// places among themselves, which is all their order is read by.
+export const withOthers = (ids: string[], kept: string[] = []) => [
+  ...ids,
+  ...kept.filter((id) => !ids.includes(id)),
+];
+// A drag let go: `ids` as now arranged, kept by zerod in the workspace's one list (`arrangeTasks`, its `tasks`, shared
+// with every browser and shown at once).
+export const arrange = (workspace: string, ids: string[]) =>
   zero
-    .call("arrangeTasks", { workspace, sessions })
+    .call("arrangeTasks", {
+      workspace,
+      sessions: withOthers(
+        ids,
+        zero.state.workspaces.find((w) => w.id === workspace)?.tasks
+      ),
+    })
     .catch((e) => zero.fail(`Zero couldn't keep the order: ${errorText(e)}`));
 export const toggleOpened = (lead: string) =>
   change({ ...current(), opened: flip(current().opened, lead, OPENED) });
@@ -211,8 +231,8 @@ export function arranged(all: string[], shown: string[]): string[] {
 // task opened is marked seen and its row moves in the live list (Replied, read, ranks under Replied, unread); going on
 // from its new place passed tasks over or ended the walk at once. `kept`: the order taken as a task opened (`begun`) or
 // stepped to, and that task; it holds while that task is the one open, without the tasks gone since and with those new
-// since at its end.
-export type Walk = { order: string[]; at: string } | null;
+// since at its end. `dragged`: the order the user had dragged them in; dragged again since, it is begun anew.
+export type Walk = { order: string[]; at: string; dragged?: string } | null;
 export function walked(kept: Walk, live: string[], id: string): string[] {
   if (kept?.at !== id || !live.includes(id)) {
     return live;
@@ -221,9 +241,14 @@ export function walked(kept: Walk, live: string[], id: string): string[] {
   return [...still, ...live.filter((t) => !still.includes(t))];
 }
 // The walk as a task opens: kept when stepped to (or still open), else begun from the live list, once it lists the task.
-export const begun = (kept: Walk, live: string[], id: string): Walk => {
-  if (kept?.at !== id && live.includes(id)) {
-    return { order: live, at: id };
+export const begun = (
+  kept: Walk,
+  live: string[],
+  id: string,
+  dragged?: string
+): Walk => {
+  if ((kept?.at !== id || kept.dragged !== dragged) && live.includes(id)) {
+    return { order: live, at: id, dragged };
   }
   return kept;
 };
