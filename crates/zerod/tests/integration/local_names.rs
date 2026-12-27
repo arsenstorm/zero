@@ -47,7 +47,12 @@ pub(crate) async fn listen(m: &Mac) -> (SocketAddr, SocketAddr) {
 /// An upstream that answers each request with what it was sent (its head, then its body read as the head says), on
 /// one connection as long as the client keeps it; after an Upgrade, it says 101 and echoes bytes.
 pub(crate) fn echo() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    echo_on("127.0.0.1:0")
+}
+
+/// The same, on `address` alone (`[::1]:0`: a server, vite's, that listens on IPv6's loopback only).
+fn echo_on(address: &str) -> u16 {
+    let listener = TcpListener::bind(address).unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -207,6 +212,33 @@ async fn https_by_name_reaches_the_server_with_forwarded_headers_request_after_r
     defense.write_all(b"GET / HTTP/1.1\r\nHost: app.example.test:443\r\n\r\n").await.unwrap();
     let (status, echoed) = response(&mut defense).await;
     assert!(status.ends_with("200 OK") && echoed.contains("X-Forwarded-Host: app.example.test"), "{echoed}");
+}
+
+/// vite listens on [::1] alone: its name reaches it, here and from a linked machine, and it counts as ready.
+#[tokio::test]
+async fn a_server_on_ipv6_loopback_alone_is_reached_by_its_name() {
+    let n = named("names-v6").await;
+    let upstream = echo_on("[::1]:0");
+    let task = n.m.task().await;
+    n.m.zerod.daemon.expose_server(&task, "vsix", upstream, vec![], false).unwrap();
+    assert!(zerod::servers::ready(upstream, None).await, "ready on [::1]");
+    let name = format!("vsix.{}.zero.test", local_names::machine());
+    let mut tls = connect(&n, &name).await.unwrap();
+    tls.write_all(format!("GET /v6 HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
+    let (status, echoed) = response(&mut tls).await;
+    assert_eq!(status, "HTTP/1.1 200 OK", "{echoed}");
+
+    let (a, b, _links) = crate::cross_machine::linked_pair("names-v6-linked").await;
+    let (_, there) = listen(&a).await;
+    let task = b.task().await;
+    let upstream = echo_on("[::1]:0");
+    b.zerod.daemon.expose_server(&task, "vsixthere", upstream, vec![], false).unwrap();
+    local_names::refresh(&a.zerod).await;
+    let name = format!("vsixthere.{}.zero.test", local_names::machine());
+    let mut stream = connect_to(&a, there, &name).await.unwrap();
+    stream.write_all(format!("GET /v6 HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
+    let (status, echoed) = response(&mut stream).await;
+    assert_eq!(status, "HTTP/1.1 200 OK", "{echoed}");
 }
 
 #[tokio::test]

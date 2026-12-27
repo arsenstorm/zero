@@ -487,7 +487,7 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         Target::There { .. } => None,
     };
     let upstream: Box<dyn Io> = match to {
-        Target::Here(port) => match TcpStream::connect(("127.0.0.1", port)).await {
+        Target::Here(port) => match TcpStream::connect(&crate::servers::loopback(port)[..]).await {
             Ok(tcp) => Box::new(tcp),
             Err(_) => return answer(&mut write, 502, "The server isn't answering").await,
         },
@@ -628,7 +628,8 @@ pub async fn peer_stream(zerod: &Zerod, key: &str, args: &Value) -> Result<Value
             return Err(format!("Port {} is Zero's own", found.port));
         }
         let in_use = zerod.daemon.reach_server(found.port).await;
-        let tcp = TcpStream::connect(("127.0.0.1", found.port)).await.map_err(|e| format!("{server} isn't answering: {e}"))?;
+        let tcp =
+            TcpStream::connect(&crate::servers::loopback(found.port)[..]).await.map_err(|e| format!("{server} isn't answering: {e}"))?;
         let (read, write) = tcp.into_split();
         let id = crate::ask::new_id();
         let stream = Stream { key: key.to_string(), _in_use: in_use, read: read.into(), write: write.into() };

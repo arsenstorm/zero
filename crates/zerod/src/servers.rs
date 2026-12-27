@@ -417,14 +417,26 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+/// A server here on `port`: IPv4's loopback, then IPv6's, as some listen on one alone (vite on [::1]). A connect to
+/// these tries each in turn.
+pub fn loopback(port: u16) -> [std::net::SocketAddr; 2] {
+    [(std::net::Ipv4Addr::LOCALHOST, port).into(), (std::net::Ipv6Addr::LOCALHOST, port).into()]
+}
+
 /// Whether `ready` (a URL, else the port) answers: a connection taken, and for a URL any answer to a GET.
 pub async fn ready(port: u16, ready: Option<&str>) -> bool {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (address, path, host) = match ready.and_then(parse_url) {
-        Some((host, port, path)) => (format!("{host}:{port}"), path, host),
-        None => (format!("127.0.0.1:{port}"), String::new(), String::new()),
+        Some((host, port, path)) => (Some(format!("{host}:{port}")), path, host),
+        None => (None, String::new(), String::new()),
     };
-    let Ok(Ok(mut stream)) = tokio::time::timeout(Duration::from_secs(1), tokio::net::TcpStream::connect(&address)).await else {
+    let connect = async {
+        match &address {
+            Some(address) => tokio::net::TcpStream::connect(address).await,
+            None => tokio::net::TcpStream::connect(&loopback(port)[..]).await,
+        }
+    };
+    let Ok(Ok(mut stream)) = tokio::time::timeout(Duration::from_secs(1), connect).await else {
         return false;
     };
     if ready.is_none() {
