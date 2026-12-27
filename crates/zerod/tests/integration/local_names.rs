@@ -4,6 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, UdpSocket};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -52,17 +53,29 @@ pub(crate) fn echo() -> u16 {
 
 /// The same, on `address` alone (`[::1]:0`: a server, vite's, that listens on IPv6's loopback only).
 fn echo_on(address: &str) -> u16 {
+    serve(address, None)
+}
+
+/// An echo upstream that refuses every Host but `localhost` as vite does (403 "Blocked request. This host"), upgrades
+/// too, and counts its refusals.
+fn refusing() -> (u16, Arc<AtomicUsize>) {
+    let refused = Arc::new(AtomicUsize::new(0));
+    (serve("127.0.0.1:0", Some(refused.clone())), refused)
+}
+
+fn serve(address: &str, refused: Option<Arc<AtomicUsize>>) -> u16 {
     let listener = TcpListener::bind(address).unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            std::thread::spawn(move || echo_one(stream));
+            let refused = refused.clone();
+            std::thread::spawn(move || echo_one(stream, refused));
         }
     });
     port
 }
 
-fn echo_one(stream: std::net::TcpStream) {
+fn echo_one(stream: std::net::TcpStream, refused: Option<Arc<AtomicUsize>>) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut out = stream;
     let line = |reader: &mut BufReader<std::net::TcpStream>| {
@@ -79,7 +92,9 @@ fn echo_one(stream: std::net::TcpStream) {
             }
         }
         let lower = head.to_ascii_lowercase();
-        if lower.contains("\r\nupgrade: websocket") {
+        let host = lower.split("\r\nhost: ").nth(1).and_then(|rest| rest.split("\r\n").next()).unwrap_or("").to_string();
+        let refuse = refused.as_ref().filter(|_| host.split(':').next() != Some("localhost"));
+        if lower.contains("\r\nupgrade: websocket") && refuse.is_none() {
             let _ = out.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
             let _ = std::io::copy(&mut reader, &mut out);
             return;
@@ -98,6 +113,18 @@ fn echo_one(stream: std::net::TcpStream) {
                 }
                 body.extend_from_slice(&chunk[..size]);
             }
+        }
+        if let Some(refused) = refuse {
+            refused.fetch_add(1, Ordering::SeqCst);
+            let why = format!(
+                "Blocked request. This host (\"{host}\") is not allowed.\nTo allow this host, add \"{host}\" to `server.allowedHosts`."
+            );
+            let _ = write!(out, "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{why}", why.len());
+            continue;
+        }
+        if head.starts_with("GET /redirect ") {
+            let _ = write!(out, "HTTP/1.1 302 Found\r\nLocation: http://{host}/landed\r\nContent-Length: 0\r\n\r\n");
+            continue;
         }
         let answer = format!("{head}{}", String::from_utf8_lossy(&body));
         let _ = write!(out, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{answer}", answer.len());
@@ -193,6 +220,7 @@ async fn https_by_name_reaches_the_server_with_forwarded_headers_request_after_r
     let (status, echoed) = response(&mut tls).await;
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert!(echoed.starts_with("GET /a HTTP/1.1\r\n"), "{echoed}");
+    assert!(echoed.contains(&format!("\r\nHost: {}\r\n", n.api)), "a server that takes its name sees it: {echoed}");
     assert!(echoed.contains("X-Forwarded-Proto: https\r\n"), "{echoed}");
     assert!(echoed.contains(&format!("X-Forwarded-Host: {}\r\n", n.api)), "{echoed}");
     assert!(echoed.contains("X-Forwarded-For: 127.0.0.1\r\n") && !echoed.contains("6.6.6.6"), "the client's own are dropped: {echoed}");
@@ -212,6 +240,7 @@ async fn https_by_name_reaches_the_server_with_forwarded_headers_request_after_r
     defense.write_all(b"GET / HTTP/1.1\r\nHost: app.example.test:443\r\n\r\n").await.unwrap();
     let (status, echoed) = response(&mut defense).await;
     assert!(status.ends_with("200 OK") && echoed.contains("X-Forwarded-Host: app.example.test"), "{echoed}");
+    assert!(echoed.contains("\r\nHost: app.example.test:443\r\n"), "a --host name is the app's to see: {echoed}");
 }
 
 /// vite listens on [::1] alone: its name reaches it, here and from a linked machine, and it counts as ready.
@@ -395,4 +424,101 @@ async fn a_linked_machines_server_is_reached_by_its_name_here() {
     let mut stream = connect_to(&a, tls, &name).await.unwrap();
     stream.write_all(format!("GET / HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes()).await.unwrap();
     assert_eq!(response(&mut stream).await, ("HTTP/1.1 200 OK".to_string(), "hello from wake-there".to_string()));
+}
+
+/// One request on a new connection to `name`: its status and body.
+async fn get(m: &Mac, tls: SocketAddr, name: &str, request: &str) -> (String, String) {
+    let mut stream = connect_to(m, tls, name).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    response(&mut stream).await
+}
+
+/// A server that refuses its zero.test name for its Host (vite's allowedHosts) is sent the request again with a
+/// loopback Host, its name kept in X-Forwarded-Host; zerod remembers, so the next request goes so from the start. A
+/// refused request with a body isn't sent again: its refusal is answered. A --host name is never rewritten.
+#[tokio::test]
+async fn a_server_that_refuses_its_name_is_reached_with_a_loopback_host() {
+    let n = named("names-refusing").await;
+    let (upstream, refused) = refusing();
+    let task = n.m.task().await;
+    n.m.zerod.daemon.expose_server(&task, "picky", upstream, vec!["picky.example.test".into()], false).unwrap();
+    let name = format!("picky.{}.zero.test", local_names::machine());
+
+    let (status, echoed) = get(&n.m, n.tls, &name, &format!("GET /a HTTP/1.1\r\nHost: {name}\r\n\r\n")).await;
+    assert_eq!(status, "HTTP/1.1 200 OK", "{echoed}");
+    assert!(echoed.contains(&format!("\r\nHost: localhost:{upstream}\r\n")), "{echoed}");
+    assert!(echoed.contains(&format!("X-Forwarded-Host: {name}\r\n")), "{echoed}");
+    assert_eq!(refused.load(Ordering::SeqCst), 1, "refused once");
+
+    let mut stream = connect_to(&n.m, n.tls, &name).await.unwrap();
+    let two = format!("GET /b HTTP/1.1\r\nHost: {name}\r\n\r\nGET /redirect HTTP/1.1\r\nHost: {name}\r\n\r\n");
+    stream.write_all(two.as_bytes()).await.unwrap();
+    let (status, echoed) = response(&mut stream).await;
+    assert!(status.ends_with("200 OK") && echoed.contains(&format!("Host: localhost:{upstream}\r\n")), "{echoed}");
+    assert_eq!(refused.load(Ordering::SeqCst), 1, "the next request goes with the loopback Host from the start");
+    let mut head = vec![];
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte).await.unwrap();
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    assert!(head.contains(&format!("\r\nLocation: https://{name}/landed\r\n")), "a redirect to localhost goes back to the name: {head}");
+
+    let (status, _) = get(&n.m, n.tls, "picky.example.test", "GET / HTTP/1.1\r\nHost: picky.example.test\r\n\r\n").await;
+    assert_eq!(status, "HTTP/1.1 403 Forbidden", "a --host name is the app's to allow");
+
+    // A first request with a body that's refused: answered, never buffered to send again; the next goes on loopback.
+    let (other, refused) = refusing();
+    n.m.zerod.daemon.expose_server(&task, "posty", other, vec![], false).unwrap();
+    let name = format!("posty.{}.zero.test", local_names::machine());
+    let post = format!("POST /p HTTP/1.1\r\nHost: {name}\r\nContent-Length: 5\r\n\r\nhello");
+    assert_eq!(get(&n.m, n.tls, &name, &post).await.0, "HTTP/1.1 403 Forbidden");
+    let (status, echoed) = get(&n.m, n.tls, &name, &post).await;
+    assert!(status.ends_with("200 OK") && echoed.ends_with("hello"), "{echoed}");
+    assert_eq!(refused.load(Ordering::SeqCst), 1);
+}
+
+/// vite's HMR: an upgrade refused for its Host is sent again with a loopback Host, and passes.
+#[tokio::test]
+async fn a_refused_websocket_upgrade_passes_with_a_loopback_host() {
+    let n = named("names-refusing-ws").await;
+    let (upstream, refused) = refusing();
+    let task = n.m.task().await;
+    n.m.zerod.daemon.expose_server(&task, "hmr", upstream, vec![], false).unwrap();
+    let name = format!("hmr.{}.zero.test", local_names::machine());
+    let mut tls = connect_to(&n.m, n.tls, &name).await.unwrap();
+    let upgrade = format!("GET /hmr HTTP/1.1\r\nHost: {name}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+    tls.write_all(upgrade.as_bytes()).await.unwrap();
+    let mut head = vec![];
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        tls.read_exact(&mut byte).await.unwrap();
+        head.push(byte[0]);
+    }
+    assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+    tls.write_all(b"ping").await.unwrap();
+    let mut pong = [0u8; 4];
+    tls.read_exact(&mut pong).await.unwrap();
+    assert_eq!(&pong, b"ping");
+    assert_eq!(refused.load(Ordering::SeqCst), 1);
+}
+
+/// The user's case: a server on a linked machine that refuses its name, reached by it from here.
+#[tokio::test]
+async fn a_linked_machines_server_that_refuses_its_name_is_reached_with_a_loopback_host() {
+    let (a, b, _links) = crate::cross_machine::linked_pair("names-refusing-linked").await;
+    let (_, tls) = listen(&a).await;
+    let task = b.task().await;
+    let (upstream, refused) = refusing();
+    b.zerod.daemon.expose_server(&task, "pickythere", upstream, vec![], false).unwrap();
+    local_names::refresh(&a.zerod).await;
+    let name = format!("pickythere.{}.zero.test", local_names::machine());
+    for path in ["/a", "/b"] {
+        let (status, echoed) = get(&a, tls, &name, &format!("GET {path} HTTP/1.1\r\nHost: {name}\r\n\r\n")).await;
+        assert_eq!(status, "HTTP/1.1 200 OK", "{echoed}");
+        assert!(echoed.contains(&format!("\r\nHost: localhost:{upstream}\r\n")), "{echoed}");
+        assert!(echoed.contains(&format!("X-Forwarded-Host: {name}\r\n")), "{echoed}");
+    }
+    assert_eq!(refused.load(Ordering::SeqCst), 1);
 }

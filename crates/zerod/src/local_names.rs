@@ -6,7 +6,7 @@
 //! The user's setup (`zero server setup`, root once) points .test at the DNS port, trusts the CA, and on macOS gives
 //! 127.0.0.2 to loopback with a pf rule from its 443 to TLS_PORT, so links have no port. Until then a link is the port.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,7 +38,8 @@ const PROBE: &str = "zero.test";
 const HEAD_MAX: usize = 64 * 1024;
 
 /// This machine's names: its CA, made once, whether the user's setup is done, the linked machines' servers' names
-/// (`refresh`), and the streams other machines have open to servers here (`peer_stream`).
+/// (`refresh`), the streams other machines have open to servers here (`peer_stream`), and the servers' own names that
+/// a server refused for its Host (`proxy`), kept while zerod runs.
 pub struct Names {
     file: PathBuf,
     ca: Mutex<Option<Arc<Ca>>>,
@@ -46,20 +47,22 @@ pub struct Names {
     plain: AtomicBool,
     remote: Mutex<Vec<Remote>>,
     streams: Mutex<HashMap<String, Arc<Stream>>>,
+    loopback: Mutex<HashSet<String>>,
 }
 
-/// A linked machine's server: its names (its own there and its hosts), the machine's key, and its name there.
+/// A linked machine's server: its names (its own there and its hosts), the machine's key, its name and port there.
 #[derive(Clone)]
 struct Remote {
     names: Vec<String>,
     key: String,
     server: String,
+    port: u16,
 }
 
-/// Where a name's connection goes: a server's port here, or a server on a linked machine.
+/// Where a name's connection goes: a server's port here, or a server on a linked machine (its port there).
 enum Target {
     Here(u16),
-    There { key: String, server: String },
+    There { key: String, server: String, port: u16 },
 }
 
 /// A stream a linked machine has open to a server here: whose it is, and the connection's halves. Held, it keeps
@@ -75,7 +78,15 @@ impl Names {
     pub fn open(home: &Path) -> Names {
         let file = home.join("names-ca.json");
         let (resolves, plain) = (AtomicBool::new(false), AtomicBool::new(false));
-        Names { file, ca: Mutex::new(None), resolves, plain, remote: Mutex::new(vec![]), streams: Mutex::new(HashMap::new()) }
+        Names {
+            file,
+            ca: Mutex::new(None),
+            resolves,
+            plain,
+            remote: Mutex::new(vec![]),
+            streams: Mutex::new(HashMap::new()),
+            loopback: Mutex::default(),
+        }
     }
 
     /// This machine's CA: read from its file in zerod's folder, or made and kept there the first time.
@@ -357,11 +368,16 @@ pub fn resolves() -> bool {
     std::fs::read_to_string(file).is_ok_and(|text| text.contains(&DNS_PORT.to_string()))
 }
 
-/// One request head, as it goes on to the server.
+/// One request head, as it goes on to the server, and the Host the client sent.
 struct Head {
     text: String,
     body: Body,
     upgrade: bool,
+    host: String,
+    /// A HEAD: its answer has no body.
+    head_only: bool,
+    /// The client waits for a 100 Continue before it sends the body.
+    expect: bool,
 }
 
 enum Body {
@@ -370,8 +386,9 @@ enum Body {
     Chunked,
 }
 
-/// The request head `raw` for the connection named `name`, with its X-Forwarded-* Zero's own; or what's wrong.
-fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static str)> {
+/// The request head `raw` for the connection named `name`, with its X-Forwarded-* Zero's own, and Host `loopback` if
+/// given; or what's wrong.
+fn head(raw: &str, name: &str, peer: SocketAddr, loopback: Option<&str>) -> Result<Head, (u16, &'static str)> {
     // A line ends CR LF and only so: a bare one would carry a header past the checks here to the server.
     if raw.replace("\r\n", "").contains(['\r', '\n']) {
         return Err((400, "A line that doesn't end CR LF"));
@@ -380,12 +397,21 @@ fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static 
     let start = lines.next().filter(|line| line.split(' ').count() == 3).ok_or((400, "Not an HTTP request"))?;
     let mut text = format!("{start}\r\n");
     let (mut host, mut length, mut chunked, mut upgrade, mut connection_upgrade) = (None, None, false, false, false);
+    let (mut sent_host, mut expect) = (String::new(), false);
     for line in lines.filter(|line| !line.is_empty()) {
         let (key, value) = line.split_once(':').ok_or((400, "A header without a colon"))?;
         let (key, value) = (key.trim().to_ascii_lowercase(), value.trim());
         match key.as_str() {
             "host" if host.is_some() => return Err((400, "Two Hosts")),
-            "host" => host = Some(value.rsplit_once(':').map_or(value, |(h, _)| h).to_ascii_lowercase()),
+            "host" => {
+                host = Some(value.rsplit_once(':').map_or(value, |(h, _)| h).to_ascii_lowercase());
+                sent_host = value.to_string();
+                if let Some(loopback) = loopback {
+                    text.push_str(&format!("Host: {loopback}\r\n"));
+                    continue;
+                }
+            }
+            "expect" => expect = true,
             "content-length" if length.is_some() => return Err((400, "Two Content-Lengths")),
             "content-length" => length = Some(value.parse::<u64>().map_err(|_| (400, "A Content-Length that isn't a number"))?),
             "transfer-encoding" if value.eq_ignore_ascii_case("chunked") && !chunked => chunked = true,
@@ -410,11 +436,12 @@ fn head(raw: &str, name: &str, peer: SocketAddr) -> Result<Head, (u16, &'static 
         (None, false) => Body::None,
     };
     text.push_str(&format!("X-Forwarded-Proto: https\r\nX-Forwarded-Host: {name}\r\nX-Forwarded-For: {}\r\n\r\n", peer.ip()));
-    Ok(Head { text, body, upgrade: upgrade && connection_upgrade })
+    let head_only = start.starts_with("HEAD ");
+    Ok(Head { text, body, upgrade: upgrade && connection_upgrade, host: sent_host, head_only, expect })
 }
 
-/// A request head off `from`: None at the connection's end, or a head too big.
-async fn read_head(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<Option<String>> {
+/// A request or answer head off `from`: None at the connection's end, or a head too big.
+async fn read_head(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<Option<Vec<u8>>> {
     let mut raw = vec![];
     loop {
         let before = raw.len();
@@ -422,7 +449,7 @@ async fn read_head(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result
             return Ok(None);
         }
         if &raw[before..] == b"\r\n" && before > 0 {
-            return Ok(Some(String::from_utf8_lossy(&raw).into_owned()));
+            return Ok(Some(raw));
         }
         if &raw[before..] == b"\r\n" {
             raw.clear(); // a blank line before a request, as RFC 9112 lets a client send
@@ -470,6 +497,11 @@ async fn answer(to: &mut (impl AsyncWrite + Unpin), code: u16, why: &str) -> std
 /// A connection for `name`'s server, here or on a linked machine (none has it: 421): one connection to the server for it,
 /// never pooled, each request head read and passed with Zero's X-Forwarded-*, its body as its head says; the answers
 /// back as they come. After an Upgrade (WebSockets, vite's HMR), bytes both ways.
+///
+/// A server that refuses its own zero.test name for its Host (vite's allowedHosts) is sent `localhost:<port>`
+/// instead, its name still in X-Forwarded-Host: found on a connection's first answer, the request sent again if it
+/// has no body (a refused body is answered, never kept to send again), and remembered for the name. Never for a
+/// server's --host names: those are there for the app to see.
 async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     zerod: &Zerod, stream: S, name: &str, peer: SocketAddr,
 ) -> std::io::Result<()> {
@@ -477,7 +509,13 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let mut read = BufReader::new(read);
     let Some(to) = target(zerod, name) else { return answer(&mut write, 421, "No server has this name").await };
     let Some(raw) = read_head(&mut read).await? else { return Ok(()) };
-    let first = match head(&raw, name, peer) {
+    let raw = String::from_utf8_lossy(&raw).into_owned();
+    let names = &zerod.daemon.names;
+    let (Target::Here(port) | Target::There { port, .. }) = &to;
+    let loopback = format!("localhost:{port}");
+    let own = name.ends_with(".zero.test");
+    let mut rewrite = own && names.loopback.lock().unwrap().contains(name);
+    let mut first = match head(&raw, name, peer, rewrite.then_some(&loopback[..])) {
         Ok(first) => first,
         Err((code, why)) => return answer(&mut write, code, why).await,
     };
@@ -486,28 +524,49 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         Target::Here(port) => Some(zerod.daemon.reach_server(*port).await),
         Target::There { .. } => None,
     };
-    let upstream: Box<dyn Io> = match to {
-        Target::Here(port) => match TcpStream::connect(&crate::servers::loopback(port)[..]).await {
-            Ok(tcp) => Box::new(tcp),
-            Err(_) => return answer(&mut write, 502, "The server isn't answering").await,
-        },
-        Target::There { key, server } => match stream_there(zerod, &key, &server).await {
-            Ok(stream) => Box::new(stream),
-            Err(why) => return answer(&mut write, 502, &why).await,
-        },
+    let mut upstream = match connect(zerod, &to).await {
+        Ok(upstream) => upstream,
+        Err(why) => return answer(&mut write, 502, &why).await,
     };
-    let (mut up_read, mut up_write) = tokio::io::split(upstream);
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut up_read, &mut write).await;
-        let _ = write.shutdown().await;
-    });
+    let mut sent = false;
+    if own && !rewrite && !first.expect {
+        send(&first, &mut read, &mut upstream).await?;
+        let (got, refused) = first_answer(&mut upstream).await?;
+        if refused {
+            names.loopback.lock().unwrap().insert(name.to_string());
+        }
+        if refused && matches!(first.body, Body::None) {
+            (first, rewrite) = (head(&raw, name, peer, Some(&loopback)).expect("read once already"), true);
+            upstream = match connect(zerod, &to).await {
+                Ok(upstream) => upstream,
+                Err(why) => return answer(&mut write, 502, &why).await,
+            };
+        } else {
+            write.write_all(&got).await?;
+            if refused {
+                return write.shutdown().await;
+            }
+            sent = true;
+        }
+    }
+    let (up_read, mut up_write) = tokio::io::split(upstream);
+    // Whether each request sent is a HEAD, for the answers read one at a time in loopback mode.
+    let (heads, heads_read) = tokio::sync::mpsc::unbounded_channel();
+    if rewrite {
+        tokio::spawn(answers(BufReader::new(up_read), write, heads_read, loopback.clone(), format!("https://{}", first.host)));
+    } else {
+        drop(heads_read);
+        let mut up_read = up_read;
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut up_read, &mut write).await;
+            let _ = write.shutdown().await;
+        });
+    }
     let mut next = Some(first);
     while let Some(request) = next.take() {
-        up_write.write_all(request.text.as_bytes()).await?;
-        match request.body {
-            Body::Length(n) => drop(tokio::io::copy(&mut (&mut read).take(n), &mut up_write).await?),
-            Body::Chunked => copy_chunked(&mut read, &mut up_write).await?,
-            Body::None => {}
+        if !std::mem::take(&mut sent) {
+            let _ = heads.send(request.head_only);
+            send(&request, &mut read, &mut up_write).await?;
         }
         if request.upgrade {
             tokio::io::copy(&mut read, &mut up_write).await?;
@@ -515,11 +574,116 @@ async fn proxy<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         }
         // A later request that's wrong ends the connection: the answers going back are the server's to write.
         next = match read_head(&mut read).await? {
-            Some(raw) => head(&raw, name, peer).ok(),
+            Some(raw) => head(&String::from_utf8_lossy(&raw), name, peer, rewrite.then_some(&loopback[..])).ok(),
             None => None,
         };
     }
     up_write.shutdown().await
+}
+
+/// A connection to `to`'s server, its answers read through a buffer.
+async fn connect(zerod: &Zerod, to: &Target) -> Result<BufReader<Box<dyn Io>>, String> {
+    let upstream: Box<dyn Io> = match to {
+        Target::Here(port) => match TcpStream::connect(&crate::servers::loopback(*port)[..]).await {
+            Ok(tcp) => Box::new(tcp),
+            Err(_) => return Err("The server isn't answering".into()),
+        },
+        Target::There { key, server, .. } => Box::new(stream_there(zerod, key, server).await?),
+    };
+    Ok(BufReader::new(upstream))
+}
+
+/// A request to the server: its head, then its body from the client as the head says.
+async fn send(request: &Head, from: &mut (impl AsyncBufReadExt + Unpin), to: &mut (impl AsyncWrite + Unpin)) -> std::io::Result<()> {
+    to.write_all(request.text.as_bytes()).await?;
+    match request.body {
+        Body::Length(n) => drop(tokio::io::copy(&mut from.take(n), to).await?),
+        Body::Chunked => copy_chunked(from, to).await?,
+        Body::None => {}
+    }
+    Ok(())
+}
+
+/// What a server answers when it refuses a request for its Host: vite's, webpack-dev-server's.
+const REFUSALS: [&[u8]; 2] = [b"Blocked request. This host", b"Invalid Host header"];
+/// How much of a 403's body is read to look for one.
+const REFUSAL_MAX: usize = 4096;
+
+/// A connection's first answer: its head, and for a 403 its body up to REFUSAL_MAX; the bytes read, and whether it
+/// refused the request for its Host. The rest of the answer, if any, is left to read.
+async fn first_answer(from: &mut (impl AsyncBufReadExt + Unpin)) -> std::io::Result<(Vec<u8>, bool)> {
+    let Some(mut got) = read_head(from).await? else { return Ok((vec![], false)) };
+    let text = String::from_utf8_lossy(&got).to_ascii_lowercase();
+    if text.split(' ').nth(1) != Some("403") {
+        return Ok((got, false));
+    }
+    let length = header(&text, "content-length").and_then(|v| v.parse::<usize>().ok());
+    let start = got.len();
+    let refused = |body: &[u8]| REFUSALS.iter().any(|r| body.windows(r.len()).any(|w| w == *r));
+    let mut chunk = [0u8; 1024];
+    // Until the body ends (its length, a last chunk, the connection's end) or enough is read.
+    while got.len() - start < REFUSAL_MAX && length.is_none_or(|n| got.len() - start < n) && !got.ends_with(b"0\r\n\r\n") {
+        let n = from.read(&mut chunk).await?;
+        if n == 0 {
+            break;
+        }
+        got.extend_from_slice(&chunk[..n]);
+    }
+    let refused = refused(&got[start..]);
+    Ok((got, refused))
+}
+
+/// The value of the header `key` in the lowercase head `text`.
+fn header<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.split("\r\n").find_map(|line| line.split_once(':').filter(|(k, _)| k.trim() == key).map(|(_, v)| v.trim()))
+}
+
+/// A server's answers in loopback mode, one at a time, each Location to `loopback` back on the name the client asked
+/// for (`back`), as nginx's proxy_redirect. `heads` says, for each request sent, whether it was a HEAD. After a 101,
+/// bytes as they come.
+async fn answers(
+    mut from: impl AsyncBufReadExt + Unpin, mut to: impl AsyncWrite + Unpin, mut heads: tokio::sync::mpsc::UnboundedReceiver<bool>,
+    loopback: String, back: String,
+) -> std::io::Result<()> {
+    while let Some(raw) = read_head(&mut from).await? {
+        let text = String::from_utf8_lossy(&raw);
+        let fixed = text.split("\r\n").map(|line| match line.split_once(':') {
+            Some((key, value)) if key.trim().eq_ignore_ascii_case("location") => match redirected(value.trim(), &loopback, &back) {
+                Some(location) => format!("{key}: {location}"),
+                None => line.to_string(),
+            },
+            _ => line.to_string(),
+        });
+        let fixed = fixed.collect::<Vec<_>>().join("\r\n");
+        to.write_all(if fixed == text { &raw } else { fixed.as_bytes() }).await?;
+        let lower = text.to_ascii_lowercase();
+        let status: u16 = lower.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        if status == 101 {
+            tokio::io::copy(&mut from, &mut to).await?;
+            break;
+        }
+        if status < 200 {
+            continue;
+        }
+        if heads.recv().await.unwrap_or(false) || status == 204 || status == 304 {
+            continue;
+        }
+        if let Some(n) = header(&lower, "content-length").and_then(|v| v.parse::<u64>().ok()) {
+            tokio::io::copy(&mut (&mut from).take(n), &mut to).await?;
+        } else if header(&lower, "transfer-encoding").is_some_and(|v| v.contains("chunked")) {
+            copy_chunked(&mut from, &mut to).await?;
+        } else {
+            tokio::io::copy(&mut from, &mut to).await?;
+            break;
+        }
+    }
+    to.shutdown().await
+}
+
+/// `location` back on `back` if it's on `loopback` (`http://localhost:5173/x`: `https://<name>/x`).
+fn redirected(location: &str, loopback: &str, back: &str) -> Option<String> {
+    let rest = location.strip_prefix("http://").or_else(|| location.strip_prefix("https://"))?.strip_prefix(loopback)?;
+    (rest.is_empty() || rest.starts_with(['/', '?', '#'])).then(|| format!("{back}{rest}"))
 }
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -532,7 +696,7 @@ fn target(zerod: &Zerod, name: &str) -> Option<Target> {
     }
     let remote = zerod.daemon.names.remote.lock().unwrap();
     let found = remote.iter().find(|r| r.names.iter().any(|pattern| matches(pattern, name)))?;
-    Some(Target::There { key: found.key.clone(), server: found.server.clone() })
+    Some(Target::There { key: found.key.clone(), server: found.server.clone(), port: found.port })
 }
 
 /// The linked machines' servers' names, as they are now: each online machine asked for its own.
@@ -547,7 +711,8 @@ pub async fn refresh(zerod: &Zerod) {
             let hosts = row["hosts"].as_array().into_iter().flatten().filter_map(|h| h.as_str());
             let hosts = hosts.filter(|h| crate::servers::checked_host(h).is_ok()).map(String::from);
             let names = std::iter::once(format!("{server}.{label}.zero.test")).chain(hosts).collect();
-            remote.push(Remote { names, key: key.clone(), server: server.to_string() });
+            let port = row["port"].as_u64().unwrap_or(0) as u16;
+            remote.push(Remote { names, key: key.clone(), server: server.to_string(), port });
         }
     }
     *zerod.daemon.names.remote.lock().unwrap() = remote;
