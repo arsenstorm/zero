@@ -360,10 +360,10 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
 }
 
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
-  // A pixel between its rows, as the Mac's, so two filled ones (hovered beside the current) read as two.
+  // A gap between its rows, so two filled ones (hovered beside the current) read as two.
   return (
     <ul
-      className={cn("flex w-full min-w-0 flex-col gap-px", className)}
+      className={cn("flex w-full min-w-0 flex-col gap-0.5", className)}
       data-slot="sidebar-menu"
       {...props}
     />

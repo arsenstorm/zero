@@ -848,11 +848,12 @@ function dragRow(e: PointerEvent<HTMLElement>, drop: (ids: string[]) => void) {
           ":scope > :is(li[data-worker], li[data-lead])"
         ),
       ].filter((l) => l.offsetParent);
-      // A row's slot: to the next one's top (the pixel between included), the last its own height.
+      // A row's slot: to the next one's top (the gap between included), the last its own height and the gap.
       heights = rows.map((l, i) =>
         i + 1 < rows.length
           ? rows[i + 1].offsetTop - l.offsetTop
-          : l.offsetHeight
+          : l.offsetHeight +
+            (Number.parseFloat(getComputedStyle(list).rowGap) || 0)
       );
       Object.assign(row.style, {
         position: "relative",
@@ -1252,7 +1253,7 @@ function Workers({
   return (
     <SidebarMenu
       aria-label={`${name}'s workers`}
-      className="icons:hidden gap-0"
+      className="icons:hidden pt-0.5"
     >
       {listed.map((worker, n) => {
         const member = lead.team?.find((m) => m.session === worker.id);
