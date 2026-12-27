@@ -556,8 +556,32 @@ fn stopping_a_held_task_ends_its_view() {
     stopped_ends_everything("graceful-stop-held", "auto");
 }
 
+/// Whether a held task's agent runs in a view that ends with it: bubblewrap's pid namespace, under `zerod sandbox`
+/// (bwrap.rs `supervise`). A Mac's Seatbelt profile limits what the agent does, not how long what it started lives: a
+/// command in a session of its own outlives the agent there, as under Full access (left.rs keeps it running).
+fn viewed() -> bool {
+    zerod::seatbelt::on() && cfg!(target_os = "linux")
+}
+
+/// An agent that exits by itself while a command it started in a session of its own holds its output open: the task
+/// goes offline all the same, as its process is gone (the Mac workflow hung on it, 2026-12-26), and the command runs
+/// on, as left.rs has it.
+#[test]
+fn an_agent_that_exits_goes_offline_with_its_command_left_running() {
+    let dir = folder("graceful-exit-full");
+    let zerod = Zerod::start(&dir);
+    let id = asked(&zerod, "full", "GRACEFUL-EXIT");
+    std::fs::write(dir.join("project/exit"), "").unwrap();
+    until("the task offline", || zerod.task(&id).status == Status::Offline);
+    // Held in a view (the standalone on Linux holds even a Full task), the view ends it instead.
+    if !viewed() {
+        assert!(ticking(&zerod), "the command it left runs on");
+    }
+}
+
 /// A held agent that exits by itself (a crash, the kernel's OOM kill) takes its view with it: bwrap's first process
-/// went on holding what the agent started (dev servers on compute, 2026-12-25), out of every task's sight.
+/// went on holding what the agent started (dev servers on compute, 2026-12-25), out of every task's sight. On a Mac
+/// (no view) the task goes offline and its command runs on.
 #[test]
 fn a_held_agent_that_exits_takes_its_view_with_it() {
     if !zerod::seatbelt::on() {
@@ -568,11 +592,13 @@ fn a_held_agent_that_exits_takes_its_view_with_it() {
     let id = asked(&zerod, "auto", "GRACEFUL-EXIT");
     std::fs::write(dir.join("project/exit"), "").unwrap();
     until("the task offline", || zerod.task(&id).status == Status::Offline);
-    until("its command ended with it", || !ticking(&zerod));
+    if viewed() {
+        until("its command ended with it", || !ticking(&zerod));
+    }
 }
 
 /// A held agent's process (the one zerod started, agent.json's) killed alone: the view goes with it, the task goes
-/// offline, and nothing is left a zombie under zerod.
+/// offline, and nothing is left a zombie under zerod. On a Mac (no view) the task goes offline and its command runs on.
 #[test]
 fn a_held_agent_whose_process_is_killed_takes_its_view_with_it() {
     if !zerod::seatbelt::on() {
@@ -585,7 +611,9 @@ fn a_held_agent_whose_process_is_killed_takes_its_view_with_it() {
     let pid = kept["pid"].as_i64().unwrap() as i32;
     unsafe { libc::kill(pid, libc::SIGKILL) };
     until("the task offline", || zerod.task(&id).status == Status::Offline);
-    until("its command ended with it", || !ticking(&zerod));
+    if viewed() {
+        until("its command ended with it", || !ticking(&zerod));
+    }
     #[cfg(target_os = "linux")]
     until("its process reaped", || !Path::new(&format!("/proc/{pid}")).exists());
 }
