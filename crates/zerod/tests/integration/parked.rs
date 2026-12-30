@@ -61,6 +61,22 @@ fn reading_its_summary_doesnt_keep_it_in_memory() {
     assert!(session.unwanted_for().unwrap() >= std::time::Duration::from_millis(30));
 }
 
+/// Opening a task asks for its rail (the outline) beside its latest items: a parked one keeps it, so opening a big task
+/// never replays its transcript (seconds for one of 300 MB).
+#[test]
+fn a_parked_sessions_outline_comes_without_loading_it() {
+    let dir = kept("parked-outline", 50);
+    let (events, _) = broadcast::channel(16);
+    let loaded = Session::load(&dir, events.clone()).unwrap();
+    loaded.snapshot();
+    let whole = loaded.outline();
+    assert!(loaded.unload());
+    let session = Session::load(&dir, events).unwrap();
+    assert_eq!(session.outline(), whole);
+    assert_eq!(whole.as_array().unwrap().len(), 50);
+    assert!(!session.is_loaded(), "read from parked.json");
+}
+
 unsafe extern "C" {
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }

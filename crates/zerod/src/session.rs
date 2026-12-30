@@ -118,6 +118,9 @@ struct Parked {
     summary: Conversation,
     tail: Vec<Item>,
     total: usize,
+    /// Its rail (Session::outline); none in a parked.json from before it was kept.
+    #[serde(default)]
+    outline: Option<Value>,
 }
 
 /// How many of the latest items a parked session keeps: a snapshot's worth.
@@ -301,6 +304,7 @@ impl Session {
             summary: summarize(conversation),
             tail: conversation.items[start..].to_vec(),
             total: conversation.items.len(),
+            outline: Some(pages::outline(&conversation.items)),
         };
         if std::fs::write(dir.join("parked.json"), serde_json::to_vec(&parked).unwrap_or_default()).is_err() {
             return false;

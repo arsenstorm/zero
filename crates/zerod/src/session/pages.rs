@@ -56,23 +56,31 @@ impl Session {
     /// Each message of yours with the start of its answer: the app's rail, whole however little of the conversation
     /// is loaded.
     pub fn outline(&self) -> Value {
-        let mut inner = self.loaded();
-        let items = &inner.core().conversation().items;
-        let mut marks: Vec<Value> = vec![];
-        for (index, item) in items.iter().enumerate() {
-            // Yours only: what Zero gave the session (a worker's report) isn't a mark of yours.
-            let ItemKind::User { text, .. } = &item.kind else { continue };
-            if crate::model::from(text).is_some() {
-                continue;
-            }
-            let answer = items[index + 1..].iter().take_while(|i| !matches!(i.kind, ItemKind::User { .. })).find_map(|i| match &i.kind {
-                ItemKind::Agent { text, final_answer: true } => Some(text.chars().take(400).collect::<String>()),
-                _ => None,
-            });
-            marks.push(json!({"id": item.id, "text": text.chars().take(300).collect::<String>(), "answer": answer}));
+        if let Some(outline) = self.lock().parked.as_ref().and_then(|p| p.outline.clone()) {
+            return outline;
         }
-        Value::Array(marks)
+        let mut inner = self.loaded();
+        outline(&inner.core().conversation().items)
     }
+}
+
+/// Each message of yours in `items` with the start of its answer: kept with a parked session too, so opening one
+/// never replays its transcript for its rail.
+pub(super) fn outline(items: &[Item]) -> Value {
+    let mut marks: Vec<Value> = vec![];
+    for (index, item) in items.iter().enumerate() {
+        // Yours only: what Zero gave the session (a worker's report) isn't a mark of yours.
+        let ItemKind::User { text, .. } = &item.kind else { continue };
+        if crate::model::from(text).is_some() {
+            continue;
+        }
+        let answer = items[index + 1..].iter().take_while(|i| !matches!(i.kind, ItemKind::User { .. })).find_map(|i| match &i.kind {
+            ItemKind::Agent { text, final_answer: true } => Some(text.chars().take(400).collect::<String>()),
+            _ => None,
+        });
+        marks.push(json!({"id": item.id, "text": text.chars().take(300).collect::<String>(), "answer": answer}));
+    }
+    Value::Array(marks)
 }
 
 /// Where the turn holding `items[start]` begins (the message of yours it answers), so a page never splits a turn: the

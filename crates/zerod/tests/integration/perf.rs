@@ -147,7 +147,7 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     // Opening a big task the way a page does: its latest items, then its rail.
     time("recent, a big task", json!({"op": "recent", "session": big[0]}), 1).await;
     time("outline, a big task (first)", json!({"op": "outline", "session": big[0]}), 1).await;
-    time("items, a big task", json!({"op": "items", "session": big[0], "limit": 60}), 3).await;
+    time("items, a big task (first)", json!({"op": "items", "session": big[0], "limit": 60}), 1).await;
     time("window, a big task", json!({"op": "window", "session": big[0], "limit": 60}), 3).await;
 
     // Every task looked up by id, as ops and sweeps do in loops: 100 rounds.
