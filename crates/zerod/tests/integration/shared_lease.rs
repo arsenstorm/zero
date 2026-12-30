@@ -169,6 +169,19 @@ fn folder(m: &Machine, id: &str) -> Value {
     m.signins.claude_login(id).unwrap_or_default()
 }
 
+/// `folder` in a zerod just opened: on a Mac the folder is Claude Code's Keychain item, read on a thread of its own and
+/// never waited on (signins.rs `keychain_item`), so the first look starts the read and finds nothing. Waited for.
+fn settled(m: &Machine, id: &str) -> Value {
+    let by = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match m.signins.claude_login(id) {
+            Some(login) => return login,
+            None if std::time::Instant::now() > by => return Value::Null,
+            None => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
+
 fn refreshes(m: &Machine, id: &str) -> bool {
     folder(m, id)["refreshToken"].is_string()
 }
@@ -1321,7 +1334,8 @@ async fn a_graceful_restart_keeps_the_holders_lease_and_its_clis_running() {
     let a = reopened;
     a.signins.carry_over();
     assert!(a.signins.started(), "carried over");
-    assert!(a.signins.holds(&id) && refreshes(&a, &id), "still held: {}", folder(&a, &id));
+    let kept = settled(&a, &id);
+    assert!(a.signins.holds(&id) && kept["refreshToken"].is_string(), "still held: {kept}");
     assert!(a.signins.take_lost().is_empty(), "no CLI on it starts again");
     // The witness out of reach just then: renewed a moment ago, it holds on, and lets go on the clock from before.
     witness.cut(&a.me, true);
@@ -1344,7 +1358,8 @@ async fn a_cold_start_strips_the_holders_folder_until_the_lease_is_read() {
     let a = reopened;
     a.signins.carry_over();
     assert!(!a.signins.started());
-    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    let kept = settled(&a, &id);
+    assert!(!a.signins.holds(&id) && kept["accessToken"] == "at-1" && !kept["refreshToken"].is_string(), "stripped: {kept}");
     assert_eq!(a.signins.take_lost(), vec![id.clone()]);
     round(&a, &witness).await;
     assert!(a.signins.holds(&id) && refreshes(&a, &id));
@@ -1366,7 +1381,8 @@ async fn a_lease_handed_over_long_ago_is_read_again() {
     let a = reopened;
     a.signins.carry_over();
     assert!(!a.signins.started());
-    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    let kept = settled(&a, &id);
+    assert!(!a.signins.holds(&id) && kept["accessToken"] == "at-1" && !kept["refreshToken"].is_string(), "stripped: {kept}");
     assert!(!file.exists(), "read once");
 }
 
@@ -1402,7 +1418,7 @@ async fn a_graceful_restart_keeps_a_lazily_taken_lease() {
     let b = reopened;
     b.signins.carry_over();
     assert!(b.signins.started());
-    assert!(b.signins.holds(&id) && refreshes(&b, &id) && b.signins.take_lost().is_empty());
+    assert!(b.signins.holds(&id) && settled(&b, &id)["refreshToken"].is_string() && b.signins.take_lost().is_empty());
     round(&b, &witness).await;
     assert!(b.signins.holds(&id) && refreshes(&b, &id));
 }
