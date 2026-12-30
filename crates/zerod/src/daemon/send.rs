@@ -837,9 +837,7 @@ impl Daemon {
             }
             return false;
         }
-        let holding = self.holding(&conversation);
-        // Only others' words resume it: the user's own, queued for a parked task, wait for them to resume it.
-        if !self.pending.lock().unwrap().get(id).is_some_and(|queue| queue.iter().any(|q| q.report && holding.may_go(q))) {
+        if !self.words_resume(&conversation) {
             return false;
         }
         let (Some(daemon), id) = (self.me.upgrade(), id.to_string()) else { return false };
@@ -849,6 +847,13 @@ impl Daemon {
             }
         });
         true
+    }
+
+    /// Whether words wait for a parked task that resume it: only others' words do; the user's own, queued for it, wait
+    /// for them to resume it.
+    pub(super) fn words_resume(&self, conversation: &Conversation) -> bool {
+        let holding = self.holding(conversation);
+        self.pending.lock().unwrap().get(&conversation.id).is_some_and(|queue| queue.iter().any(|q| q.report && holding.may_go(q)))
     }
 
     /// Once zerod is up: every parked task with words that may go, which nothing woke for them (a hold that went with
@@ -874,7 +879,7 @@ impl Daemon {
         let conversation = session.summary();
         let first = self.pending.lock().unwrap().get(id)?.first()?.clone();
         if session.is_attached() && conversation.status == Status::Offline {
-            return Some("has its agent attached yet offline: its start was cut short, or is under way".into());
+            return Some("has its agent attached yet offline: its start was cut short, or is under way (Restart agent frees it)".into());
         }
         if first.held {
             return Some("has a message of the user's their Stop held: it goes on their Release".into());

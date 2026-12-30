@@ -196,12 +196,19 @@ pub(super) async fn control(zerod: &Zerod, request: Request) -> Result<Value, St
         // The tasks named (every task, none named) and their workers: on hold, and off it. A working one is given five
         // minutes to wrap up.
         "pause" => Ok(json!(daemon.pause(&request.sessions.clone().unwrap_or_default(), std::time::Duration::from_secs(5 * 60)).await)),
-        // Nothing a task named was let go for, while words wait for it: why, as the error (a hold only the user lifts).
+        // A task named that couldn't start for its words, or whose words wait for what a lead can't lift (signed out, a
+        // limit, the user's own words): why, as the error, so `zero unpause` says it and fails.
         "unpause" => {
             let named = request.sessions.clone().unwrap_or_default();
-            let resumed = daemon.unpause(&named).await;
-            let held: Vec<String> = named.iter().filter_map(|id| daemon.waiting_why(id).map(|why| format!("{id} {why}"))).collect();
-            if resumed.is_empty() && !held.is_empty() { Err(held.join("; ")) } else { Ok(json!(resumed)) }
+            let (resumed, mut why) = daemon.unpause_saying(&named).await;
+            why.extend(
+                named.iter().filter(|id| !resumed.contains(id)).filter_map(|id| daemon.waiting_why(id).map(|w| format!("{id} {w}"))),
+            );
+            match (why.is_empty(), resumed.is_empty()) {
+                (true, _) => Ok(json!(resumed)),
+                (false, true) => Err(why.join("; ")),
+                (false, false) => Err(format!("unpaused {}; {}", resumed.join(" "), why.join("; "))),
+            }
         }
         other => unknown(other),
     }

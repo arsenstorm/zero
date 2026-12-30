@@ -106,7 +106,7 @@ func usage(help: Bool = false) -> Never {
                        is asked to wrap up and end its turn, given five minutes, then stopped; words for them wait)
           zero unpause [session...]   (takes them off hold: those with words waiting resume for them; a task named that the user
                        stopped goes on too, as their Release, never its workers with it; one named whose words wait
-                       resumes for them, or zero says what holds them that only the user lifts)
+                       resumes for them, or zero says why it can't: it didn't start, or a hold only the user lifts)
           zero open-terminal [session]   (the task in the user's terminal app, on its CLI's own resume, its turn stopped
                        first; Zero has it back, with what happened there, once that CLI exits)
           zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)

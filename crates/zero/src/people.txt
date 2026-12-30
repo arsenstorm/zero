@@ -122,9 +122,9 @@ Usage:
 With no task named, every task comes off hold. A task with messages
 waiting starts again to read them. A task named that the user stopped
 goes on too, as their Release would, but never its workers with it.
-A task named whose messages wait starts again for them; when only the
-user can let them go (signed out, at a limit, a blocking ask), zero
-says what holds them.
+A task named whose messages wait starts again for them. When it can't
+start, or only the user can let them go (signed out, at a limit, a
+blocking ask), zero says why and fails.
 
 Example:
   zero unpause login-test

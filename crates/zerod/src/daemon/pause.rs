@@ -511,6 +511,11 @@ impl Daemon {
     /// Takes `ids` (every paused session, `ids` empty) off hold. Those with words waiting are resumed for them; the
     /// rest stay parked until they're written to, as any finished task. Gives the sessions taken off hold.
     pub async fn unpause(&self, ids: &[String]) -> Vec<String> {
+        self.unpause_saying(ids).await.0
+    }
+
+    /// `unpause`, and why each resumed for its words that couldn't start, as "<id> can't start: <why>".
+    pub async fn unpause_saying(&self, ids: &[String]) -> (Vec<String>, Vec<String>) {
         let (named, asked) = (!ids.is_empty(), ids);
         let ids: Vec<String> = if named { self.with_workers(ids.to_vec()) } else { self.paused.lock().unwrap().iter().cloned().collect() };
         // Named, a task the user stopped goes on too, as their Release (a lead lifting its worker's Stop: the user,
@@ -526,9 +531,13 @@ impl Daemon {
                 resumed.push(id);
             }
         }
-        // Named, neither paused nor stopped, with words that may go that nothing woke it for: resumed for them.
+        // Named, neither paused nor stopped, with words that may go that nothing woke it for: resumed for them (below);
+        // one with its agent there is given them.
         for id in asked {
-            if !resumed.contains(id) && self.wake(id) {
+            let Some(conversation) = self.summary(id).filter(|_| !resumed.contains(id)) else { continue };
+            if self.session(id).is_ok_and(|s| s.is_attached()) || conversation.terminal.is_some() {
+                self.wake(id);
+            } else if self.words_resume(&conversation) {
                 resumed.push(id.clone());
             }
         }
@@ -543,6 +552,7 @@ impl Daemon {
             self.keep_pending(id);
         }
         let waiting = self.pending.lock().unwrap().clone();
+        let mut failed = vec![];
         for id in &resumed {
             // One still attached (a released Stop's) has its words from `release` already.
             let attached = self.session(id).is_ok_and(|s| s.is_attached());
@@ -550,11 +560,12 @@ impl Daemon {
                 continue;
             }
             if let Err(error) = self.resume(id).await {
-                eprintln!("zerod: couldn't resume {id} after its pause: {error}")
+                eprintln!("zerod: couldn't resume {id} after its pause: {error}");
+                failed.push(format!("{id} can't start: {error}"));
             }
         }
         let _ = self.queues.send(());
-        resumed
+        (resumed, failed)
     }
 
     /// `ids` and their workers, theirs too, through every level.

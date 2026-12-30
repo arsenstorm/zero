@@ -265,3 +265,33 @@ async fn no_task_gives_full_access() {
     let full = zerod.daemon.list().iter().filter(|c| c.permissions == Permissions::Full).count();
     assert_eq!(full, 1, "only the one the test gave");
 }
+
+/// A lead's `zero unpause` naming its worker whose words can't go says why, and fails: held by what only the user
+/// lifts (signed out, here), or its agent can't start. Never "unpaused" for words that went nowhere.
+#[tokio::test]
+async fn unpausing_a_worker_whose_words_cant_go_says_why() {
+    let (socket, zerod) = serving("agents-socket-unpause-why").await;
+    let own = task(&zerod, "own");
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let parked = async |prompt: &str| {
+        let worker = zerod.daemon.spawn(&own, Provider::Claude, prompt, Default::default()).unwrap();
+        crate::common::attached(&zerod.daemon, &worker).await;
+        let session = zerod.daemon.session(&worker).unwrap();
+        session.stop();
+        crate::common::eventually("the worker offline", || !session.is_attached()).await;
+        (worker, session)
+    };
+    let (other, _) = parked("more work").await;
+    let (worker, session) = parked("work").await;
+    zerod.daemon.has_no_sandbox();
+    zerod.daemon.notify_from(&other, &own, "go on").unwrap();
+    let why = call(&socket, json!({"op": "unpause", "sessions": [other]})).await.unwrap_err();
+    assert!(why.contains(&format!("{other} can't start")), "{why}");
+
+    let signed_out = zerod::model::Failure::of("Not logged in · Please run /login");
+    session.change(zerod::model::Change::Failed { failure: Some(signed_out) });
+    zerod.daemon.notify_from(&worker, &own, "go on").unwrap();
+    let why = call(&socket, json!({"op": "unpause", "sessions": [worker]})).await.unwrap_err();
+    assert!(why.contains(&worker) && why.contains("signed out"), "{why}");
+}
