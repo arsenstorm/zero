@@ -197,6 +197,7 @@ pub fn run() -> ! {
     ask.insert("command".into(), json!(shell));
     ask.insert("cwd".into(), json!(folder));
     set(&mut ask, "expect", expect);
+    set(&mut ask, "card", flag("card").map(|_| true));
     set(&mut ask, "script", script(shell, &folder));
     set(&mut ask, "about", about());
     // zerod grants nothing for it (Inbox::create_as): said, so an agent told to use it writes what does work.

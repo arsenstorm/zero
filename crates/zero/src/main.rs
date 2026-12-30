@@ -15,8 +15,9 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// Flags that take no value.
-const SWITCHES: [&str; 19] = [
+const SWITCHES: [&str; 20] = [
     "async",
+    "card",
     "blocked",
     "done",
     "merged",

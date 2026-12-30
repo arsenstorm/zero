@@ -224,6 +224,9 @@ pub struct Ask {
     /// zerod keeps it between its own limit and a day (Inbox::run_limit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expect: Option<u64>,
+    /// For a run: the agent asks for a card (`zero run --card`), so neither the user's rules nor Zero's reviewer run it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub card: bool,
     /// How Zero stopped a run at its limit, in its words: the limit, how long it ran, the signals it took. Set by zerod
     /// alone, never taken from a client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -323,6 +326,7 @@ impl Ask {
             security: false,
             approved_by: None,
             expect: None,
+            card: false,
             ended_by: None,
             review: None,
             done_check: false,

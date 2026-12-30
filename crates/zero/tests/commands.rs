@@ -614,6 +614,8 @@ fn run_zero_stopped_says_why_and_expect_goes_as_seconds() {
     assert!(ran.stderr.ends_with(&format!("\nzero: Zero stopped the command: {ended}\n")), "{}", ran.stderr);
     assert_eq!(ran.code, Some(4));
     assert_eq!(ran.sent[0].1["ask"]["expect"], json!(5400));
+    let ran = zero.run(&["run", "make deploy", "--why", "to ship", "--card"], &AGENT, "");
+    assert_eq!(ran.sent[0].1["ask"]["card"], json!(true));
     let ran = zero.run(&["run", "make deploy", "--why", "to ship", "--expect", "soon"], &AGENT, "");
     assert!(ran.stderr.starts_with("zero run --expect: how long"), "{}", ran.stderr);
     assert_eq!(ran.code, Some(1));
