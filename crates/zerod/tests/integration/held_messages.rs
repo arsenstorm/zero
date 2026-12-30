@@ -512,3 +512,21 @@ async fn a_resume_its_caller_gives_up_on_still_ends_between_turns() {
     t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap();
     eventually("its lead's words reach it", || said(&t).contains("lead: go on")).await;
 }
+
+/// A lead naming its parked worker (`zero unpause`) resumes it for words that may go, whatever left them waiting; held
+/// by what only the user lifts (signed out, here), the words stay and zerod says why.
+#[tokio::test]
+async fn a_lead_unpausing_its_parked_worker_resumes_it_for_its_words_or_says_why() {
+    let t = team("held-unpause-why").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.stop();
+    eventually("the fixer offline", || !fixing.is_attached()).await;
+    fixing.change(Change::Failed { failure: Some(zerod::model::Failure::of("Not logged in · Please run /login")) });
+    assert!(t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap().is_some(), "held: signed out");
+    assert!(t.daemon.unpause(std::slice::from_ref(&t.fixer)).await.is_empty(), "nothing a lead lifts");
+    let why = t.daemon.waiting_why(&t.fixer).unwrap_or_default();
+    assert!(why.contains("signed out"), "{why}");
+    fixing.change(Change::Failed { failure: None });
+    assert!(t.daemon.unpause(std::slice::from_ref(&t.fixer)).await.contains(&t.fixer), "its words may go now");
+    eventually("its lead's words reach it", || said(&t).contains("lead: go on")).await;
+}

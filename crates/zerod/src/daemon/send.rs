@@ -853,9 +853,36 @@ impl Daemon {
 
     /// Once zerod is up: every parked task with words that may go, which nothing woke for them (a hold that went with
     /// the zerod before, a resume that failed), resumed for them. Gives the tasks resumed.
+    /// One it doesn't resume, held, says why in zerod's log: none did, and a task sat with its words for hours unseen.
     pub fn deliver_stranded(&self) -> Vec<String> {
         let queued: Vec<String> = self.pending.lock().unwrap().iter().filter(|(_, l)| !l.is_empty()).map(|(id, _)| id.clone()).collect();
-        queued.into_iter().filter(|id| !self.is_paused(id) && self.wake(id)).collect()
+        queued
+            .into_iter()
+            .filter(|id| {
+                let woke = !self.is_paused(id) && self.wake(id);
+                if !woke && let Some(why) = self.waiting_why(id) {
+                    eprintln!("zerod: {id}'s words wait: it {why}")
+                }
+                woke
+            })
+            .collect()
+    }
+
+    /// Why the words waiting for `id` don't go now (its first in the queue), when some wait and something holds them.
+    pub fn waiting_why(&self, id: &str) -> Option<String> {
+        let session = self.session(id).ok()?;
+        let conversation = session.summary();
+        let first = self.pending.lock().unwrap().get(id)?.first()?.clone();
+        if session.is_attached() && conversation.status == Status::Offline {
+            return Some("has its agent attached yet offline: its start was cut short, or is under way".into());
+        }
+        if first.held {
+            return Some("has a message of the user's their Stop held: it goes on their Release".into());
+        }
+        let from = first.report.then(|| crate::model::from(&first.text).unwrap_or("zero"));
+        self.holding(&conversation).reason(from).or_else(|| {
+            (!first.report && !session.is_attached()).then(|| "has the user's own words, which wait for them to resume it".into())
+        })
     }
 
     /// A worker mid-turn (its turn is often its whole task): its lead's words go at once, taken at its next step as the

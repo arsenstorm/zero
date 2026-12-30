@@ -526,6 +526,12 @@ impl Daemon {
                 resumed.push(id);
             }
         }
+        // Named, neither paused nor stopped, with words that may go that nothing woke it for: resumed for them.
+        for id in asked {
+            if !resumed.contains(id) && self.wake(id) {
+                resumed.push(id.clone());
+            }
+        }
         self.keep_paused();
         self.team_elsewhere("unpause", &resumed);
         // What was held for them goes first, in one wake, then the user's own words (deliver joins the reports at the

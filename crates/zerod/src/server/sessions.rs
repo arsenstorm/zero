@@ -196,7 +196,13 @@ pub(super) async fn control(zerod: &Zerod, request: Request) -> Result<Value, St
         // The tasks named (every task, none named) and their workers: on hold, and off it. A working one is given five
         // minutes to wrap up.
         "pause" => Ok(json!(daemon.pause(&request.sessions.clone().unwrap_or_default(), std::time::Duration::from_secs(5 * 60)).await)),
-        "unpause" => Ok(json!(daemon.unpause(&request.sessions.clone().unwrap_or_default()).await)),
+        // Nothing a task named was let go for, while words wait for it: why, as the error (a hold only the user lifts).
+        "unpause" => {
+            let named = request.sessions.clone().unwrap_or_default();
+            let resumed = daemon.unpause(&named).await;
+            let held: Vec<String> = named.iter().filter_map(|id| daemon.waiting_why(id).map(|why| format!("{id} {why}"))).collect();
+            if resumed.is_empty() && !held.is_empty() { Err(held.join("; ")) } else { Ok(json!(resumed)) }
+        }
         other => unknown(other),
     }
 }
