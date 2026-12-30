@@ -368,8 +368,9 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
         "moveFolders" => crate::moving::suggest(zerod, &request.session()?).await,
         "locate" => crate::urls::locate(zerod, request.short.as_deref().unwrap_or_default()).await,
         "get" => {
-            let (daemon, id) = (daemon.clone(), request.session()?);
-            off_runtime(move || daemon.get(&id).map(|c| json!(c)).ok_or_else(|| format!("No session {id}"))).await
+            let session = daemon.session(&request.session()?)?;
+            let parked = !session.is_loaded();
+            in_order_unless(parked, move || Ok(json!(session.snapshot()))).await
         }
         // Its workers here, then those on linked machines (`zero spawn --on`), as last heard of.
         "workers" => {
@@ -388,7 +389,8 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
         // A session's latest items and how many came before: what a lazy subscriber shows when it opens one.
         "recent" => {
             let session = daemon.session(&request.session()?)?;
-            off_runtime(move || {
+            let parked = !session.is_loaded();
+            in_order_unless(parked, move || {
                 let (conversation, earlier) = session.recent(RECENT);
                 Ok(json!({"conversation": conversation, "earlier": earlier}))
             })
@@ -426,6 +428,13 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
 /// runtime's it held up every request and feed scheduled there.
 async fn off_runtime(read: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Result<Value, String> {
     tokio::task::spawn_blocking(read).await.map_err(|e| e.to_string())?
+}
+
+/// A snapshot read where the request came in, so it goes out before the changes made after it (a linked machine
+/// takes a task's stream from its snapshot on); a parked task's, which nothing streams and which may replay, off the
+/// runtime.
+async fn in_order_unless(parked: bool, read: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Result<Value, String> {
+    if parked { off_runtime(read).await } else { read() }
 }
 
 /// A new task; a loop named in the prompt (@name) is given as its words, and its use recorded once the session exists.
