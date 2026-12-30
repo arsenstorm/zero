@@ -422,3 +422,45 @@ async fn a_tasks_words_to_a_parked_task_that_cant_start_say_why_at_once() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(t2.daemon.notify_and_start(&t2.fixer, &t2.lead, "Carry on").await.unwrap(), None);
 }
+
+/// A lead lifts the hold of a worker the user stopped (`zero unpause` naming it): what waited for it goes, the user's
+/// own queued words with it, as their Release would (the user, 2026-12-30). With no task named, nothing the user
+/// stopped is let go: only what was paused.
+#[tokio::test]
+async fn a_lead_unpausing_its_worker_lifts_the_users_stop() {
+    let t = team("held-unpaused").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.change(Change::Status { status: Status::Working, turn: None, error: None });
+    t.daemon.queue(&t.fixer, "the user's next words", &[]).unwrap();
+    t.daemon.interrupt(&t.fixer).await.unwrap();
+    idle(&t.daemon, &t.fixer).await;
+    assert!(t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap().is_some(), "held for the user");
+    t.daemon.unpause(&[]).await;
+    assert!(t.daemon.queued(&t.fixer).1, "unpause naming none lets no Stop go");
+    let resumed = t.daemon.unpause(std::slice::from_ref(&t.fixer)).await;
+    assert!(resumed.contains(&t.fixer), "{resumed:?}");
+    assert!(!t.daemon.queued(&t.fixer).1, "no longer held");
+    for _ in 0..1200 {
+        if said(&t).contains("the user's next words") && said(&t).contains("lead: go on") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    assert!(said(&t).contains("the user's next words") && said(&t).contains("lead: go on"), "{}", said(&t));
+}
+
+/// The same for a worker the user stopped whose agent is gone (offline): unpausing it starts its agent for what waited.
+#[tokio::test]
+async fn a_lead_unpausing_its_offline_stopped_worker_starts_it() {
+    let t = team("held-unpaused-offline").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.change(Change::Status { status: Status::Working, turn: None, error: None });
+    t.daemon.queue(&t.fixer, "the user's next words", &[]).unwrap();
+    t.daemon.interrupt(&t.fixer).await.unwrap();
+    idle(&t.daemon, &t.fixer).await;
+    t.daemon.stop(&t.fixer).unwrap();
+    eventually("the fixer offline", || !t.daemon.session(&t.fixer).unwrap().is_attached()).await;
+    assert!(t.daemon.queued(&t.fixer).1, "held for the user");
+    assert!(t.daemon.unpause(std::slice::from_ref(&t.fixer)).await.contains(&t.fixer));
+    eventually("its agent started again", || t.daemon.session(&t.fixer).unwrap().is_attached()).await;
+}

@@ -505,11 +505,21 @@ impl Daemon {
     /// Takes `ids` (every paused session, `ids` empty) off hold. Those with words waiting are resumed for them; the
     /// rest stay parked until they're written to, as any finished task. Gives the sessions taken off hold.
     pub async fn unpause(&self, ids: &[String]) -> Vec<String> {
-        let ids = if ids.is_empty() { self.paused.lock().unwrap().iter().cloned().collect() } else { self.with_workers(ids.to_vec()) };
-        let resumed: Vec<String> = {
+        let (named, asked) = (!ids.is_empty(), ids);
+        let ids: Vec<String> = if named { self.with_workers(ids.to_vec()) } else { self.paused.lock().unwrap().iter().cloned().collect() };
+        // Named, a task the user stopped goes on too, as their Release (a lead lifting its worker's Stop: the user,
+        // 2026-12-30), and only the tasks named, never their workers' Stops with them; with none named, only what was
+        // paused.
+        let stopped: Vec<String> = if named { asked.iter().filter(|id| self.queued(id).1).cloned().collect() } else { vec![] };
+        let mut resumed: Vec<String> = {
             let mut paused = self.paused.lock().unwrap();
             ids.into_iter().filter(|id| paused.remove(id)).collect()
         };
+        for id in stopped {
+            if self.release(&id).is_ok() && !resumed.contains(&id) {
+                resumed.push(id);
+            }
+        }
         self.keep_paused();
         self.team_elsewhere("unpause", &resumed);
         // What was held for them goes first, in one wake, then the user's own words (deliver joins the reports at the
@@ -522,7 +532,9 @@ impl Daemon {
         }
         let waiting = self.pending.lock().unwrap().clone();
         for id in &resumed {
-            if !waiting.get(id).is_some_and(|words| !words.is_empty()) {
+            // One still attached (a released Stop's) has its words from `release` already.
+            let attached = self.session(id).is_ok_and(|s| s.is_attached());
+            if attached || !waiting.get(id).is_some_and(|words| !words.is_empty()) {
                 continue;
             }
             if let Err(error) = self.resume(id).await {

@@ -120,7 +120,8 @@ Usage:
   zero unpause [task...]
 
 With no task named, every task comes off hold. A task with messages
-waiting starts again to read them.
+waiting starts again to read them. A task named that the user stopped
+goes on too, as their Release would, but never its workers with it.
 
 Example:
   zero unpause login-test
