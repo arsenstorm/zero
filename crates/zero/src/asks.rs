@@ -174,8 +174,8 @@ pub fn run() -> ! {
     // a message (as --async). Its folder there: --cwd, else that machine's home folder.
     if let Some(on) = flag("on") {
         let mut args = json!({"tool": "run", "command": shell, "why": why, "cwd": flag("cwd"), "on": on});
-        if let Some(span) = flag("expect") {
-            args["expect"] = json!(span)
+        if let Some(seconds) = expect {
+            args["expect"] = json!(format!("{seconds}s"))
         }
         let made = wire::zerod("agentAsk", json!({"session": crate::tasks::target_session(), "args": args}));
         match (made["passed"].as_str(), made["id"].as_str()) {

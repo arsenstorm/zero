@@ -305,6 +305,8 @@ impl Runs {
 
     /// Stopped as a terminal's Ctrl-C would, for a run at Zero's time limit: its group asked (SIGINT), so a script can
     /// let go of what it holds, then told (SIGTERM), each `grace` apart, then made to (`stop`). What it took, in words.
+    /// ponytail: macOS runs under an interactive zsh, which ignores SIGTERM: a run that ignores SIGINT may go on to its
+    /// next command before the SIGKILL.
     pub async fn stop_gently(&self, handle: &str, grace: Duration) -> String {
         #[cfg(unix)]
         {
@@ -319,6 +321,11 @@ impl Runs {
                 while since.elapsed() < grace {
                     tokio::time::sleep(POLL.min(grace)).await;
                     if self.files(handle).is_none_or(|(_, exit)| exit.exists()) || !self.alive(handle).await {
+                        // What it left in the background goes with it, as with any stop: started with SIGINT
+                        // ignored, a `&` job outlives it.
+                        if let Some(group) = group {
+                            crate::sys::kill(-group, crate::sys::SIGKILL);
+                        }
                         return match signal {
                             libc::SIGINT => "Zero sent it SIGINT, and it ended".into(),
                             _ => format!("Zero sent it SIGINT, then SIGTERM {apart} later, and it ended"),

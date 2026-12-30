@@ -1040,6 +1040,24 @@ async fn a_run_stopped_at_its_limit_is_asked_politely_first() {
     assert!(told.contains("SIGINT, then SIGTERM"), "{told}");
 }
 
+/// What a run stopped at its limit left in the background goes with it too, though the run ended at its SIGINT.
+#[tokio::test]
+async fn a_run_stopped_at_its_limit_takes_what_it_started_with_it() {
+    let s = inbox();
+    let marker = crate::common::temp::root().join("limit-children");
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
+    run.command = Some(format!("/bin/sh -c '(sleep 3; touch {}) &'; echo started; sleep 20", marker.display()));
+    run.cwd = Some("/tmp".into());
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    started(&s, &a.id, "started", Duration::from_millis(500)).await;
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.status.as_deref(), Some("timeout"));
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!marker.exists(), "what it left in the background was stopped");
+}
+
 /// What a stopped run left behind goes with it: a command it put in the background, which nothing under it names
 /// any more, is in its process group.
 #[tokio::test]
