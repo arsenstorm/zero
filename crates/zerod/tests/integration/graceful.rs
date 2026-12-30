@@ -428,9 +428,11 @@ fn a_graceful_restart_interrupts_nothing() {
     std::fs::write(&log, "building\n").unwrap();
     zerod.call(json!({"op": "watchFile", "session": id, "watch": {"file": log, "done": "all done here"}}));
 
-    // A dev server, answering.
+    // A dev server, answering: the tests' own stand-in. Not python's http.server: it binds, then looks its address up
+    // (`socket.getfqdn`) before it listens, and a reverse lookup that hung on GitHub's Mac runner left its port bound and
+    // never listening (the Mac workflow, 2026-12-30).
     let server = zerod.call(json!({"op": "serverStart", "session": id, "server": {"name": "grace",
-        "command": format!("{noted}; exec python3 -u -m http.server \"$PORT\" --bind 127.0.0.1")}}));
+        "command": format!("{noted}; exec {}", crate::servers::stand_in_command())}}));
     let port = server["port"].as_u64().unwrap() as u16;
     let by = Instant::now() + Duration::from_secs(30);
     while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
