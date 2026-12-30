@@ -169,17 +169,19 @@ fn folder(m: &Machine, id: &str) -> Value {
     m.signins.claude_login(id).unwrap_or_default()
 }
 
-/// `folder` in a zerod just opened: on a Mac the folder is Claude Code's Keychain item, read on a thread of its own and
-/// never waited on (signins.rs `keychain_item`), so the first look starts the read and finds nothing. Waited for.
-fn settled(m: &Machine, id: &str) -> Value {
-    let by = std::time::Instant::now() + Duration::from_secs(2);
-    loop {
-        match m.signins.claude_login(id) {
-            Some(login) => return login,
-            None if std::time::Instant::now() > by => return Value::Null,
-            None => std::thread::sleep(Duration::from_millis(10)),
-        }
-    }
+/// The login where `id`'s Claude Code reads it, read there and then: its folder's Keychain item on a Mac (the test's,
+/// in memory), its `.credentials.json` elsewhere. In a zerod just opened, `folder` may have nothing yet: on a Mac it
+/// reads the item on a thread of its own, never waited on, and a copy's only as this zerod wrote it (signins.rs
+/// `claude_item_of`).
+fn stored(m: &Machine, id: &str) -> Value {
+    let folder = m.home.join("claude-homes").join(id);
+    let item: Option<String> = if cfg!(target_os = "macos") {
+        let key = format!("{}|{}", zerod::signins::claude_keychain(Some(&folder)), zerod::signins::claude_user());
+        m.values.lock().unwrap().get(&key).cloned()
+    } else {
+        std::fs::read_to_string(folder.join(".credentials.json")).ok()
+    };
+    item.and_then(|text| serde_json::from_str::<Value>(&text).ok()).map_or(Value::Null, |item| item["claudeAiOauth"].clone())
 }
 
 fn refreshes(m: &Machine, id: &str) -> bool {
@@ -1334,16 +1336,16 @@ async fn a_graceful_restart_keeps_the_holders_lease_and_its_clis_running() {
     let a = reopened;
     a.signins.carry_over();
     assert!(a.signins.started(), "carried over");
-    let kept = settled(&a, &id);
+    let kept = stored(&a, &id);
     assert!(a.signins.holds(&id) && kept["refreshToken"].is_string(), "still held: {kept}");
     assert!(a.signins.take_lost().is_empty(), "no CLI on it starts again");
     // The witness out of reach just then: renewed a moment ago, it holds on, and lets go on the clock from before.
     witness.cut(&a.me, true);
     round(&a, &witness).await;
-    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    assert!(a.signins.holds(&id) && stored(&a, &id)["refreshToken"].is_string());
     minutes(3).await;
     round(&a, &witness).await;
-    assert!(!a.signins.holds(&id) && !refreshes(&a, &id), "let go before its lease can lapse");
+    assert!(!a.signins.holds(&id) && !stored(&a, &id)["refreshToken"].is_string(), "let go before its lease can lapse");
 }
 
 /// Any other start (killed, crashed, the Mac restarted) is back from away: the folder keeps its access token alone, and
@@ -1358,11 +1360,11 @@ async fn a_cold_start_strips_the_holders_folder_until_the_lease_is_read() {
     let a = reopened;
     a.signins.carry_over();
     assert!(!a.signins.started());
-    let kept = settled(&a, &id);
+    let kept = stored(&a, &id);
     assert!(!a.signins.holds(&id) && kept["accessToken"] == "at-1" && !kept["refreshToken"].is_string(), "stripped: {kept}");
     assert_eq!(a.signins.take_lost(), vec![id.clone()]);
     round(&a, &witness).await;
-    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    assert!(a.signins.holds(&id) && stored(&a, &id)["refreshToken"].is_string());
 }
 
 /// A handed-over lease the next build doesn't come up to read soon (the exec failed, a later cold start) is no carry.
@@ -1381,7 +1383,7 @@ async fn a_lease_handed_over_long_ago_is_read_again() {
     let a = reopened;
     a.signins.carry_over();
     assert!(!a.signins.started());
-    let kept = settled(&a, &id);
+    let kept = stored(&a, &id);
     assert!(!a.signins.holds(&id) && kept["accessToken"] == "at-1" && !kept["refreshToken"].is_string(), "stripped: {kept}");
     assert!(!file.exists(), "read once");
 }
@@ -1418,9 +1420,9 @@ async fn a_graceful_restart_keeps_a_lazily_taken_lease() {
     let b = reopened;
     b.signins.carry_over();
     assert!(b.signins.started());
-    assert!(b.signins.holds(&id) && settled(&b, &id)["refreshToken"].is_string() && b.signins.take_lost().is_empty());
+    assert!(b.signins.holds(&id) && stored(&b, &id)["refreshToken"].is_string() && b.signins.take_lost().is_empty());
     round(&b, &witness).await;
-    assert!(b.signins.holds(&id) && refreshes(&b, &id));
+    assert!(b.signins.holds(&id) && stored(&b, &id)["refreshToken"].is_string());
 }
 
 /// The lease carried over is held from zerod's start (Daemon::take_over), before its signing key is read or a linked
@@ -1438,12 +1440,12 @@ async fn a_linked_macs_word_before_the_first_round_of_a_graceful_restart_strips_
     let a = reopened;
     a.signins.carry_over();
     give(&b, &a);
-    assert!(a.signins.holds(&id) && refreshes(&a, &id), "still held: {}", folder(&a, &id));
+    assert!(a.signins.holds(&id) && stored(&a, &id)["refreshToken"].is_string(), "still held: {}", stored(&a, &id));
     assert!(a.signins.take_lost().is_empty(), "no CLI on it starts again");
     a.signins.set_me(&a.me);
     assert!(a.signins.started());
     round(&a, &witness).await;
-    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    assert!(a.signins.holds(&id) && stored(&a, &id)["refreshToken"].is_string());
 }
 
 /// A usage read that didn't ask Codex to renew (the folder stripped as it started: back from away) and failed with a
