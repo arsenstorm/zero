@@ -559,7 +559,7 @@ pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     let session =
         |agent: &crate::ask::AgentIdentity| agent.reference.clone().or_else(|| agent.name.strip_prefix("zerod-").map(String::from));
     inbox.know_workers(Box::new(move |agent| {
-        workers.upgrade().zip(session(agent)).and_then(|(daemon, id)| daemon.get(&id)).is_some_and(|c| c.is_worker())
+        workers.upgrade().zip(session(agent)).and_then(|(daemon, id)| daemon.summary(&id)).is_some_and(|c| c.is_worker())
     }));
     inbox.know_leads(Box::new(move |agent, text| {
         let daemon = leads.upgrade()?;
@@ -916,7 +916,7 @@ pub fn ask_codex_hook_trust(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
         if said_no().contains(&trust.hash) || made.lock().unwrap().values().any(|t| t.hash == trust.hash) {
             return;
         }
-        let Some(conversation) = daemon.get(&trust.task) else { return };
+        let Some(conversation) = daemon.summary(&trust.task) else { return };
         let agent = crate::bridge::identity(&conversation, &crate::bridge::hostname());
         let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, "Let Zero check Codex's shell commands?", agent, 0);
         ask.body = format!(
@@ -1038,7 +1038,7 @@ pub async fn archive_completed(zerod: Zerod) {
         let daemon = &zerod.daemon;
         for id in crate::board::finished_workers(&board, now, FINISHED_WORKER_AFTER, &said) {
             // Follows its lead shares (its pull requests, passed with its report) are the lead's to carry on with.
-            let lead = daemon.get(&id).and_then(|w| w.parent).unwrap_or_default();
+            let lead = daemon.summary(&id).and_then(|w| w.parent).unwrap_or_default();
             let open = zerod.following.unshared(&id, &lead) > 0 || !daemon.watches(Some(&id)).is_empty() || daemon.next_wake(&id).is_some();
             if !open
                 && daemon.finished(&id)
@@ -1282,7 +1282,7 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             // Another machine's tasks too, by their ids here (federation.rs): one order on every machine.
             let mirrored: std::collections::HashSet<String> =
                 crate::federation::list(zerod).into_iter().filter_map(|s| s["id"].as_str().map(str::to_string)).collect();
-            let known = sessions.into_iter().filter(|id| daemon.get(id).is_some() || mirrored.contains(id)).collect();
+            let known = sessions.into_iter().filter(|id| daemon.session(id).is_ok() || mirrored.contains(id)).collect();
             daemon.workspaces.arrange(&workspace, known, crate::shared::here(zerod).as_deref())?;
             let _ = zerod.notices.send("workspaces");
             Ok(Value::Null)

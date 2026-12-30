@@ -741,7 +741,8 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
     let made = json!({"session": id, "workers": made_here.len() - 1, "ids": made_here, "reused": reused});
     std::fs::write(&done, made.to_string()).map_err(|e| e.to_string())?;
     // Its own workspace's servers stay its workspace's, by id, whether this machine has it yet or not.
-    let workspace = zerod.daemon.get(&id).map(|c| c.workspace.clone().unwrap_or_else(|| zerod.daemon.workspace_of(&c))).unwrap_or_default();
+    let workspace =
+        zerod.daemon.summary(&id).map(|c| c.workspace.clone().unwrap_or_else(|| zerod.daemon.workspace_of(&c))).unwrap_or_default();
     let mut kept_here = vec![];
     let carried: Vec<McpServer> = serde_json::from_value(args["servers"].clone()).unwrap_or_default();
     for mut server in carried {
@@ -753,7 +754,7 @@ async fn finish(zerod: &Zerod, staging: &Path, args: &Value) -> Result<Value, St
         // Given to it now, in the workspace it reads as here, and still once its own comes (shared state).
         if !server.workspaces.is_empty() {
             server.workspaces = vec![workspace.clone()];
-            if let Some(effective) = zerod.daemon.get(&id).map(|c| zerod.daemon.workspace_of(&c)).filter(|w| *w != workspace) {
+            if let Some(effective) = zerod.daemon.summary(&id).map(|c| zerod.daemon.workspace_of(&c)).filter(|w| *w != workspace) {
                 server.workspaces.push(effective)
             }
         }

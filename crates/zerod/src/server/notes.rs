@@ -132,7 +132,7 @@ fn pad(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     let tool = request.tool.as_deref().ok_or("Which scratchpad tool?")?;
     let mut args = request.args.clone().unwrap_or(json!({}));
-    let task = request.session.as_deref().and_then(|id| daemon.get(id));
+    let task = request.session.as_deref().and_then(|id| daemon.summary(id));
     if matches!(tool, "create" | "list")
         && args["workspace"].is_null()
         && let (Some(task), Some(fields)) = (&task, args.as_object_mut())
@@ -178,7 +178,7 @@ fn later(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let tool = request.tool.as_deref().ok_or("Which later tool?")?;
     let mut args = request.args.clone().unwrap_or(json!({}));
     if let (Some(id), Some(fields)) = (request.session.as_deref(), args.as_object_mut())
-        && let Some(task) = daemon.get(id)
+        && let Some(task) = daemon.summary(id)
     {
         if tool == "save" {
             fields.insert("from".into(), json!(id));

@@ -140,7 +140,7 @@ impl Daemon {
 
     async fn send_as(&self, id: &str, message: Message<'_>, choice: ModelChoice<'_>, now: bool) -> Result<(), String> {
         let session = self.session(id)?;
-        if let Some(conversation) = self.get(id)
+        if let Some(conversation) = self.summary(id)
             && conversation.terminal.is_some()
         {
             return Err(format!("{} is open in Terminal; type there, or bring it back to Zero", conversation.provider.title()));
@@ -152,7 +152,7 @@ impl Daemon {
         // OpenCode takes one message at a time: one sent mid-turn waits for the turn's end, as Return does while it
         // works, rather than being refused (and lost from the box it was written in).
         if session.is_attached()
-            && let Some(now) = self.get(id)
+            && let Some(now) = self.summary(id)
             && now.provider == Provider::Opencode
             && now.turn.is_some()
         {

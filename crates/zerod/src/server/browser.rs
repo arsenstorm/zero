@@ -103,10 +103,10 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
 async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     let session = request.session.as_deref();
-    let conversation = session.and_then(|s| daemon.get(s));
+    let conversation = session.and_then(|s| daemon.summary(s));
     // A task's group is its own; its window is its team's (its lead's, through every level).
     let mut lead = conversation.clone();
-    while let Some(parent) = lead.as_ref().and_then(|c| c.parent.clone()).and_then(|p| daemon.get(&p)) {
+    while let Some(parent) = lead.as_ref().and_then(|c| c.parent.clone()).and_then(|p| daemon.summary(&p)) {
         lead = Some(parent)
     }
     let task = json!({
@@ -565,7 +565,7 @@ fn ended_grants(zerod: &Zerod) {
         .collect();
     zerod.browsers.keep_grants(|session| match crate::federation::split(session) {
         Some((_, machine)) => linked.iter().any(|m| m == machine),
-        None => daemon.get(session).is_some() && !daemon.is_archived(session),
+        None => daemon.session(session).is_ok() && !daemon.is_archived(session),
     });
 }
 

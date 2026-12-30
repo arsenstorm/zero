@@ -1388,7 +1388,7 @@ pub fn words_elsewhere(zerod: &Zerod, to: &str) -> bool {
 /// `words_elsewhere`'s words sent: to the machine the id names, else the one task by that id or name on a linked
 /// machine (several: which, by their ids), else to a task put away here, as a send here finds it.
 pub async fn send_words(zerod: &Zerod, from: Option<&str>, to: &str, text: &str) -> Result<Value, String> {
-    let from = from.filter(|f| zerod.daemon.get(f).is_some()).ok_or("Only a task's words go to a task on another machine")?;
+    let from = from.filter(|f| zerod.daemon.session(f).is_ok()).ok_or("Only a task's words go to a task on another machine")?;
     let suffixed = split(to).and_then(|(id, device)| Some((id.to_string(), with(zerod, |macs| macs.get(device).map(|m| m.key.clone()))?)));
     // A task that moved from here, by its old id: where it went, never its copy put away here.
     let moved =
@@ -1404,7 +1404,7 @@ pub async fn send_words(zerod: &Zerod, from: Option<&str>, to: &str, text: &str)
             }
         },
     };
-    let name = zerod.daemon.get(from).map(|c| crate::bridge::label(&c)).unwrap_or_default();
+    let name = zerod.daemon.summary(from).map(|c| crate::bridge::label(&c)).unwrap_or_default();
     let args = json!({"op": "notify", "task": from, "name": name, "session": id, "text": text});
     let answer = ask_peer(zerod, &key, "peerAgent", args, AGENT_WAIT).await;
     // Its machine's tasks known here, so the sender may wait on the one it wrote to (waits_elsewhere).
@@ -1631,7 +1631,7 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
 /// Whether `id` here is a worker of `lead` on another machine: on the board, or put away (a done worker is, once its lead
 /// has its report), as a lead here still reads and closes its own.
 fn reports_to(zerod: &Zerod, id: &str, lead: &str) -> bool {
-    zerod.daemon.get(id).or_else(|| zerod.daemon.archived_summary(id)).is_some_and(|c| c.reports_to.as_deref() == Some(lead))
+    zerod.daemon.summary(id).or_else(|| zerod.daemon.archived_summary(id)).is_some_and(|c| c.reports_to.as_deref() == Some(lead))
 }
 
 /// Agents' tasks across machines: a turn's end here that wakes waiters told every linked machine (peerEnded), each at

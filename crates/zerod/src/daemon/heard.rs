@@ -970,7 +970,7 @@ impl Daemon {
     pub(super) fn follow_opened(&self, id: &str, url: &str) {
         let Some(topic) = self.following.get().and_then(|f| f.adopt(id, url)) else { return };
         self.say_following(id, &topic);
-        if self.get(id).is_some_and(|c| !c.attributes.keys().any(|k| k.eq_ignore_ascii_case("PR"))) {
+        if self.summary(id).is_some_and(|c| !c.attributes.keys().any(|k| k.eq_ignore_ascii_case("PR"))) {
             let _ = self.set_attribute(id, "PR", Some(url));
         }
     }
@@ -1214,7 +1214,8 @@ impl Daemon {
         let Some(first) = conversation.items.iter().rev().find(|i| matches!(i.kind, ItemKind::User { .. })) else { return };
         let ItemKind::User { text, .. } = &first.kind else { return };
         let Some(worker) = text.strip_prefix(crate::model::FROM).and_then(|rest| rest.split_once(" -->")).map(|(id, _)| id) else { return };
-        let Some(ticket) = self.get(worker).filter(|w| w.parent.as_deref() == Some(conversation.id.as_str())).and_then(|w| w.ticket) else {
+        let Some(ticket) = self.summary(worker).filter(|w| w.parent.as_deref() == Some(conversation.id.as_str())).and_then(|w| w.ticket)
+        else {
             return;
         };
         let started = first.at.unwrap_or(0);

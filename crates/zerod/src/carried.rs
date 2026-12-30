@@ -60,7 +60,7 @@ pub fn check(daemon: &Daemon, inbox: &Inbox) -> Option<Value> {
     let file = daemon.home().join(RECORD);
     let live: Live = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()?;
     let _ = std::fs::remove_file(&file);
-    let name = |task: &str| daemon.get(task).map(|c| crate::bridge::label(&c)).unwrap_or_else(|| task.to_string());
+    let name = |task: &str| daemon.summary(task).map(|c| crate::bridge::label(&c)).unwrap_or_else(|| task.to_string());
     let mut lost = vec![];
     for (task, pid) in &live.agents {
         // Attached here to the very process it had, and that process alive: taken over, not started again.

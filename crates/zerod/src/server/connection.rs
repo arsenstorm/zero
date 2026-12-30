@@ -152,7 +152,7 @@ fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result
         }
         "pause" | "unpause" | "wait" if !request.sessions.iter().flatten().all(|id| daemon.under(task, id)) => return Err(outside()),
         "adopt" | "detach"
-            if request.thread.as_deref().is_some_and(|thread| daemon.get(thread).is_some() && !daemon.under(task, thread)) =>
+            if request.thread.as_deref().is_some_and(|thread| daemon.session(thread).is_ok() && !daemon.under(task, thread)) =>
         {
             return Err(outside());
         }
@@ -775,13 +775,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         if request.permissions == Some(Permissions::Full) && bound.get().is_none() && !*app.get_or_insert_with(|| (zerod.peers)(token)) {
             request.permissions = Some(Permissions::Unrestricted);
         }
-        let unrestricted = |session: &str| zerod.daemon.get(session).is_some_and(|s| s.permissions.free());
+        let unrestricted = |session: &str| zerod.daemon.summary(session).is_some_and(|s| s.permissions.free());
         // What it would get: what it asks, or for a worker that asks nothing, its lead's (Full taken as Unrestricted).
         let asked = match request.op.as_str() {
             "start" => request.permissions,
             "spawn" => request
                 .permissions
-                .or_else(|| request.session().ok().and_then(|lead| zerod.daemon.get(&lead)).map(|l| l.permissions))
+                .or_else(|| request.session().ok().and_then(|lead| zerod.daemon.summary(&lead)).map(|l| l.permissions))
                 .map(|p| if p == Permissions::Full { Permissions::Unrestricted } else { p }),
             _ => None,
         };

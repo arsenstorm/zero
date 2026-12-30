@@ -200,6 +200,11 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
         took.push((format!("{} while a big task opens", request["op"]), spent));
     }
 
+    // What a permissions check or a label reads of a parked big task: its summary (a whole `get` replays it, as above).
+    let summary = Instant::now();
+    assert!(zerod.daemon.summary(big[2]).is_some());
+    took.push(("a parked big task's fields (summary)".into(), summary.elapsed()));
+
     // A write to a third big task, parked (a worker's report to its lead), and the board asked meanwhile.
     let session = zerod.daemon.session(big[2]).unwrap();
     let writing = std::thread::spawn(move || {

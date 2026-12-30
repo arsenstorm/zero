@@ -575,7 +575,7 @@ pub fn login(zerod: &Zerod, task: Option<String>) -> Result<Value, String> {
 fn asks_first(zerod: &Zerod, task: Option<String>) -> Option<String> {
     let something = crate::account::kept_account(zerod.daemon.home()).is_some() || !zerod.daemon.signins.list().is_empty();
     let task = task.filter(|_| something)?;
-    Some(zerod.daemon.get(&task).and_then(|t| t.label.or(t.title)).map_or(task.clone(), |name| format!("{name} ({task})")))
+    Some(zerod.daemon.summary(&task).and_then(|t| t.label.or(t.title)).map_or(task.clone(), |name| format!("{name} ({task})")))
 }
 
 /// `zero login`'s code's symbols: the Secret Key's alphabet (no 0, 1, I, O or U), as the account server and the page
