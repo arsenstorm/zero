@@ -150,6 +150,24 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     time("items, a big task (first)", json!({"op": "items", "session": big[0], "limit": 60}), 1).await;
     time("window, a big task", json!({"op": "window", "session": big[0], "limit": 60}), 3).await;
 
+    // The board's build alone, in process, and the part of it that reads each task's next.json.
+    let build = (0..20)
+        .map(|_| {
+            let began = Instant::now();
+            // `done` reads the board, worked out afresh.
+            zerod.done(&small);
+            began.elapsed()
+        })
+        .min()
+        .unwrap();
+    took.push(("board build, in process (quickest of 20)".into(), build));
+    let ids: Vec<String> = zerod.daemon.sessions().iter().map(|s| s.id()).collect();
+    let nexts = Instant::now();
+    for id in &ids {
+        zerod.daemon.next(id);
+    }
+    took.push((format!("{} next.json reads", ids.len()), nexts.elapsed()));
+
     // Every task looked up by id, as ops and sweeps do in loops: 100 rounds.
     let ids: Vec<String> = zerod.daemon.sessions().iter().map(|s| s.id()).collect();
     let lookups = {

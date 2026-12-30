@@ -1106,13 +1106,20 @@ pub(super) fn busy_turn(conversation: &Conversation) -> bool {
 impl Daemon {
     /// What's kept for a task's next turn (switch, set_permissions mid-turn); none when nothing is.
     pub fn next(&self, id: &str) -> Option<crate::model::Next> {
-        std::fs::read(self.home.join("sessions").join(id).join(NEXT)).ok().and_then(|data| serde_json::from_slice(&data).ok())
+        if let Some(kept) = self.nexts.lock().unwrap().get(id) {
+            return kept.clone();
+        }
+        let read: Option<crate::model::Next> =
+            std::fs::read(self.home.join("sessions").join(id).join(NEXT)).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        self.nexts.lock().unwrap().insert(id.into(), read.clone());
+        read
     }
 
     fn keep_next(&self, id: &str, next: crate::model::Next) {
         let file = self.home.join("sessions").join(id).join(NEXT);
         let _ =
             if next.is_empty() { std::fs::remove_file(file) } else { std::fs::write(file, serde_json::to_vec(&next).unwrap_or_default()) };
+        self.nexts.lock().unwrap().insert(id.into(), (!next.is_empty()).then_some(next));
         let _ = self.queues.send(()); // the board, at once
     }
 

@@ -87,6 +87,9 @@ const HELD: &str = "held";
 pub struct Daemon {
     home: PathBuf,
     sessions: Mutex<Vec<Session>>,
+    /// Each task's next.json as last read or written (Daemon::next): the board reads every task's several times a
+    /// second.
+    nexts: Mutex<HashMap<String, Option<crate::model::Next>>>,
     events: broadcast::Sender<Event>,
     runtime: Runtime,
     /// Each session's attention as last seen, to tell when a worker stops working.
@@ -520,6 +523,7 @@ impl Daemon {
         let daemon = Arc::new_cyclic(|me| Daemon {
             home: home.into(),
             sessions: Mutex::new(sessions),
+            nexts: Default::default(),
             events,
             runtime,
             attention: Mutex::new(attention),
@@ -700,6 +704,8 @@ impl Daemon {
     /// A session taken in, with its address (urls.rs).
     fn add(&self, session: Session) {
         self.stamp(std::slice::from_ref(&session));
+        // Brought back or moved in with a next.json of its own: read again.
+        self.nexts.lock().unwrap().remove(&session.id());
         self.sessions.lock().unwrap().push(session);
     }
 
