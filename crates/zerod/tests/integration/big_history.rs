@@ -14,9 +14,15 @@ const ID: &str = "01a2a36c015a0560";
 /// A Claude task's transcript as zerod keeps it, about 27 MB: `turns` of your messages, each answered by `steps` Paper
 /// calls (a page of HTML each, a screenshot every other one), the last turn `last` steps long.
 fn seed(home: &Path, turns: usize, steps: usize, last: usize) {
-    let dir = home.join("sessions").join(ID);
+    seed_task(home, ID, None, turns, steps, last)
+}
+
+/// A task `id` (under `lead` if given) with such a transcript.
+pub(crate) fn seed_task(home: &Path, id: &str, lead: Option<&str>, turns: usize, steps: usize, last: usize) {
+    let dir = home.join("sessions").join(id);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("meta.json"), json!({"id": ID, "provider": "claude", "cwd": home, "thread": null}).to_string()).unwrap();
+    let meta = json!({"id": id, "provider": "claude", "cwd": home, "thread": null, "parent": lead});
+    std::fs::write(dir.join("meta.json"), meta.to_string()).unwrap();
     let html = format!("<div class=\"screen\">{}</div>", "<p>Row of the screen</p>".repeat(500));
     let png = "iVBORw0KGgo".repeat(2300);
     let mut lines = String::new();
@@ -50,7 +56,7 @@ fn seed(home: &Path, turns: usize, steps: usize, last: usize) {
 }
 
 /// Asks `request` on `socket` and gives its answer, how many bytes it was, and how long it took.
-async fn timed(socket: &Path, mut request: Value) -> (Result<Value, String>, usize, Duration) {
+pub(crate) async fn timed(socket: &Path, mut request: Value) -> (Result<Value, String>, usize, Duration) {
     let (read, mut write) = tokio::net::UnixStream::connect(socket).await.unwrap().into_split();
     request["id"] = json!(1);
     let asked = Instant::now();
