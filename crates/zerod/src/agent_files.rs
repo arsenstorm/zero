@@ -122,7 +122,8 @@ type Repos = BTreeMap<String, Vec<PathBuf>>;
 static REPOS: std::sync::Mutex<BTreeMap<PathBuf, Repos>> = std::sync::Mutex::new(BTreeMap::new());
 
 /// One sync at a time per zerod home: two (a scan and a take's fetch) would each read the other's half-written index.
-type Running = std::sync::Mutex<BTreeMap<PathBuf, std::sync::Arc<tokio::sync::Mutex<()>>>>;
+/// With how many syncs have begun: one asked while another waited is done by that one (`sync`).
+type Running = std::sync::Mutex<BTreeMap<PathBuf, std::sync::Arc<(tokio::sync::Mutex<()>, std::sync::atomic::AtomicU64)>>>;
 static RUNNING: Running = std::sync::Mutex::new(BTreeMap::new());
 
 /// Scans the user's files into the shared state, then fetches what's newer from the linked machines: as a link comes
@@ -135,7 +136,15 @@ pub async fn sync(zerod: &Zerod) {
         return;
     }
     let running = RUNNING.lock().unwrap().entry(zerod.daemon.home().to_path_buf()).or_default().clone();
-    let _running = running.lock().await;
+    // Asked while one waits its turn: that one, begun after this was asked, saw all this would, and this returns once
+    // it's done. Every share heard from a linked Mac and every minute asked for a whole walk of the user's files, one
+    // after another, a core kept busy (30 Dec 2026).
+    let asked = running.1.load(std::sync::atomic::Ordering::SeqCst);
+    let _running = running.0.lock().await;
+    if running.1.load(std::sync::atomic::Ordering::SeqCst) > asked {
+        return;
+    }
+    running.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let shared = zerod.daemon.shared.clone();
     let own = zerod.daemon.home().to_path_buf();
     let tasks: Vec<String> =
@@ -198,7 +207,7 @@ pub async fn before_start(zerod: &Zerod, cwd: Option<&str>) {
     let (zerod, index, repos) = (zerod.clone(), index_file(zerod), Repos::from([(repo, vec![folder])]));
     let fetching = tokio::spawn(async move {
         let running = RUNNING.lock().unwrap().entry(zerod.daemon.home().to_path_buf()).or_default().clone();
-        let _running = running.lock().await;
+        let _running = running.0.lock().await;
         fetch(&zerod, &home, &index, &repos, &only).await
     });
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), fetching).await;
