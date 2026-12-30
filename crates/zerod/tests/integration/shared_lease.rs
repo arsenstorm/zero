@@ -96,6 +96,13 @@ fn restarted(m: &Machine, name: &str) -> Machine {
 }
 
 fn machine_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<String, String>>>) -> Machine {
+    let m = unsigned_at(name, home, values);
+    m.signins.set_me(&m.me);
+    m
+}
+
+/// `machine_at` as zerod starts it: its signing key not read yet (lease.rs's first round reads it).
+fn unsigned_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<String, String>>>) -> Machine {
     let signins = SignIns::open(&home);
     in_memory(&signins, &values);
     for (cli, dir) in [("claude", home.join("dot-claude")), ("codex", home.join("dot-codex"))] {
@@ -104,7 +111,6 @@ fn machine_at(name: &str, home: std::path::PathBuf, values: Arc<Mutex<HashMap<St
     }
     signins.set_in_use(Arc::new(|_: &std::path::Path| false));
     let me = format!("signing-{name}");
-    signins.set_me(&me);
     Machine { signins, me, device: format!("device-{name}"), home, values }
 }
 
@@ -1298,4 +1304,128 @@ fn keychain_check_writes_a_scratch_folders_item() {
     zerod::vault::write_claude_item(&service, &user, Some(&dummy)).unwrap();
     assert_eq!(zerod::vault::claude_item(&service, &user).ok().flatten().as_deref(), Some(dummy.as_str()), "read back");
     println!("written: {service}");
+}
+
+/// A graceful restart (zerod becoming its new build, its agents handed over) is no time away: the holder keeps its
+/// lease and its folder's refresh token, so no CLI on that login is stopped to start again (2026-12-30: three idle
+/// agents went offline 10 s after the take-over), and its renewal's clock runs on from before the exec.
+#[tokio::test(start_paused = true)]
+async fn a_graceful_restart_keeps_the_holders_lease_and_its_clis_running() {
+    let (a, witness) = (machine("lease-graceful"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    a.signins.hand_over();
+    let reopened = restarted(&a, "lease-graceful");
+    drop(a);
+    let a = reopened;
+    a.signins.carry_over();
+    assert!(a.signins.started(), "carried over");
+    assert!(a.signins.holds(&id) && refreshes(&a, &id), "still held: {}", folder(&a, &id));
+    assert!(a.signins.take_lost().is_empty(), "no CLI on it starts again");
+    // The witness out of reach just then: renewed a moment ago, it holds on, and lets go on the clock from before.
+    witness.cut(&a.me, true);
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+    minutes(3).await;
+    round(&a, &witness).await;
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id), "let go before its lease can lapse");
+}
+
+/// Any other start (killed, crashed, the Mac restarted) is back from away: the folder keeps its access token alone, and
+/// its CLIs start again, until the lease is read.
+#[tokio::test(start_paused = true)]
+async fn a_cold_start_strips_the_holders_folder_until_the_lease_is_read() {
+    let (a, witness) = (machine("lease-cold"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    let reopened = restarted(&a, "lease-cold");
+    drop(a);
+    let a = reopened;
+    a.signins.carry_over();
+    assert!(!a.signins.started());
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert_eq!(a.signins.take_lost(), vec![id.clone()]);
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
+}
+
+/// A handed-over lease the next build doesn't come up to read soon (the exec failed, a later cold start) is no carry.
+#[tokio::test(start_paused = true)]
+async fn a_lease_handed_over_long_ago_is_read_again() {
+    let (a, witness) = (machine("lease-stale-hand"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    a.signins.hand_over();
+    let file = a.home.join("lease-held.json");
+    let mut held: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    held["at"] = json!(zerod::now_ms() - 120_000);
+    std::fs::write(&file, held.to_string()).unwrap();
+    let reopened = restarted(&a, "lease-stale-hand");
+    drop(a);
+    let a = reopened;
+    a.signins.carry_over();
+    assert!(!a.signins.started());
+    assert!(!a.signins.holds(&id) && !refreshes(&a, &id));
+    assert!(!file.exists(), "read once");
+}
+
+/// Links down for a graceful restart's exec and back within the minute are no time away; a sleep, a first round, and
+/// links back up any other time are.
+#[test]
+fn links_back_just_after_a_graceful_restart_are_no_time_away() {
+    use zerod::lease::back_from_away;
+    let second = Some(Duration::from_secs(1));
+    assert!(!back_from_away(Some(false), true, false, second), "links back after the exec");
+    assert!(back_from_away(Some(false), true, false, Some(Duration::from_secs(120))), "links back long after");
+    assert!(back_from_away(Some(false), true, false, None), "links back, no restart carried");
+    assert!(back_from_away(Some(false), false, true, second), "a sleep");
+    assert!(back_from_away(None, true, false, second), "a first round");
+    assert!(!back_from_away(Some(true), true, false, None), "links as they were");
+}
+
+/// A lease taken without the witness (the lazy rule) is carried over a graceful restart too.
+#[tokio::test(start_paused = true)]
+async fn a_graceful_restart_keeps_a_lazily_taken_lease() {
+    let (a, b, witness) = (machine("lease-graceful-lazy-a"), machine("lease-graceful-lazy-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 4));
+    round(&a, &witness).await;
+    give(&a, &b);
+    witness.cut(&a.me, true);
+    witness.cut(&b.me, true);
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && !b.signins.lease(&id).unwrap().witnessed, "taken lazily");
+    b.signins.hand_over();
+    let reopened = restarted(&b, "lease-graceful-lazy-b");
+    drop(b);
+    let b = reopened;
+    b.signins.carry_over();
+    assert!(b.signins.started());
+    assert!(b.signins.holds(&id) && refreshes(&b, &id) && b.signins.take_lost().is_empty());
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id));
+}
+
+/// The lease carried over is held from zerod's start (Daemon::take_over), before its signing key is read or a linked
+/// Mac's word arrives: a gift taken first doesn't strip the holder's folder (links came up the second the restart's
+/// agents were stopped, 2026-12-30).
+#[tokio::test(start_paused = true)]
+async fn a_linked_macs_word_before_the_first_round_of_a_graceful_restart_strips_nothing() {
+    let (a, b, witness) = (machine("lease-graceful-gift-a"), machine("lease-graceful-gift-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    a.signins.hand_over();
+    let reopened = unsigned_at("lease-graceful-gift-a", a.home.clone(), a.values.clone());
+    drop(a);
+    let a = reopened;
+    a.signins.carry_over();
+    give(&b, &a);
+    assert!(a.signins.holds(&id) && refreshes(&a, &id), "still held: {}", folder(&a, &id));
+    assert!(a.signins.take_lost().is_empty(), "no CLI on it starts again");
+    a.signins.set_me(&a.me);
+    assert!(a.signins.started());
+    round(&a, &witness).await;
+    assert!(a.signins.holds(&id) && refreshes(&a, &id));
 }

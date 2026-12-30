@@ -20,6 +20,9 @@ const ACTIVITY: &str = "activity.json";
 
 /// Where a zerod with no Keychain to use (an isolated build, or off macOS) keeps sign-ins' values, in its home.
 pub const VALUES: &str = "signins-secrets.json";
+/// The logins a zerod held as it became its new build (`hand_over`), and how long that may take to be read as held.
+const HELD: &str = "lease-held.json";
+pub const HELD_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Reads a value from the Keychain (service, account); a stand-in in tests.
 pub type Secrets = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
@@ -219,6 +222,8 @@ struct Live {
     stale: std::collections::HashSet<String>,
     /// How many times a linked Mac has given each login since zerod started (`take_login`).
     gifts: std::collections::HashMap<String, u64>,
+    /// The lease was carried over a graceful restart (`carry_over`), until the first round (`started`).
+    carried: bool,
 }
 
 pub struct SignIns {
@@ -1482,6 +1487,65 @@ impl SignIns {
     pub fn want_take(&self, id: &str) {
         self.live.lock().unwrap().wanted.insert(id.into());
         self.take_now.notify_one();
+    }
+
+    /// Before a graceful restart's exec (Daemon::hand_off): the logins held here, how long since each was renewed, and
+    /// this machine's signing key, for the next build (`carry_over`). Memory alone has them, and a start without them
+    /// is back from away: the holder's folder stripped, and every CLI on it stopped to start again (2026-12-30, three
+    /// idle agents just taken over).
+    pub fn hand_over(&self) {
+        let now = tokio::time::Instant::now();
+        let me = self.me.lock().unwrap().clone();
+        let live = self.live.lock().unwrap();
+        // A lazy take has no renewal of the witness's to count from.
+        let held: Vec<(String, Option<u64>)> =
+            live.holding.iter().map(|id| (id.clone(), live.renewed.get(id).map(|at| now.duration_since(*at).as_millis() as u64))).collect();
+        let carried = serde_json::json!({"zerod": std::process::id(), "at": crate::now_ms(), "me": me, "held": held});
+        let _ = std::fs::write(self.home.join(HELD), carried.to_string());
+    }
+
+    /// As zerod opens (Daemon::take_over), before any linked Mac's word or lease round: what its own build before it
+    /// handed over a moment ago (the same pid, through exec) is held still, each renewal's clock running on from
+    /// before the exec. The first round then reads nothing again (`started`).
+    pub fn carry_over(&self) {
+        let file = self.home.join(HELD);
+        let carried: Option<serde_json::Value> = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        let _ = std::fs::remove_file(&file);
+        let gap = carried
+            .as_ref()
+            .filter(|c| c["zerod"].as_u64() == Some(std::process::id() as u64))
+            .and_then(|c| u64::try_from(crate::now_ms() - c["at"].as_i64()?).ok())
+            .filter(|gap| *gap <= HELD_WITHIN.as_millis() as u64);
+        let (Some(carried), Some(gap)) = (carried, gap) else { return };
+        if let Some(me) = carried["me"].as_str() {
+            self.set_me(me)
+        }
+        let (now, rotating) = (tokio::time::Instant::now(), self.rotating());
+        let held: Vec<(String, Option<u64>)> = serde_json::from_value(carried["held"].clone()).unwrap_or_default();
+        let mut live = self.live.lock().unwrap();
+        for (id, ago) in held {
+            // A renewal older than this clock can say is none: a witnessed lease then lets go unless renewed at once.
+            if let Some(renewed) = ago.and_then(|ago| now.checked_sub(std::time::Duration::from_millis(ago + gap))) {
+                live.renewed.insert(id.clone(), renewed);
+            }
+            live.holding.insert(id);
+        }
+        // Every holder heard now, as back from away has it: five minutes of silence from here, never from a restart.
+        for id in rotating {
+            live.heard.insert(id, now);
+        }
+        live.carried = true;
+    }
+
+    /// zerod's first lease round: back from away, unless the lease was carried over (`carry_over`). Whether it was.
+    pub fn started(&self) -> bool {
+        if std::mem::take(&mut self.live.lock().unwrap().carried) {
+            // Any login not carried (one whose folder refreshes, not held) is read at once.
+            self.take_now.notify_one();
+            return true;
+        }
+        self.back_from_away();
+        false
     }
 
     /// Back from away (a start, a sleep, links up after none): nothing here refreshes until the lease is read again.

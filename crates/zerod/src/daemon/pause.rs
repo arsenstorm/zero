@@ -23,6 +23,8 @@ impl Daemon {
             }
         }
         let _ = std::fs::write(self.home.join(HANDOFF), serde_json::to_vec(&handed).unwrap_or_default());
+        // And the lease held here: the agents on its logins run on with their refresh tokens (SignIns::started).
+        self.signins.hand_over();
         handed.into_iter().map(|h| h.session).collect()
     }
 
@@ -48,6 +50,8 @@ impl Daemon {
     /// was; any other it left running is ended (Session::end_left), so no task is ever resumed beside its earlier agent. Gives the sessions taken over; a process that can't be is stopped, and its task resumed and told to carry
     /// on, as a restart that pauses tells it.
     pub fn take_over(&self) -> Vec<String> {
+        // The lease held before the exec first, before any linked Mac's word: its folders keep their refresh tokens.
+        self.signins.carry_over();
         let file = self.home.join(HANDOFF);
         let handed: Vec<crate::session::Handoff> =
             std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();

@@ -333,6 +333,14 @@ mod power {
     }
 }
 
+/// Whether a round after zerod's first finds this machine back from away: a sleep (`slept`), or links up (`up`) after
+/// none were (`were_up`). Not the links coming back in the minute after a graceful restart carried the lease over
+/// (`carried`, how long ago): the same links, down only for the exec.
+pub fn back_from_away(were_up: Option<bool>, up: bool, slept: bool, carried: Option<Duration>) -> bool {
+    let relinked = up && were_up == Some(false) && !carried.is_some_and(|ago| ago < crate::signins::HELD_WITHIN);
+    were_up.is_none() || slept || relinked
+}
+
 /// The lease's rounds, every minute and when a task's 401 asks for one, while zerod runs. A clock that jumped ahead of
 /// the monotonic one (a sleep), or links coming up after none were, is back from away: the lease is read again before
 /// a CLI here may refresh.
@@ -353,6 +361,8 @@ pub async fn run(zerod: Zerod) {
     // The links at the last round (none before the first: zerod starting is back from away), and this Mac's signing
     // key, made only once it's linked to another.
     let (mut were_up, mut me): (Option<bool>, Option<String>) = (None, None);
+    // Whether this is the first round, and when a graceful restart carried the lease over.
+    let (mut first, mut carried) = (true, None::<tokio::time::Instant>);
     loop {
         tokio::select! {
             _ = tick.tick() => {}
@@ -363,7 +373,7 @@ pub async fn run(zerod: Zerod) {
         (wall, mono) = (wall_now, mono_now);
         let up = !zerod.integrations.tunnel.links.lock().unwrap().is_empty();
         let linked = zerod.integrations.devices.list().iter().any(|d| d.kind == crate::devices::Kind::Mac);
-        let away = were_up.is_none() || slept || (up && were_up == Some(false));
+        let away = back_from_away(were_up, up, slept, carried.map(|at| mono_now.duration_since(at)));
         were_up = Some(up);
         if !linked {
             continue;
@@ -374,7 +384,12 @@ pub async fn run(zerod: Zerod) {
             zerod.daemon.signins.set_me(&signing);
             me = Some(signing);
         }
-        if away {
+        // zerod's first round: back from away, unless its own build before handed the lease over (a graceful restart).
+        if std::mem::take(&mut first) {
+            if zerod.daemon.signins.started() {
+                carried = Some(mono_now);
+            }
+        } else if away {
             zerod.daemon.signins.back_from_away();
         }
         let me = me.as_deref().unwrap_or_default();
