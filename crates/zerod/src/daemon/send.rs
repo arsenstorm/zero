@@ -1111,8 +1111,8 @@ impl Daemon {
         }
         let read: Option<crate::model::Next> =
             std::fs::read(self.home.join("sessions").join(id).join(NEXT)).ok().and_then(|data| serde_json::from_slice(&data).ok());
-        self.nexts.lock().unwrap().insert(id.into(), read.clone());
-        read
+        // Kept only if nothing was kept meanwhile: a `keep_next` while this read the file has the newer word.
+        self.nexts.lock().unwrap().entry(id.into()).or_insert(read).clone()
     }
 
     fn keep_next(&self, id: &str, next: crate::model::Next) {
