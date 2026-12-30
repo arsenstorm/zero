@@ -1695,11 +1695,14 @@ async fn an_agent_handed_over_offline_is_taken_over_between_turns() {
         .unwrap();
     eventually("its first message read", || read().contains("build it")).await;
     old.session(&id).unwrap().change(Change::Status { status: Status::Offline, turn: None, error: None });
+    // Stranded: queued, and never given to the agent attached yet offline.
+    old.queue(&id, "carry on", &[]).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!read().contains("carry on"), "given before the restart");
     assert_eq!(old.hand_off().await, vec![id.clone()]);
 
     let new = Daemon::open(&home.join("zerod"), reading(&home, started.clone())).unwrap();
     assert_eq!(new.take_over(), vec![id.clone()]);
-    new.queue(&id, "carry on", &[]).unwrap();
     eventually("its words read", || read().contains("carry on")).await;
     assert_eq!(started.load(std::sync::atomic::Ordering::SeqCst), 1, "the same agent, never started again");
 }
