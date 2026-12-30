@@ -588,7 +588,7 @@ impl Session {
 
     /// Shows an error the runtime didn't report itself, such as a start that never finished.
     pub fn report(&self, text: &str) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let changes = inner.core().report(text);
         for change in &changes {
             inner.record(json!({"change": change}));
@@ -598,7 +598,7 @@ impl Session {
 
     /// The user's message shown as theirs at once, before its process can take it (Core::shown).
     pub fn shown(&self, message: &Message, sent: &str) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         inner.core().at(now_ms());
         let changes = inner.core().shown(message.text, message.images, sent);
         for change in &changes {
@@ -627,12 +627,12 @@ impl Session {
     /// A change Zero makes itself (a model switched, a label given), kept in the transcript so a restart replays it.
     /// Its turn is being paused for Zero's update: the agent's note of the stop says so.
     pub fn pause_for_update(&self) {
-        self.lock().core().pausing(true)
+        self.loaded().core().pausing(true)
     }
 
     /// Its process, started now by this zerod, says when its model receives each message (Core::echoing).
     pub(crate) fn echoing(&self) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let at = now_ms();
         inner.core().at(at);
         inner.record(json!({"echoes": true, "at": at}));
@@ -641,7 +641,7 @@ impl Session {
     }
 
     pub fn change(&self, change: Change) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         inner.core().at(now_ms());
         // Kept as applied, so an item's time comes back with it.
         let change = inner.core().change(change);

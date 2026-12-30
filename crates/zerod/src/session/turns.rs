@@ -20,7 +20,7 @@ impl Session {
         if message.images.is_empty() && message.sent.is_none() {
             return;
         }
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let mut entry = json!({});
         if !message.images.is_empty() {
             entry["attach"] = json!(message.images);
@@ -84,7 +84,7 @@ impl Session {
         };
         // Not sent: its id mustn't go on whatever message comes next.
         if sent.is_err() && message.sent.is_some() {
-            self.lock().core().mark(None)
+            self.loaded().core().mark(None)
         }
         sent
     }
@@ -92,7 +92,7 @@ impl Session {
     /// Has the provider take the message just written into the turn under way at once, where it has a way to
     /// (Adapter::send_now): Claude Code otherwise holds it until the turn's next step, behind a long command.
     pub fn send_now(&self) -> Result<(), String> {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         match inner.core().send_now() {
             Some(line) => inner.send(line),
             None => Ok(()),
@@ -119,7 +119,7 @@ impl Session {
 
     /// Answers an open approval with one of the choices it offers, once.
     pub async fn decide(&self, approval: &str, choice: &str) -> Result<(), String> {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         if inner.answered.contains(approval) {
             return Err(format!("{approval} was already answered"));
         }
@@ -131,7 +131,7 @@ impl Session {
 
     /// Answers an open question, every field of it, once.
     pub async fn answer(&self, question: &str, answers: &crate::adapter::Answers) -> Result<(), String> {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         if inner.answered.contains(question) {
             return Err(format!("{question} was already answered"));
         }

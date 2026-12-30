@@ -329,7 +329,7 @@ impl Session {
     /// has no process of its own to give (offline, or a runtime that isn't a process).
     pub async fn hand_off(&self) -> Option<Handoff> {
         let (stop, writing, pid, (stdin, stdout), session) = {
-            let mut inner = self.lock();
+            let mut inner = self.loaded();
             let (Some(pid), Some((stdin, stdout)), true) = (inner.pid, inner.fds, inner.out.is_some()) else { return None };
             // Duplicated first: the writer and reader close their own as they finish.
             let fds = (dup(stdin), dup(stdout));
@@ -357,7 +357,7 @@ impl Session {
     }
 
     fn receive(&self, generation: u64, message: Value) -> bool {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         if inner.generation != generation || inner.out.is_none() {
             return false;
         }
@@ -463,7 +463,7 @@ impl Session {
 
     /// The runtime's output ended: its process is gone, and so is everything waiting on it.
     fn ended(&self, generation: u64) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         if inner.generation != generation {
             return;
         }
@@ -538,7 +538,7 @@ impl Session {
     /// Looks for a working session that has stopped making progress, and marks or clears it. False once the
     /// process it watched is gone.
     fn watch(&self, generation: u64) -> bool {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         if inner.generation != generation || inner.out.is_none() {
             return false;
         }
@@ -625,7 +625,7 @@ impl Session {
     /// Stops a running command of its own (stuck.rs terminate), so the tool call returns failed and the turn carries
     /// on: its text, and what to tell the agent (why, when it looked stuck). Nothing else is ever stopped.
     pub fn stop_command(&self, item: &str) -> Result<(String, Option<String>), String> {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let open = inner.running.contains_key(item) || inner.commands.left.contains(item);
         if !open || inner.commands.stopped.contains(item) {
             return Err("That command isn't running".into());
@@ -676,7 +676,7 @@ impl Session {
     /// Sends a request with a fresh id, and waits for its answer.
     pub(crate) async fn request(&self, build: impl FnOnce(&str) -> Value) -> Result<Value, String> {
         let (answer, provider) = {
-            let mut inner = self.lock();
+            let mut inner = self.loaded();
             let id = inner.fresh_id();
             let (tell, answer) = oneshot::channel();
             inner.waiting.insert(id.clone(), tell);

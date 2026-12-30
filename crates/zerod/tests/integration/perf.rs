@@ -200,6 +200,17 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
         took.push((format!("{} while a big task opens", request["op"]), spent));
     }
 
+    // A write to a third big task, parked (a worker's report to its lead), and the board asked meanwhile.
+    let session = zerod.daemon.session(big[2]).unwrap();
+    let writing = std::thread::spawn(move || {
+        let began = Instant::now();
+        session.report("A worker's report");
+        began.elapsed()
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    took.push(("board while a big task takes a write".into(), asked_blocking(&socket, json!({"op": "board"}))));
+    eprintln!("the write took {:?}", writing.join().unwrap());
+
     eprintln!("\n| op | ms |\n|---|---|");
     for (name, spent) in &took {
         eprintln!("| {name} | {:.1} |", spent.as_secs_f64() * 1000.0);
