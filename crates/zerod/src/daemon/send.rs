@@ -324,8 +324,15 @@ impl Daemon {
     }
 
     /// One at a time per session: a second resume (the app warming it as the user types, their message arriving)
-    /// waits for the first and finds its agent running, rather than starting another.
+    /// waits for the first and finds its agent running, rather than starting another. Run to its end whoever stops
+    /// waiting for it (`zero send` gives up at START_WAIT, a client goes): cut short once its agent was attached, the
+    /// task sat attached yet offline, between turns to no one, and no word since reached it (2026-12-30).
     pub async fn resume(&self, id: &str) -> Result<(), String> {
+        let (Some(daemon), id) = (self.me.upgrade(), id.to_string()) else { return Err("zerod is stopping".into()) };
+        tokio::spawn(async move { daemon.resume_whole(&id).await }).await.unwrap_or_else(|error| Err(error.to_string()))
+    }
+
+    async fn resume_whole(&self, id: &str) -> Result<(), String> {
         // Nothing starts once a restart is under way (first_turn): a task handed over looks offline here, and words for
         // it would start a second agent beside the one the next zerod takes over.
         if self.restarting.load(Ordering::SeqCst) {

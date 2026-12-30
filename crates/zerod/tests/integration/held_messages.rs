@@ -22,9 +22,14 @@ struct Team {
 
 /// A lead and two workers, the fixer and its verifier (labelled "verifier"), each between turns.
 async fn team(name: &str) -> Team {
+    team_on(name, listening).await
+}
+
+/// `team`, its agents started by `runtime` (given where they write what they're sent).
+async fn team_on(name: &str, runtime: impl FnOnce(Arc<Mutex<String>>) -> zerod::daemon::Runtime) -> Team {
     let home = temp_dir(name);
     let sent = Arc::new(Mutex::new(String::new()));
-    let daemon = Daemon::open(&home.join("zerod"), listening(sent.clone())).unwrap();
+    let daemon = Daemon::open(&home.join("zerod"), runtime(sent.clone())).unwrap();
     let lead = daemon.start(Provider::Claude, "lead", Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() }).unwrap();
     let fixer = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
     let verifier = daemon.spawn(&lead, Provider::Claude, "verify it", Default::default()).unwrap();
@@ -463,4 +468,47 @@ async fn a_lead_unpausing_its_offline_stopped_worker_starts_it() {
     assert!(t.daemon.queued(&t.fixer).1, "held for the user");
     assert!(t.daemon.unpause(std::slice::from_ref(&t.fixer)).await.contains(&t.fixer));
     eventually("its agent started again", || t.daemon.session(&t.fixer).unwrap().is_attached()).await;
+}
+
+/// `listening`, its control answers a second late while `slow` is set: an agent slow to take its MCP servers.
+fn slow_listening(sent: Arc<Mutex<String>>, slow: Arc<std::sync::atomic::AtomicBool>) -> zerod::daemon::Runtime {
+    Arc::new(move |_, _, _| {
+        let (ours, mut theirs) = tokio::io::duplex(1 << 16);
+        let (writer, reader) = tokio::io::duplex(1 << 20);
+        let (sent, slow) = (sent.clone(), slow.clone());
+        tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+            let mut lines = tokio::io::BufReader::new(reader).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                sent.lock().unwrap().push_str(&format!("{line}\n"));
+                let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                if message["type"] == "control_request" {
+                    if slow.load(std::sync::atomic::Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_secs(1)).await
+                    }
+                    let answer = serde_json::json!({"type": "control_response",
+                        "response": {"subtype": "success", "request_id": message["request_id"], "response": {}}});
+                    let _ = theirs.write_all(format!("{answer}\n").as_bytes()).await;
+                }
+            }
+            std::mem::forget(theirs);
+        });
+        Ok(zerod::session::Transport::new(ours, writer))
+    })
+}
+
+/// A resume whose caller stops waiting (`zero send` gives up at 15 s) still runs to its end, between turns: cut short
+/// once its agent was attached, the task sat attached yet offline, and no word since reached it, silently (seen
+/// 2026-12-30: Claude Code took 31 s to take its MCP servers).
+#[tokio::test]
+async fn a_resume_its_caller_gives_up_on_still_ends_between_turns() {
+    let slow = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let t = team_on("held-resume-given-up", |sent| slow_listening(sent, slow.clone())).await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.stop();
+    eventually("the fixer offline", || !fixing.is_attached()).await;
+    slow.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(tokio::time::timeout(Duration::from_millis(100), t.daemon.resume(&t.fixer)).await.is_err(), "given up on");
+    t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap();
+    eventually("its lead's words reach it", || said(&t).contains("lead: go on")).await;
 }
