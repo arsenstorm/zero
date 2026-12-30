@@ -478,6 +478,14 @@ impl Session {
         inner
     }
 
+    /// Its replays held off, after one under way and the write it let in are done: while its folder moves (an
+    /// archive), which a write replaying outside the lock would otherwise find gone, its line lost.
+    pub fn settled(&self) -> MutexGuard<'_, ()> {
+        let replays = self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        drop(self.lock());
+        replays
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         // A panic while holding the lock leaves the conversation as it was after the last full change.
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())

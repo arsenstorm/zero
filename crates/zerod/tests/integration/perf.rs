@@ -419,3 +419,20 @@ fn agent(session: &str) -> zerod::ask::AgentIdentity {
         ..Default::default()
     }
 }
+
+/// A write to a parked task replays it outside its lock, for as long as a big transcript takes: an archive meanwhile
+/// waits for that write to land before it moves the task's folder, so the write isn't lost with nowhere to go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_write_replaying_a_parked_task_lands_before_an_archive_moves_it() {
+    let home = temp_dir("perf-archive-write");
+    seed_like_the_users(&home.join("zerod"), "01a3a2c41e000001", 20);
+    let daemon = Daemon::open(&home.join("zerod"), silent(Default::default())).unwrap();
+    let session = daemon.session("01a3a2c41e000001").unwrap();
+    assert!(!session.is_loaded());
+    let writing = std::thread::spawn(move || session.report("A report written while it was put away"));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    daemon.archive("01a3a2c41e000001").await.unwrap();
+    writing.join().unwrap();
+    let kept = std::fs::read_to_string(home.join("zerod/archive/01a3a2c41e000001/transcript.jsonl")).unwrap();
+    assert!(kept.contains("A report written while it was put away"), "the report is in the archived transcript");
+}

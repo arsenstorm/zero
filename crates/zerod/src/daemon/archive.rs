@@ -69,10 +69,13 @@ impl Daemon {
         self.attention.lock().unwrap().remove(id);
         self.pending.lock().unwrap().remove(id);
         self.held.lock().unwrap().remove(id);
-        drop(session);
         let archive = self.home.join("archive");
-        std::fs::create_dir_all(&archive).map_err(|e| e.to_string())?;
-        std::fs::rename(self.home.join("sessions").join(id), archive.join(id)).map_err(|e| e.to_string())?;
+        {
+            let _settled = session.settled();
+            std::fs::create_dir_all(&archive).map_err(|e| e.to_string())?;
+            std::fs::rename(self.home.join("sessions").join(id), archive.join(id)).map_err(|e| e.to_string())?;
+        }
+        drop(session);
         if let Some(with) = with {
             let _ = std::fs::write(
                 archive.join(id).join(ARCHIVED),
