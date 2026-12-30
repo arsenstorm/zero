@@ -5,6 +5,7 @@ import { File, MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
 import { useMemo, useRef } from "react";
 import { useTheme } from "../lib/appearance";
 import type { ViewProps } from "./diff";
+import { ENGINE } from "./highlight";
 
 export default function Pierre({
   shown,
@@ -23,6 +24,7 @@ export default function Pierre({
         themeType: theme,
         diffStyle: split ? "split" : "unified",
         overflow: "scroll",
+        preferredHighlighter: ENGINE,
         // A snippet's lines (Claude's edit: the text taken out and put in) aren't numbered as in the file.
         disableLineNumbers: snippet,
         enableLineSelection: selecting,

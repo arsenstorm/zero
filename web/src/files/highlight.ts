@@ -4,11 +4,15 @@ import { getHighlighterIfLoaded, getSharedHighlighter } from "@pierre/diffs";
 
 const themeOf = (theme: "light" | "dark") => `pierre-${theme}` as const;
 
+// Shiki's WASM engine, for the diffs too (pierre.tsx): only one can be in use at a time. Its other, in JavaScript, held
+// the page for 850 ms at its first TypeScript, and gave the wrong colours for the lines it ran out of time on.
+export const ENGINE = "shiki-wasm";
 // Its language and theme ready: what tokens() needs before it can answer at once.
 export const prepare = (lang: string, theme: "light" | "dark") =>
   getSharedHighlighter({
     themes: [themeOf(theme)],
     langs: [lang],
+    preferredHighlighter: ENGINE,
   }).then(() => undefined);
 
 type Lines = ReturnType<
