@@ -146,7 +146,7 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     // The user's inbox (30 Dec 2026): 22,162 asks in 60 MB, notes, choices and runs, up to 1,740 for one agent. Here
     // 60 of each kind for each task on the board (one lead with 1,740), and 12,000 of agents long gone.
     let body = "What the agent said about where it is. ".repeat(60);
-    let mut asked = |session: &str, kind: zerod::ask::AskKind, n: usize| {
+    let asked = |session: &str, kind: zerod::ask::AskKind, n: usize| {
         let mut ask = zerod::ask::Ask::new(kind, "Update", agent(session), 0);
         ask.body = format!("{n} {body}");
         ask.status = (kind == zerod::ask::AskKind::Note).then(|| "working".into());

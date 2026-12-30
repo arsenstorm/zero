@@ -193,9 +193,9 @@ pub fn board_in(
     // Only the asks of tasks on the board, looked through once: the inbox also keeps every agent's latest, hundreds
     // of them long gone.
     let on_board: std::collections::HashSet<&str> = conversations.iter().map(|c| c.id.as_str()).collect();
-    let asks: &Vec<Ask> = &asks.iter().filter(|a| made_by_one_of(a, &on_board)).cloned().collect();
+    let index = Index::of(conversations, asks, &on_board);
     let queue = |id: &str| queues.get(id).cloned().unwrap_or_default();
-    let known = |id: &Option<String>| id.as_ref().is_some_and(|id| conversations.iter().any(|c| &c.id == id));
+    let known = |id: &Option<String>| id.as_deref().is_some_and(|id| on_board.contains(id));
     let leads: Vec<&Conversation> = conversations.iter().filter(|c| !known(&c.parent)).collect();
     // Where a session runs: the name it was given, else the places command's for its ticket, else the shortest end of
     // its folder that tells the leads' apart.
@@ -212,14 +212,14 @@ pub fn board_in(
     let mut rows: Vec<Row> = leads
         .iter()
         .map(|lead| {
-            let team = team(lead, conversations);
-            let its = standing(lead, conversations, asks);
-            let own = standing(lead, std::slice::from_ref(*lead), asks).state;
+            let team = index.team(lead);
+            let its = standing(lead, &index, false);
+            let own = standing(lead, &index, true).state;
             let (place, path) = whereabouts(lead);
             let members = team[1..]
                 .iter()
                 .map(|member| {
-                    let own = standing(member, conversations, asks);
+                    let own = standing(member, &index, false);
                     let (place, path) = whereabouts(member);
                     let (queued, held) = queue(&member.id);
                     Member {
@@ -389,9 +389,68 @@ pub fn mark_paused(rows: &mut [Row], paused: &dyn Fn(&str) -> bool) {
 
 /// A session's state with its workers counted in (the most urgent of them, an open ask making it the user's), then
 /// its own note, else how it ended its turn; where it is, and what it needs.
-fn standing(session: &Conversation, conversations: &[Conversation], asks: &[Ask]) -> Standing {
-    let team = team(session, conversations);
-    let own = note(session, asks);
+/// The board's tasks and asks looked up by id, worked out once a build: each row looked through every task and ask for
+/// each of its team (22,000 asks, a build of 58 ms).
+struct Index<'a> {
+    /// Each task's workers, in the board's order.
+    started: HashMap<&'a str, Vec<&'a Conversation>>,
+    /// The asks each task made (by its reference or its `zerod-` name), with where each is in the inbox.
+    made: HashMap<&'a str, Vec<(usize, &'a Ask)>>,
+    /// Each ask by its id, the inbox's first with it.
+    by_id: HashMap<&'a str, &'a Ask>,
+}
+
+impl<'a> Index<'a> {
+    fn of(conversations: &'a [Conversation], asks: &'a [Ask], on_board: &std::collections::HashSet<&str>) -> Index<'a> {
+        let mut index = Index { started: HashMap::new(), made: HashMap::new(), by_id: HashMap::new() };
+        for c in conversations {
+            if let Some(parent) = c.parent.as_deref() {
+                index.started.entry(parent).or_default().push(c)
+            }
+        }
+        for (at, ask) in asks.iter().enumerate().filter(|(_, a)| made_by_one_of(a, on_board)) {
+            index.by_id.entry(ask.id.as_str()).or_insert(ask);
+            let (reference, name) = (ask.agent.reference.as_deref(), ask.agent.name.strip_prefix("zerod-"));
+            for id in [reference, name.filter(|n| Some(*n) != reference)].into_iter().flatten() {
+                index.made.entry(id).or_default().push((at, ask))
+            }
+        }
+        index
+    }
+
+    /// The lead and every session it started, and theirs.
+    fn team(&self, lead: &'a Conversation) -> Vec<&'a Conversation> {
+        let mut team = vec![lead];
+        let mut i = 0;
+        while i < team.len() {
+            let started: Vec<&Conversation> = self
+                .started
+                .get(team[i].id.as_str())
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|c| !team.iter().any(|t| t.id == c.id))
+                .collect();
+            team.extend(started);
+            i += 1;
+        }
+        team
+    }
+
+    /// The asks `team` made, in the inbox's order.
+    fn asks_of(&self, team: &[&Conversation]) -> Vec<&'a Ask> {
+        let mut made: Vec<(usize, &Ask)> = team.iter().flat_map(|c| self.made.get(c.id.as_str()).into_iter().flatten().copied()).collect();
+        made.sort_by_key(|(at, _)| *at);
+        made.dedup_by_key(|(at, _)| *at);
+        made.into_iter().map(|(_, ask)| ask).collect()
+    }
+}
+
+/// `solo`: its own standing, its workers left out.
+fn standing(session: &Conversation, index: &Index, solo: bool) -> Standing {
+    let team = if solo { vec![session] } else { index.team(session) };
+    let asks = index.asks_of(&team);
+    let own = note(session, asks.iter().copied());
     let open: Vec<Waiting> = asks
         .iter()
         .filter(|a| a.state == AskState::Waiting && !matches!(a.kind, AskKind::Note | AskKind::Message) && team.iter().any(|c| is(a, c)))
@@ -427,7 +486,7 @@ fn standing(session: &Conversation, conversations: &[Conversation], asks: &[Ask]
         && session.approvals.is_empty()
         && team.iter().skip(1).all(|c| attention(c) != State::NeedsYou)
         && let Some(id) = session.answer().and_then(asked)
-        && let Some(ask) = asks.iter().find(|a| a.id == id && (a.state.is_final() || a.state == AskState::Running))
+        && let Some(ask) = index.by_id.get(id).filter(|a| a.state.is_final() || a.state == AskState::Running)
     {
         state = if ask.state == AskState::Running { State::Working } else { State::Answered };
     }
@@ -620,19 +679,6 @@ impl Places {
     }
 }
 
-/// The lead and every session it started, and theirs.
-fn team<'a>(lead: &'a Conversation, all: &'a [Conversation]) -> Vec<&'a Conversation> {
-    let mut team = vec![lead];
-    let mut i = 0;
-    while i < team.len() {
-        let started: Vec<&Conversation> =
-            all.iter().filter(|c| c.parent.as_ref() == Some(&team[i].id) && !team.iter().any(|t| t.id == c.id)).collect();
-        team.extend(started);
-        i += 1;
-    }
-    team
-}
-
 /// Whether one of `tasks` made `ask`, by its reference or its `zerod-` name.
 pub fn made_by_one_of(ask: &Ask, tasks: &std::collections::HashSet<&str>) -> bool {
     [ask.agent.reference.as_deref(), ask.agent.name.strip_prefix("zerod-")].into_iter().flatten().any(|id| tasks.contains(id))
@@ -655,8 +701,8 @@ pub fn done_confirmed(conversation: &Conversation, asks: &[Ask]) -> bool {
 
 /// The agent's latest own note, unless a turn started after it (zerod notes each new turn, and what the note said was
 /// about the last one) or it was closed since.
-fn note<'a>(conversation: &Conversation, asks: &'a [Ask]) -> Option<&'a Ask> {
-    let notes = asks.iter().filter(|a| a.kind == AskKind::Note && is(a, conversation));
+fn note<'a>(conversation: &Conversation, asks: impl IntoIterator<Item = &'a Ask>) -> Option<&'a Ask> {
+    let notes = asks.into_iter().filter(|a| a.kind == AskKind::Note && is(a, conversation));
     let spoke = spoke(conversation).map(|ms| ms / 1000);
     let mut own: Option<&Ask> = None;
     for note in notes {
