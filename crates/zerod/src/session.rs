@@ -30,9 +30,10 @@ pub use process::{Handoff, Transport, stderr_len};
 pub(crate) use process::{ZOMBIE, end_tree};
 pub use turns::{Message, ModelChoice};
 
-/// Its state, and its id: read without the lock, as every lookup of a session by id reads every session's.
+/// Its state; its id, read without the lock, as every lookup of a session by id reads every session's; and the lock
+/// its replays take (Session::loaded).
 #[derive(Clone)]
-pub struct Session(Arc<Mutex<Inner>>, Arc<str>);
+pub struct Session(Arc<Mutex<Inner>>, Arc<str>, Arc<Mutex<()>>);
 
 struct Inner {
     /// The MCP servers its CLI is started with (Conversation::mcp), set by zerod before each start.
@@ -224,6 +225,7 @@ impl Session {
                     url: Default::default(),
                 })),
                 id,
+                Default::default(),
             );
             return Ok(session);
         }
@@ -361,11 +363,12 @@ impl Session {
                 url: Default::default(),
             })),
             id,
+            Default::default(),
         )
     }
 
     pub fn snapshot(&self) -> Conversation {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let mut conversation = inner.core().conversation().clone();
         conversation.mcp = inner.mcp.clone();
         conversation.plain_answers = inner.plain_answers;
@@ -447,6 +450,28 @@ impl Session {
     /// Whether it's the session `id`: without its lock, which a replay or a turn's change may hold.
     pub fn is(&self, id: &str) -> bool {
         *self.1 == *id
+    }
+
+    /// Locked with its conversation in memory. A parked one is replayed from its transcript first, outside the lock:
+    /// a big transcript takes seconds, and the board, the list and its summary would wait them out (opening a 300 MB
+    /// task froze the app, 30 Dec 2026). One replay at a time per session; a line written meanwhile makes it stale,
+    /// and it's loaded under the lock instead, as before.
+    fn loaded(&self) -> MutexGuard<'_, Inner> {
+        let _one = self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (dir, lines) = {
+            let inner = self.lock();
+            match (&inner.core, &inner.dir) {
+                (None, Some(dir)) => (dir.clone(), inner.lines),
+                _ => return inner,
+            }
+        };
+        let replayed = replay(&dir, false).ok().map(|(core, ..)| core);
+        let mut inner = self.lock();
+        if inner.core.is_none() && inner.lines == lines && replayed.is_some() {
+            inner.install(replayed)
+        }
+        inner.core();
+        inner
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -665,19 +690,24 @@ impl Inner {
     fn core(&mut self) -> &mut Core {
         self.touched = Instant::now();
         if self.core.is_none() {
-            let parked = self.parked.as_ref().map_or(0, |p| p.summary.seq);
             let loaded = self.dir.as_deref().and_then(|dir| replay(dir, false).ok()).map(|(core, ..)| core);
-            let mut core = loaded.unwrap_or_else(|| {
-                Core::new(self.parked.as_ref().map(|p| p.summary.clone()).unwrap_or_else(|| Conversation::new("", Provider::Claude, "")))
-            });
-            // Numbered on from where clients saw it parked: its streamed pieces aren't in the transcript, so the replay
-            // counts fewer changes, and clients dropped what came next as already seen (a page froze until it caught up).
-            core.number_from(parked);
-            core.set_mcp(self.mcp.clone());
-            self.core = Some(core);
-            self.parked = None;
+            self.install(loaded)
         }
         self.core.as_mut().unwrap()
+    }
+
+    /// Its conversation in memory, as replayed (none: as parked).
+    fn install(&mut self, loaded: Option<Core>) {
+        let parked = self.parked.as_ref().map_or(0, |p| p.summary.seq);
+        let mut core = loaded.unwrap_or_else(|| {
+            Core::new(self.parked.as_ref().map(|p| p.summary.clone()).unwrap_or_else(|| Conversation::new("", Provider::Claude, "")))
+        });
+        // Numbered on from where clients saw it parked: its streamed pieces aren't in the transcript, so the replay
+        // counts fewer changes, and clients dropped what came next as already seen (a page froze until it caught up).
+        core.number_from(parked);
+        core.set_mcp(self.mcp.clone());
+        self.core = Some(core);
+        self.parked = None;
     }
 
     fn record(&mut self, mut entry: Value) {

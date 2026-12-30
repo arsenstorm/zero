@@ -5,12 +5,14 @@ use super::*;
 impl Session {
     /// The conversation with its latest `count` items (more, back to the start of their turn), and how many came before.
     pub fn recent(&self, count: usize) -> (Conversation, usize) {
-        let mut inner = self.lock();
+        let inner = self.lock();
         if let Some(parked) = inner.parked.as_ref().filter(|p| count <= p.tail.len() || p.tail.len() == p.total) {
             let start = turn_start(&parked.tail, parked.tail.len().saturating_sub(count));
             let page = parked.summary.with_items(parked.tail[start..].to_vec());
             return (inner.stamp(page), parked.total - (parked.tail.len() - start));
         }
+        drop(inner);
+        let mut inner = self.loaded();
         let conversation = inner.core().conversation();
         let start = turn_start(&conversation.items, conversation.items.len().saturating_sub(count));
         let page = conversation.with_items(conversation.items[start..].to_vec());
@@ -19,7 +21,7 @@ impl Session {
 
     /// Items before `before` (all of them with none): from `from` if given, else the last `limit` of them.
     pub fn items(&self, before: Option<&str>, from: Option<&str>, limit: usize) -> Vec<Item> {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let items = &inner.core().conversation().items;
         let end = before.and_then(|id| items.iter().position(|i| i.id == id)).unwrap_or(items.len());
         let start = match from.and_then(|id| items[..end].iter().position(|i| i.id == id)) {
@@ -33,7 +35,7 @@ impl Session {
     /// rail's jump), after one (scrolled to the page's foot), or the latest page. ponytail: positions by scanning
     /// for the id; index them if conversations reach the hundreds of thousands of items.
     pub fn window(&self, from: Option<&str>, after: Option<&str>, limit: usize) -> (Vec<Item>, usize, usize) {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let items = &inner.core().conversation().items;
         let find = |id: &str| items.iter().position(|i| i.id == id);
         let start = match (from, after) {
@@ -54,7 +56,7 @@ impl Session {
     /// Each message of yours with the start of its answer: the app's rail, whole however little of the conversation
     /// is loaded.
     pub fn outline(&self) -> Value {
-        let mut inner = self.lock();
+        let mut inner = self.loaded();
         let items = &inner.core().conversation().items;
         let mut marks: Vec<Value> = vec![];
         for (index, item) in items.iter().enumerate() {
