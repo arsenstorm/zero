@@ -329,7 +329,8 @@ impl Session {
     /// has no process of its own to give (offline, or a runtime that isn't a process).
     pub async fn hand_off(&self) -> Option<Handoff> {
         let (stop, writing, pid, (stdin, stdout), session) = {
-            let mut inner = self.loaded();
+            // Not `loaded`: a restart hands off every session, and a parked one has no process to give.
+            let mut inner = self.lock();
             let (Some(pid), Some((stdin, stdout)), true) = (inner.pid, inner.fds, inner.out.is_some()) else { return None };
             // Duplicated first: the writer and reader close their own as they finish.
             let fds = (dup(stdin), dup(stdout));
@@ -344,7 +345,7 @@ impl Session {
             inner.keep_pieces();
             inner.out = None;
             inner.generation += 1;
-            (inner.stop_reading.take()?, inner.writing.take(), pid, fds, inner.core().conversation().id.clone())
+            (inner.stop_reading.take()?, inner.writing.take(), pid, fds, self.id())
         };
         // What was on its way to it goes first: the channel closed, the writer finishes the lines in it.
         if let Some(writing) = writing {

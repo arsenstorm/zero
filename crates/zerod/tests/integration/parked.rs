@@ -169,3 +169,14 @@ fn an_init_line_replays_what_it_says_and_a_quote_of_one_stays_a_message() {
         conversation.items
     );
 }
+
+/// A restart hands over running processes: a parked task has none, and isn't replayed to find that out.
+#[tokio::test]
+async fn handing_off_a_parked_session_leaves_it_parked() {
+    let dir = kept("parked-handoff", 5);
+    let (events, _) = broadcast::channel(16);
+    let session = Session::load(&dir, events).unwrap();
+    assert!(!session.is_loaded());
+    assert!(session.hand_off().await.is_none());
+    assert!(!session.is_loaded(), "hand_off replayed a parked task with no process to hand over");
+}
