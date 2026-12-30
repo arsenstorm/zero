@@ -197,14 +197,15 @@ pub(super) async fn control(zerod: &Zerod, request: Request) -> Result<Value, St
         // minutes to wrap up.
         "pause" => Ok(json!(daemon.pause(&request.sessions.clone().unwrap_or_default(), std::time::Duration::from_secs(5 * 60)).await)),
         // A task named that couldn't start for its words, or whose words wait for what a lead can't lift (signed out, a
-        // limit, the user's own words): why, as the error, so `zero unpause` says it and fails.
+        // limit, the user's own words): why, as the error, so `zero unpause NAME` says it and fails.
         "unpause" => {
             let named = request.sessions.clone().unwrap_or_default();
             let (resumed, mut why) = daemon.unpause_saying(&named).await;
             why.extend(
                 named.iter().filter(|id| !resumed.contains(id)).filter_map(|id| daemon.waiting_why(id).map(|w| format!("{id} {w}"))),
             );
-            match (why.is_empty(), resumed.is_empty()) {
+            // None named (the app's Resume of every paused task): the list, a task that can't start only logged.
+            match (why.is_empty() || named.is_empty(), resumed.is_empty()) {
                 (true, _) => Ok(json!(resumed)),
                 (false, true) => Err(why.join("; ")),
                 (false, false) => Err(format!("unpaused {}; {}", resumed.join(" "), why.join("; "))),

@@ -284,8 +284,12 @@ async fn unpausing_a_worker_whose_words_cant_go_says_why() {
     };
     let (other, _) = parked("more work").await;
     let (worker, session) = parked("work").await;
-    zerod.daemon.has_no_sandbox();
+    zerod.daemon.pause(std::slice::from_ref(&other), std::time::Duration::ZERO).await;
     zerod.daemon.notify_from(&other, &own, "go on").unwrap();
+    zerod.daemon.has_no_sandbox();
+    // None named (the app's Resume of every paused task): the list, never an error; the start's failure is logged.
+    let all = call(&socket, json!({"op": "unpause", "sessions": []})).await.expect("none named");
+    assert!(all.as_array().is_some_and(|a| a.contains(&json!(other))), "{all}");
     let why = call(&socket, json!({"op": "unpause", "sessions": [other]})).await.unwrap_err();
     assert!(why.contains(&format!("{other} can't start")), "{why}");
 
