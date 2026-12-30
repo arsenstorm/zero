@@ -131,9 +131,12 @@ impl Runs {
         let shell = format!("export ZERO_ASK_ID={id}; {sudo_first}{command}");
         let (out, exit, pid) =
             (self.dir.join(format!("{id}.out")), self.dir.join(format!("{id}.exit")), self.dir.join(format!("{id}.pid")));
-        // The run in the background of a shell that exits at once: launchd takes it on, so nothing of zerod's ends it.
-        // The exit code lands whole (written aside, then moved), so a half-written one is never read.
-        let script = r#"( "$ZERO_SHELL" $ZERO_SHELL_FLAGS "$ZERO_RUN" < /dev/null > "$ZERO_OUT" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT" ) & echo $! > "$ZERO_PID""#;
+        // The run under a shell forked off one that exits at once (pre_exec below): launchd takes it on, so nothing of
+        // zerod's ends it. Not a shell's `&`, which starts its job with SIGINT ignored for good: no script in it could
+        // trap Zero's SIGINT (stop_gently), nor a Ctrl-C. The exit code lands whole (written aside, then moved), so a
+        // half-written one is never read; the waiter outlives Zero's SIGINT and SIGTERM to write it, caught, not
+        // ignored, so the run's own are as they always are.
+        let script = r#"trap : INT TERM; "$ZERO_SHELL" $ZERO_SHELL_FLAGS "$ZERO_RUN" < /dev/null > "$ZERO_OUT" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT""#;
         let mut start = std::process::Command::new("/bin/sh");
         start
             .args(["-c", script])
@@ -142,7 +145,6 @@ impl Runs {
             .env("ZERO_SHELL_FLAGS", crate::adapter::shell().1)
             .env("ZERO_OUT", &out)
             .env("ZERO_EXIT", &exit)
-            .env("ZERO_PID", &pid)
             .env("TERM", "dumb")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -169,11 +171,37 @@ impl Runs {
         // the background, which nothing under it names any more, and never zerod's own group. A session, not a group
         // alone: with zerod's terminal (one started by hand) the run's interactive shell turns job control on and puts
         // each command in a group of its own, which the group kill misses.
-        // Safety: setsid is async-signal-safe, and all the child does before exec.
+        // Then forked again: the first child writes the run's pid and exits, and the run goes on under launchd.
+        let pid_file = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(pid.as_os_str())).map_err(|e| e.to_string())?;
+        // Safety: setsid, signal, fork, open, write, close and _exit are async-signal-safe, and the path was made
+        // before the fork.
         unsafe {
-            std::os::unix::process::CommandExt::pre_exec(&mut start, || {
+            std::os::unix::process::CommandExt::pre_exec(&mut start, move || {
                 // Or it doesn't start: the group id kept for Stop would name no group.
-                if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+                if libc::setsid() < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // A run's Ctrl-C and quit as a terminal's are, whatever zerod's.
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+                match libc::fork() {
+                    -1 => Err(std::io::Error::last_os_error()),
+                    0 => Ok(()),
+                    run => {
+                        let (mut digits, mut at, mut left) = ([0u8; 12], 12, run as u32);
+                        while at == 12 || left > 0 {
+                            at -= 1;
+                            digits[at] = b'0' + (left % 10) as u8;
+                            left /= 10;
+                        }
+                        let fd = libc::open(pid_file.as_ptr(), libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC, 0o600 as libc::c_uint);
+                        let written = fd >= 0 && libc::write(fd, digits[at..].as_ptr().cast(), 12 - at) == (12 - at) as isize;
+                        if fd >= 0 {
+                            libc::close(fd);
+                        }
+                        libc::_exit(if written { 0 } else { 1 })
+                    }
+                }
             })
         };
         crate::process::expendable(&mut start);
@@ -273,6 +301,40 @@ impl Runs {
         }
         #[cfg(unix)]
         self.stop_unix(handle, pid).await;
+    }
+
+    /// Stopped as a terminal's Ctrl-C would, for a run at Zero's time limit: its group asked (SIGINT), so a script can
+    /// let go of what it holds, then told (SIGTERM), each `grace` apart, then made to (`stop`). What it took, in words.
+    pub async fn stop_gently(&self, handle: &str, grace: Duration) -> String {
+        #[cfg(unix)]
+        {
+            let group = handle.strip_prefix("file:").and_then(|id| self.number(id, "pgid")).filter(|&g| g > 1).map(|g| g as i32);
+            let apart = crate::stuck::span(grace.as_secs());
+            // ponytail: a run from before groups were kept (no pgid file) is asked nothing, only stopped at the end.
+            for signal in [libc::SIGINT, crate::sys::SIGTERM] {
+                if let Some(group) = group {
+                    crate::sys::kill(-group, signal);
+                }
+                let since = tokio::time::Instant::now();
+                while since.elapsed() < grace {
+                    tokio::time::sleep(POLL.min(grace)).await;
+                    if self.files(handle).is_none_or(|(_, exit)| exit.exists()) || !self.alive(handle).await {
+                        return match signal {
+                            libc::SIGINT => "Zero sent it SIGINT, and it ended".into(),
+                            _ => format!("Zero sent it SIGINT, then SIGTERM {apart} later, and it ended"),
+                        };
+                    }
+                }
+            }
+            self.stop(handle).await;
+            format!("Zero sent it SIGINT, then SIGTERM, then SIGKILL, {apart} apart")
+        }
+        #[cfg(windows)]
+        {
+            let _ = grace;
+            self.stop(handle).await;
+            "Zero ended its job (Windows has no signal to ask it first)".into()
+        }
     }
 
     #[cfg(unix)]

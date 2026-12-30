@@ -603,6 +603,22 @@ fn run_the_user_stopped_exits_4() {
     assert_eq!(ran.code, Some(4));
 }
 
+/// A run Zero stopped at its limit exits 4 with zerod's words of it; `--expect` goes as seconds, and a bad one is refused.
+#[test]
+fn run_zero_stopped_says_why_and_expect_goes_as_seconds() {
+    let ended =
+        "it printed nothing for 30 min (Zero's limit for a run without output), after 2 h in all. Zero sent it SIGINT, and it ended";
+    let done = done_ask(json!({"kind": "run", "state": "answered", "status": "timeout", "endedBy": ended}));
+    let zero = daemon("run-timeout", json!({}), json!({"create": [{"op": "created", "id": "abc234"}, {"op": "done", "ask": done}]}));
+    let ran = zero.run(&["run", "make deploy", "--why", "to ship", "--expect", "1h30m"], &AGENT, "");
+    assert!(ran.stderr.ends_with(&format!("\nzero: Zero stopped the command: {ended}\n")), "{}", ran.stderr);
+    assert_eq!(ran.code, Some(4));
+    assert_eq!(ran.sent[0].1["ask"]["expect"], json!(5400));
+    let ran = zero.run(&["run", "make deploy", "--why", "to ship", "--expect", "soon"], &AGENT, "");
+    assert!(ran.stderr.starts_with("zero run --expect: how long"), "{}", ran.stderr);
+    assert_eq!(ran.code, Some(1));
+}
+
 /// `zero video` runs ffprobe and ffmpeg from PATH: the Rust zero alone, as the Swift one reads video with AVFoundation.
 fn video(zero: &Zero, args: &[&str], path: &str) -> Ran {
     let program = PathBuf::from(env!("CARGO_BIN_EXE_zero"));

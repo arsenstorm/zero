@@ -153,7 +153,7 @@ async fn agent_ask(zerod: &Zerod, request: &Request) -> Result<Value, String> {
         None if ask.mcp.is_some() => zerod.inbox.create_mcp(ask),
         None => zerod.inbox.create_reviewed(ask, review),
     };
-    Ok(json!({"id": made.id, "hint": zerod.inbox.unsaid(&made)}))
+    Ok(json!({"id": made.id, "hint": zerod.inbox.hint(&made)}))
 }
 
 /// The ask a zero_ tool makes: `ask` a question or choice, `run` a command, `note` an update.
@@ -182,6 +182,10 @@ fn ask_of(args: &Value, conversation: &Conversation, agent: AgentIdentity, ttl: 
             ask.command = Some(command);
             ask.cwd = text("cwd").or(Some(conversation.cwd.clone()));
             ask.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
+            ask.expect = match text("expect") {
+                Some(span) => Some(crate::stuck::parse_span(&span).ok_or("expect: how long, as 45m or 2h")?),
+                None => None,
+            };
             ask
         }
         Some("note") => {

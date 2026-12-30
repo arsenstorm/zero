@@ -96,8 +96,9 @@ struct State {
     agents: (Vec<String>, Vec<String>),
     ticks: u64,
     take_back: Duration,
-    /// How long a run may take before it's stopped.
+    /// How long a run may go without output before it's stopped, and how long each signal that stops it waits.
     run_limit: Duration,
+    run_grace: Duration,
     default_ttl: i64,
     /// The user's words to a task while one of its asks was open, by that ask: what the agent answers them is the ask's.
     said_on: Vec<(String, String)>,
@@ -205,6 +206,7 @@ impl Inbox {
                 ticks: 0,
                 take_back: Duration::from_secs(2),
                 run_limit: RUN_LIMIT,
+                run_grace: RUN_GRACE,
                 default_ttl: 3600,
                 done_tokens: HashMap::new(),
                 said_on: vec![],
@@ -269,6 +271,8 @@ impl Inbox {
     /// `terms`: what approving it means, which machine runs it among them.
     pub fn create_elsewhere(&self, ask: Ask, origin: serde_json::Value, terms: String) -> Ask {
         let made = self.create_with(ask, false, false, Review::None);
+        let quiet = crate::stuck::span(run_limit(self.lock().run_limit, &made).as_secs());
+        let terms = format!("{terms} Zero stops it if it prints nothing for {quiet}.");
         self.update(&made.id, |a| {
             (a.origin, a.terms) = (Some(origin.clone()), Some(terms.clone()));
             true
@@ -406,9 +410,11 @@ impl Inbox {
         state.default_ttl = default_ttl;
     }
 
-    /// How long a run may take before Zero stops it (RUN_LIMIT unless set).
-    pub fn limit_runs(&self, limit: Duration) {
-        self.lock().run_limit = limit;
+    /// How long a run may go without output before Zero stops it, and the grace each signal gets (RUN_LIMIT and
+    /// RUN_GRACE unless set).
+    pub fn limit_runs(&self, limit: Duration, grace: Duration) {
+        let mut state = self.lock();
+        (state.run_limit, state.run_grace) = (limit, grace);
     }
 
     /// How to tell a worker, given once.
@@ -602,6 +608,19 @@ impl Inbox {
         Ok(())
     }
 
+    /// What an agent is told as its ask is made, beside its id: a run's limit, or that it wrote the user nothing (unsaid).
+    pub fn hint(&self, ask: &Ask) -> Option<String> {
+        if ask.kind == AskKind::Run {
+            let quiet = crate::stuck::span(run_limit(self.lock().run_limit, ask).as_secs());
+            return Some(format!(
+                "Zero stops run {} if it prints nothing for {quiet} (SIGINT, then SIGTERM, then SIGKILL); a quiet one that \
+                takes longer: ask again with zero run --expect 2h.",
+                ask.id
+            ));
+        }
+        self.unsaid(ask)
+    }
+
     /// A hint for an agent whose question or choice ends its turn on the card with no words of its own to the user since
     /// the turn's message: they'd see its thinking and the card alone. A hint, never a refusal: the ask is made. None
     /// when Zero can't read the task's conversation.
@@ -774,10 +793,18 @@ impl Inbox {
         }
         // A run's card says what approving means in zerod's words, apart from the agent's why: where it runs and
         // where its output goes.
-        ask.terms = (ask.kind == AskKind::Run).then(|| {
+        // And when Zero stops it.
+        ask.ended_by = None;
+        if ask.kind == AskKind::Run {
             let place = ask.cwd.as_deref().map(|cwd| format!(", in {cwd}")).unwrap_or_default();
-            format!("Runs as you, outside the task's limits{place}. Its output goes to the task: the task can do and read what you can.")
-        });
+            let quiet = crate::stuck::span(run_limit(state.run_limit, &ask).as_secs());
+            ask.terms = Some(format!(
+                "Runs as you, outside the task's limits{place}. Its output goes to the task: the task can do and read what you \
+                can. Zero stops it if it prints nothing for {quiet}."
+            ));
+        } else {
+            ask.terms = None;
+        }
         if !keep_id || incoming.id.is_empty() || state.asks.iter().any(|a| a.id == incoming.id) {
             ask.id = crate::ask::new_id()
         }
@@ -1333,13 +1360,23 @@ impl Inbox {
                 return;
             };
             let (mut offset, mut carry) = (0u64, vec![]);
-            // ponytail: a run taken over from the zerod before starts its time again.
-            let started = tokio::time::Instant::now();
+            // Its limit counts from its last output: one still printing is never stopped.
+            // ponytail: a run taken over from the zerod before starts its quiet time again.
+            let mut quiet_since = tokio::time::Instant::now();
             loop {
                 let ended = exit.exists();
                 let printed = read_from(&out, &mut offset);
                 let Some(inbox) = me.upgrade() else { return };
-                let limit = inbox.lock().run_limit;
+                if !printed.is_empty() {
+                    quiet_since = tokio::time::Instant::now();
+                    inbox.append_output(&id, &crate::runs::plain(&mut carry, &printed))
+                }
+                let Some(ask) = inbox.ask(&id) else { return };
+                let (own, grace) = {
+                    let state = inbox.lock();
+                    (state.run_limit, state.run_grace)
+                };
+                let limit = run_limit(own, &ask);
                 let over = |a: &mut Ask| {
                     let late = a.state == AskState::Running && a.status.is_none();
                     if late {
@@ -1347,14 +1384,26 @@ impl Inbox {
                     }
                     late
                 };
-                if !ended && started.elapsed() > limit && inbox.update(&id, over) {
-                    inbox.append_output(&id, &format!("\n(Stopped: it ran past its {}.)\n", minutes(limit)));
-                    runs.stop(&handle).await;
-                }
-                if !printed.is_empty() {
-                    inbox.append_output(&id, &crate::runs::plain(&mut carry, &printed))
+                if !ended && quiet_since.elapsed() > limit && inbox.update(&id, over) {
+                    drop(inbox);
+                    let how = runs.stop_gently(&handle, grace).await;
+                    let Some(inbox) = me.upgrade() else { return };
+                    let ran = crate::stuck::span((Time::now().0 - ask.answered_at.unwrap_or(ask.created_at).0).max(0) as u64);
+                    let said = format!(
+                        "it printed nothing for {} (Zero's limit for a run without output; `zero run --expect 2h` raises \
+                        it), after {ran} in all. {how}",
+                        crate::stuck::span(limit.as_secs())
+                    );
+                    inbox.update(&id, |a| {
+                        a.ended_by = Some(said.clone());
+                        true
+                    });
+                    continue;
                 }
                 if ended {
+                    if let Some(said) = inbox.ask(&id).and_then(|a| a.ended_by) {
+                        inbox.append_output(&id, &format!("\n(Zero stopped it: {said}.)\n"));
+                    }
                     inbox.output_ended(&id);
                     let code = std::fs::read_to_string(&exit).ok().and_then(|c| c.trim().parse().ok());
                     // Withdrawn while it ran (and stopped): its outcome kept, its ask left withdrawn, not answered.
@@ -1551,7 +1600,8 @@ impl Inbox {
             return format!("The user stopped your command {id} (`{command}`) while it ran. {printed}");
         }
         if ask.status.as_deref() == Some("timeout") {
-            return format!("Zero stopped your command {id} (`{command}`): it ran past its time limit. {printed}");
+            let why = ask.ended_by.as_deref().unwrap_or("it ran past its time limit");
+            return format!("Zero stopped your command {id} (`{command}`): {why}. {printed}");
         }
         let code = ask.exit_code.unwrap_or(0);
         let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
@@ -1969,15 +2019,16 @@ const COMMAND: usize = 1000;
 /// And its folder's path, which zerod's own line on the card names.
 const FOLDER: usize = 300;
 
-/// How long a run may take: past it Zero stops it, as the user's Stop does.
+/// How long a run may go without output: past it Zero stops it (Runs::stop_gently). A run still printing goes on.
 pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
+/// The most an agent's `--expect` raises it to.
+const RUN_LIMIT_MOST: Duration = Duration::from_secs(24 * 3600);
+/// How long each signal that stops a run at its limit waits before the next.
+pub const RUN_GRACE: Duration = Duration::from_secs(10);
 
-/// A time limit in words: "30 minutes", "2 seconds".
-fn minutes(limit: Duration) -> String {
-    match limit.as_secs() {
-        s if s >= 60 => format!("{} minutes", s / 60),
-        s => format!("{s} seconds"),
-    }
+/// A run's limit: Zero's own (`own`), raised to what its agent expects (`--expect`), never past a day.
+fn run_limit(own: Duration, ask: &Ask) -> Duration {
+    ask.expect.map(Duration::from_secs).unwrap_or(own).max(own).min(RUN_LIMIT_MOST.max(own))
 }
 
 /// For approve and run every option after the first declines; a permission

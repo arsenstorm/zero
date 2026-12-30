@@ -220,6 +220,14 @@ pub struct Ask {
     /// alone, never taken from a client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
+    /// For a run: how long it may go without output, in seconds, as the agent expects it (`zero run --expect 45m`).
+    /// zerod keeps it between its own limit and a day (Inbox::run_limit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<u64>,
+    /// How Zero stopped a run at its limit, in its words: the limit, how long it ran, the signals it took. Set by zerod
+    /// alone, never taken from a client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_by: Option<String>,
 }
 
 /// A message an ask is about: the agent's words just before it, or a heading it named (`zero ask --about "#plan"`).
@@ -314,6 +322,8 @@ impl Ask {
             mcp_made: false,
             security: false,
             approved_by: None,
+            expect: None,
+            ended_by: None,
             review: None,
             done_check: false,
             allow: None,

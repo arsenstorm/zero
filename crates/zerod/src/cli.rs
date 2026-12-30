@@ -162,7 +162,7 @@ async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<
             let events = inbox.subscribe();
             let ask = inbox.create_reviewed(incoming, review);
             // A hook's ask is the CLI's own picker, not the agent's words to make.
-            let message = if hook { None } else { inbox.unsaid(&ask) };
+            let message = if hook { None } else { inbox.hint(&ask) };
             if !send(&mut out, Response { op: "created", id: Some(ask.id.clone()), message, ..Default::default() }).await || !waits {
                 return;
             }

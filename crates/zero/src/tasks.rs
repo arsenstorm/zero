@@ -991,7 +991,7 @@ pub fn open_terminal() -> ! {
 }
 
 /// Clock times as `zero schedule` reads and says them, in this machine's time zone.
-mod clock {
+pub(crate) mod clock {
     pub struct Local {
         pub year: i32,
         pub month: i32,

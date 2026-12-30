@@ -1514,6 +1514,7 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             ask.cwd = Some(cwd);
             ask.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
             ask.waits = Some(false);
+            ask.expect = text("expect").and_then(|span| crate::stuck::parse_span(&span));
             zerod.inbox.admit(&mut ask)?;
             let terms = format!(
                 "Runs on {here}, as you, outside the task's limits, in {}. Its output goes to {name} on {machine}: that task can do and read what you can here.",

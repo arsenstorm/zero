@@ -166,10 +166,17 @@ pub fn run() -> ! {
     let why = flag("why").or_else(|| flag("body"));
     let Some(why) = why else { fail("zero run needs --why: say what you need the output for, so the user knows what they are running") };
     short_detail(Some(&why), "why");
+    // How long it may go without output before Zero stops it: checked here, kept by zerod within its bounds.
+    let expect = flag("expect").map(|span| {
+        crate::tasks::clock::span(&span).unwrap_or_else(|| fail("zero run --expect: how long it may go without output, as 45m or 2h"))
+    });
     // On another linked machine: its card made there, answered from any device, what came of it given to this task as
     // a message (as --async). Its folder there: --cwd, else that machine's home folder.
     if let Some(on) = flag("on") {
-        let args = json!({"tool": "run", "command": shell, "why": why, "cwd": flag("cwd"), "on": on});
+        let mut args = json!({"tool": "run", "command": shell, "why": why, "cwd": flag("cwd"), "on": on});
+        if let Some(span) = flag("expect") {
+            args["expect"] = json!(span)
+        }
         let made = wire::zerod("agentAsk", json!({"session": crate::tasks::target_session(), "args": args}));
         match (made["passed"].as_str(), made["id"].as_str()) {
             (Some(told), _) => {
@@ -189,6 +196,7 @@ pub fn run() -> ! {
     let mut ask = new_ask("run", &title, &why, &options, ttl());
     ask.insert("command".into(), json!(shell));
     ask.insert("cwd".into(), json!(folder));
+    set(&mut ask, "expect", expect);
     set(&mut ask, "script", script(shell, &folder));
     set(&mut ask, "about", about());
     // zerod grants nothing for it (Inbox::create_as): said, so an agent told to use it writes what does work.
@@ -489,7 +497,8 @@ fn outcome(ask: &Value) {
                     fail_with("zero: the user stopped the command while it ran", 4)
                 }
                 if ask["status"] == "timeout" {
-                    fail_with("zero: Zero stopped the command: it ran past its time limit", 4)
+                    let why = ask["endedBy"].as_str().unwrap_or("it ran past its time limit");
+                    fail_with(&format!("zero: Zero stopped the command: {why}"), 4)
                 }
                 std::process::exit(ask["exitCode"].as_i64().unwrap_or(0) as i32)
             }

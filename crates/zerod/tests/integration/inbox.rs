@@ -70,6 +70,13 @@ async fn until(inbox: &Inbox, id: &str, test: impl Fn(&Ask) -> bool) -> Ask {
     panic!("timed out: {:#?}", inbox.ask(id));
 }
 
+/// A run's limit set to `limit` (each stop signal 1 s apart) once it has printed `seen`, under a long one till then: its
+/// login shell's start, slow on a busy machine and silent, never counts against a short limit.
+async fn started(inbox: &Inbox, id: &str, seen: &str, limit: Duration) {
+    until(inbox, id, |a| a.output.contains(seen)).await;
+    inbox.limit_runs(limit, Duration::from_secs(1));
+}
+
 #[tokio::test]
 async fn a_choice_can_be_taken_back_and_then_answered() {
     let s = inbox();
@@ -860,7 +867,10 @@ async fn a_run_says_where_it_runs_and_is_answered_from_any_of_the_users_devices(
     assert_eq!(a.body, "Runs as you, outside the task's limits, in /tmp/elsewhere.", "the why, as the task wrote it");
     assert_eq!(
         a.terms.as_deref(),
-        Some("Runs as you, outside the task's limits, in /tmp. Its output goes to the task: the task can do and read what you can.")
+        Some(
+            "Runs as you, outside the task's limits, in /tmp. Its output goes to the task: the task can do and read what you \
+            can. Zero stops it if it prints nothing for 30 min."
+        )
     );
     let mut choice = ask(AskKind::Choice, "Pick", &["Yes", "No"]);
     choice.terms = Some("Runs nowhere at all.".into());
@@ -929,11 +939,12 @@ async fn an_approved_run_runs_once_as_it_was_shown() {
     assert_eq!(std::fs::read_to_string(&count).unwrap(), "ran\n");
 }
 
-/// A run has a time limit: past it Zero stops it, and its agent is told so, never that it succeeded or was lost.
+/// A run has a time limit, counted from its last output: past it Zero stops it, and its agent is told so, never that
+/// it succeeded or was lost.
 #[tokio::test]
 async fn a_run_past_its_time_is_stopped_and_its_agent_is_told_so() {
     let s = inbox();
-    s.limit_runs(Duration::from_millis(1500));
+    s.limit_runs(Duration::from_millis(1500), Duration::from_secs(1));
     let marker = crate::common::temp::root().join("timed-run");
     let _ = std::fs::remove_file(&marker);
     let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
@@ -947,6 +958,83 @@ async fn a_run_past_its_time_is_stopped_and_its_agent_is_told_so() {
     let told = Inbox::delivery_text(&done);
     assert!(told.contains("Zero stopped your command") && told.contains("started"), "{told}");
     assert!(!told.contains("lost track") && !told.contains("succeeded"), "{told}");
+}
+
+/// A run that keeps printing is never stopped at its limit: the limit counts the time since its last output (a
+/// deploy stopped halfway, still printing, left its lock behind).
+#[tokio::test]
+async fn a_run_that_keeps_printing_runs_past_its_limit() {
+    let s = inbox();
+    let mut run = ask(AskKind::Run, "Long", &["Run", "Decline"]);
+    (run.command, run.cwd) = (Some("for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo tick $i; sleep 0.5; done".into()), Some("/tmp".into()));
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    started(&s, &a.id, "tick 1", Duration::from_millis(1500)).await;
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!((done.status.as_deref(), done.exit_code), (None, Some(0)), "{}", done.output);
+    assert!(done.output.contains("tick 12"), "{}", done.output);
+}
+
+/// `--expect` raises a run's limit, and its card and the agent are told the limit as the run is asked for.
+#[tokio::test]
+async fn a_run_says_its_limit_and_expect_raises_it() {
+    let s = inbox();
+    let mut run = ask(AskKind::Run, "Quiet", &["Run", "Decline"]);
+    (run.command, run.cwd) = (Some("true".into()), Some("/tmp".into()));
+    let plain = s.create(run.clone(), false);
+    assert!(plain.terms.as_deref().unwrap_or_default().contains("30 min"), "{:?}", plain.terms);
+    assert!(s.hint(&plain).unwrap_or_default().contains("30 min"), "{:?}", s.hint(&plain));
+    run.expect = Some(45 * 60);
+    let raised = s.create(run.clone(), false);
+    assert!(raised.terms.as_deref().unwrap_or_default().contains("45 min"), "{:?}", raised.terms);
+    assert!(s.hint(&raised).unwrap_or_default().contains("45 min"), "{:?}", s.hint(&raised));
+    // Never below Zero's own limit, nor past a day.
+    run.expect = Some(60);
+    assert!(s.create(run.clone(), false).terms.unwrap_or_default().contains("30 min"));
+    run.expect = Some(30 * 86400);
+    assert!(s.create(run, false).terms.unwrap_or_default().contains("24 h"));
+
+    let s = inbox();
+    let mut quiet = ask(AskKind::Run, "Quiet", &["Run", "Decline"]);
+    (quiet.command, quiet.cwd, quiet.expect) = (Some("echo up; sleep 2.5; echo woke".into()), Some("/tmp".into()), Some(6));
+    let a = s.create(quiet, false);
+    s.choose(&a.id, 0);
+    started(&s, &a.id, "up", Duration::from_secs(1)).await;
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!((done.status.as_deref(), done.exit_code), (None, Some(0)), "{}", done.output);
+}
+
+/// A run Zero stops at its limit is asked to stop first (SIGINT), so a script can let go of what it holds, then told
+/// to (SIGTERM), then made to; the agent is told the limit, how long it ran and which signals it took.
+#[tokio::test]
+async fn a_run_stopped_at_its_limit_is_asked_politely_first() {
+    let s = inbox();
+    let marker = crate::common::temp::root().join("trapped-run");
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Deploy", &["Run", "Decline"]);
+    let command = format!("trap 'echo released > {}; exit 3' INT; echo started; sleep 30", marker.display());
+    (run.command, run.cwd) = (Some(command), Some("/tmp".into()));
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    started(&s, &a.id, "started", Duration::from_millis(1500)).await;
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.status.as_deref(), Some("timeout"));
+    assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "released\n", "{}", done.output);
+    let told = Inbox::delivery_text(&done);
+    assert!(told.contains("SIGINT") && !told.contains("SIGTERM") && told.contains("printed nothing for 1 s"), "{told}");
+    assert!(told.contains("--expect"), "{told}");
+
+    // One that ignores SIGINT is told SIGTERM next.
+    let mut deaf = ask(AskKind::Run, "Deaf", &["Run", "Decline"]);
+    (deaf.command, deaf.cwd) = (Some("trap '' INT; echo started; sleep 30".into()), Some("/tmp".into()));
+    s.limit_runs(Duration::from_secs(60), Duration::from_secs(1));
+    let b = s.create(deaf, false);
+    s.choose(&b.id, 0);
+    started(&s, &b.id, "started", Duration::from_millis(1500)).await;
+    let done = until(&s, &b.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.status.as_deref(), Some("timeout"));
+    let told = Inbox::delivery_text(&done);
+    assert!(told.contains("SIGINT, then SIGTERM"), "{told}");
 }
 
 /// What a stopped run left behind goes with it: a command it put in the background, which nothing under it names
