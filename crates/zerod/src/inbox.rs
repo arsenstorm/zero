@@ -1361,15 +1361,11 @@ impl Inbox {
                 return;
             };
             let (mut offset, mut carry) = (0u64, vec![]);
-            // Its limit counts from its last output: one still printing is never stopped.
-            // ponytail: a run taken over from the zerod before starts its quiet time again.
-            let mut quiet_since = tokio::time::Instant::now();
             loop {
                 let ended = exit.exists();
                 let printed = read_from(&out, &mut offset);
                 let Some(inbox) = me.upgrade() else { return };
                 if !printed.is_empty() {
-                    quiet_since = tokio::time::Instant::now();
                     inbox.append_output(&id, &crate::runs::plain(&mut carry, &printed))
                 }
                 let Some(ask) = inbox.ask(&id) else { return };
@@ -1385,7 +1381,10 @@ impl Inbox {
                     }
                     late
                 };
-                if !ended && quiet_since.elapsed() > limit && inbox.update(&id, over) {
+                // Its limit counts from its last output, as its output file's time says: one still printing is never
+                // stopped, and a run taken over from the zerod before keeps its quiet time.
+                let quiet = std::fs::metadata(&out).and_then(|m| m.modified()).ok().and_then(|at| at.elapsed().ok());
+                if !ended && quiet.is_some_and(|quiet| quiet > limit) && inbox.update(&id, over) {
                     drop(inbox);
                     let how = runs.stop_gently(&handle, grace).await;
                     let Some(inbox) = me.upgrade() else { return };
@@ -2031,14 +2030,17 @@ const FOLDER: usize = 300;
 
 /// How long a run may go without output: past it Zero stops it (Runs::stop_gently). A run still printing goes on.
 pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
-/// The most an agent's `--expect` raises it to.
+/// The most an agent's `--expect` raises it to, and for a run without a card.
 const RUN_LIMIT_MOST: Duration = Duration::from_secs(24 * 3600);
+const RUN_LIMIT_UNSEEN: Duration = Duration::from_secs(4 * 3600);
 /// How long each signal that stops a run at its limit waits before the next.
 pub const RUN_GRACE: Duration = Duration::from_secs(10);
 
-/// A run's limit: Zero's own (`own`), raised to what its agent expects (`--expect`), never past a day.
+/// A run's limit: Zero's own (`own`), raised to what its agent expects (`--expect`), never past a day, nor past 4 hours
+/// for one without a card, which no one approved.
 fn run_limit(own: Duration, ask: &Ask) -> Duration {
-    ask.expect.map(Duration::from_secs).unwrap_or(own).max(own).min(RUN_LIMIT_MOST.max(own))
+    let most = if ask.approved_by.is_some() { RUN_LIMIT_UNSEEN } else { RUN_LIMIT_MOST };
+    ask.expect.map(Duration::from_secs).unwrap_or(own).max(own).min(most.max(own))
 }
 
 /// For approve and run every option after the first declines; a permission

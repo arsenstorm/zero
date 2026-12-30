@@ -995,7 +995,12 @@ async fn a_run_says_its_limit_and_expect_raises_it() {
     run.expect = Some(60);
     assert!(s.create(run.clone(), false).terms.unwrap_or_default().contains("30 min"));
     run.expect = Some(30 * 86400);
-    assert!(s.create(run, false).terms.unwrap_or_default().contains("24 h"));
+    assert!(s.create(run.clone(), false).terms.unwrap_or_default().contains("24 h"));
+    // One without a card, which no one approved: never past 4 hours.
+    (run.command, run.expect) = (Some("sleep 0".into()), Some(10 * 3600));
+    let unseen = Review::Ran { by: "rule".into(), line: "Ran by your rule".into(), folder: None, git: None };
+    let ran = s.create_reviewed(run, unseen);
+    assert!(s.hint(&ran).unwrap_or_default().contains("4 h"), "{:?}", s.hint(&ran));
 
     let s = inbox();
     let mut quiet = ask(AskKind::Run, "Quiet", &["Run", "Decline"]);
@@ -1023,6 +1028,7 @@ async fn a_run_stopped_at_its_limit_is_asked_politely_first() {
     let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
     assert_eq!(done.status.as_deref(), Some("timeout"));
     assert_eq!(std::fs::read_to_string(&marker).unwrap_or_default(), "released\n", "{}", done.output);
+    assert_eq!(done.exit_code, Some(3), "its exit code was written, as its trap ended it");
     let told = Inbox::delivery_text(&done);
     assert!(told.contains("SIGINT") && !told.contains("SIGTERM") && told.contains("printed nothing for 1 s"), "{told}");
     assert!(told.contains("--expect"), "{told}");
@@ -1038,6 +1044,30 @@ async fn a_run_stopped_at_its_limit_is_asked_politely_first() {
     assert_eq!(done.status.as_deref(), Some("timeout"));
     let told = Inbox::delivery_text(&done);
     assert!(told.contains("SIGINT, then SIGTERM"), "{told}");
+}
+
+/// A run taken over by the zerod after keeps its quiet time (its output file's time): stopped as soon as the new
+/// zerod sees it has been quiet past its limit, not after a limit counted again from the restart.
+#[tokio::test]
+async fn a_runs_quiet_time_outlives_a_restart() {
+    let log = crate::common::temp::root().join("inbox-quiet-restart.jsonl");
+    let _ = std::fs::remove_file(&log);
+    let first = Inbox::open(Some(log.clone()), vec![]);
+    first.configure(Duration::from_millis(10), 3600);
+    let mut run = ask(AskKind::Run, "Deploy", &["Run", "Reject"]);
+    run.command = Some("echo started; sleep 30".into());
+    let a = first.create(run, false);
+    first.choose(&a.id, 0);
+    until(&first, &a.id, |a| a.state == AskState::Running && a.output.contains("started")).await;
+    drop(first);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let again = Inbox::open(Some(log.clone()), vec![]);
+    again.limit_runs(Duration::from_secs(4), Duration::from_secs(1));
+    let restarted = std::time::Instant::now();
+    let done = until(&again, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.status.as_deref(), Some("timeout"));
+    assert!(restarted.elapsed() < Duration::from_secs(3), "its quiet time counted again from the restart: {:?}", restarted.elapsed());
+    let _ = std::fs::remove_file(&log);
 }
 
 /// What a run stopped at its limit left in the background goes with it too, though the run ended at its SIGINT.
@@ -1089,11 +1119,13 @@ async fn a_run_is_in_a_session_of_its_own_whatever_terminal_zerod_has() {
     s.choose(&a.id, 0);
     let running = until(&s, &a.id, |a| a.state == AskState::Running && a.output.contains("started")).await;
     let pid: i32 = running.output.split_whitespace().skip_while(|word| *word != "pid").nth(1).unwrap().parse().unwrap();
-    // Safety: both only read a process's session id.
-    let (its, ours) = unsafe { (libc::getsid(pid), libc::getsid(0)) };
+    // Safety: these only read a process's session and group ids.
+    let (its, ours, group, our_group) = unsafe { (libc::getsid(pid), libc::getsid(0), libc::getpgid(pid), libc::getpgid(0)) };
     s.cancel_run(&a.id);
     until(&s, &a.id, |a| a.state == AskState::Answered).await;
     assert!(its > 0 && its != ours, "the run's shell is in zerod's own session ({its}), so on its terminal");
+    // And in a process group of its own, the session's: what Zero's stop signals (`kill(-group)`) is never zerod's.
+    assert!(group == its && group != our_group, "its group {group}, its session {its}, ours {our_group}");
 }
 
 /// A run starts in the folder its card named, or not at all: never somewhere else instead.

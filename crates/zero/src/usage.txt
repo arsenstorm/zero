@@ -15,7 +15,7 @@ usage:
                asked; the command is shown whole (1000 characters at most: put more in a script file)
                Zero stops a run that prints nothing for 30 minutes (SIGINT, then SIGTERM, then SIGKILL, 10 s
                apart); one still printing is never stopped. --expect: how long it may go without output (at
-               most 24h), for a quiet command that takes long; the card shows the limit
+               most 24h; 4h for one run without a card), for a quiet command that takes long; the card shows it
                --card: a card for the user even where their rule or Zero's reviewer would run it without one
                (a run without a card has git pinned to the repository the task started in, or to none)
                --on: runs on that linked machine instead (zero tasks names them), in --cwd there, else its home
