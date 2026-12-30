@@ -184,12 +184,14 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
             }
             let daemon = daemon.clone();
             reads.spawn(async move {
-                let read = tokio::time::timeout(std::time::Duration::from_secs(30), usage_of(&daemon, &signin)).await;
-                (signin.id, read.unwrap_or_else(|_| Some(Err("its CLI didn't answer in time".into()))))
+                // Whether its CLI is asked to renew the login as it reads (a Codex holder's, near its end).
+                let renew = daemon.signins.renew_due(&signin.id);
+                let read = tokio::time::timeout(std::time::Duration::from_secs(30), usage_of(&daemon, &signin, renew)).await;
+                (signin.id, renew, read.unwrap_or_else(|_| Some(Err("its CLI didn't answer in time".into()))))
             });
         }
         let mut read_any = false;
-        while let Some(Ok((id, read))) = reads.join_next().await {
+        while let Some(Ok((id, renewed, read))) = reads.join_next().await {
             let failures = due.get(&id).map_or(0, |d| d.1);
             let next = match read {
                 Some(Ok(usage)) => {
@@ -204,7 +206,7 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
                     (crate::signins::next_read(now, Some(&usage), 0), 0)
                 }
                 Some(Err(error)) => {
-                    if daemon.signins.renewal_refused(&id, &error) {
+                    if daemon.signins.renewal_refused(&id, &error, renewed) {
                         let _ = notices.send("signins");
                     }
                     if said.get(&id) != Some(&error) {
@@ -232,9 +234,9 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
     }
 }
 
-/// One sign-in's usage, asked of its CLI; none for a key, or a Claude Code token (`claude setup-token` has no profile
+/// One sign-in's usage, asked of its CLI (`renew`: a Codex login renewed first); none for a key, or a Claude Code token (`claude setup-token` has no profile
 /// scope, so `get_usage` has no limits to give: its tasks' reports are all there is).
-async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn) -> Option<Result<crate::model::Usage, String>> {
+async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn, renew: bool) -> Option<Result<crate::model::Usage, String>> {
     use crate::signins::Kind;
     Some(match signin.kind {
         Kind::ClaudeHome => match daemon.signins.environment(signin) {
@@ -243,7 +245,6 @@ async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn) -> Option<Re
         },
         Kind::CodexHome => {
             let home = daemon.signins.folder(Provider::Codex, &signin.id).ok()?;
-            let renew = daemon.signins.renew_due(&signin.id);
             let (_child, input, output) = codex_in(&home, false).ok()?;
             crate::codex_login::rate_limits(output, input, renew).await
         }

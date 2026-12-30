@@ -651,12 +651,12 @@ async fn a_renewal_codex_refuses_is_said_once_on_the_accounts_row_everywhere() {
     round(&a, &witness).await;
     give(&a, &b);
     assert!(
-        !b.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"),
+        !b.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true),
         "not the holder: not its to say"
     );
-    assert!(!a.signins.renewal_refused(&id, "its CLI didn't answer in time"), "no answer isn't a refusal");
-    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
-    assert!(!a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"), "said once");
+    assert!(!a.signins.renewal_refused(&id, "its CLI didn't answer in time", true), "no answer isn't a refusal");
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true));
+    assert!(!a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true), "said once");
     assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
     assert_eq!(a.signins.refused_renewals(), vec![id.clone()], "signed out: the page offers Sign in again");
     // The exchanges before the refusal asked for reads: that ask taken first.
@@ -695,7 +695,7 @@ async fn a_copys_gift_never_undoes_the_holders_refused_renewal() {
     a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
     round(&a, &witness).await;
     give(&a, &c);
-    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true));
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
     for _ in 0..3 {
@@ -726,7 +726,7 @@ async fn a_new_sign_in_takes_a_refused_renewals_note_away_at_once_everywhere() {
     a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
     round(&a, &witness).await;
     give(&a, &b);
-    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true));
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
     let _ = tokio::time::timeout(Duration::from_millis(10), a.signins.read_now.notified()).await;
@@ -738,7 +738,7 @@ async fn a_new_sign_in_takes_a_refused_renewals_note_away_at_once_everywhere() {
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id), None, "and on the linked machine");
     a.signins.set_codex_login(&id, &codex_auth("crt-2", -2)).unwrap();
-    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"), "refused again");
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true), "refused again");
     assert_eq!(a.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
 }
 
@@ -752,7 +752,7 @@ async fn a_new_sign_in_where_the_lease_isnt_isnt_undone_by_the_holders_word_on_t
     round(&a, &witness).await;
     give(&a, &b);
     round(&b, &witness).await;
-    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400"));
+    assert!(a.signins.renewal_refused(&id, "Codex couldn't renew its sign-in: Failed to refresh token: 400", true));
     give(&a, &b);
     assert_eq!(b.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
     codex_signed_in_again(&b, &id, &codex_auth("crt-2", 10));
@@ -1428,4 +1428,20 @@ async fn a_linked_macs_word_before_the_first_round_of_a_graceful_restart_strips_
     assert!(a.signins.started());
     round(&a, &witness).await;
     assert!(a.signins.holds(&id) && refreshes(&a, &id));
+}
+
+/// A usage read that didn't ask Codex to renew (the folder stripped as it started: back from away) and failed with a
+/// 401 is no refused renewal, even if the lease's round gave the folder its refresh token back meanwhile (2026-12-30:
+/// "Signed out" seconds after a restart, on both machines).
+#[tokio::test(start_paused = true)]
+async fn a_401_on_a_read_that_renewed_nothing_is_no_refused_renewal() {
+    let (a, witness) = (machine("lease-codex-401"), Fake::default());
+    let id = codex_made(&a);
+    a.signins.set_codex_login(&id, &codex_auth("crt-1", -2)).unwrap();
+    round(&a, &witness).await;
+    assert!(a.signins.renew_due(&id));
+    let error = "Codex refused: failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized";
+    assert!(!a.signins.renewal_refused(&id, error, false), "it renewed nothing");
+    assert_eq!(a.signins.lease_note(&id), None);
+    assert!(a.signins.renewal_refused(&id, error, true), "a 401 after its renewal is");
 }

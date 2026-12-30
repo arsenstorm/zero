@@ -1440,12 +1440,13 @@ impl SignIns {
         may && ends_of(signin.cli, &login).is_some_and(|at| at < crate::now_ms() + CODEX_ENDING)
     }
 
-    /// A usage read of `id` here failed with `error`: where it was this machine's to renew (`renew_due`) and its CLI
-    /// refused (the renewal, or a 401 after it), its row says so (`lease::RENEWAL_REFUSED`, given on with the login),
-    /// it isn't chosen for tasks here, and its reads go back to their own pace. Whether that's new.
-    pub fn renewal_refused(&self, id: &str, error: &str) -> bool {
+    /// A usage read of `id` here failed with `error`: where the read asked its CLI to renew (`renewed`, as `renew_due`
+    /// had it then), it's this machine's to renew still, and its CLI refused (the renewal, or a 401 after it), its row
+    /// says so (`lease::RENEWAL_REFUSED`, given on with the login), it isn't chosen for tasks here, and its reads go
+    /// back to their own pace. A read that renewed nothing proves nothing of the refresh token. Whether that's new.
+    pub fn renewal_refused(&self, id: &str, error: &str, renewed: bool) -> bool {
         let refused = error.starts_with(crate::codex_login::RENEWAL_REFUSED) || error.contains("401");
-        if !refused || !self.renew_due(id) {
+        if !refused || !renewed || !self.renew_due(id) {
             return false;
         }
         self.signed_out(id);
