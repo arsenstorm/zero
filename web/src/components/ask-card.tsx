@@ -445,35 +445,46 @@ function Folded({ title, text }: { title?: string; text: string }) {
   // A line running past the box fades at its edge until scrolled to its end: what's cut off is still to read.
   const code = useRef<HTMLPreElement | null>(null);
   const [more, setMore] = useState(false);
+  // Every line in view: it scrolls sideways alone. WebKit leaves the sideways scrollbar out of its height (as codeText,
+  // prose.tsx), so the bar takes the room under the lines, and would bring a vertical one.
+  const [fits, setFits] = useState(false);
   const measure = useCallback(() => {
     const el = code.current;
     if (el) {
       setMore(cutRight(el));
+      setFits(el.scrollHeight <= el.offsetHeight);
     }
   }, []);
   const toggle = useCallback(() => setAll((a) => !a), []);
-  // Measured again as what's shown in it changes (the words, or all of them): the box's own size may not.
+  // Measured again as what's shown in it changes (the words, or all of them: the box's own size may not), and as the
+  // card squeezes it.
   useLayoutEffect(() => {
     const el = code.current;
     if (!el) {
       return;
     }
-    const again = () => setMore(cutRight(el));
-    again();
-    return onContent(el, again);
-  }, []);
+    measure();
+    const stop = onContent(el, measure);
+    const sized = new ResizeObserver(measure);
+    sized.observe(el);
+    return () => {
+      stop();
+      sized.disconnect();
+    };
+  }, [measure]);
   return (
-    <div className="border-border-subtle bg-code flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
+    <div className="border-border-subtle bg-code flex min-h-0 flex-col rounded-xl border pt-2.5">
       {title ? (
         <p
-          className="shrink-0 truncate px-3.5 text-sm font-medium"
+          className="mb-1.5 shrink-0 truncate px-3.5 text-sm font-medium"
           title={title}
         >
           {title}
         </p>
       ) : null}
       <pre
-        className="min-h-0 overflow-auto overscroll-contain px-3.5 font-mono text-[12px] leading-5 whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+        className="min-h-0 overflow-auto overscroll-contain px-3.5 pb-3.5 font-mono text-[12px] leading-5 whitespace-pre data-fits:overflow-y-hidden data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+        data-fits={fits || undefined}
         data-more={more || undefined}
         onScroll={measure}
         ref={code}
@@ -484,7 +495,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
       </pre>
       {lines.length > fold && (
         <button
-          className="text-muted hover:text-ink relative mx-3.5 shrink-0 self-start text-xs font-medium before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
+          className="text-muted hover:text-ink relative mx-3.5 mb-2.5 shrink-0 self-start text-xs font-medium before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
           onClick={toggle}
           type="button"
         >

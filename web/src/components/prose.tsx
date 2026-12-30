@@ -575,7 +575,7 @@ function CodeCard({
   const [copied, copy] = useCopied();
   const copyIt = useCallback(() => copy(code), [copy, code]);
   return (
-    <div className="bg-code border-border-subtle flex flex-col gap-2 rounded-3xl border pt-3 pb-4">
+    <div className="bg-code border-border-subtle flex flex-col gap-2 rounded-3xl border pt-3 pb-0.5">
       <div className="flex h-7 items-center gap-2 pr-3 pl-5 text-sm font-medium">
         <Icon className="size-4" name="code" />
         <span className="min-w-0 flex-1 truncate capitalize">
@@ -613,9 +613,12 @@ const languageNames: Record<string, string> = {
   yaml: "YAML",
   yml: "YAML",
 };
-// The block inside its card: the card gives the fill and the corners (.prose-zero pre would give its own).
+// The block inside its card: the card gives the fill and the corners (.prose-zero pre would give its own). WebKit sizes
+// a scroller in a flex column without its sideways scrollbar (13 px where one always shows), which then covers the last
+// line and brings a vertical one: the room under the code is the block's own, for the bar to take, and it never
+// scrolls down. In from the card's sides, clear of its round corners.
 const codeText =
-  "m-0! rounded-none! bg-transparent! px-5! py-0! text-[12px]! leading-5!";
+  "mx-2! my-0! overflow-y-hidden! rounded-none! bg-transparent! px-3! pt-0! pb-3.5! text-[12px]! leading-5!";
 
 // A span is a loop's @name (a pad's) or a run of words fading in (an answer read out): only the first reads the store.
 function Span(props: ComponentProps<"span"> & Node & { "data-loop"?: string }) {
