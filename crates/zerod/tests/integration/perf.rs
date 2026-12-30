@@ -91,7 +91,7 @@ async fn the_inbox_looking_at_who_still_runs_leaves_a_parked_task_out_of_memory(
 fn adding_an_item_costs_the_same_however_many_came_before() {
     let add = |count: usize| {
         let mut conversation = Conversation::new("s", Provider::Claude, "/w");
-        crate::common::quickest(3, || {
+        crate::common::quickest(1, || {
             conversation.items.clear();
             for n in 0..count {
                 let kind = ItemKind::Agent { text: String::new(), final_answer: false };
@@ -100,9 +100,15 @@ fn adding_an_item_costs_the_same_however_many_came_before() {
             }
         })
     };
-    let (some, many) = (add(10_000), add(40_000));
-    eprintln!("10,000 items added in {some:?}, 40,000 in {many:?}");
-    assert!(many < some * 8, "{many:?} for four times as many as in {some:?}");
+    // Timed in turn, the quickest of each: a busy machine slows some runs. Eight times as many: about eight times as
+    // long; a look through every earlier item for each, 64.
+    let (mut some, mut many) = (Duration::MAX, Duration::MAX);
+    for _ in 0..3 {
+        some = some.min(add(10_000));
+        many = many.min(add(80_000));
+    }
+    eprintln!("10,000 items added in {some:?}, 80,000 in {many:?}");
+    assert!(many < some * 30, "{many:?} for eight times as many as in {some:?}");
 }
 
 /// A lead's id, and its workers'.
@@ -140,30 +146,41 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     let values = text.lines().filter(|l| serde_json::from_str::<serde_json::Value>(l).is_ok()).count();
     eprintln!("a big transcript read in {read:?}, its {values} lines parsed in {:?}", parse.elapsed() - read);
     drop(text);
-    let began = Instant::now();
-    let (socket, zerod) = crate::tunnel::zerod_at(&home).await;
-    eprintln!("opened (every task replayed and parked) in {:?}", began.elapsed());
     // The user's inbox (30 Dec 2026): 22,162 asks in 60 MB, notes, choices and runs, up to 1,740 for one agent. Here
-    // 60 of each kind for each task on the board (one lead with 1,740), and 12,000 of agents long gone.
+    // 60 for each task on the board, a third each of notes, choices and runs, all answered but one choice (one lead
+    // with 1,740 notes), and 12,000 of agents long gone: kept in asks.jsonl, as the inbox loads them.
     let body = "What the agent said about where it is. ".repeat(60);
-    let asked = |session: &str, kind: zerod::ask::AskKind, n: usize| {
+    let mut lines = String::new();
+    let mut asked = |session: &str, kind: zerod::ask::AskKind, n: usize| {
         let mut ask = zerod::ask::Ask::new(kind, "Update", agent(session), 0);
-        ask.body = format!("{n} {body}");
+        // A note is a line (`zero note`); a choice or a run carries the words around it.
+        ask.body = if kind == zerod::ask::AskKind::Note { format!("Step {n}: running the suite") } else { format!("{n} {body}") };
         ask.status = (kind == zerod::ask::AskKind::Note).then(|| "working".into());
-        zerod.inbox.create(ask, false);
+        if n != 1 {
+            ask.state = zerod::ask::AskState::Answered;
+        }
+        lines += &(serde_json::to_string(&ask).unwrap() + "\n");
     };
-    for id in zerod.daemon.sessions().iter().map(|s| s.id()) {
-        for n in 0..60 {
-            let kind = [zerod::ask::AskKind::Note, zerod::ask::AskKind::Choice, zerod::ask::AskKind::Run][n % 3];
-            asked(&id, kind, n);
+    for lead in 0..30 {
+        for task in std::iter::once(lead_id(lead)).chain((1..=4).map(|w| format!("01a3{lead:08x}000{w}"))) {
+            for n in 0..60 {
+                asked(&task, [zerod::ask::AskKind::Note, zerod::ask::AskKind::Choice, zerod::ask::AskKind::Run][n % 3], n);
+            }
         }
     }
     for n in 0..1740 {
-        asked(&lead_id(3), zerod::ask::AskKind::Note, n);
+        asked(&lead_id(3), zerod::ask::AskKind::Note, n + 60);
     }
     for n in 0..12_000 {
         asked(&format!("gone{}", n % 1500), zerod::ask::AskKind::Note, n);
     }
+    std::fs::write(home.join("asks.jsonl"), lines).unwrap();
+    let began = Instant::now();
+    let mut zerod = crate::tunnel::zerod_in(&home);
+    zerod.inbox = zerod::inbox::Inbox::open(Some(home.join("asks.jsonl")), vec![]);
+    eprintln!("{} asks in the inbox", zerod.inbox.asks().len());
+    let (socket, zerod) = crate::tunnel::served(&home, zerod).await;
+    eprintln!("opened (every task replayed and parked) in {:?}", began.elapsed());
     let mut took: Vec<(String, Duration)> = vec![];
     let mut time = async |name: &str, request: serde_json::Value, runs: usize| {
         let mut best = Duration::MAX;

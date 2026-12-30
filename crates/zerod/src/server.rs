@@ -481,20 +481,15 @@ impl Zerod {
     pub(crate) fn shared_board(&self) -> Vec<crate::board::Row> {
         // Worked out once for every client: each connection's feed asked for it after the same settle (6 ms each, up
         // to four times a second while a session streams). Kept 200 ms, under the feed's 250 ms settle, so a feed
-        // that heard a change and settled never gets a board from before it (one woken with no settle asks `fresh_board`). By daemon: tests run several in one process. Asked for directly (`zero board`), it's worked out fresh.
+        // that heard a change and settled never gets a board from before it (one woken with no settle asks `board_since` its wake). By daemon: tests run several in one process. Asked for directly (`zero board`), it's worked out fresh.
         let now = std::time::Instant::now();
         self.board_since(now.checked_sub(std::time::Duration::from_millis(200)).unwrap_or(now))
     }
 
-    /// The board worked out since now: for a feed woken with no settle (a queue, a notice), which a board kept from
-    /// just before the change would show nothing of. Every feed hears a notice at once: the first works it out, and
-    /// the rest share it (eight clients built eight boards for each, 30 Dec 2026).
-    pub(crate) fn fresh_board(&self) -> Vec<crate::board::Row> {
-        self.board_since(std::time::Instant::now())
-    }
-
-    /// A board whose build began at `since` or later: the one kept, else worked out now, once however many ask.
-    fn board_since(&self, since: std::time::Instant) -> Vec<crate::board::Row> {
+    /// A board whose build began at `since` or later: the one kept, else worked out now, once however many ask. A feed
+    /// woken with no settle (a queue, a notice) asks for one since it woke, which a board kept from just before the
+    /// change would show nothing of.
+    pub(crate) fn board_since(&self, since: std::time::Instant) -> Vec<crate::board::Row> {
         let key = Arc::as_ptr(&self.daemon) as usize;
         let kept = || match KEPT.lock().unwrap().as_ref() {
             Some((kept, at, rows)) if *kept == key && *at >= since => Some(rows.clone()),
