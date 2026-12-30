@@ -30,8 +30,9 @@ pub use process::{Handoff, Transport, stderr_len};
 pub(crate) use process::{ZOMBIE, end_tree};
 pub use turns::{Message, ModelChoice};
 
+/// Its state, and its id: read without the lock, as every lookup of a session by id reads every session's.
 #[derive(Clone)]
-pub struct Session(Arc<Mutex<Inner>>);
+pub struct Session(Arc<Mutex<Inner>>, Arc<str>);
 
 struct Inner {
     /// The MCP servers its CLI is started with (Conversation::mcp), set by zerod before each start.
@@ -184,42 +185,46 @@ impl Session {
         let lines = count_lines(&dir.join("transcript.jsonl"));
         let parked: Option<Parked> = std::fs::read(dir.join("parked.json")).ok().and_then(|data| serde_json::from_slice(&data).ok());
         if let Some(parked) = parked.filter(|p| p.lines == lines) {
-            let session = Session(Arc::new(Mutex::new(Inner {
-                mcp: vec![],
-                plain_answers: false,
-                compact: None,
-                core: None,
-                parked: Some(parked),
-                summary: None,
-                dir: Some(dir.into()),
-                lines,
-                reserved: 0,
-                stopping: false,
-                last_end: None,
-                touched: Instant::now(),
-                events,
-                transcript: None,
-                unwritten: false,
-                out: None,
-                child: None,
-                pid: None,
-                fds: None,
-                stop_reading: None,
-                writing: None,
-                waiting: HashMap::new(),
-                answered: HashSet::new(),
-                next: lines + 1,
-                generation: 0,
-                heard: Instant::now(),
-                spoke: false,
-                said_from: 0,
-                running: HashMap::new(),
-                commands: Default::default(),
-                init: None,
-                pieces: vec![],
-                cut: None,
-                url: Default::default(),
-            })));
+            let id = parked.summary.id.as_str().into();
+            let session = Session(
+                Arc::new(Mutex::new(Inner {
+                    mcp: vec![],
+                    plain_answers: false,
+                    compact: None,
+                    core: None,
+                    parked: Some(parked),
+                    summary: None,
+                    dir: Some(dir.into()),
+                    lines,
+                    reserved: 0,
+                    stopping: false,
+                    last_end: None,
+                    touched: Instant::now(),
+                    events,
+                    transcript: None,
+                    unwritten: false,
+                    out: None,
+                    child: None,
+                    pid: None,
+                    fds: None,
+                    stop_reading: None,
+                    writing: None,
+                    waiting: HashMap::new(),
+                    answered: HashSet::new(),
+                    next: lines + 1,
+                    generation: 0,
+                    heard: Instant::now(),
+                    spoke: false,
+                    said_from: 0,
+                    running: HashMap::new(),
+                    commands: Default::default(),
+                    init: None,
+                    pieces: vec![],
+                    cut: None,
+                    url: Default::default(),
+                })),
+                id,
+            );
             return Ok(session);
         }
         let (mut core, lines, reserved, cut) = replay(dir, false)?;
@@ -317,42 +322,46 @@ impl Session {
     }
 
     fn with(core: Core, transcript: Option<File>, events: broadcast::Sender<Event>, next: u64) -> Session {
-        Session(Arc::new(Mutex::new(Inner {
-            mcp: vec![],
-            plain_answers: false,
-            compact: None,
-            core: Some(core),
-            parked: None,
-            summary: None,
-            dir: None,
-            lines: 0,
-            reserved: 0,
-            stopping: false,
-            last_end: None,
-            touched: Instant::now(),
-            events,
-            transcript,
-            unwritten: false,
-            out: None,
-            child: None,
-            pid: None,
-            fds: None,
-            stop_reading: None,
-            writing: None,
-            waiting: HashMap::new(),
-            answered: HashSet::new(),
-            next,
-            generation: 0,
-            heard: Instant::now(),
-            spoke: false,
-            said_from: 0,
-            running: HashMap::new(),
-            commands: Default::default(),
-            init: None,
-            pieces: vec![],
-            cut: None,
-            url: Default::default(),
-        })))
+        let id = core.conversation().id.as_str().into();
+        Session(
+            Arc::new(Mutex::new(Inner {
+                mcp: vec![],
+                plain_answers: false,
+                compact: None,
+                core: Some(core),
+                parked: None,
+                summary: None,
+                dir: None,
+                lines: 0,
+                reserved: 0,
+                stopping: false,
+                last_end: None,
+                touched: Instant::now(),
+                events,
+                transcript,
+                unwritten: false,
+                out: None,
+                child: None,
+                pid: None,
+                fds: None,
+                stop_reading: None,
+                writing: None,
+                waiting: HashMap::new(),
+                answered: HashSet::new(),
+                next,
+                generation: 0,
+                heard: Instant::now(),
+                spoke: false,
+                said_from: 0,
+                running: HashMap::new(),
+                commands: Default::default(),
+                init: None,
+                pieces: vec![],
+                cut: None,
+                url: Default::default(),
+            })),
+            id,
+        )
     }
 
     pub fn snapshot(&self) -> Conversation {
@@ -432,12 +441,12 @@ impl Session {
     }
 
     pub fn id(&self) -> String {
-        let inner = self.lock();
-        match (&inner.core, &inner.parked) {
-            (Some(core), _) => core.conversation().id.clone(),
-            (None, Some(parked)) => parked.summary.id.clone(),
-            (None, None) => String::new(),
-        }
+        self.1.to_string()
+    }
+
+    /// Whether it's the session `id`: without its lock, which a replay or a turn's change may hold.
+    pub fn is(&self, id: &str) -> bool {
+        *self.1 == *id
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

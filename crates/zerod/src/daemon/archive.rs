@@ -65,7 +65,7 @@ impl Daemon {
         #[cfg(unix)]
         crate::bwrap::forget(&self.home.join("tmp"), id);
         let (seq, parent) = (session.summary().seq, session.summary().parent);
-        self.sessions.lock().unwrap().retain(|s| s.id() != id);
+        self.sessions.lock().unwrap().retain(|s| !s.is(id));
         self.attention.lock().unwrap().remove(id);
         self.pending.lock().unwrap().remove(id);
         self.held.lock().unwrap().remove(id);

@@ -716,7 +716,7 @@ impl Daemon {
     }
 
     pub fn session(&self, id: &str) -> Result<Session, String> {
-        self.sessions().into_iter().find(|s| s.id() == id).ok_or_else(|| format!("No session {id}"))
+        self.sessions.lock().unwrap().iter().find(|s| s.is(id)).cloned().ok_or_else(|| format!("No session {id}"))
     }
 
     pub fn get(&self, id: &str) -> Option<Conversation> {
