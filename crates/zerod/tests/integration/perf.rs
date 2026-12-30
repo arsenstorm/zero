@@ -216,6 +216,34 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     took.push(("board while a big task takes a write".into(), asked_blocking(&socket, json!({"op": "board"}))));
     eprintln!("the write took {:?}", writing.join().unwrap());
 
+    // Eight clients subscribed (tabs, phones, the Mac), and the notices Zero sends as pads, workspaces and browsers
+    // change: what each costs zerod in CPU, every feed's board with it.
+    let mut feeds = vec![];
+    for _ in 0..8 {
+        let (read, mut write) = tokio::net::UnixStream::connect(&socket).await.unwrap().into_split();
+        write.write_all(b"{\"id\": 1, \"op\": \"subscribe\", \"lazy\": true}\n").await.unwrap();
+        feeds.push(tokio::spawn(async move {
+            let _write = write;
+            let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(read));
+            while let Ok(Some(_)) = lines.next_line().await {}
+        }));
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let cpu = || {
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
+        let time = |t: libc::timeval| Duration::from_secs(t.tv_sec as u64) + Duration::from_micros(t.tv_usec as u64);
+        time(usage.ru_utime) + time(usage.ru_stime)
+    };
+    let before = cpu();
+    for _ in 0..50 {
+        let _ = zerod.notices.send("pads");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    took.push(("CPU per notice, 8 clients subscribed".into(), (cpu() - before) / 50));
+    feeds.iter().for_each(|f| f.abort());
+
     eprintln!("\n| op | ms |\n|---|---|");
     for (name, spent) in &took {
         eprintln!("| {name} | {:.1} |", spent.as_secs_f64() * 1000.0);

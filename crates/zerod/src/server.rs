@@ -470,8 +470,10 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "deviceAnswer",
 ];
 
-/// The board `shared_board` keeps, by daemon: when it was worked out, and its rows.
+/// The board `shared_board` keeps, by daemon: when its build began, and its rows.
 static KEPT: std::sync::Mutex<Option<(usize, std::time::Instant, Vec<crate::board::Row>)>> = std::sync::Mutex::new(None);
+/// Held while the board is worked out: feeds woken together wait for the one build and share it.
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Zerod {
     /// The board as every client sees it: each session as a summary (its latest answer for Now, not its whole
@@ -480,21 +482,34 @@ impl Zerod {
         // Worked out once for every client: each connection's feed asked for it after the same settle (6 ms each, up
         // to four times a second while a session streams). Kept 200 ms, under the feed's 250 ms settle, so a feed
         // that heard a change and settled never gets a board from before it (one woken with no settle asks `fresh_board`). By daemon: tests run several in one process. Asked for directly (`zero board`), it's worked out fresh.
-        let key = Arc::as_ptr(&self.daemon) as usize;
-        if let Some((kept, at, rows)) = KEPT.lock().unwrap().as_ref()
-            && *kept == key
-            && at.elapsed() < std::time::Duration::from_millis(200)
-        {
-            return rows.clone();
-        }
-        self.fresh_board()
+        let now = std::time::Instant::now();
+        self.board_since(now.checked_sub(std::time::Duration::from_millis(200)).unwrap_or(now))
     }
 
-    /// The board worked out now, and kept for `shared_board`: for a feed woken with no settle (a queue, a notice),
-    /// which a board kept from just before the change would show nothing of.
+    /// The board worked out since now: for a feed woken with no settle (a queue, a notice), which a board kept from
+    /// just before the change would show nothing of. Every feed hears a notice at once: the first works it out, and
+    /// the rest share it (eight clients built eight boards for each, 30 Dec 2026).
     pub(crate) fn fresh_board(&self) -> Vec<crate::board::Row> {
+        self.board_since(std::time::Instant::now())
+    }
+
+    /// A board whose build began at `since` or later: the one kept, else worked out now, once however many ask.
+    fn board_since(&self, since: std::time::Instant) -> Vec<crate::board::Row> {
+        let key = Arc::as_ptr(&self.daemon) as usize;
+        let kept = || match KEPT.lock().unwrap().as_ref() {
+            Some((kept, at, rows)) if *kept == key && *at >= since => Some(rows.clone()),
+            _ => None,
+        };
+        if let Some(rows) = kept() {
+            return rows;
+        }
+        let _one = BUILDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(rows) = kept() {
+            return rows;
+        }
+        let began = std::time::Instant::now();
         let rows = self.board();
-        *KEPT.lock().unwrap() = Some((Arc::as_ptr(&self.daemon) as usize, std::time::Instant::now(), rows.clone()));
+        *KEPT.lock().unwrap() = Some((key, began, rows.clone()));
         rows
     }
 
