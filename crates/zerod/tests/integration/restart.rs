@@ -1650,3 +1650,56 @@ async fn a_turn_a_restart_couldnt_hand_over_after_all_is_paused() {
     let words = std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("pending.json")).unwrap();
     assert!(words.contains("carry on"), "kept for the new zerod to give it: {words}");
 }
+
+/// A real agent process that keeps every line it reads in read.log, and answers each control request.
+fn reading(home: &std::path::Path, started: Arc<std::sync::atomic::AtomicUsize>) -> Runtime {
+    let script = home.join("reading.sh");
+    let log = home.join("read.log");
+    std::fs::write(
+        &script,
+        format!(
+            r#"while IFS= read -r line; do
+  printf '%s\n' "$line" >> '{}'
+  case "$line" in *'"control_request"'*)
+    id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+    printf '{{"type":"control_response","response":{{"subtype":"success","request_id":"%s","response":{{}}}}}}\n' "$id";;
+  esac
+done
+"#,
+            log.display()
+        ),
+    )
+    .unwrap();
+    Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        started.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        zerod::process::spawn(
+            &["/bin/sh".into(), script.to_str().unwrap().into()],
+            std::path::Path::new(&conversation.cwd),
+            &conversation.id,
+            None,
+        )
+    })
+}
+
+/// An agent handed over attached yet offline (a resume cut short before it was between turns) is taken over between
+/// turns, so what waits for it goes: never left unheard and unsaid (seen 2026-12-30: two restarts kept a worker so,
+/// its lead's words unheard for hours).
+#[tokio::test]
+async fn an_agent_handed_over_offline_is_taken_over_between_turns() {
+    let home = temp_dir("restart-half-resumed");
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let read = || std::fs::read_to_string(home.join("read.log")).unwrap_or_default();
+    let old = Daemon::open(&home.join("zerod"), reading(&home, started.clone())).unwrap();
+    let id = old
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    eventually("its first message read", || read().contains("build it")).await;
+    old.session(&id).unwrap().change(Change::Status { status: Status::Offline, turn: None, error: None });
+    assert_eq!(old.hand_off().await, vec![id.clone()]);
+
+    let new = Daemon::open(&home.join("zerod"), reading(&home, started.clone())).unwrap();
+    assert_eq!(new.take_over(), vec![id.clone()]);
+    new.queue(&id, "carry on", &[]).unwrap();
+    eventually("its words read", || read().contains("carry on")).await;
+    assert_eq!(started.load(std::sync::atomic::Ordering::SeqCst), 1, "the same agent, never started again");
+}

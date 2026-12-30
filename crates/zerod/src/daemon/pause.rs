@@ -79,6 +79,12 @@ impl Daemon {
             }
             match session.adopt(handoff) {
                 Ok(()) => {
+                    // Running, yet offline as its transcript last said: a resume cut short before it was between
+                    // turns (2026-12-30). Its agent waits for a message: between turns, so what waits for it goes.
+                    if session.summary().status == Status::Offline {
+                        eprintln!("zerod: took over {id} attached yet offline (a resume cut short): between turns now");
+                        session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+                    }
                     if let Err(why) = own {
                         eprintln!("zerod: took over {id} without its own variables: {why}");
                         self.notice(&id, &format!("{WITHOUT_ITS_OWN} ({why})."));
