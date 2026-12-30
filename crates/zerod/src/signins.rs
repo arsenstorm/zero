@@ -2708,12 +2708,29 @@ pub fn folder_in_use(folder: &Path) -> bool {
 
 #[cfg(target_os = "macos")]
 pub fn folder_in_use(folder: &Path) -> bool {
-    let Ok(output) = std::process::Command::new("/bin/ps").args(["-axE", "-ww", "-o", "command="]).output() else { return true };
-    if !output.status.success() {
-        return true;
-    }
+    // One listing for every folder looked at together: a resume looks at each Claude folder in turn, and each ran `ps`
+    // over every process and its environment, waited for where it was asked. ponytail: up to 250 ms old, so a process
+    // started that recently isn't seen; the look was already a moment's (share_mcp_sign_ins_but).
+    static LISTED: Mutex<Option<(std::time::Instant, Arc<String>)>> = Mutex::new(None);
+    let listed = {
+        let mut kept = LISTED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match kept.as_ref().filter(|(at, _)| at.elapsed() < std::time::Duration::from_millis(250)) {
+            Some((_, listed)) => listed.clone(),
+            None => {
+                let Ok(output) = std::process::Command::new("/bin/ps").args(["-axE", "-ww", "-o", "command="]).output() else {
+                    return true;
+                };
+                if !output.status.success() {
+                    return true;
+                }
+                let listed = Arc::new(String::from_utf8_lossy(&output.stdout).into_owned());
+                *kept = Some((std::time::Instant::now(), listed.clone()));
+                listed
+            }
+        }
+    };
     let wanted = format!("CLAUDE_CONFIG_DIR={}", folder.to_string_lossy());
-    String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+    listed.lines().any(|line| {
         line.match_indices(&wanted).any(|(at, _)| {
             let after = &line[at + wanted.len()..];
             line[..at].ends_with(' ') && (after.is_empty() || after.starts_with(' '))
