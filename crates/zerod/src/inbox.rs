@@ -1609,8 +1609,8 @@ impl Inbox {
         let git_off = if ask.output.contains("/dev/null/none") {
             " git was off in it: Zero pins git in a run it makes without a card to the repository the task started in, \
             and here it has none it can trust (none known, or one an agent may have made). To use git, ask again with \
-            --cwd the repository it works on, outside the task's folder: a run there by the user's rule isn't pinned, \
-            and any other gets a card."
+            --cwd a folder outside the task's folder (the repository it works on, if that is outside): a run there by \
+            the user's rule isn't pinned, and any other gets a card."
         } else {
             ""
         };
