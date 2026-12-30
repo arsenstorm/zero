@@ -147,3 +147,25 @@ async fn a_woken_session_numbers_on_from_where_it_was_parked() {
     let next = heard.recv().await.unwrap();
     assert_eq!(next.seq, parked_at + 1, "numbered on from where clients last saw it");
 }
+
+/// A transcript is read back quickly by taking little of Claude's `init` lines (76 KB each, most of a long task's
+/// transcript): what replay uses of one still comes through, and a message that only quotes one comes whole.
+#[test]
+fn an_init_line_replays_what_it_says_and_a_quote_of_one_stays_a_message() {
+    let dir = temp_dir("parked-init");
+    std::fs::write(dir.join("meta.json"), r#"{"id": "s", "provider": "claude", "cwd": "/w", "thread": null}"#).unwrap();
+    let init = serde_json::json!({"in": {"type": "system", "subtype": "init", "session_id": "thread-1", "model": "opus",
+        "tools": vec!["Bash"; 400], "capabilities": ["interrupt_send_now_v1"],
+        "mcp_servers": [{"name": "linear", "status": "needs-auth", "source": "user"}]}, "at": 5});
+    let quoted = serde_json::json!({"out": {"type": "user", "message": {"role": "user",
+        "content": r#"Why is {"subtype":"init"} so big?"#}}, "at": 6});
+    std::fs::write(dir.join("transcript.jsonl"), format!("{init}\n{quoted}\n")).unwrap();
+    let (events, _) = broadcast::channel(16);
+    let conversation = Session::load(&dir, events).unwrap().snapshot();
+    assert_eq!((conversation.thread.as_deref(), conversation.model.as_deref()), (Some("thread-1"), Some("opus")));
+    assert!(
+        conversation.items.iter().any(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains("so big"))),
+        "{:?}",
+        conversation.items
+    );
+}

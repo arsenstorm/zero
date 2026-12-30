@@ -258,6 +258,28 @@ pub struct Conversation {
     /// What the latest rewind took, to undo it: never sent or saved, a restart replays it from the transcript.
     #[serde(skip)]
     pub rewound: Taken,
+    /// Its items' ids, so a new item is known new without a look through all of them (put_item): replaying a long
+    /// task's 70,000 items looked through every one for each, seconds of a 3.6 s replay. Never sent or saved.
+    #[serde(skip)]
+    pub item_ids: ItemIds,
+}
+
+/// A conversation's item ids (Conversation::item_ids), rebuilt from its items whenever their count isn't its own:
+/// every item is added by `put_item` or changes the count. Equal to any other, and empty in a copy, which rebuilds it
+/// only if it takes an item: a snapshot never does.
+#[derive(Debug, Default)]
+pub struct ItemIds(std::collections::HashSet<String>);
+
+impl Clone for ItemIds {
+    fn clone(&self) -> ItemIds {
+        ItemIds::default()
+    }
+}
+
+impl PartialEq for ItemIds {
+    fn eq(&self, _: &ItemIds) -> bool {
+        true
+    }
 }
 
 /// What a rewind took from a conversation: its items from where it went back to, their snapshots and its thread.
@@ -914,6 +936,7 @@ impl Conversation {
             mcp: vec![],
             plain_answers: false,
             rewound: Taken::default(),
+            item_ids: ItemIds::default(),
         }
     }
 
@@ -934,7 +957,12 @@ impl Conversation {
     }
 
     pub fn item(&self, id: &str) -> Option<&Item> {
-        self.items.iter().find(|item| item.id == id)
+        // A new one is known new by its id, its look through every item skipped (Conversation::item_ids); a known one
+        // is nearly always among the latest.
+        if self.item_ids.0.len() == self.items.len() && !self.item_ids.0.contains(id) {
+            return None;
+        }
+        self.items.iter().rev().find(|item| item.id == id)
     }
 
     /// The last thing the agent gave as an answer.
@@ -980,6 +1008,7 @@ impl Conversation {
             mcp: self.mcp.clone(),
             plain_answers: self.plain_answers,
             rewound: self.rewound.clone(),
+            item_ids: ItemIds::default(),
         }
     }
 
@@ -1141,11 +1170,18 @@ impl Conversation {
 
     /// The item in place of the one with its id, where that one was; else last.
     fn put_item(&mut self, item: Item) {
-        // From the end: what changes is nearly always what came last.
-        match self.items.iter_mut().rev().find(|existing| existing.id == item.id) {
-            Some(existing) => *existing = item,
-            None => self.items.push(item),
+        if self.item_ids.0.len() != self.items.len() {
+            self.item_ids.0 = self.items.iter().map(|i| i.id.clone()).collect();
         }
+        // From the end: what changes is nearly always what came last.
+        if self.item_ids.0.contains(&item.id)
+            && let Some(existing) = self.items.iter_mut().rev().find(|existing| existing.id == item.id)
+        {
+            *existing = item;
+            return;
+        }
+        self.item_ids.0.insert(item.id.clone());
+        self.items.push(item)
     }
 
     /// Streamed text added to the item's: its words, or a command's output.

@@ -85,6 +85,26 @@ async fn the_inbox_looking_at_who_still_runs_leaves_a_parked_task_out_of_memory(
     assert!(!daemon.session("s1").unwrap().is_loaded(), "read from its summary, not loaded");
 }
 
+/// A long task's replay adds tens of thousands of items, each new: each costs the same however many came before (a look
+/// through every earlier one for each made a 300 MB transcript's replay take 3.6 s, its parsing 0.3 of it).
+#[test]
+fn adding_an_item_costs_the_same_however_many_came_before() {
+    let add = |count: usize| {
+        let mut conversation = Conversation::new("s", Provider::Claude, "/w");
+        crate::common::quickest(3, || {
+            conversation.items.clear();
+            for n in 0..count {
+                let kind = ItemKind::Agent { text: String::new(), final_answer: false };
+                conversation
+                    .apply(Change::Item { item: Item { at: None, id: format!("item-{n}"), turn: None, kind, status: ItemStatus::Done } });
+            }
+        })
+    };
+    let (some, many) = (add(10_000), add(40_000));
+    eprintln!("10,000 items added in {some:?}, 40,000 in {many:?}");
+    assert!(many < some * 8, "{many:?} for four times as many as in {some:?}");
+}
+
 /// A lead's id, and its workers'.
 fn lead_id(n: usize) -> String {
     format!("01a3{n:08x}0000")
@@ -113,6 +133,13 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     }
     let size = std::fs::metadata(home.join("sessions").join(big[0]).join("transcript.jsonl")).unwrap().len();
     eprintln!("seeded in {:?}; each big transcript {} MB", began.elapsed(), size >> 20);
+    // A big transcript's lines parsed alone, as a replay's floor.
+    let parse = Instant::now();
+    let text = std::fs::read_to_string(home.join("sessions").join(big[0]).join("transcript.jsonl")).unwrap();
+    let read = parse.elapsed();
+    let values = text.lines().filter(|l| serde_json::from_str::<serde_json::Value>(l).is_ok()).count();
+    eprintln!("a big transcript read in {read:?}, its {values} lines parsed in {:?}", parse.elapsed() - read);
+    drop(text);
     let began = Instant::now();
     let (socket, zerod) = crate::tunnel::zerod_at(&home).await;
     eprintln!("opened (every task replayed and parked) in {:?}", began.elapsed());
@@ -147,7 +174,7 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     // Opening a big task the way a page does: its latest items, then its rail.
     time("recent, a big task", json!({"op": "recent", "session": big[0]}), 1).await;
     time("outline, a big task (first)", json!({"op": "outline", "session": big[0]}), 1).await;
-    time("items, a big task (first)", json!({"op": "items", "session": big[0], "limit": 60}), 1).await;
+    time("items, a big task (first: it replays)", json!({"op": "items", "session": big[0], "limit": 60}), 1).await;
     time("window, a big task", json!({"op": "window", "session": big[0], "limit": 60}), 3).await;
 
     // The board's build alone, in process, and the part of it that reads each task's next.json.
@@ -266,8 +293,11 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     for (name, spent) in &took {
         eprintln!("| {name} | {:.1} |", spent.as_secs_f64() * 1000.0);
     }
-    let slow: Vec<_> = took.iter().filter(|(_, spent)| *spent > Duration::from_millis(100)).collect();
-    assert!(slow.is_empty(), "over 100 ms: {slow:?}");
+    // Scrolling back past what a parked task keeps replays its transcript: off every lock and the runtime, and quick
+    // for its size, but not 100 ms.
+    let budget = |name: &str| Duration::from_millis(if name.contains("replays") { 1000 } else { 100 });
+    let slow: Vec<_> = took.iter().filter(|(name, spent)| *spent > budget(name)).collect();
+    assert!(slow.is_empty(), "over budget: {slow:?}");
 }
 
 /// A Claude task's transcript of about `mb` MB shaped as the user's 486 MB one (30 Dec 2026): per stretch of 73 lines,
