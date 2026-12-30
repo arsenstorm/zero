@@ -265,7 +265,7 @@ pub struct Conversation {
 }
 
 /// A conversation's item ids (Conversation::item_ids), rebuilt from its items whenever their count isn't its own:
-/// every item is added by `put_item` or changes the count. Equal to any other, and empty in a copy, which rebuilds it
+/// every item is added by `put_item` or changes the count, and a rewind empties it. Equal to any other, and empty in a copy, which rebuilds it
 /// only if it takes an item: a snapshot never does.
 #[derive(Debug, Default)]
 pub struct ItemIds(std::collections::HashSet<String>);
@@ -1212,6 +1212,8 @@ impl Conversation {
 
     /// Back to just before the item `before`: what came from it on, and the thread, turn and what was pending, gone.
     fn rewind_to(&mut self, before: &str) {
+        // Its ids rebuilt at the next item: notices pushed after it would match the count with the rewound ids still in.
+        self.item_ids.0.clear();
         let taken = self.items.iter().position(|i| i.id == before).map(|at| self.items.split_off(at)).unwrap_or_default();
         let kept: std::collections::HashSet<&str> = self.items.iter().map(|i| i.id.as_str()).collect();
         let (snapshots, gone) = std::mem::take(&mut self.snapshots).into_iter().partition(|(item, _)| kept.contains(item.as_str()));

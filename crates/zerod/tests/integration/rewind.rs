@@ -285,3 +285,22 @@ async fn going_back_before_an_asks_answer_leaves_out_the_turn_that_failed() {
     let handed = std::fs::read_to_string(zerod::handoff::claude_folder(&user, cwd).join(format!("{thread}.jsonl"))).unwrap();
     assert!(handed.contains("planned") && !handed.contains("API Error") && !handed.contains("Start now"), "{handed}");
 }
+
+/// An item pushed straight onto the items (a permissions notice) after a rewind took as many is still found by its id.
+#[test]
+fn an_item_after_a_rewind_of_one_is_found_by_its_id() {
+    let mut conversation = Conversation::new("s", Provider::Claude, "/w");
+    let user = |id: &str| Item {
+        id: id.into(),
+        turn: None,
+        kind: ItemKind::User { text: id.into(), images: vec![], sent: None, delivery: None },
+        status: ItemStatus::Done,
+        at: None,
+    };
+    conversation.apply(Change::Item { item: user("u0") });
+    conversation.apply(Change::Item { item: user("u1") });
+    conversation.apply(Change::Rewound { before: "u1".into() });
+    conversation.apply(Change::Permitted { permissions: Permissions::Unrestricted, fresh: false });
+    let notice = conversation.items.last().unwrap().id.clone();
+    assert!(conversation.item(&notice).is_some(), "{notice} is in the items but item() says it isn't");
+}
