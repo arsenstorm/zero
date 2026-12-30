@@ -728,6 +728,11 @@ impl Inbox {
         self.lock().asks.clone()
     }
 
+    /// The asks `keep` takes, copied alone: the inbox keeps tens of thousands (60 MB), most of agents long gone.
+    pub fn asks_of(&self, keep: impl Fn(&Ask) -> bool) -> Vec<Ask> {
+        self.lock().asks.iter().filter(|a| keep(a)).cloned().collect()
+    }
+
     pub fn ask(&self, id: &str) -> Option<Ask> {
         // An agent may write an id back in capitals ("[zero: asked K2M4P6]"): ids differ in more than case.
         self.lock().asks.iter().find(|a| a.id.eq_ignore_ascii_case(id)).cloned()

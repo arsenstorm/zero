@@ -143,16 +143,27 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
     let began = Instant::now();
     let (socket, zerod) = crate::tunnel::zerod_at(&home).await;
     eprintln!("opened (every task replayed and parked) in {:?}", began.elapsed());
-    for n in 0..300 {
-        let mut note = zerod::ask::Ask::new(zerod::ask::AskKind::Note, "Update", agent(&lead_id(n % 30)), 0);
-        note.body = format!("Step {n}");
-        note.status = Some("working".into());
-        zerod.inbox.create(note, false);
+    // The user's inbox (30 Dec 2026): 22,162 asks in 60 MB, notes, choices and runs, up to 1,740 for one agent. Here
+    // 60 of each kind for each task on the board (one lead with 1,740), and 12,000 of agents long gone.
+    let body = "What the agent said about where it is. ".repeat(60);
+    let mut asked = |session: &str, kind: zerod::ask::AskKind, n: usize| {
+        let mut ask = zerod::ask::Ask::new(kind, "Update", agent(session), 0);
+        ask.body = format!("{n} {body}");
+        ask.status = (kind == zerod::ask::AskKind::Note).then(|| "working".into());
+        zerod.inbox.create(ask, false);
+    };
+    for id in zerod.daemon.sessions().iter().map(|s| s.id()) {
+        for n in 0..60 {
+            let kind = [zerod::ask::AskKind::Note, zerod::ask::AskKind::Choice, zerod::ask::AskKind::Run][n % 3];
+            asked(&id, kind, n);
+        }
     }
-    for n in 0..2000 {
-        zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Note, "Merged", agent(&format!("gone{n}")), 0), false);
+    for n in 0..1740 {
+        asked(&lead_id(3), zerod::ask::AskKind::Note, n);
     }
-
+    for n in 0..12_000 {
+        asked(&format!("gone{}", n % 1500), zerod::ask::AskKind::Note, n);
+    }
     let mut took: Vec<(String, Duration)> = vec![];
     let mut time = async |name: &str, request: serde_json::Value, runs: usize| {
         let mut best = Duration::MAX;

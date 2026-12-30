@@ -524,9 +524,12 @@ impl Zerod {
     fn board(&self) -> Vec<crate::board::Row> {
         crate::urls::claim(self);
         let daemon = &self.daemon;
+        let conversations: Vec<crate::model::Conversation> = daemon.sessions().iter().map(|s| s.summary()).collect();
+        // Only the asks of tasks on the board: copying every one the inbox keeps (22,000, 60 MB) was most of a build.
+        let on_board: std::collections::HashSet<&str> = conversations.iter().map(|c| c.id.as_str()).collect();
         let mut rows = crate::board::board_in(
-            &daemon.sessions().iter().map(|s| s.summary()).collect::<Vec<_>>(),
-            &self.inbox.asks(),
+            &conversations,
+            &self.inbox.asks_of(|a| crate::board::made_by_one_of(a, &on_board)),
             &self.places.get(),
             &daemon.queues(),
             &|c| daemon.workspace_of(c),

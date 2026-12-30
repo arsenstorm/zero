@@ -193,13 +193,7 @@ pub fn board_in(
     // Only the asks of tasks on the board, looked through once: the inbox also keeps every agent's latest, hundreds
     // of them long gone.
     let on_board: std::collections::HashSet<&str> = conversations.iter().map(|c| c.id.as_str()).collect();
-    let asks: &Vec<Ask> = &asks
-        .iter()
-        .filter(|a| {
-            [a.agent.reference.as_deref(), a.agent.name.strip_prefix("zerod-")].into_iter().flatten().any(|id| on_board.contains(id))
-        })
-        .cloned()
-        .collect();
+    let asks: &Vec<Ask> = &asks.iter().filter(|a| made_by_one_of(a, &on_board)).cloned().collect();
     let queue = |id: &str| queues.get(id).cloned().unwrap_or_default();
     let known = |id: &Option<String>| id.as_ref().is_some_and(|id| conversations.iter().any(|c| &c.id == id));
     let leads: Vec<&Conversation> = conversations.iter().filter(|c| !known(&c.parent)).collect();
@@ -637,6 +631,11 @@ fn team<'a>(lead: &'a Conversation, all: &'a [Conversation]) -> Vec<&'a Conversa
         i += 1;
     }
     team
+}
+
+/// Whether one of `tasks` made `ask`, by its reference or its `zerod-` name.
+pub fn made_by_one_of(ask: &Ask, tasks: &std::collections::HashSet<&str>) -> bool {
+    [ask.agent.reference.as_deref(), ask.agent.name.strip_prefix("zerod-")].into_iter().flatten().any(|id| tasks.contains(id))
 }
 
 fn is(ask: &Ask, conversation: &Conversation) -> bool {
