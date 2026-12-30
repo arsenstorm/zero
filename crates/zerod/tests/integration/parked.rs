@@ -148,8 +148,8 @@ async fn a_woken_session_numbers_on_from_where_it_was_parked() {
     assert_eq!(next.seq, parked_at + 1, "numbered on from where clients last saw it");
 }
 
-/// A transcript is read back quickly by taking little of Claude's `init` lines (76 KB each, most of a long task's
-/// transcript): what replay uses of one still comes through, and a message that only quotes one comes whole.
+/// Claude's `init` lines are most of a long task's transcript (76 KB each): replayed, what one says comes through, and a
+/// message that only quotes one stays a message.
 #[test]
 fn an_init_line_replays_what_it_says_and_a_quote_of_one_stays_a_message() {
     let dir = temp_dir("parked-init");

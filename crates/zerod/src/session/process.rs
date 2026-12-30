@@ -889,7 +889,9 @@ impl Inner {
     /// Every line to the runtime goes through the adapter first, which may change the conversation (Claude's and
     /// ACP's prompts start turns; their answers settle approvals).
     pub(super) fn send(&mut self, message: Value) -> Result<(), String> {
-        let out = self.out.clone().ok_or_else(|| format!("{} isn't running", self.core().conversation().provider.title()))?;
+        // Not running, it may be parked: named from its summary, not replayed under the lock to say so.
+        let provider = self.core.as_ref().map(|c| c.conversation().provider).or(self.parked.as_ref().map(|p| p.summary.provider));
+        let out = self.out.clone().ok_or_else(|| format!("{} isn't running", provider.unwrap_or(Provider::Claude).title()))?;
         let at = now_ms();
         // A turn that ended with neither its finished message nor a result: its words are kept before the next begins.
         if message["type"] == "user" {
