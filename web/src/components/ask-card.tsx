@@ -473,7 +473,10 @@ function Folded({ title, text }: { title?: string; text: string }) {
     };
   }, [measure]);
   return (
-    <div className="border-border-subtle bg-code flex min-h-0 flex-col rounded-xl border pt-2.5">
+    // However much else the card holds, one line and its scrollbar stay in view (34 px), and the button's room.
+    <div
+      className={`border-border-subtle bg-code flex flex-col rounded-xl border pt-2.5 ${lines.length > fold ? "min-h-[72px]" : "min-h-[46px]"}`}
+    >
       {title ? (
         <p
           className="mb-1.5 shrink-0 truncate px-3.5 text-sm font-medium"
@@ -483,7 +486,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
         </p>
       ) : null}
       <pre
-        className="min-h-0 overflow-auto overscroll-contain px-3.5 pb-3.5 font-mono text-[12px] leading-5 whitespace-pre data-fits:overflow-y-hidden data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+        className="min-h-[34px] overflow-auto overscroll-contain px-3.5 pb-3.5 font-mono text-[12px] leading-5 whitespace-pre data-fits:overflow-y-hidden data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
         data-fits={fits || undefined}
         data-more={more || undefined}
         onScroll={measure}
