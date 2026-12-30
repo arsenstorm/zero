@@ -538,6 +538,9 @@ async fn an_agents_allow_grants_nothing_and_only_zerods_review_runs_without_a_ca
     let review = s.review(&asked).await;
     let pinned = until(&s, &s.create_reviewed(asked, review).id, |a| a.state.is_final()).await;
     assert!(pinned.output.contains("/dev/null/none") && pinned.exit_code != Some(0), "{pinned:?}");
+    // And its agent is told why git failed, and what to do.
+    let told = Inbox::delivery_text(&pinned);
+    assert!(told.contains("git was off in it") && told.contains("--cwd"), "{told}");
     // Approved by the reviewer: run in the folder it judged, links followed, checked again as it starts (B2).
     let asked = run("pwd");
     let review = s.review(&asked).await;

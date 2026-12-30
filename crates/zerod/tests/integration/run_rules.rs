@@ -421,6 +421,29 @@ fn the_start_repository_is_kept_and_git_is_pinned_to_it() {
     assert!(made_repo(repo.join("app").to_str().unwrap(), repo.to_str().unwrap(), None), "unknown start: not its own");
 }
 
+/// A rule's run in the task's folder: git pinned to the repository the task started in; with none known and no
+/// repository at its folder, not pinned at all, so a tool's `git -C <the user's repository>` works (it failed on
+/// `/dev/null/none`); with a repository there the task didn't start in, which an agent may have made
+/// (Daemon::believed_start), still none git can find.
+#[cfg(unix)]
+#[test]
+fn a_rules_run_pins_git_only_where_a_repository_could_be_an_agents() {
+    use zerod::model::GitStart;
+    use zerod::run_rules::rule_pin;
+    let root = crate::common::temp::root().join("rules-rule-pin");
+    let _ = std::fs::remove_dir_all(&root);
+    let (plainf, repo) = (root.join("plain"), root.join("repo"));
+    std::fs::create_dir_all(plainf.join("sub")).unwrap();
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(repo.join("app")).unwrap();
+    let started = GitStart::Repo { dir: "/r/.git".into(), top: "/r".into() };
+    assert_eq!(rule_pin(plainf.to_str().unwrap(), Some(&started)), Some(started.clone()), "its start repository");
+    assert_eq!(rule_pin(plainf.join("sub").to_str().unwrap(), Some(&GitStart::None)), None, "no repository there");
+    assert_eq!(rule_pin(plainf.to_str().unwrap(), None), None, "a task from before it was kept, no repository there");
+    assert_eq!(rule_pin(repo.join("app").to_str().unwrap(), Some(&GitStart::None)), Some(GitStart::None), "one it didn't start in");
+    assert_eq!(rule_pin(root.join("gone").to_str().unwrap(), Some(&GitStart::None)), Some(GitStart::None), "a folder not there");
+}
+
 /// `cd <folder> && <command>` is read as `<command>` in that folder, for a folder given whole (absolute, or `~/…` as
 /// the shell expands it), plain and there; anything else stays as given. The rest is judged as any command is.
 #[cfg(unix)]

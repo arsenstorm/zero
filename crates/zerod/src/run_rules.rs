@@ -391,6 +391,19 @@ pub fn git_exports(start: Option<&crate::model::GitStart>) -> String {
     }
 }
 
+/// What a rule's run in the task's folder has its git pinned to (git_exports): the repository the task started in;
+/// with none known and no repository at `cwd`, nothing, as for a rule's run in another folder (a tool's `git -C` to
+/// the user's repository works); with one there it didn't start in, which an agent may have made
+/// (Daemon::believed_start), none git can find.
+pub fn rule_pin(cwd: &str, start: Option<&crate::model::GitStart>) -> Option<crate::model::GitStart> {
+    use crate::model::GitStart;
+    match (start, std::fs::canonicalize(cwd)) {
+        (Some(GitStart::Repo { .. }), _) => start.cloned(),
+        (_, Ok(real)) if repo_of(&real).is_none() => None,
+        _ => Some(GitStart::None),
+    }
+}
+
 /// Whether a run in `cwd` would use a repository the task made: one inside its folder that isn't the one it started
 /// in (unknown start: none is its own). A run rule's git there is a card; one in another project is the user's word.
 pub fn made_repo(cwd: &str, task: &str, start: Option<&crate::model::GitStart>) -> bool {

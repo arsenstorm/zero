@@ -1605,9 +1605,18 @@ impl Inbox {
         }
         let code = ask.exit_code.unwrap_or(0);
         let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
+        // Its git pinned to none (run_rules::git_exports): why git failed in it, and what works.
+        let git_off = if ask.output.contains("/dev/null/none") {
+            " git was off in it: Zero pins git in a run it makes without a card to the repository the task started in, \
+            and here it has none it can trust (none known, or one an agent may have made). To use git, ask again with \
+            --cwd the repository it works on, outside the task's folder: a run there by the user's rule isn't pinned, \
+            and any other gets a card."
+        } else {
+            ""
+        };
         match &ask.approved_by {
             Some(_) => format!(
-                "Zero ran your command {id} (`{command}`) without a card ({}). {verdict} {printed}",
+                "Zero ran your command {id} (`{command}`) without a card ({}). {verdict} {printed}{git_off}",
                 ask.answer.as_deref().unwrap_or_default()
             ),
             None => format!("The user ran your command {id} (`{command}`). {verdict} {printed}"),
