@@ -368,7 +368,8 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
         "moveFolders" => crate::moving::suggest(zerod, &request.session()?).await,
         "locate" => crate::urls::locate(zerod, request.short.as_deref().unwrap_or_default()).await,
         "get" => {
-            daemon.get(&request.session()?).map(|c| json!(c)).ok_or_else(|| format!("No session {}", request.session.unwrap_or_default()))
+            let (daemon, id) = (daemon.clone(), request.session()?);
+            off_runtime(move || daemon.get(&id).map(|c| json!(c)).ok_or_else(|| format!("No session {id}"))).await
         }
         // Its workers here, then those on linked machines (`zero spawn --on`), as last heard of.
         "workers" => {
@@ -386,28 +387,45 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
         "board" => Ok(json!(zerod.board())),
         // A session's latest items and how many came before: what a lazy subscriber shows when it opens one.
         "recent" => {
-            let (conversation, earlier) = daemon.session(&request.session()?)?.recent(RECENT);
-            Ok(json!({"conversation": conversation, "earlier": earlier}))
+            let session = daemon.session(&request.session()?)?;
+            off_runtime(move || {
+                let (conversation, earlier) = session.recent(RECENT);
+                Ok(json!({"conversation": conversation, "earlier": earlier}))
+            })
+            .await
         }
-        "items" => Ok(json!(daemon.session(&request.session()?)?.items(
-            request.before.as_deref(),
-            request.from.as_deref(),
-            request.limit.unwrap_or(60)
-        ))),
+        "items" => {
+            let session = daemon.session(&request.session()?)?;
+            let limit = request.limit.unwrap_or(60);
+            off_runtime(move || Ok(json!(session.items(request.before.as_deref(), request.from.as_deref(), limit)))).await
+        }
         "window" => {
-            let (items, earlier, later) =
-                daemon.session(&request.session()?)?.window(request.from.as_deref(), request.after.as_deref(), request.limit.unwrap_or(60));
-            Ok(json!({"items": items, "earlier": earlier, "later": later}))
+            let session = daemon.session(&request.session()?)?;
+            let limit = request.limit.unwrap_or(60);
+            off_runtime(move || {
+                let (items, earlier, later) = session.window(request.from.as_deref(), request.after.as_deref(), limit);
+                Ok(json!({"items": items, "earlier": earlier, "later": later}))
+            })
+            .await
         }
-        "outline" => Ok(daemon.session(&request.session()?)?.outline()),
+        "outline" => {
+            let session = daemon.session(&request.session()?)?;
+            off_runtime(move || Ok(session.outline())).await
+        }
         // A link into the conversation ("#bench-plan", an item's id): the passage it names, wherever it is.
         "anchor" => {
             let session = daemon.session(&request.session()?)?;
-            let anchor = request.text.as_deref().ok_or("Which anchor? text")?;
-            Ok(json!(crate::about::linked(&session.items(None, None, usize::MAX), anchor)?))
+            let anchor = request.text.clone().ok_or("Which anchor? text")?;
+            off_runtime(move || Ok(json!(crate::about::linked(&session.items(None, None, usize::MAX), &anchor)?))).await
         }
         other => unknown(other),
     }
+}
+
+/// A read that may replay a parked task's transcript (seconds for a big one), on a thread of its own: on the
+/// runtime's it held up every request and feed scheduled there.
+async fn off_runtime(read: impl FnOnce() -> Result<Value, String> + Send + 'static) -> Result<Value, String> {
+    tokio::task::spawn_blocking(read).await.map_err(|e| e.to_string())?
 }
 
 /// A new task; a loop named in the prompt (@name) is given as its words, and its use recorded once the session exists.

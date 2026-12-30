@@ -177,22 +177,25 @@ async fn every_op_answers_quickly_with_150_tasks_and_big_transcripts() {
             rail + page
         }
     });
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    // A thread's sleep, not the runtime's: its timer waits on a worker, which a replay there holds.
+    std::thread::sleep(Duration::from_millis(50));
     let beside =
         [json!({"op": "board"}), json!({"op": "list"}), json!({"op": "recent", "session": small}), json!({"op": "get", "session": small})];
     let looked = tokio::task::spawn_blocking(lookups);
-    let (a, b, c, d) = tokio::join!(
-        timed(&socket, beside[0].clone()),
-        timed(&socket, beside[1].clone()),
-        timed(&socket, beside[2].clone()),
-        timed(&socket, beside[3].clone())
-    );
-    let waits = [a, b, c, d];
+    // Asked from threads of their own, off zerod's runtime: a client on it would stall with it and see nothing.
+    let asking: Vec<_> = beside
+        .iter()
+        .map(|request| {
+            let (socket, request) = (socket.clone(), request.clone());
+            std::thread::spawn(move || asked_blocking(&socket, request))
+        })
+        .collect();
+    let waits: Vec<Duration> = asking.into_iter().map(|t| t.join().unwrap()).collect();
     let looked = looked.await.unwrap();
     took.push(("every task looked up while a big task opens".into(), looked));
     let opened = opening.await.unwrap();
     eprintln!("another big task opened in {opened:?}");
-    for (request, (_, _, spent)) in beside.iter().zip(waits) {
+    for (request, spent) in beside.iter().zip(waits) {
         eprintln!("meanwhile {}: {spent:?}", request["op"]);
         took.push((format!("{} while a big task opens", request["op"]), spent));
     }
@@ -268,6 +271,23 @@ fn seed_like_the_users(home: &std::path::Path, id: &str, mb: usize) {
         }
         turn += 1;
     }
+}
+
+/// How long `request` takes to answer, asked over a plain socket on the calling thread.
+fn asked_blocking(socket: &std::path::Path, mut request: serde_json::Value) -> Duration {
+    use std::io::{BufRead, Write};
+    let stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    request["id"] = json!(1);
+    let began = Instant::now();
+    (&stream).write_all(format!("{request}\n").as_bytes()).unwrap();
+    for line in std::io::BufReader::new(&stream).lines() {
+        let answer: serde_json::Value = serde_json::from_str(&line.unwrap()).unwrap();
+        if answer["id"] == 1 {
+            assert_eq!(answer["ok"], true, "{answer}");
+            return began.elapsed();
+        }
+    }
+    panic!("no answer to {request}")
 }
 
 fn agent(session: &str) -> zerod::ask::AgentIdentity {
