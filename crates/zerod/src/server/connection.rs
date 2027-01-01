@@ -80,6 +80,8 @@ pub(crate) const AGENT_OPS: &[&str] = &[
     "wait",
     "result",
     "archive",
+    // `zero archive`: its own task once its turn ends, its workers, and another task only once it is done.
+    "archiveTasks",
     // To another machine: a card for the user, whose Yes moves it (moving::propose).
     "move",
     "pause",

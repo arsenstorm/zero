@@ -299,3 +299,77 @@ async fn unpausing_a_worker_whose_words_cant_go_says_why() {
     let why = call(&socket, json!({"op": "unpause", "sessions": [worker]})).await.unwrap_err();
     assert!(why.contains(&worker) && why.contains("signed out"), "{why}");
 }
+
+/// Where `session` stands, as its agent said it: confirmed (`zero done` or `zero blocked` with its token, or the user's
+/// own word), or a plain note (`zero note`).
+fn noted(zerod: &zerod::server::Zerod, session: &str, status: &str, needs: Option<&str>, confirmed: bool) {
+    let agent = zerod::ask::AgentIdentity { reference: Some(session.into()), ..Default::default() };
+    if confirmed {
+        return zerod.inbox.mark(&agent, status);
+    }
+    let mut note = zerod::ask::Ask::new(zerod::ask::AskKind::Note, "Update", agent, 0);
+    (note.body, note.status, note.needs) = ("Where it is".into(), Some(status.into()), needs.map(String::from));
+    zerod.inbox.create(note, false);
+}
+
+/// `zero archive`: another task, on the agent's word alone, only once it's done (confirmed, as `zero done` marks it);
+/// any other state is the user's to archive, refused with it as the reason while the rest of the call goes on. Never
+/// the agent's own lead, which would take the agent with it.
+#[tokio::test]
+async fn an_agent_archives_another_task_only_once_it_is_done() {
+    let (socket, zerod) = serving("agents-socket-archive").await;
+    let (own, done, blocked, over, idle) =
+        (task(&zerod, "own"), task(&zerod, "done"), task(&zerod, "blocked"), task(&zerod, "over"), task(&zerod, "idle"));
+    let lead = task(&zerod, "lead");
+    zerod.daemon.set_parent(&own, Some(&lead), None).unwrap();
+    // Each between turns, as a task that ended one.
+    for id in [&done, &blocked, &over, &idle, &lead] {
+        let idle = zerod::model::Change::Status { status: zerod::model::Status::Idle, turn: None, error: None };
+        zerod.daemon.session(id).unwrap().change(idle);
+    }
+    noted(&zerod, &done, "done", None, true);
+    noted(&zerod, &lead, "done", None, true);
+    noted(&zerod, &blocked, "blocked", None, true);
+    noted(&zerod, &over, "done", Some("review and merge #12"), false);
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let rows = call(&socket, json!({"op": "archiveTasks", "sessions": [blocked, done, over, idle, lead]})).await.expect("answered");
+    let row = |id: &str| rows.as_array().unwrap().iter().find(|r| r["task"] == id).cloned().unwrap_or_default();
+    assert_eq!(row(&done)["archived"], true, "{rows}");
+    assert!(zerod.daemon.get(&done).is_none(), "the done task is put away");
+    for (id, why) in [(&blocked, "blocked"), (&over, "over to the user"), (&idle, "isn't done"), (&lead, "your lead")] {
+        assert_eq!(row(id)["archived"], false, "{rows}");
+        assert!(row(id)["why"].as_str().unwrap_or("").contains(why), "{id}: {rows}");
+        assert!(zerod.daemon.get(id).is_some(), "{id} stays");
+    }
+}
+
+/// `zero archive` with no task, or its own: its own task, once its turn ends (its final answer must land first); its
+/// own worker at once, as `zero close`.
+#[tokio::test]
+async fn an_agent_archives_itself_once_its_turn_ends_and_its_worker_at_once() {
+    use zerod::model::{Change, Status};
+    let (socket, zerod) = serving("agents-socket-self-archive").await;
+    let own = task(&zerod, "own");
+    let worker = zerod.daemon.spawn(&own, Provider::Claude, "work", Default::default()).unwrap();
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let working = Change::Status { status: Status::Working, turn: Some("t1".into()), error: None };
+    zerod.daemon.session(&own).unwrap().change(working);
+    let rows = call(&socket, json!({"op": "archiveTasks", "sessions": [worker]})).await.expect("answered");
+    assert_eq!(rows[0]["archived"], true, "{rows}");
+    assert!(zerod.daemon.get(&worker).is_none(), "its worker, at once");
+    let rows = call(&socket, json!({"op": "archiveTasks"})).await.expect("answered");
+    assert_eq!((rows[0]["task"].as_str(), rows[0]["archived"].as_bool()), (Some(own.as_str()), Some(false)), "{rows}");
+    assert!(rows[0]["why"].as_str().unwrap_or("").contains("turn ends"), "{rows}");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(zerod.daemon.get(&own).is_some(), "not while its turn runs");
+    zerod.daemon.session(&own).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
+    for _ in 0..200 {
+        if zerod.daemon.get(&own).is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    panic!("its own task wasn't put away once its turn ended");
+}

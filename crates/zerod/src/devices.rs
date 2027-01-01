@@ -650,6 +650,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("setParent", Work),
     ("setCwd", Work),
     ("archive", Work),
+    ("archiveTasks", Work),
     ("unarchive", Work),
     ("saveForLater", Work),
     ("resumeLater", Work),

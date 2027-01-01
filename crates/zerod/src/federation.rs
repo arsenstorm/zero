@@ -1450,7 +1450,7 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
     let op = args["op"].as_str().unwrap_or("");
     // `close`: `zero close` of one worker, apart from `archive` (its lead put away, its team with it), which a zerod
     // before it would take for the team.
-    if !crate::server::AGENT_OPS.contains(&op) && op != "close" {
+    if !crate::server::AGENT_OPS.contains(&op) && op != "close" && op != "archiveDone" {
         return Err(format!("{op} isn't one of the agents' ops"));
     }
     match op {
@@ -1597,6 +1597,20 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
                 return Ok(Value::Null);
             }
             zerod.daemon.archive(id).await.map(|_| Value::Null)
+        }
+        // That machine's task's `zero archive` of a task here (archive_done_elsewhere): only once it's done.
+        "archiveDone" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+            let id = args["session"].as_str().unwrap_or("");
+            if zerod.daemon.is_archived(id) {
+                return Ok(Value::Null);
+            }
+            if let Some(why) = zerod.not_done(&zerod.board(), id) {
+                return Err(why);
+            }
+            zerod.daemon.archive(id).await?;
+            eprintln!("zerod: {task}@{} archived {id}", short(key));
+            Ok(Value::Null)
         }
         // That machine's task paused, unpaused or put away: its workers here with it (team_elsewhere).
         "pause" | "unpause" | "archive" => {
@@ -1914,6 +1928,13 @@ pub fn worker_elsewhere(zerod: &Zerod, lead: &str, reference: &str) -> Option<St
 pub async fn close_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
     let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
     ask_within(zerod, device, json!({"op": "peerAgent", "args": {"op": "close", "task": task, "session": bare}}), AGENT_WAIT).await
+}
+
+/// `task`'s `zero archive` of `id`, another machine's task (`id@machine`): put away there only if it's done there.
+pub async fn archive_done_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
+    let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
+    let request = json!({"op": "peerAgent", "args": {"op": "archiveDone", "task": task, "session": bare}});
+    ask_within(zerod, device, request, AGENT_WAIT).await
 }
 
 /// `task`'s `zero result` of `id`, its worker on another machine (`id@machine`): read there, which refuses another's.

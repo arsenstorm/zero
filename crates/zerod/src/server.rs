@@ -508,6 +508,32 @@ impl Zerod {
         rows
     }
 
+    /// Why an agent may not archive `id`, another task's, on its word alone (`zero archive`): its state on the board,
+    /// unless it's done (confirmed, as `zero done` marks it; a lead with its team) and no words wait for it. Every
+    /// other state is the user's to archive. None: it may be.
+    pub(crate) fn not_done(&self, rows: &[crate::board::Row], id: &str) -> Option<String> {
+        use crate::board::State;
+        let state = rows.iter().find_map(|r| match r.session == id {
+            true => Some(if r.own == State::Done { r.state } else { r.own }),
+            false => r.team.iter().find(|m| m.session == id).map(|m| m.state),
+        });
+        let why = match state {
+            None => return Some(format!("no task {id} here")),
+            Some(State::Done) if self.daemon.words_wait(id) => "words wait for it",
+            Some(State::Done) => return None,
+            Some(State::NeedsYou) => "it needs the user (an open ask)",
+            Some(State::Trouble) => "it is in trouble (failed, stuck or out of usage)",
+            Some(State::Blocked) => "it is blocked",
+            Some(State::Working) => "it is working",
+            Some(State::InTerminal) => "it is open in the user's terminal",
+            Some(State::Handed) => "it is over to the user",
+            Some(State::Waiting) => "it is waiting",
+            Some(State::Paused) => "the user paused it",
+            Some(State::Answered | State::Read | State::Idle | State::Offline) => "it isn't done (zero done hasn't marked it)",
+        };
+        Some(why.into())
+    }
+
     /// Whether a task (a lead, or a worker on one) is done, confirmed: the board's word.
     pub fn done(&self, id: &str) -> bool {
         self.board().iter().any(|r| {
@@ -516,7 +542,7 @@ impl Zerod {
         })
     }
 
-    fn board(&self) -> Vec<crate::board::Row> {
+    pub(crate) fn board(&self) -> Vec<crate::board::Row> {
         crate::urls::claim(self);
         let daemon = &self.daemon;
         let conversations: Vec<crate::model::Conversation> = daemon.sessions().iter().map(|s| s.summary()).collect();
@@ -1074,8 +1100,10 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "serverStart" | "serverExpose" | "servers" | "serverLogs" | "serverRestart" | "serverStop" | "serverCa" => {
             servers::handle(zerod, request).await
         }
-        "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "move" | "migrate" | "archive" | "unarchive" | "archived"
-        | "saveForLater" | "resumeLater" | "restartStatus" | "restart" | "stopLeft" => sessions::lifecycle(zerod, request).await,
+        "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "move" | "migrate" | "archive" | "archiveTasks" | "unarchive"
+        | "archived" | "saveForLater" | "resumeLater" | "restartStatus" | "restart" | "stopLeft" => {
+            sessions::lifecycle(zerod, request).await
+        }
         "release" | "resume" | "openTerminal" | "openTerminalThere" | "closeTerminal" | "rewindPreview" | "rewind" | "unrewind"
         | "branch" | "switch" | "interrupt" | "stop" | "restartAgent" | "pause" | "unpause" => sessions::control(zerod, request).await,
         "send" | "queue" | "unqueue" | "notify" | "decide" | "answer" | "seen" | "introduce" => sessions::messages(zerod, request).await,

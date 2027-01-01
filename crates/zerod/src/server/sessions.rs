@@ -119,6 +119,7 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
         // Put away already (a finished worker is, an hour after its report): closing it again is done, not an error.
         "archive" if daemon.is_archived(&request.session()?) => Ok(Value::Null),
         "archive" => daemon.archive(&request.session()?).await.map(|_| Value::Null),
+        "archiveTasks" => archive_tasks(zerod, &request).await,
         "unarchive" => daemon.unarchive(&request.session()?).map(|back| json!(back)),
         "saveForLater" => save_for_later(zerod, &request.session()?),
         // Back from Later: on the board again, off hold, and its item done.
@@ -638,4 +639,85 @@ fn save_for_later(zerod: &Zerod, id: &str) -> Result<Value, String> {
     daemon.save_for_later(id)?;
     let _ = zerod.notices.send("later");
     Ok(json!(item))
+}
+
+/// `zero archive`, by the agent of `request.session` (the caller): a row per task named (none: its own), archived or
+/// why not. Its own task goes once its turn ends, so its final answer lands; a worker under it at once, as `zero
+/// close`; another task, here or on a linked machine, only once it's done (Zerod::not_done); never one above it,
+/// which would take it along. Each archive is logged: which task archived which.
+async fn archive_tasks(zerod: &Zerod, request: &Request) -> Result<Value, String> {
+    let daemon = &zerod.daemon;
+    let caller = request.session.clone().ok_or("zero archive runs inside a task; the user archives any task from its menu")?;
+    let named = request.sessions.clone().filter(|ids| !ids.is_empty()).unwrap_or_else(|| vec![caller.clone()]);
+    let own = crate::federation::own_short(zerod);
+    let rows = zerod.board();
+    let mut out = vec![];
+    for reference in named {
+        let said = |archived: bool, why: Option<&str>| json!({"task": reference, "archived": archived, "why": why});
+        let mine = daemon.own(&caller, &reference);
+        if mine.as_deref() == Some(caller.as_str()) {
+            archive_after_turn(zerod.clone(), caller.clone());
+            out.push(said(false, Some("archived once this turn ends")));
+            continue;
+        }
+        let answer = match (mine, crate::federation::split(&reference).filter(|(_, at)| *at != own)) {
+            (Some(worker), _) if daemon.is_archived(&worker) => Ok(()),
+            (Some(worker), _) => daemon.archive(&worker).await,
+            (None, Some(_)) => archive_elsewhere(zerod, &caller, &reference).await,
+            (None, None) => {
+                let id = crate::federation::split(&reference).map_or(reference.as_str(), |(bare, _)| bare);
+                if daemon.under(id, &caller) {
+                    Err("it is your lead: archiving it would take you with it".into())
+                } else if daemon.is_archived(id) {
+                    Ok(())
+                } else if let Some(why) = zerod.not_done(&rows, id) {
+                    Err(why)
+                } else {
+                    daemon.archive(id).await
+                }
+            }
+        };
+        match answer {
+            Ok(()) => {
+                eprintln!("zerod: {caller} archived {reference}");
+                out.push(said(true, None))
+            }
+            Err(why) => out.push(said(false, Some(&why))),
+        }
+    }
+    Ok(json!(out))
+}
+
+/// Another machine's task (`id@machine`): the caller's worker there is closed as `zero close` would; the caller's
+/// lead there is refused; any other is that machine's to archive if it's done there.
+async fn archive_elsewhere(zerod: &Zerod, caller: &str, reference: &str) -> Result<(), String> {
+    if let Some(worker) = crate::federation::worker_elsewhere(zerod, caller, reference) {
+        return crate::federation::close_elsewhere(zerod, caller, &worker).await.map(|_| ());
+    }
+    if zerod.daemon.get(caller).and_then(|c| c.reports_to).as_deref() == Some(reference) {
+        return Err("it is your lead: archiving it would take you with it".into());
+    }
+    crate::federation::archive_done_elsewhere(zerod, caller, reference).await.map(|_| ())
+}
+
+/// The caller's own task, put away once its turn ends. Words waiting for it then, or an ask it left open, are the
+/// user's to see: it stays. ponytail: kept in memory, so a zerod restart before the turn ends forgets it.
+fn archive_after_turn(zerod: Zerod, id: String) {
+    tokio::spawn(async move {
+        let daemon = &zerod.daemon;
+        if daemon.wait(std::slice::from_ref(&id), false, std::time::Duration::from_secs(24 * 3600)).await.is_err()
+            || daemon.is_archived(&id)
+        {
+            return;
+        }
+        let asking = zerod.board().iter().any(|r| r.session == id && r.own == crate::board::State::NeedsYou);
+        if daemon.words_wait(&id) || asking {
+            eprintln!("zerod: {id} asked to be archived, kept: words wait for it or it asks the user");
+            return;
+        }
+        match daemon.archive(&id).await {
+            Ok(()) => eprintln!("zerod: {id} archived itself"),
+            Err(why) => eprintln!("zerod: couldn't archive {id} as it asked: {why}"),
+        }
+    });
 }
