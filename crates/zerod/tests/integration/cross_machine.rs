@@ -1339,3 +1339,26 @@ async fn words_reach_a_task_while_a_sign_in_waits_on_its_machines_keychain() {
     tokio::time::timeout(Duration::from_secs(5), until_said(&b, &worker, "build it")).await.expect("heard");
     drop(gate);
 }
+
+/// `zero archive` of tasks on another machine: that machine judges. A done one goes, one that isn't stays with its
+/// state as the reason, and the caller's own worker there goes at once, as `zero close`.
+#[tokio::test]
+async fn an_agent_archives_a_done_task_on_another_machine_and_its_worker_there() {
+    let (a, b, _links) = linked_pair("cross-archive").await;
+    let lead = a.task().await;
+    let (done, open) = (b.task().await, b.task().await);
+    b.zerod.inbox.mark(&zerod::ask::AgentIdentity { reference: Some(done.clone()), ..Default::default() }, "done");
+    let (socket, inside) = agents(&a).await;
+    *inside.lock().unwrap() = lead.clone();
+    let spawn = json!({"op": "spawn", "prompt": "Build it.", "label": "Builder", "on": format!("mac {}", b.short())});
+    let worker = call(&socket, spawn).await.expect("a worker on B")["session"].as_str().unwrap().split('@').next().unwrap().to_string();
+    crate::common::until(&b.zerod.daemon.session(&worker).unwrap(), |c| !c.items.is_empty()).await;
+    let at = |id: &str| format!("{id}@{}", b.short());
+    let rows = call(&socket, json!({"op": "archiveTasks", "sessions": [at(&done), at(&open), at(&worker)]})).await.expect("answered");
+    let row = |id: &str| rows.as_array().unwrap().iter().find(|r| r["task"] == at(id)).cloned().unwrap_or_default();
+    assert_eq!((row(&done)["archived"].as_bool(), row(&worker)["archived"].as_bool()), (Some(true), Some(true)), "{rows}");
+    assert!(b.zerod.daemon.get(&done).is_none() && b.zerod.daemon.get(&worker).is_none(), "put away on B");
+    assert_eq!(row(&open)["archived"], false, "{rows}");
+    assert!(row(&open)["why"].as_str().unwrap_or("").contains("isn't done"), "{rows}");
+    assert!(b.zerod.daemon.get(&open).is_some(), "B's open task stays");
+}

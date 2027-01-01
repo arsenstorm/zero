@@ -78,6 +78,8 @@ fn zero_tools() -> Vec<Value> {
         json!({"name": "zero_blocked", "description": "Marks the task blocked (red), in two steps as zero_done: only when it can't go on at all until something outside you and the user changes (an outage, another team's access). Waiting on a review or CI is zero_note's waiting; what the user can give is zero_ask.",
                "inputSchema": {"type": "object", "required": ["text"], "properties": {
                    "text": string("What blocks it, one line."), "confirm": string("The token the first call gave.")}}}),
+        json!({"name": "zero_archive", "description": "Archives tasks, a line each: archived or why not. No task: your own, once this turn ends. Your workers at once. Another task only once it is done (zero done marked it); any other state is the user's to archive, and is the reason.",
+               "inputSchema": {"type": "object", "properties": {"tasks": {"type": "array", "items": {"type": "string"}, "description": "Their ids (yours by name too); left out, your own task."}}}}),
         json!({"name": "zero_slack", "description": "Calls Slack's Web API through the user's Slack connection in Zero (no token needed): read methods such as conversations.history, conversations.replies, conversations.info, search.messages, users.info. Slack's JSON comes back; page with its response_metadata.next_cursor as cursor. A write (chat.postMessage…) works only if the user lets agents post, and is asked first: approve it, then call again with approval: the ask's id.",
                "inputSchema": {"type": "object", "required": ["method"], "properties": {
                    "method": string("The Web API method, as conversations.history."),
@@ -224,7 +226,7 @@ where
             }
         }
         // Slack's and Linear's own JSON, as they answered; Zero's MCP servers as it keeps them.
-        "tools/call" if matches!(params["name"].as_str(), Some("zero_slack" | "zero_linear" | "zero_mcp_list")) => {
+        "tools/call" if matches!(params["name"].as_str(), Some("zero_slack" | "zero_linear" | "zero_mcp_list" | "zero_archive")) => {
             match call(params["name"].as_str().unwrap_or_default().to_string(), params["arguments"].clone()).await {
                 Ok(answer) => {
                     json!({"content": [{"type": "text", "text": serde_json::to_string_pretty(&answer).unwrap_or_default()}], "isError": false})
@@ -384,6 +386,8 @@ async fn once(socket: &Path, tool: String, args: Value) -> Result<Value, String>
     let session = std::env::var("ZERO_SESSION").ok();
     let request = if let Some(api) = tool.strip_prefix("zero_").filter(|t| *t == "slack" || *t == "linear") {
         json!({"id": 1, "op": api, "args": args, "session": session})
+    } else if tool == "zero_archive" {
+        json!({"id": 1, "op": "archiveTasks", "sessions": args["tasks"], "session": session})
     } else if let Some(own) = tool.strip_prefix("zero_") {
         let mut args = if args.is_object() { args } else { json!({}) };
         args["tool"] = json!(own);

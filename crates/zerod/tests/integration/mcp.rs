@@ -130,6 +130,9 @@ async fn an_agent_asks_runs_and_notes_through_zeros_tools() {
     let listed = call("zero_mcp_list", json!({})).await;
     assert!(listed["result"]["content"][0]["text"].as_str().unwrap().contains("\"id\": \"a1\""), "{listed}");
     assert!(names.contains(&"zero_mcp") && names.contains(&"zero_mcp_list"));
+    // Archiving (`zero archive`): zerod's rows as it gave them, a line each.
+    let archived = call("zero_archive", json!({"tasks": ["a1"]})).await;
+    assert!(archived["result"]["content"][0]["text"].as_str().unwrap().contains("\"id\": \"a1\""), "{archived}");
 }
 
 /// zerod down and the socket not the app's own: the call fails at once, and no zerod is started as this server's

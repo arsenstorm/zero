@@ -1605,7 +1605,9 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             if zerod.daemon.is_archived(id) {
                 return Ok(Value::Null);
             }
-            if let Some(why) = zerod.not_done(&zerod.board(), id) {
+            // Its own worker here goes at once, as its `zero close` would; another task only once it's done.
+            let mine = reports_to(zerod, id, &format!("{task}@{}", short(key)));
+            if let Some(why) = zerod.not_done(&zerod.board(), id).filter(|_| !mine) {
                 return Err(why);
             }
             zerod.daemon.archive(id).await?;
@@ -1930,7 +1932,8 @@ pub async fn close_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Valu
     ask_within(zerod, device, json!({"op": "peerAgent", "args": {"op": "close", "task": task, "session": bare}}), AGENT_WAIT).await
 }
 
-/// `task`'s `zero archive` of `id`, another machine's task (`id@machine`): put away there only if it's done there.
+/// `task`'s `zero archive` of `id`, another machine's task (`id@machine`): put away there if it's `task`'s worker, or
+/// done there.
 pub async fn archive_done_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
     let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
     let request = json!({"op": "peerAgent", "args": {"op": "archiveDone", "task": task, "session": bare}});

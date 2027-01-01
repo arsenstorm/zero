@@ -351,6 +351,8 @@ async fn an_agent_archives_itself_once_its_turn_ends_and_its_worker_at_once() {
     use zerod::model::{Change, Status};
     let (socket, zerod) = serving("agents-socket-self-archive").await;
     let own = task(&zerod, "own");
+    // Its first words in, as a task that started: nothing of its start comes after the call.
+    crate::common::until(&zerod.daemon.session(&own).unwrap(), |c| !c.items.is_empty()).await;
     let worker = zerod.daemon.spawn(&own, Provider::Claude, "work", Default::default()).unwrap();
     let inside = own.clone();
     zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
@@ -372,4 +374,58 @@ async fn an_agent_archives_itself_once_its_turn_ends_and_its_worker_at_once() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await
     }
     panic!("its own task wasn't put away once its turn ended");
+}
+
+/// A worker that archives itself: its report still reaches its lead, as its final answer must land first.
+#[tokio::test]
+async fn a_worker_archiving_itself_still_reports_to_its_lead() {
+    use zerod::model::{Change, Item, ItemKind, ItemStatus, Status};
+    let (socket, zerod) = serving("agents-socket-self-archive-report").await;
+    let lead = task(&zerod, "lead");
+    zerod.daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
+    let worker = zerod.daemon.spawn(&lead, Provider::Claude, "work", Default::default()).unwrap();
+    crate::common::until(&zerod.daemon.session(&worker).unwrap(), |c| !c.items.is_empty()).await;
+    let inside = worker.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let session = zerod.daemon.session(&worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("w1".into()), error: None });
+    call(&socket, json!({"op": "archiveTasks"})).await.expect("answered");
+    let kind = ItemKind::Agent { text: "Built it.".into(), final_answer: true };
+    session.change(Change::Item { item: Item { at: None, id: "w-a1".into(), turn: None, kind, status: ItemStatus::Done } });
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    drop(session);
+    for _ in 0..300 {
+        if zerod.daemon.get(&worker).is_none() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    assert!(zerod.daemon.get(&worker).is_none(), "the worker put itself away");
+    let heard = zerod.daemon.session(&lead).unwrap().snapshot().items.iter().any(|i| match &i.kind {
+        ItemKind::User { text, .. } => text.contains("Built it."),
+        _ => false,
+    }) || zerod.daemon.waiting_words(&lead).iter().any(|q| q.text.contains("Built it."));
+    assert!(heard, "its lead has its report");
+}
+
+/// Asked in one turn, the archive is for that turn's end: words that reached it since (a next turn) keep it.
+#[tokio::test]
+async fn a_self_archive_asked_in_one_turn_never_ends_the_next() {
+    use zerod::model::{Change, Status};
+    let (socket, zerod) = serving("agents-socket-self-archive-next-turn").await;
+    let own = task(&zerod, "own");
+    crate::common::until(&zerod.daemon.session(&own).unwrap(), |c| !c.items.is_empty()).await;
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let session = zerod.daemon.session(&own).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    call(&socket, json!({"op": "archiveTasks"})).await.expect("answered");
+    // The user's words, queued for after the turn, start the next one at once.
+    let words = zerod::model::ItemKind::User { text: "one more thing".into(), images: vec![], delivery: None, sent: None };
+    let item = zerod::model::Item { at: None, id: "u2".into(), turn: None, kind: words, status: zerod::model::ItemStatus::Done };
+    session.change(Change::Item { item });
+    session.change(Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(zerod.daemon.get(&own).is_some(), "archived after a turn it didn't ask in");
 }
