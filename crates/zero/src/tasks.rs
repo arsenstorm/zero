@@ -247,6 +247,25 @@ pub fn close() -> ! {
     std::process::exit(0)
 }
 
+/// `zero archive [task...]`: a line per task, archived or why not (none named: this task, once its turn ends). Exits 1
+/// when one was refused.
+pub fn archive() -> ! {
+    let Some(by) = target_session() else { fail("zero: archive runs inside a task (or with --session ID)") };
+    let mut refused = false;
+    for row in list_of(&zerod("archiveTasks", json!({"session": by, "sessions": positional()}))) {
+        let task = row["task"].as_str().unwrap_or("?");
+        let why = row["why"].as_str().unwrap_or("not archived");
+        match row["archived"] == true {
+            true => println!("zero: archived {task}"),
+            false => {
+                refused |= !why.ends_with("turn ends");
+                println!("zero: {task}: {why}")
+            }
+        }
+    }
+    std::process::exit(i32::from(refused))
+}
+
 /// `zero move [task] --to MACHINE [--path DIR] [--folder DIR]...`: the task (else this one) to another machine. An
 /// agent's makes a card; the user's Yes moves it. With no --to, `--path DIR` points it at another clone here.
 pub fn move_task() -> ! {

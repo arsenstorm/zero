@@ -153,6 +153,7 @@ fn main() {
         "spawn" => tasks::spawn(),
         "send" => tasks::send(),
         "close" => tasks::close(),
+        "archive" => tasks::archive(),
         "move" => tasks::move_task(),
         "workers" => tasks::workers(),
         "adopt" => tasks::adopt(),

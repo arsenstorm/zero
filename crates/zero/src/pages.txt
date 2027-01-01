@@ -42,6 +42,8 @@ loop: Show a loop, or ask the user to save or remove one.
   zero loop review
 close: Take a worker you've read off the board.
   zero close login-test
+archive: Archive tasks: your own once this turn ends, your workers, another task once it's done.
+  zero archive 01a2000000000002
 table: Show the user a table in your conversation.
   zero table "Checks" --column Check --column State --row "Tests | done" --row "Lint | working"
 issue: Set the row of an issue you lead.

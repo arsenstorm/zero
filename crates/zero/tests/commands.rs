@@ -789,6 +789,8 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
             "machines": {"members": [{"name": "m", "machine": "0123456789abcdef0123", "linked": true}], "pairings": [],
                 "linked": [{"name": "Mini", "id": "aa11bb22", "online": true, "me": true}, {"name": "compute", "id": "72897a6a", "online": false, "me": false}]},
             "move": {"id": "k2m4p6"},
+            "archiveTasks": [{"task": "01a2000000000002", "archived": true, "why": null},
+                {"task": "01a2000000000001", "archived": false, "why": "archived once this turn ends"}],
         }),
         json!({}),
     );
@@ -816,6 +818,11 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         (&["loop", "issue"], json!({"op": "loop", "name": "issue"}), "\n\nDo the issue.\n"),
         (&["result", "01a2000000000002"], json!({"op": "result", "session": "01a2000000000002"}), "All done.\n"),
         (&["close", "01a2000000000002"], json!({"op": "archive", "session": "01a2000000000002"}), ""),
+        (
+            &["archive", "01a2000000000002", "01a2000000000001"],
+            json!({"op": "archiveTasks", "session": "01a2000000000001", "sessions": ["01a2000000000002", "01a2000000000001"]}),
+            "zero: archived 01a2000000000002\nzero: 01a2000000000001: archived once this turn ends\n",
+        ),
         (
             &["move", "--to", "compute", "--folder", "/a", "--folder", "/b"],
             json!({"op": "move", "session": "01a2000000000001",
@@ -875,6 +882,15 @@ fn task_commands_send_zerod_their_requests_and_print_its_answers() {
         assert_eq!(sent, std::slice::from_ref(request), "zero {args:?}");
         assert_eq!((ran.stdout.replace(&home, "<home>"), ran.code), (stdout.to_string(), Some(0)), "zero {args:?}: {}", ran.stderr);
     }
+}
+
+/// `zero archive` of a task that isn't done: its line says why, the others still go, and it exits 1.
+#[test]
+fn archive_says_why_a_task_stays_and_exits_1() {
+    let rows = json!([{"task": "a1", "archived": true, "why": null}, {"task": "b2", "archived": false, "why": "it is blocked"}]);
+    let zero = daemon("archive-refused", json!({"archiveTasks": rows}), json!({}));
+    let ran = zero.run(&["archive", "a1", "b2"], &AGENT, "");
+    assert_eq!((ran.stdout.as_str(), ran.code), ("zero: archived a1\nzero: b2: it is blocked\n", Some(1)), "{}", ran.stderr);
 }
 
 #[test]

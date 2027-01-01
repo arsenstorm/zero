@@ -115,6 +115,7 @@ sessions Zero runs (from inside one, the session you are in is the lead):
                folder. Nothing copied; Claude Code's session goes with it. An agent's own, for itself or a worker under
                it, no card)
   zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)
+  zero archive [task...]      (no task: your own, once this turn ends; your workers at once; another task only once it's done)
   zero table   "Title" --column NAME... --row "cell | cell | …"...   [--session ID]
                (a table for the user, drawn by Zero in your conversation: a cell that is a state (working, waiting,
                done) shows as its pill, and in a column named for a risk, a cell opening with low, medium
