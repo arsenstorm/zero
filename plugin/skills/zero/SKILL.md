@@ -37,6 +37,7 @@ zero done "PR #4821 merged, deployed, QA passed" --confirm <token>   # purple: f
 zero done "PR #4821 merged" --ask   # unsure: the user says whether it's done (end [zero: asked <id>]); until they say Done, --confirm is refused
 zero withdraw k3x9qa --reason "Answered in the chat" # take back an ask that no longer needs them
 zero close 01a1886cb3e40000                          # a worker you started, once you've read its result: off their board
+zero archive [task...]                               # no task: your own, once this turn ends; your workers at once; another task only once it is done (its state otherwise is why not)
 zero expect 20m "the migration"                      # before a command that may run long and quiet (a migration, a deploy, a big build or test run), so Zero doesn't take it for stuck
 ```
 

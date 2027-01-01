@@ -1212,6 +1212,10 @@ public final class ZerodLink: @unchecked Sendable {
     }
     /// Puts the task away: out of the list, its files kept in zerod's archive/.
     public func archive(session: String) async throws { _ = try await call("archive", ["session": session]) }
+    /// `zero archive` by the task `by`: a row per task named (none: its own), archived or why not.
+    public func archiveTasks(_ ids: [String], by: String) async throws -> [[String: Any]] {
+        try await call("archiveTasks", ["session": by, "sessions": ids]) as? [[String: Any]] ?? []
+    }
     /// Stops what a task left running: the things named, else all of it. Only what zerod recorded as the task's.
     public func stopLeft(session: String, things: [String]?) async throws {
         _ = try await call("stopLeft", ["session": session, "args": things.map { ["things": $0] }])

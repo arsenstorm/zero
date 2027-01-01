@@ -124,6 +124,17 @@ func describe(_ session: [String: Any]) -> String {
     for session in positional { await zerod { try await $0.archive(session: session) } }
 }
 
+/// One line per task: archived, or why not. Exits 1 when any wasn't.
+@MainActor func archiveCommand() async {
+    guard let by = targetSession() else { fail("zero: archive runs inside a task (or with --session ID)") }
+    let rows = await zerod { try await $0.archiveTasks(positional, by: by) }
+    for row in rows {
+        let task = row["task"] as? String ?? "?"
+        print(row["archived"] as? Bool == true ? "zero: archived \(task)" : "zero: \(task): \(row["why"] as? String ?? "not archived")")
+    }
+    if rows.contains(where: { $0["archived"] as? Bool != true && ($0["why"] as? String)?.hasSuffix("turn ends") != true }) { exit(1) }
+}
+
 @MainActor func pauseCommand(_ command: String) async {
     let done = await zerod { command == "pause" ? try await $0.pause(sessions: positional) : try await $0.unpause(sessions: positional) }
     print(done.isEmpty ? "zero: nothing to \(command)" : "zero: \(command)d \(done.joined(separator: " "))")

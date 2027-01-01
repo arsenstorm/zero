@@ -110,6 +110,7 @@ func usage(help: Bool = false) -> Never {
           zero open-terminal [session]   (the task in the user's terminal app, on its CLI's own resume, its turn stopped
                        first; Zero has it back, with what happened there, once that CLI exits)
           zero close   <session>...   (a worker you've read: it leaves the board; its record is kept in zerod's archive)
+          zero archive [task...]      (no task: your own, once this turn ends; your workers at once; another task only once it's done)
           zero table   "Title" --column NAME... --row "cell | cell | …"...   [--session ID]
                        (a table for the user, drawn by Zero in your conversation: a cell that is a state (working, waiting,
                        done) shows as its pill, and in a column named for a risk, a cell opening with low, medium
@@ -259,6 +260,7 @@ case "say": sayCommand()
 case "spawn": await spawnCommand()
 case "send": await sendCommand()
 case "close": await closeCommand()
+case "archive": await archiveCommand()
 case "workers": await workersCommand()
 case "adopt": await adoptCommand()
 case "detach": await detachCommand()
