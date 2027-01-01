@@ -390,7 +390,7 @@ async fn an_agent_archives_itself_once_its_turn_ends_and_its_worker_at_once() {
 #[tokio::test]
 async fn a_worker_archiving_itself_still_reports_to_its_lead() {
     use zerod::model::{Change, Item, ItemKind, ItemStatus, Status};
-    let (socket, zerod) = serving("agents-socket-self-archive-report").await;
+    let (socket, zerod) = serving("agents-archive-report").await;
     let lead = task(&zerod, "lead");
     zerod.daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
     let worker = zerod.daemon.spawn(&lead, Provider::Claude, "work", Default::default()).unwrap();
@@ -422,7 +422,7 @@ async fn a_worker_archiving_itself_still_reports_to_its_lead() {
 #[tokio::test]
 async fn a_self_archive_asked_in_one_turn_never_ends_the_next() {
     use zerod::model::{Change, Status};
-    let (socket, zerod) = serving("agents-socket-self-archive-next-turn").await;
+    let (socket, zerod) = serving("agents-archive-next").await;
     let own = task(&zerod, "own");
     crate::common::until(&zerod.daemon.session(&own).unwrap(), |c| !c.items.is_empty()).await;
     let inside = own.clone();
