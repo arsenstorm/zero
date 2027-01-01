@@ -422,7 +422,7 @@ async fn a_worker_archiving_itself_still_reports_to_its_lead() {
 #[tokio::test]
 async fn a_self_archive_asked_in_one_turn_never_ends_the_next() {
     use zerod::model::{Change, Status};
-    let (socket, zerod) = serving("agents-archive-next").await;
+    let (socket, zerod) = serving("self-archive-next").await;
     let own = task(&zerod, "own");
     crate::common::until(&zerod.daemon.session(&own).unwrap(), |c| !c.items.is_empty()).await;
     let inside = own.clone();
