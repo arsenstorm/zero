@@ -322,8 +322,15 @@ async fn an_agent_archives_another_task_only_once_it_is_done() {
         (task(&zerod, "own"), task(&zerod, "done"), task(&zerod, "blocked"), task(&zerod, "over"), task(&zerod, "idle"));
     let lead = task(&zerod, "lead");
     zerod.daemon.set_parent(&own, Some(&lead), None).unwrap();
+    // Another lead's worker, done, with a worker of its own still at work: that one would go with it.
+    let (theirs, busy) = (task(&zerod, "theirs"), task(&zerod, "busy"));
+    let (finished, running) = (task(&zerod, "finished"), task(&zerod, "running"));
+    zerod.daemon.set_parent(&finished, Some(&theirs), None).unwrap();
+    zerod.daemon.set_parent(&running, Some(&finished), None).unwrap();
+    zerod.daemon.set_parent(&busy, Some(&theirs), None).unwrap();
+    noted(&zerod, &finished, "done", None, true);
     // Each between turns, as a task that ended one.
-    for id in [&done, &blocked, &over, &idle, &lead] {
+    for id in [&done, &blocked, &over, &idle, &lead, &theirs, &finished] {
         let idle = zerod::model::Change::Status { status: zerod::model::Status::Idle, turn: None, error: None };
         zerod.daemon.session(id).unwrap().change(idle);
     }
@@ -333,11 +340,14 @@ async fn an_agent_archives_another_task_only_once_it_is_done() {
     noted(&zerod, &over, "done", Some("review and merge #12"), false);
     let inside = own.clone();
     zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
-    let rows = call(&socket, json!({"op": "archiveTasks", "sessions": [blocked, done, over, idle, lead]})).await.expect("answered");
+    let rows =
+        call(&socket, json!({"op": "archiveTasks", "sessions": [blocked, done, over, idle, lead, finished]})).await.expect("answered");
     let row = |id: &str| rows.as_array().unwrap().iter().find(|r| r["task"] == id).cloned().unwrap_or_default();
     assert_eq!(row(&done)["archived"], true, "{rows}");
     assert!(zerod.daemon.get(&done).is_none(), "the done task is put away");
-    for (id, why) in [(&blocked, "blocked"), (&over, "over to the user"), (&idle, "isn't done"), (&lead, "your lead")] {
+    for (id, why) in
+        [(&blocked, "blocked"), (&over, "over to the user"), (&idle, "isn't done"), (&lead, "your lead"), (&finished, "working")]
+    {
         assert_eq!(row(id)["archived"], false, "{rows}");
         assert!(row(id)["why"].as_str().unwrap_or("").contains(why), "{id}: {rows}");
         assert!(zerod.daemon.get(id).is_some(), "{id} stays");

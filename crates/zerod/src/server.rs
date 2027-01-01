@@ -513,9 +513,16 @@ impl Zerod {
     /// other state is the user's to archive. None: it may be.
     pub(crate) fn not_done(&self, rows: &[crate::board::Row], id: &str) -> Option<String> {
         use crate::board::State;
+        // A worker's own workers go with it: not done while one of them isn't (a lead's row says it for its team).
         let state = rows.iter().find_map(|r| match r.session == id {
             true => Some(if r.own == State::Done { r.state } else { r.own }),
-            false => r.team.iter().find(|m| m.session == id).map(|m| m.state),
+            false => r.team.iter().find(|m| m.session == id).map(|m| match m.state {
+                State::Done => {
+                    let under = |w: &&crate::board::Member| w.session != id && w.state != State::Done && self.daemon.under(id, &w.session);
+                    r.team.iter().find(under).map_or(m.state, |w| w.state)
+                }
+                state => state,
+            }),
         });
         let why = match state {
             None => return Some(format!("no task {id} here")),

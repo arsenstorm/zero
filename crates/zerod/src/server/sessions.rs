@@ -701,17 +701,12 @@ async fn archive_elsewhere(zerod: &Zerod, caller: &str, reference: &str) -> Resu
     crate::federation::archive_done_elsewhere(zerod, caller, reference).await.map(|_| ())
 }
 
-/// The caller's own task, put away once the turn it asked in ends. The user's words since (a next turn), or words
+/// The caller's own task, put away once the turn it asked in ends. Words given it since (a next turn), or words
 /// waiting or an ask it left open at the end, are the user's to see: it stays. ponytail: kept in memory, so a zerod
 /// restart before the turn ends forgets it.
 fn archive_after_turn(zerod: Zerod, id: String) {
-    // The user's own words, not Zero passing on an event (as the board's `spoke`).
-    let said = |c: Conversation| {
-        c.items
-            .iter()
-            .filter(|i| matches!(&i.kind, crate::model::ItemKind::User { text, .. } if !text.starts_with(crate::model::FROM)))
-            .count()
-    };
+    // The latest words it was given (the user's, or Zero's: a report, an event): newer ones began another turn.
+    let said = |c: Conversation| c.items.iter().rev().find(|i| matches!(i.kind, crate::model::ItemKind::User { .. })).map(|i| i.id.clone());
     let asked = zerod.daemon.get(&id).map(said);
     tokio::spawn(async move {
         let daemon = &zerod.daemon;
@@ -722,7 +717,7 @@ fn archive_after_turn(zerod: Zerod, id: String) {
         }
         let asking = zerod.board().iter().any(|r| r.session == id && r.own == crate::board::State::NeedsYou);
         if daemon.get(&id).map(said) != asked || daemon.words_wait(&id) || asking {
-            return eprintln!("zerod: {id} asked to be archived, kept: the user spoke since, words wait for it, or it asks them");
+            return eprintln!("zerod: {id} asked to be archived, kept: words reached it since or wait for it, or it asks the user");
         }
         match daemon.archive(&id).await {
             Ok(()) => eprintln!("zerod: {id} archived itself"),
