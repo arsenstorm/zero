@@ -384,7 +384,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             .and_then(|task| crate::federation::worker_elsewhere(&zerod, task, request.session.as_deref()?));
         if let Some(task) = task.clone()
             && (worker.is_some()
-                || request.op == "wait"
+                || matches!(request.op.as_str(), "wait" | "pause" | "unpause")
                     && crate::federation::names_elsewhere(&zerod, request.session.iter().chain(request.sessions.iter().flatten())))
         {
             let (zerod, out, id) = (zerod.clone(), out.clone(), request.id.clone());
@@ -393,6 +393,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let answer = match request.op.as_str() {
                     "result" => crate::federation::result_elsewhere(&zerod, &task, &worker).await,
                     "archive" => crate::federation::close_elsewhere(&zerod, &task, &worker).await,
+                    // Its workers on another machine paused or unpaused there, which says whether each is its own.
+                    op @ ("pause" | "unpause") => {
+                        crate::federation::pause_elsewhere(&zerod, &task, op, request.sessions.clone().unwrap_or_default()).await
+                    }
                     _ => {
                         let (ids, any, timeout) = (request.sessions.unwrap_or_default(), request.any.unwrap_or(false), request.timeout);
                         crate::federation::wait_elsewhere(&zerod, &task, ids, any, timeout.unwrap_or(30 * 60)).await

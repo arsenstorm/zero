@@ -92,6 +92,11 @@ async fn a_peer_op_is_answered_over_a_macs_link_and_refused_over_a_phones() {
     let greeting = json!({"name": "iPhone", "kind": crate::tunnel::kind()});
     let mut theirs = phone(&relay, "mac-peers-3", key.public(), &iphone, greeting).await.unwrap();
     assert!(theirs.call(hello()).await.unwrap_err().contains("between paired Macs"));
+    // Nor a lead's pause of its workers here (federation.rs `pauseNamed`): the lead is the Mac link's own key.
+    for op in ["pauseNamed", "unpauseNamed"] {
+        let paused = json!({"op": "peerAgent", "args": {"op": op, "task": "lead", "sessions": ["worker"]}});
+        assert!(theirs.call(paused).await.unwrap_err().contains("between paired Macs"), "{op}");
+    }
 }
 
 #[tokio::test]

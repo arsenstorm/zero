@@ -1611,7 +1611,9 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
     let op = args["op"].as_str().unwrap_or("");
     // `close`: `zero close` of one worker, apart from `archive` (its lead put away, its team with it), which a zerod
     // before it would take for the team.
-    if !crate::server::AGENT_OPS.contains(&op) && op != "close" && op != "archiveDone" {
+    // `pauseNamed`/`unpauseNamed`: a lead's pause of named workers here, apart from `pause` (the lead paused, its team
+    // with it), which a zerod before them would take for the team. The lead is `task` at this link's own key alone.
+    if !crate::server::AGENT_OPS.contains(&op) && !matches!(op, "close" | "archiveDone" | "pauseNamed" | "unpauseNamed") {
         return Err(format!("{op} isn't one of the agents' ops"));
     }
     match op {
@@ -1774,6 +1776,30 @@ pub(crate) async fn agent_peer(zerod: &Zerod, key: &str, args: &Value) -> Result
             zerod.daemon.archive(id).await?;
             eprintln!("zerod: {task}@{} archived {id}", short(key));
             Ok(Value::Null)
+        }
+        // That machine's task's `zero pause` or `zero unpause` of its workers here by name (pause_elsewhere).
+        "pauseNamed" | "unpauseNamed" => {
+            let task = args["task"].as_str().filter(|t| !t.is_empty() && !t.contains('@')).ok_or("Which task?")?;
+            let lead = format!("{task}@{}", short(key));
+            let ids: Vec<String> = serde_json::from_value(args["sessions"].clone()).unwrap_or_default();
+            if ids.is_empty() || ids.iter().any(|id| !reports_to(zerod, id, &lead)) {
+                return Err("An agent acts on its own task and the workers under it only".into());
+            }
+            let acted = if op == "pauseNamed" {
+                // On hold at once; a working one is given five minutes to wrap up, as a team's pause, off the link.
+                let daemon = zerod.daemon.clone();
+                let paused = ids.clone();
+                tokio::spawn(async move { drop(daemon.pause(&paused, Duration::from_secs(5 * 60)).await) });
+                ids
+            } else {
+                // Words held by what a lead can't lift (signed out, a limit) say why, as a local unpause does.
+                let (resumed, why) = zerod.daemon.unpause_saying(&ids).await;
+                if resumed.is_empty() && !why.is_empty() {
+                    return Err(why.join("; "));
+                }
+                resumed
+            };
+            Ok(json!({"sessions": acted}))
         }
         // That machine's task paused, unpaused or put away: its workers here with it (team_elsewhere).
         "pause" | "unpause" | "archive" => {
@@ -2112,6 +2138,35 @@ pub async fn result_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Val
     let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
     let request = json!({"op": "peerAgent", "args": {"op": "result", "task": task, "session": bare}});
     ask_within(zerod, device, request, AGENT_WAIT).await
+}
+
+/// `task`'s `zero pause` or `zero unpause` (`op`) of `ids`, its workers here and on linked machines (`id@machine`): each
+/// machine pauses its own, and says whether each is `task`'s. The ids paused or unpaused, as `task` names them.
+pub async fn pause_elsewhere(zerod: &Zerod, task: &str, op: &str, ids: Vec<String>) -> Result<Value, String> {
+    let own = own_short(zerod);
+    let (mut here, mut there) = (vec![], BTreeMap::<String, Vec<String>>::new());
+    for id in &ids {
+        match split(id).filter(|(_, at)| *at != own) {
+            Some((bare, at)) => there.entry(at.to_string()).or_default().push(bare.to_string()),
+            None => here.push(split(id).map_or(id.as_str(), |(bare, _)| bare).to_string()),
+        }
+    }
+    if here.iter().any(|id| !zerod.daemon.under(task, id)) {
+        return Err("An agent acts on its own task and the workers under it only".into());
+    }
+    let mut acted: Vec<String> = vec![];
+    for (device, bare) in there {
+        let request = json!({"op": "peerAgent", "args": {"op": format!("{op}Named"), "task": task, "sessions": bare}});
+        let answer = ask_within(zerod, &device, request, AGENT_WAIT).await?;
+        acted.extend(answer["sessions"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|id| format!("{id}@{device}")));
+    }
+    if !here.is_empty() {
+        acted.extend(match op {
+            "pause" => zerod.daemon.pause(&here, Duration::from_secs(5 * 60)).await,
+            _ => zerod.daemon.unpause(&here).await,
+        });
+    }
+    Ok(json!(acted))
 }
 
 /// `task`'s `zero wait` on `ids`, its workers here and on linked machines: each machine waits on its own, and what

@@ -808,6 +808,30 @@ async fn a_lead_waits_on_reads_and_lists_its_worker_on_another_machine() {
     within(call(&socket, json!({"op": "result", "session": id}))).await.expect_err("not its worker");
 }
 
+/// Seen 2027-01-02: a lead's `zero unpause` of its worker on another machine was refused ("An agent acts on its own task
+/// and the workers under it only"), though `zero tasks` listed it under the lead. A lead pauses and unpauses its worker
+/// there as a local one; the worker's machine says whether it's the lead's, and another task's is refused.
+#[tokio::test]
+async fn a_lead_pauses_and_unpauses_its_worker_on_another_machine() {
+    let (a, b, _links) = within(linked_pair("cross-unpause")).await;
+    let (lead, other) = (within(named(&a, "Lead")).await, within(named(&a, "Other")).await);
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    let id = format!("{worker}@{}", b.short());
+    let (socket, inside) = within(agents(&a)).await;
+    *inside.lock().unwrap() = other.clone();
+    within(call(&socket, json!({"op": "pause", "sessions": [id]}))).await.expect_err("not its worker");
+    assert!(!b.zerod.daemon.is_paused(&worker));
+    *inside.lock().unwrap() = lead.clone();
+    within(call(&socket, json!({"op": "pause", "sessions": [id]}))).await.expect("its worker, paused there");
+    until(|| b.zerod.daemon.is_paused(&worker)).await;
+    *inside.lock().unwrap() = other.clone();
+    within(call(&socket, json!({"op": "unpause", "sessions": [id]}))).await.expect_err("not its worker");
+    assert!(b.zerod.daemon.is_paused(&worker));
+    *inside.lock().unwrap() = lead.clone();
+    within(call(&socket, json!({"op": "unpause", "sessions": [id]}))).await.expect("its worker, unpaused there");
+    until(|| !b.zerod.daemon.is_paused(&worker)).await;
+}
+
 /// A lead's `zero close` of its worker on another machine, by its id or its name, puts it away there as a local close
 /// would; another task's is refused, there by B or here by name.
 #[tokio::test]
