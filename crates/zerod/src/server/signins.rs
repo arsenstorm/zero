@@ -68,9 +68,11 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         // A Claude account signed in by Claude Code itself, in a folder of its own: the same, through `claude auth login`.
         // With `signin` a token's id: that account signed in again in a folder of its own, the token let go once it is.
-        // With `signin` {label}: a new account by that name (else its email).
+        // With `signin` {replaces: id}: that Claude login signed in again in its own folder, keeping its id (a pending
+        // sign-in meanwhile, as codexSignIn's `replaces`). With `signin` {label}: a new account by that name (else its email).
         "claudeSignIn" => match request.signin.as_ref() {
             Some(Value::String(id)) => claude_sign_in(zerod, Some(id), "Claude".into()).await,
+            Some(asked) if !asked["replaces"].is_null() => claude_sign_in_again(zerod, asked).await,
             asked => claude_sign_in(zerod, None, label(asked, "Claude")).await,
         },
         // A Claude Code token made by `claude setup-token` run here: its page back now, the token kept, never sent.
@@ -270,7 +272,18 @@ fn list(zerod: &Zerod) -> Value {
     let last = daemon.signins.last_turns();
     let last_turn: serde_json::Map<String, Value> =
         list.iter().filter_map(|s| last.get(&s.id).map(|at| (s.id.clone(), json!(at)))).collect();
-    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "replaced": daemon.signins.replaced(), "found": clis_found()});
+    // Each Claude login's fixed end (Unix seconds, null when unknown): the page says when it signs out.
+    let signins: Vec<Value> = list
+        .iter()
+        .map(|s| {
+            let mut signin = json!(s);
+            if s.cli == Provider::Claude && s.kind == crate::signins::Kind::ClaudeHome && !s.pending {
+                signin["endsAt"] = json!(daemon.signins.login_ends(&s.id).map(|ms| ms / 1000));
+            }
+            signin
+        })
+        .collect();
+    let mut listed = json!({"signins": signins, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "replaced": daemon.signins.replaced(), "found": clis_found()});
     // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
     let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
     listed["atLimit"] = json!(at_limit);
@@ -597,9 +610,15 @@ fn signed_in(
     match (outcome, daemon.signins.get(id)) {
         (Ok(account), Some(_)) if again.is_some() => {
             let (old, named) = again.unwrap_or_default();
-            if let Err(error) = daemon.signins.signed_in_again(id, &old, named, account.plan) {
+            let again = daemon.signins.signed_in_again(id, &old, named, account.plan);
+            if let Err(error) = again {
                 eprintln!("zerod: sign-in again: {error}");
-                daemon.signins.failed(id, Provider::Codex, "Codex didn't sign in");
+                match daemon.signins.get(&old).map(|s| s.cli) {
+                    // Another account signed in: said in zerod's own words, with both emails.
+                    Some(Provider::Claude) if error.starts_with("This signed in as") => daemon.signins.failed(id, Provider::Claude, &error),
+                    Some(Provider::Claude) => daemon.signins.failed(id, Provider::Claude, "Claude Code didn't sign in"),
+                    _ => daemon.signins.failed(id, Provider::Codex, "Codex didn't sign in"),
+                }
                 let _ = daemon.signins.delete(id);
             }
         }
@@ -750,6 +769,39 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>, label: String) -
     let _ = zerod.notices.send("signins");
     let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
     Ok(json!({"id": signin.id, "page": page}))
+}
+
+/// A Claude login signed in again (`asked` {replaces, label?}): `claude auth login` run in a pending sign-in's own
+/// folder, which the page follows (its code, its Cancel); once signed in as the same account, its login goes into the
+/// account's folder (signins.rs `signed_in_again`): the same id, so its tasks, default and activity stay.
+async fn claude_sign_in_again(zerod: &Zerod, asked: &Value) -> Result<Value, String> {
+    use crate::signins::{Kind, SignIn};
+    let signins = &zerod.daemon.signins;
+    let account = asked["replaces"]
+        .as_str()
+        .and_then(|id| signins.get(id))
+        .filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending)
+        .ok_or("Not a Claude login to sign in again")?;
+    let pending = signins.save(SignIn { id: String::new(), pending: true, at_limit: None, ..account.clone() })?;
+    let env = signins.environment(&SignIn { pending: false, ..pending.clone() })?;
+    REPLACING.lock().unwrap().insert(pending.id.clone(), (account.id.clone(), named(Some(asked))));
+    let (page, opened) = tokio::sync::oneshot::channel();
+    let (daemon, notices, id, label) = (zerod.daemon.clone(), zerod.notices.clone(), pending.id.clone(), account.label.clone());
+    let codes = crate::cli_sign_in::waiting(&id);
+    sign_in_task(&pending.id, async move {
+        let outcome =
+            tokio::time::timeout(SIGN_IN_TIME, crate::claude_login::sign_in(&crate::claude_login::commands(), &env, page, Some(codes)))
+                .await
+                .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
+        crate::cli_sign_in::forget(&id);
+        signed_in(&daemon, &notices, &id, label, outcome);
+        if daemon.signins.name_claude_folders() {
+            let _ = notices.send("signins");
+        }
+    });
+    let _ = zerod.notices.send("signins");
+    let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
+    Ok(json!({"id": pending.id, "page": page}))
 }
 
 #[cfg(test)]

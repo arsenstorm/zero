@@ -145,6 +145,10 @@ struct Kept {
     /// read and written there from then on, as Claude Code does.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     keychained: std::collections::BTreeSet<String>,
+    /// Claude logins known to have reached their fixed end (`login_ended`), by id, with the generation they ended at: a
+    /// later generation (signed in again) isn't ended. Only that clears it, so no linked Mac's word flips it back.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    ended: std::collections::BTreeMap<String, u64>,
 }
 
 /// A rotating login's lease (lease.rs): who may refresh it, since which epoch, and the latest generation of its tokens
@@ -194,6 +198,8 @@ pub struct LeaseState {
     pub since_renewed: std::time::Duration,
     /// Its whole login couldn't be written into its folder here: this machine doesn't hold it until back from away.
     pub cant_hold: bool,
+    /// Signed in again here: asked for at each round until this machine holds it or another holds this login.
+    pub again: bool,
 }
 
 /// What of the lease is known in memory alone: a restart is back from away.
@@ -205,6 +211,8 @@ struct Live {
     renewed: std::collections::HashMap<String, tokio::time::Instant>,
     /// Logins a task's 401 asked a take for.
     wanted: std::collections::HashSet<String>,
+    /// Logins signed in again here (`signed_in_again`): taken as soon as the witness gives them.
+    again: std::collections::HashSet<String>,
     /// Logins whose whole login its folder here refused (`restore`).
     cant_hold: std::collections::HashSet<String>,
     /// What each login's row says of its lease (lease.rs `NOT_IN_ACCOUNT`).
@@ -430,14 +438,33 @@ impl SignIns {
     /// threads there); its name is `label` if one was given, its plan `plan` (none: read afresh by whoever names
     /// accounts), and it is signed in again. The pending one is gone, and `replaced` says where it went.
     pub fn signed_in_again(&self, pending: &str, account: &str, label: Option<String>, plan: Option<String>) -> Result<SignIn, String> {
-        let (new, old) = (self.folder(Provider::Codex, pending)?, self.folder(Provider::Codex, account)?);
-        let login = std::fs::read(new.join("auth.json")).map_err(|e| format!("Codex left no sign-in: {e}"))?;
-        // Written beside it and moved over it: the homes of the account's other modes link to this path, and a task's
-        // Codex reading it sees the old login or the new, never half of one.
-        // ponytail: not under Codex's own auth lock; a refresh at that very moment could write the old login back.
-        let beside = old.join("auth.json.new");
-        write_private(&beside, &login)?;
-        std::fs::rename(&beside, old.join("auth.json")).map_err(|e| e.to_string())?;
+        let cli = self.get(account).ok_or_else(|| format!("No sign-in {account}"))?.cli;
+        if cli == Provider::Claude {
+            // Claude Code's /login ran in the pending sign-in's own folder: taken into the account's only if it's the
+            // same account, else the old login stays as it was.
+            if let (Some(new), Some(old)) = (self.folder_email(pending), self.folder_email(account))
+                && !new.eq_ignore_ascii_case(&old)
+            {
+                return Err(format!("This signed in as {new}, not {old}: add it as a new account instead"));
+            }
+            let login = self.folder_now(pending).filter(|l| refresh_of(cli, l).is_some()).ok_or("Claude Code left no sign-in")?;
+            self.set_claude_login(account, &login)?;
+            // The pending folder's own item goes with it (`delete` removes it only where Zero keeps a store).
+            if cfg!(target_os = "macos")
+                && let Some(write) = self.claude_write.lock().unwrap().clone()
+            {
+                let _ = write(&claude_keychain(Some(&self.home.join("claude-homes").join(pending))), &claude_user(), None);
+            }
+        } else {
+            let (new, old) = (self.folder(Provider::Codex, pending)?, self.folder(Provider::Codex, account)?);
+            let login = std::fs::read(new.join("auth.json")).map_err(|e| format!("Codex left no sign-in: {e}"))?;
+            // Written beside it and moved over it: the homes of the account's other modes link to this path, and a task's
+            // Codex reading it sees the old login or the new, never half of one.
+            // ponytail: not under Codex's own auth lock; a refresh at that very moment could write the old login back.
+            let beside = old.join("auth.json.new");
+            write_private(&beside, &login)?;
+            std::fs::rename(&beside, old.join("auth.json")).map_err(|e| e.to_string())?;
+        }
         let saved = {
             let mut kept = self.kept.lock().unwrap();
             let signin = kept.signins.iter_mut().find(|s| s.id == account).ok_or_else(|| format!("No sign-in {account}"))?;
@@ -447,6 +474,13 @@ impl SignIns {
             self.persist(&kept)?;
             saved
         };
+        // The new login is the next generation at once (an older word of its end is of the old one), taken under the
+        // lease as soon as the witness gives it, and given to the linked machines now.
+        if self.harvest(account) {
+            self.live.lock().unwrap().again.insert(account.into());
+            self.take_now.notify_one();
+        }
+        self.wanted.send_modify(|count| *count += 1);
         self.signed_in_anew(account);
         self.delete(pending)?;
         let mut replaced = self.replaced.lock().unwrap();
@@ -787,6 +821,10 @@ impl SignIns {
                 if self.holds(&s.id) {
                     entry["refused"] = refused.into();
                 }
+                // Its end, from any machine that knows it: the holder lets go of an ended login.
+                if login_ended(&login) || self.kept.lock().unwrap().ended.get(&s.id).is_some_and(|at| *at >= have) {
+                    entry["ended"] = true.into();
+                }
                 entry[field] = login;
                 Some(entry)
             })
@@ -910,7 +948,7 @@ impl SignIns {
     /// keeps it: its Keychain item on a Mac (`claude_items`), the folder's `.credentials.json` elsewhere and for a copy
     /// in a Mac build without the Keychain.
     pub fn claude_login(&self, id: &str) -> Option<serde_json::Value> {
-        Some(self.claude_item_of(id)?["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+        Some(self.claude_item_of(id)?["claudeAiOauth"].clone()).filter(usable)
     }
 
     /// A Claude folder's whole item, as `claude_login` reads it: its login and its MCP servers' sign-ins (`mcpOAuth`).
@@ -1381,6 +1419,10 @@ impl SignIns {
             }
         }
         if let Some((generation, lease)) = leased {
+            // Its end, as any linked Mac knows it, of a login no older than this machine's: before its folder is touched.
+            if entry["ended"] == true && self.whole(&signin.id).is_none_or(|(_, have, _)| generation >= have) {
+                changed |= self.mark_ended(&signin.id, generation);
+            }
             let before = self.copy_token(&signin.id);
             changed |= self.take_leased(&signin.id, signin.cli, &whole, generation, &lease);
             // Its holder's word on whether its CLI renews it (`renewal_refused`), on this machine's row too: not on an
@@ -1427,7 +1469,10 @@ impl SignIns {
     /// whose lease another machine holds, or this one held until it reads the lease again (back from away). A 401
     /// there is a token to wait for or a lease to take, not a sign-out. One no machine ever held is this one's own.
     pub fn borrowed(&self, id: &str) -> bool {
-        self.is_copy(id) || (!self.holds(id) && self.lease(id).is_some_and(|l| l.holder.is_some()) && self.whole(id).is_some())
+        let borrowed =
+            self.is_copy(id) || (!self.holds(id) && self.lease(id).is_some_and(|l| l.holder.is_some()) && self.whole(id).is_some());
+        // An ended login has no newer token anywhere to wait for: signed out.
+        borrowed && !self.ended(id)
     }
 
     /// Whether `id`'s usage read here is to have Codex renew it: a ChatGPT login this machine may refresh (the lease's
@@ -1482,6 +1527,70 @@ impl SignIns {
 
     fn renewal_is_refused(&self, id: &str) -> bool {
         self.live.lock().unwrap().refused.contains(id)
+    }
+
+    /// Whether Claude login `id` has reached its fixed end (`login_ended`), as this machine knows: its whole login kept
+    /// here says so, or it was marked at this generation (`mark_ended`). Signed out on every machine until it's signed in
+    /// again (a later generation): never chosen, renewed, restored, or stripped back to an older login.
+    pub fn ended(&self, id: &str) -> bool {
+        if self.get(id).is_none_or(|s| s.cli != Provider::Claude || !rotating(&s)) {
+            return false;
+        }
+        let whole = self.whole(id);
+        let have = whole.as_ref().map_or(0, |(_, have, _)| *have);
+        self.kept.lock().unwrap().ended.get(id).is_some_and(|at| *at >= have) || whole.is_some_and(|(login, _, _)| login_ended(&login))
+    }
+
+    /// The email Claude Code says `id`'s folder is signed in as (its `.claude.json`).
+    fn folder_email(&self, id: &str) -> Option<String> {
+        let file = self.home.join("claude-homes").join(id).join(".claude.json");
+        let account: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        account["oauthAccount"]["emailAddress"].as_str().map(String::from)
+    }
+
+    /// When Claude login `id` reaches its fixed end (`refreshTokenExpiresAt`, Unix ms), as its whole login kept here or
+    /// its folder's item says (a folder not holding has the access token alone). Only the date leaves here.
+    pub fn login_ends(&self, id: &str) -> Option<i64> {
+        self.get(id).filter(|s| s.cli == Provider::Claude && rotating(s))?;
+        let date = |login: &serde_json::Value| login["refreshTokenExpiresAt"].as_i64().filter(|at| *at > 0);
+        let whole = self.whole(id).and_then(|(login, _, _)| date(&login));
+        whole.or_else(|| self.claude_item_of(id).and_then(|item| date(&item["claudeAiOauth"])))
+    }
+
+    fn all_ended(&self) -> Vec<String> {
+        self.list().into_iter().map(|s| s.id).filter(|id| self.ended(id)).collect()
+    }
+
+    /// `id` ended at `generation` (its CLI marked it here, or a linked Mac said so). Whether that's new: logged then.
+    fn mark_ended(&self, id: &str, generation: u64) -> bool {
+        let mut kept = self.kept.lock().unwrap();
+        if kept.ended.get(id).is_some_and(|at| *at >= generation) {
+            return false;
+        }
+        kept.ended.insert(id.into(), generation);
+        let _ = self.persist(&kept);
+        let label = kept.signins.iter().find(|s| s.id == id).map(|s| s.label.clone()).unwrap_or_default();
+        drop(kept);
+        eprintln!("zerod: {label}'s login reached its end: signed out until it's signed in again");
+        true
+    }
+
+    /// A lease round's first look at `id` (lease.rs `round`): whether it has ended, as its folder here says (its CLI
+    /// marked it) or as this machine already knows, and if so whether that changed anything to share. Ended, it's let go
+    /// of if held here, and no witness is asked for it.
+    pub fn at_end(&self, id: &str) -> Option<bool> {
+        if self.get(id).is_none_or(|s| s.cli != Provider::Claude || !rotating(&s)) {
+            return None;
+        }
+        let marked = self.claude_item_of(id).is_some_and(|item| login_ended(&item["claudeAiOauth"]));
+        let mut changed = marked && self.mark_ended(id, self.whole(id).map_or(0, |(_, have, _)| have));
+        if !self.ended(id) {
+            return None;
+        }
+        if self.holds(id) {
+            changed |= self.lose(id, None);
+        }
+        Some(changed)
     }
 
     /// A task's 401 on `id` here: the lease's next round asks the witness to take it, now.
@@ -1648,7 +1757,7 @@ impl SignIns {
         let reader = self.claude_items.lock().unwrap().clone();
         let text = reader(&service, &claude_user()).ok()??;
         self.items.lock().unwrap().read.insert(service, (Some(text.clone()), true, crate::now()));
-        Some(serde_json::from_str::<serde_json::Value>(&text).ok()?["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+        Some(serde_json::from_str::<serde_json::Value>(&text).ok()?["claudeAiOauth"].clone()).filter(usable)
     }
 
     /// `login` (whole or its access alone) written into `id`'s folder, where its CLI reads it, and seen there.
@@ -1715,6 +1824,7 @@ impl SignIns {
             since_heard: since(live.heard.get(id)),
             since_renewed: since(live.renewed.get(id)),
             cant_hold: live.cant_hold.contains(id),
+            again: live.again.contains(id),
             lease,
         })
     }
@@ -1736,6 +1846,7 @@ impl SignIns {
         live.heard.insert(id.into(), tokio::time::Instant::now());
         if held {
             live.holding.insert(id.into());
+            live.again.remove(id);
             live.renewed.insert(id.into(), sent);
         } else {
             live.holding.remove(id);
@@ -1762,6 +1873,7 @@ impl SignIns {
         {
             let mut live = self.live.lock().unwrap();
             live.holding.insert(id.into());
+            live.again.remove(id);
             live.heard.insert(id.into(), tokio::time::Instant::now());
         }
         true
@@ -1778,7 +1890,7 @@ impl SignIns {
     /// The whole login written into `id`'s folder, where it has none: this machine holds the lease.
     fn restore(&self, id: &str) -> bool {
         // A round that was under way as macOS went to sleep gives nothing back: the folder stays stripped.
-        if self.asleep() {
+        if self.asleep() || self.ended(id) {
             return false;
         }
         let Some(signin) = self.get(id) else { return false };
@@ -1802,7 +1914,8 @@ impl SignIns {
 
     /// `id`'s folder with its access token alone, the latest kept here: its CLI can't refresh.
     fn strip(&self, id: &str) {
-        let Some(signin) = self.get(id) else { return };
+        // Ended, its folder keeps what its CLI left there: never an older login written back over it.
+        let Some(signin) = self.get(id).filter(|_| !self.ended(id)) else { return };
         let Some((whole, _, _)) = self.whole(id) else { return };
         let access = stripped(signin.cli, &whole);
         let folder = self.folder_now(id);
@@ -1856,12 +1969,15 @@ impl SignIns {
         let live = self.live.lock().unwrap();
         let mut notes = live.notes.clone();
         notes.extend(live.refused.iter().map(|id| (id.clone(), crate::lease::RENEWAL_REFUSED)));
+        drop(live);
+        notes.extend(self.all_ended().into_iter().map(|id| (id, crate::lease::RENEWAL_REFUSED)));
         notes
     }
 
     /// The logins whose renewal was refused (`lease::RENEWAL_REFUSED`): signed out, so the page offers Sign in again.
     pub fn refused_renewals(&self) -> Vec<String> {
         let mut ids: Vec<String> = self.live.lock().unwrap().refused.iter().cloned().collect();
+        ids.extend(self.all_ended().into_iter().filter(|id| !ids.contains(id)).collect::<Vec<_>>());
         ids.sort();
         ids
     }
@@ -1916,6 +2032,10 @@ impl SignIns {
             }
         }
         let lease = self.lease(id).unwrap_or_default();
+        // Another machine holds the login signed in again here: it's theirs to refresh.
+        if theirs.holder.is_some() && theirs.holder != me && self.whole(id).is_some_and(|(_, have, _)| generation >= have) {
+            self.live.lock().unwrap().again.remove(id);
+        }
         let folder_refreshes = self.folder_now(id).as_ref().is_some_and(|l| refresh_of(cli, l).is_some());
         let mine = me.is_some() && lease.holder == me;
         let current = self.whole(id).is_some_and(|(_, have, _)| have >= lease.generation);
@@ -2116,7 +2236,8 @@ impl SignIns {
         let Some(first) = self.default_for(cli) else {
             return format!("{title} needs an account: add one in Settings › Agents");
         };
-        let signed_out = self.signed_out.lock().unwrap().clone();
+        let mut signed_out = self.signed_out.lock().unwrap().clone();
+        signed_out.extend(self.all_ended());
         let signed_in: Vec<&SignIn> = accounts.iter().filter(|s| !signed_out.contains(&s.id)).collect();
         // The default first: it is the one a task starts as, and signing it in again is the user's nearest step,
         // whatever other accounts there are.
@@ -2167,8 +2288,9 @@ impl SignIns {
     /// The accounts of `cli` a task on `model` could run as now, in `choose`'s order: not `except`, not at a limit,
     /// not signed out, not refused the model.
     fn free(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>) -> Vec<SignIn> {
+        let mut signed_out = self.signed_out.lock().unwrap().clone();
+        signed_out.extend(self.all_ended());
         let kept = self.kept.lock().unwrap();
-        let signed_out = self.signed_out.lock().unwrap().clone();
         let refused =
             |id: &str| signed_out.contains(id) || model.is_some_and(|m| kept.refused.get(id).is_some_and(|r| r.iter().any(|x| x == m)));
         let default = kept.defaults.get(&name(cli)).cloned();
@@ -2572,6 +2694,18 @@ fn access_alone(login: &serde_json::Value) -> serde_json::Value {
         fields.remove("refreshTokenExpiresAt");
     }
     login
+}
+
+/// A Claude login with an access token to use: Claude Code empties it at the login's end.
+fn usable(login: &serde_json::Value) -> bool {
+    login["accessToken"].as_str().is_some_and(|token| !token.is_empty())
+}
+
+/// Whether a Claude login has reached its fixed end (about 30 days after its /login): Claude Code marked it
+/// (`loginEnded`), or its refresh token's end has passed. It is never renewed again: only a new /login mends it.
+pub fn login_ended(login: &serde_json::Value) -> bool {
+    let marked = !login["loginEnded"].is_null() && login["loginEnded"] != false && login["loginEnded"] != "";
+    marked || login["refreshTokenExpiresAt"].as_i64().is_some_and(|at| at > 0 && at <= crate::now_ms())
 }
 
 /// A login its CLI refreshes with a single-use token, kept whole on every linked machine under a lease (lease.rs).

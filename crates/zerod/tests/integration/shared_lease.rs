@@ -175,12 +175,10 @@ fn folder(m: &Machine, id: &str) -> Value {
 /// `claude_item_of`).
 fn stored(m: &Machine, id: &str) -> Value {
     let folder = m.home.join("claude-homes").join(id);
-    let item: Option<String> = if cfg!(target_os = "macos") {
-        let key = format!("{}|{}", zerod::signins::claude_keychain(Some(&folder)), zerod::signins::claude_user());
-        m.values.lock().unwrap().get(&key).cloned()
-    } else {
-        std::fs::read_to_string(folder.join(".credentials.json")).ok()
-    };
+    // A copy in a build without the Keychain (the standalone) has its file on a Mac too, until its folder has an item.
+    let key = format!("{}|{}", zerod::signins::claude_keychain(Some(&folder)), zerod::signins::claude_user());
+    let item = cfg!(target_os = "macos").then(|| m.values.lock().unwrap().get(&key).cloned()).flatten();
+    let item = item.or_else(|| std::fs::read_to_string(folder.join(".credentials.json")).ok());
     item.and_then(|text| serde_json::from_str::<Value>(&text).ok()).map_or(Value::Null, |item| item["claudeAiOauth"].clone())
 }
 
@@ -800,6 +798,157 @@ async fn a_sign_in_again_where_the_lease_isnt_reaches_the_holders_folder() {
     round(&a, &witness).await;
     give(&a, &b);
     assert_eq!(folder(&b, &id)["accessToken"], "at-new");
+}
+
+/// A Claude login as Claude Code leaves it at its fixed end (`refreshTokenExpiresAt`; an item seen 2027-01-02): both
+/// tokens empty, its expiry 0, `loginEnded` set.
+fn ended_login() -> Value {
+    json!({"accessToken": "", "refreshToken": "", "expiresAt": 0, "loginEnded": "time_limit", "refreshTokenExpiresAt": zerod::now_ms() - 60_000,
+           "scopes": ["user:inference"], "subscriptionType": "max"})
+}
+
+/// Seen 2027-01-02: a Claude login reached its fixed end on its holder. A linked Mac wrote its own older, expired access
+/// token back over what its Claude Code had, and its task failed on a 401 instead of being signed out. An ended login
+/// is signed out on every machine: no older login is written over it, no witness is asked for it, no task starts as it.
+#[tokio::test(start_paused = true)]
+async fn a_login_at_its_end_is_signed_out_everywhere_and_no_older_copy_is_written_back() {
+    let (a, b, c, witness) = (machine("lease-ended-a"), machine("lease-ended-b"), machine("lease-ended-c"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    round(&a, &witness).await;
+    give(&a, &b);
+    give(&a, &c);
+    assert_eq!(folder(&c, &id)["accessToken"], "at-1");
+    // Its end: Claude Code marks it on A, and on B, refused there too. C's folder has the old access token still.
+    refreshed(&a, &id, &ended_login());
+    refreshed(&b, &id, &ended_login());
+    round(&a, &witness).await;
+    assert!(a.signins.ended(&id), "the holder knows");
+    assert!(!a.signins.holds(&id), "and lets go: there's nothing to renew");
+    let asked = *witness.asked.lock().unwrap();
+    for _ in 0..2 {
+        give(&a, &b);
+        give(&a, &c);
+        round(&b, &witness).await;
+        round(&c, &witness).await;
+        b.signins.back_from_away();
+        c.signins.back_from_away();
+        round(&a, &witness).await;
+        minutes(1).await;
+    }
+    assert_eq!(*witness.asked.lock().unwrap(), asked, "no witness asked for an ended login");
+    for m in [&a, &b] {
+        assert_eq!(stored(m, &id)["loginEnded"], "time_limit", "no older login written over its end: {}", stored(m, &id));
+    }
+    assert_eq!(stored(&c, &id)["accessToken"], "at-1", "C's folder as it was");
+    for m in [&a, &b, &c] {
+        assert!(m.signins.ended(&id), "{} knows it ended", m.me);
+        assert!(m.signins.refused_renewals().contains(&id), "its row says signed out");
+        assert_eq!(m.signins.lease_note(&id).as_deref(), Some(zerod::lease::RENEWAL_REFUSED));
+        assert!(m.signins.choose(Provider::Claude, zerod::now(), None).is_none(), "no task starts as it");
+    }
+}
+
+/// The same with its holder silent (away, or an older zerod): a linked Mac knows the end from its own whole login's
+/// date, writes nothing over its folder, and asks no witness for it.
+#[tokio::test(start_paused = true)]
+async fn a_login_past_its_end_date_is_ended_from_the_whole_login_alone() {
+    let (a, b, witness) = (machine("lease-end-date-a"), machine("lease-end-date-b"), Fake::default());
+    let mut first = login("at-1", "rt-1", 480);
+    first["refreshTokenExpiresAt"] = json!(zerod::now_ms() - 60_000);
+    let id = made(&a, &first);
+    a.signins.harvest(&id);
+    let mut given = a.signins.shared();
+    for entry in given["logins"].as_array_mut().unwrap() {
+        entry.as_object_mut().unwrap().remove("ended");
+    }
+    b.signins.take_shared(&a.device, &given);
+    refreshed(&b, &id, &json!({"accessToken": "", "refreshToken": "", "expiresAt": 0}));
+    b.signins.back_from_away();
+    round(&b, &witness).await;
+    assert_eq!(stored(&b, &id)["accessToken"], "", "nothing written over its folder: {}", stored(&b, &id));
+    assert!(b.signins.ended(&id));
+    assert_eq!(*witness.asked.lock().unwrap(), 0, "no witness asked");
+    assert!(b.signins.choose(Provider::Claude, zerod::now(), None).is_none());
+}
+
+/// Who Claude Code says folder `id` on `m` is signed in as (its `.claude.json`).
+fn claude_account(m: &Machine, id: &str, email: &str) {
+    let folder = m.home.join("claude-homes").join(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(".claude.json"), json!({"oauthAccount": {"emailAddress": email}}).to_string()).unwrap();
+}
+
+/// Claude account `id` signed in again on `m` as `email`: a pending sign-in runs Claude Code's /login in its own folder,
+/// then its login goes to the account (signins.rs `signed_in_again`).
+fn claude_signed_in_again(m: &Machine, id: &str, login: &Value, email: &str) -> Result<SignIn, String> {
+    let pending = m.signins.save(SignIn { id: String::new(), pending: true, ..m.signins.get(id).unwrap() }).unwrap().id;
+    m.signins.set_claude_login(&pending, login).unwrap();
+    claude_account(m, &pending, email);
+    m.signins.signed_in_again(&pending, id, None, None)
+}
+
+/// Signed in again as another account: refused in zerod's words, the old login left as it was (signed out), the other
+/// account never taking its id, tasks or default.
+#[tokio::test(start_paused = true)]
+async fn a_claude_login_signed_in_again_as_another_account_is_refused_and_left_as_it_was() {
+    let (a, witness) = (machine("lease-again-other"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    claude_account(&a, &id, "me@example.com");
+    round(&a, &witness).await;
+    refreshed(&a, &id, &ended_login());
+    round(&a, &witness).await;
+    let refused = claude_signed_in_again(&a, &id, &login("at-other", "rt-other", 480), "other@example.com");
+    assert_eq!(refused.unwrap_err(), "This signed in as other@example.com, not me@example.com: add it as a new account instead");
+    assert!(a.signins.ended(&id), "still signed out");
+    assert_eq!(stored(&a, &id)["loginEnded"], "time_limit", "its folder as it was: {}", stored(&a, &id));
+}
+
+/// Seen 2027-01-02: to sign an ended login in again, the user had to remove it and add it anew: new ids, and 27 tasks
+/// left on the old ones. Signed in again, it's the same account: its id and default kept, signed in again at once, its
+/// new login taken under the lease, and given to the linked machines, whose older word of its end doesn't undo it.
+#[tokio::test(start_paused = true)]
+async fn a_claude_login_signed_in_again_keeps_its_id_and_reaches_every_machine() {
+    let (a, b, witness) = (machine("lease-ended-again-a"), machine("lease-ended-again-b"), Fake::default());
+    let id = made(&a, &login("at-1", "rt-1", 480));
+    a.signins.set_default(Provider::Claude, &id).unwrap();
+    round(&a, &witness).await;
+    give(&a, &b);
+    refreshed(&a, &id, &ended_login());
+    round(&a, &witness).await;
+    give(&a, &b);
+    assert!(b.signins.ended(&id));
+    claude_account(&b, &id, "me@example.com");
+    claude_signed_in_again(&b, &id, &login("at-new", "rt-new", 480), "Me@example.com").unwrap();
+    assert!(!b.signins.ended(&id) && b.signins.refused_renewals().is_empty(), "signed in again at once");
+    assert_eq!(b.signins.list().len(), 1, "the pending sign-in gone, the account kept");
+    assert_eq!(b.signins.choose(Provider::Claude, zerod::now(), None).map(|s| s.id), Some(id.clone()), "chosen again");
+    give(&a, &b);
+    assert!(!b.signins.ended(&id), "A's word on the old login doesn't end the new one");
+    // A's lease on the ended login lapses unrenewed; B asks for it at its next round.
+    round(&b, &witness).await;
+    minutes(6).await;
+    round(&b, &witness).await;
+    assert!(b.signins.holds(&id) && refreshes(&b, &id), "its new login taken under the lease: {}", folder(&b, &id));
+    give(&b, &a);
+    assert!(!a.signins.ended(&id) && a.signins.refused_renewals().is_empty());
+    assert_eq!(folder(&a, &id)["accessToken"], "at-new");
+    assert!(!refreshes(&a, &id));
+    assert_eq!(a.signins.default_for(Provider::Claude).map(|s| s.id), Some(id.clone()), "still the default");
+    assert_eq!(a.signins.choose(Provider::Claude, zerod::now(), None).map(|s| s.id), Some(id));
+}
+
+/// Settings › Agents says when each Claude login signs out (`endsAt`): its fixed end, known where it was made and on
+/// every linked machine, whose folders have the access token alone.
+#[tokio::test(start_paused = true)]
+async fn a_claude_logins_end_date_is_known_on_every_machine() {
+    let (a, b) = (machine("lease-ends-a"), machine("lease-ends-b"));
+    let first = login("at-1", "rt-1", 480);
+    let (id, end) = (made(&a, &first), first["refreshTokenExpiresAt"].as_i64());
+    assert_eq!(a.signins.login_ends(&id), end, "from its folder, no whole login kept yet");
+    a.signins.harvest(&id);
+    give(&a, &b);
+    assert!(folder(&b, &id).get("refreshTokenExpiresAt").is_none(), "B's folder has the access token alone");
+    assert_eq!(b.signins.login_ends(&id), end, "from the whole login kept there");
 }
 
 /// A refresh the Keychain wouldn't keep (locked, refused) is never stripped from the folder for an older login: the

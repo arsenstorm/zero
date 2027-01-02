@@ -160,6 +160,10 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
     use Answer::{Away, Busy, NotInAccount, Row as Answered};
     // What its CLI did since the last look comes first: a new token in the folder is the next generation.
     let mut changed = signins.harvest(id);
+    // An ended login has nothing to renew: let go of here, and no witness asked for it (signins.rs `ended`).
+    if let Some(ended) = signins.at_end(id) {
+        return changed | ended;
+    }
     let Some(state) = signins.lease_state(id, me) else { return changed };
     // Before any ask: a renewal counts from when it was sent, as the witness's lease does from when it was received.
     let sent = tokio::time::Instant::now();
@@ -206,7 +210,7 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
     }
     let ending = state.ends.is_some_and(|at| at < crate::now_ms() + ENDING);
     let current = state.have >= lease.generation;
-    if state.mine || ((ending || state.wanted) && current) {
+    if state.mine || ((ending || state.wanted || state.again) && current) {
         signins.asked(id);
         match noted(signins, id, renew_or_take(witness, me, ask(if state.mine { "renew" } else { "take" })).await) {
             Answered(row) if fits(&row) && current => return changed | signins.granted(id, me, &row, sent),
@@ -215,8 +219,9 @@ async fn round(signins: &SignIns, me: &str, witness: &dyn Witness, id: &str) -> 
             Away => {}
         }
     }
-    // The lazy rule: no witness, the holder silent over the mesh for five minutes, and this machine's token ending.
-    if ending && current && state.since_heard >= SILENT {
+    // The lazy rule: no witness, the holder silent over the mesh for five minutes, and this machine's token ending (or
+    // its login signed in again here).
+    if (ending || state.again) && current && state.since_heard >= SILENT {
         changed |= signins.claim(id, me);
     }
     changed
