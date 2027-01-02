@@ -504,6 +504,36 @@ async fn a_worker_on_another_machine_pauses_resumes_and_is_put_away_with_its_lea
     assert!(b.zerod.daemon.get(&other).is_some(), "only its lead's");
 }
 
+/// A parked lead whose worker on another machine works is online on every machine's board, as a local worker makes it
+/// (board.rs `online`): the lead's `online` is what its workers show by, and a working worker showed as Offline.
+#[tokio::test]
+async fn a_parked_leads_row_is_online_while_its_worker_on_another_machine_works() {
+    let (a, b, _links) = within(linked_pair("cross-online")).await;
+    let lead = within(named(&a, "Lead")).await;
+    let worker = within(spawn_there(&a, &b, &lead, json!({}))).await;
+    a.zerod.daemon.session(&lead).unwrap().change(Change::Status { status: Status::Offline, turn: None, error: None });
+    b.zerod.daemon.session(&worker).unwrap().change(Change::Status { status: Status::Working, turn: Some("w1".into()), error: None });
+    for (mac, row, member) in [(&a, lead.clone(), format!("{worker}@{}", b.short())), (&b, format!("{lead}@{}", a.short()), worker.clone())]
+    {
+        let mut board = crate::federation::Client::connect(&mac.socket).await;
+        board.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+        let lead_row = within(async {
+            loop {
+                let event = board.line(Duration::from_secs(10)).await.expect("the board");
+                let found = event["rows"].as_array().into_iter().flatten().find(|r| r["session"] == row.as_str()).cloned();
+                let working = |r: &Value| {
+                    r["team"].as_array().is_some_and(|t| t.iter().any(|m| m["session"] == member.as_str() && m["state"] == "working"))
+                };
+                if let Some(found) = found.filter(|r| event["event"] == "board" && working(r)) {
+                    break found;
+                }
+            }
+        })
+        .await;
+        assert_eq!(lead_row["online"], true, "its worker works: {lead_row}");
+    }
+}
+
 /// A worker on another machine is under its lead wherever a local worker is: in each machine's task list (`parent`, as
 /// that machine names its lead) and in its lead's team on the board. Its lead is kept across a restart of its own
 /// machine's zerod, so it stays its lead's once it's offline. A task on another machine isn't adopted: refused plainly.

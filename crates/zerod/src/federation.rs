@@ -1223,6 +1223,10 @@ pub fn teamed(zerod: &Zerod, rows: &mut Vec<Value>) {
         let mut moved = vec![member(&row)];
         moved.extend(row["team"].as_array().cloned().unwrap_or_default());
         lead["workers"] = json!(lead["workers"].as_u64().unwrap_or(0) + moved.len() as u64);
+        // Online while any of its team runs, as a local team makes it (board::standing): its workers show by it.
+        if row["online"] == true {
+            lead["online"] = json!(true)
+        }
         // Raised by a worker's state only when that needs attention, as a local worker raises it (board::standing).
         let state = |v: &Value| serde_json::from_value::<crate::board::State>(v.clone()).ok();
         let urgent = moved.iter().filter_map(|m| state(&m["state"])).filter(|s| *s <= crate::board::State::Working).min();
