@@ -667,7 +667,8 @@ function AgentTile({
 // What's wrong with an account, said in red in place of its plan and where it is: a login signed out (a refused
 // renewal, or its end passed), else its lease's note (this machine can't renew it), else its limit. Signed out, its
 // row offers Sign in again in place of its usage and chevron, and the line needn't say it too. A login in its last 3
-// days says when it signs out in an orange pill (`warn`); before that, the date goes after its plan (`ends`).
+// days says when it signs out in an orange pill (`warn`), with Sign in again in place of its usage (still in its
+// tiles); before that, the date goes after its plan (`ends`).
 function useAccountProblem(
   signin: SignIn,
   usage: Usage | undefined,
@@ -679,6 +680,7 @@ function useAccountProblem(
       problem: null,
       warn: null,
       ends: null,
+      ended: false,
       offerAgain: false,
       canAgain: false,
     };
@@ -692,12 +694,13 @@ function useAccountProblem(
       : (listed?.lease?.[signin.id] ?? atLimitLine(usage, now)),
     warn: end?.state === "soon" ? end.line : null,
     ends: end?.state === "ok" ? end.line : null,
-    offerAgain: ended && mends(signin),
+    ended: ended && mends(signin),
+    offerAgain: !!end && end.state !== "ok" && mends(signin),
     canAgain: mends(signin),
   };
 }
 
-// An account row's end: Sign in again when it is signed out, else its usage (none while it signs in).
+// An account row's end: Sign in again when it is signed out or soon is, else its usage (none while it signs in).
 function AccountEnd({
   signin,
   offerAgain,
@@ -720,6 +723,55 @@ function AccountEnd({
   }
   return signin.pending ? null : (
     <AccountUsage cli={signin.cli} now={now} usage={usage} />
+  );
+}
+
+// The line under an account's name: signing in, what's wrong, else its plan, its end and where it is.
+function AccountDetail({
+  signin,
+  problem,
+  warn,
+  ends,
+  machines,
+}: {
+  signin: SignIn;
+  problem: string | null;
+  warn: string | null;
+  ends: string | null;
+  machines?: string[];
+}) {
+  const line = `${rowDetail} leading-5`;
+  if (signin.pending) {
+    return (
+      <span className={`${line} flex items-center gap-1.5`}>
+        <Spinner />
+        Signing in…
+      </span>
+    );
+  }
+  if (problem) {
+    return (
+      // It wraps: cut, a phone (no hover title) couldn't read it.
+      <span className={`${line} text-red text-pretty`} title={problem}>
+        {problem}
+      </span>
+    );
+  }
+  return (
+    <>
+      {/* A phone's row has no room for the pill beside Sign in again: said here, in place of the plan. */}
+      {warn ? (
+        <span className={`${line} text-orange md:hidden`}>{warn}</span>
+      ) : null}
+      <span
+        className={`${line} truncate ${warn ? "max-md:hidden" : ""}`}
+        title={machines?.length ? machines.join(", ") : undefined}
+      >
+        {[detail(signin), ends, machinesLine(machines)]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    </>
   );
 }
 
@@ -749,8 +801,8 @@ function AccountLine({
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
   const found = useAccountProblem(signin, usage, now);
-  const { warn, ends, offerAgain, canAgain } = found;
-  // Still signed out after a sign-in again zerod refused: why, in place of when it signed out.
+  const { warn, ends, ended, offerAgain, canAgain } = found;
+  // Still to sign in again after one zerod refused: why, in place of its plan or when it signed out.
   const problem = (offerAgain && refused) || found.problem;
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
@@ -817,29 +869,16 @@ function AccountLine({
               <span className={`${rowName} truncate`} title={signin.label}>
                 {signin.label}
               </span>
-              <span
-                // A problem wraps: cut, a phone (no hover title) couldn't read it.
-                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${problem ? "text-red text-pretty" : "truncate"}`}
-                title={
-                  problem ??
-                  (machines?.length ? machines.join(", ") : undefined)
-                }
-              >
-                {signin.pending ? (
-                  <>
-                    <Spinner />
-                    Signing in…
-                  </>
-                ) : (
-                  (problem ??
-                  [detail(signin), ends, machinesLine(machines)]
-                    .filter(Boolean)
-                    .join(" · "))
-                )}
-              </span>
+              <AccountDetail
+                ends={ends}
+                machines={machines}
+                problem={problem}
+                signin={signin}
+                warn={warn}
+              />
             </span>
             {warn ? (
-              <span className={`${tag} text-orange shrink-0`}>{warn}</span>
+              <span className={`${tag} text-orange max-md:hidden`}>{warn}</span>
             ) : null}
             {isDefault && !signin.pending && (
               <span
@@ -849,7 +888,7 @@ function AccountLine({
                 Default
               </span>
             )}
-            {!(signin.pending || offerAgain) && (
+            {!(signin.pending || ended) && (
               <Icon
                 className={`text-muted size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
                 name="chevron-right"
