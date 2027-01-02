@@ -14,7 +14,15 @@ import {
 import { cameBack } from "../lib/came-back";
 import { useCopied } from "../lib/copy";
 import { capital, guessName } from "../lib/models";
-import { accountsOf, atLimitLine, machinesLine, type Usage } from "../lib/rail";
+import {
+  accountsOf,
+  atLimitLine,
+  type Accounts as Listed,
+  loginEnd,
+  machinesLine,
+  signedOutLogins,
+  type Usage,
+} from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import {
@@ -121,6 +129,31 @@ function detail(signin: SignIn) {
   }
 }
 
+// Which logins Sign in again mends in place: Codex's, and Claude's where zerod takes `replaces` for them (the zerod that
+// says when logins end).
+const mends = (signin: SignIn, listed: Listed | null | undefined) =>
+  signin.kind === "codexHome" ||
+  (signin.kind === "claudeHome" && !!listed?.endsAt);
+
+// A login signed out, said over the accounts with its Sign in again where zerod can mend it in place: its tasks
+// can't start until it is.
+function SignedOut({
+  signin,
+  again,
+}: {
+  signin: SignIn;
+  again?: (signin: SignIn, from: HTMLElement | null) => void;
+}) {
+  const retry = useCallback(() => again?.(signin, null), [again, signin]);
+  return (
+    <Said
+      action="Sign in again"
+      error={`${signin.label} is signed out. Its tasks can't start until you sign in again.`}
+      retry={again ? retry : undefined}
+    />
+  );
+}
+
 export function Accounts() {
   const status = useZero((s) => s.status);
   const accounts = useZero((s) => s.accounts);
@@ -178,10 +211,14 @@ export function Accounts() {
     opener.current = el;
     setRenaming(signin);
   }, []);
-  // ChatGPT's page needs the tab opened on the click: one opened after zerod answers is a blocked pop-up.
+  // ChatGPT's page needs the tab opened on the click: one opened after zerod answers is a blocked pop-up. Claude
+  // Code's /login shows its page as a link instead. From the notice over the list, focus goes back to Add account.
   const startAgain = useCallback((signin: SignIn, el: HTMLElement | null) => {
-    opener.current = el;
-    setAgain({ signin, tab: window.open("", "_blank") });
+    opener.current = el ?? add.current;
+    setAgain({
+      signin,
+      tab: signin.cli === "codex" ? window.open("", "_blank") : null,
+    });
   }, []);
   const stopRemoving = useCallback(() => setRemoving(null), []);
   const stopRenaming = useCallback(() => setRenaming(null), []);
@@ -204,6 +241,15 @@ export function Accounts() {
           Add account
         </button>
       </div>
+      {accounts
+        ? signedOutLogins(accounts, now).map((s) => (
+            <SignedOut
+              again={mends(s, accounts) ? startAgain : undefined}
+              key={s.id}
+              signin={s}
+            />
+          ))
+        : null}
       {adding ? <AddCard finalFocus={opener} onClose={closeAdd} /> : null}
       {again ? (
         <AgainCard again={again} finalFocus={opener} onClose={stopAgain} />
@@ -606,24 +652,36 @@ function AgentTile({
   );
 }
 
-// What's wrong with an account, said in red in place of its plan and where it is: its lease's note (signed out, or
-// this machine can't renew it), else its limit. Signed out (a refused renewal), its row offers Sign in again in place
-// of its usage and chevron, and the line needn't say it too.
+// What's wrong with an account, said in red in place of its plan and where it is: a login signed out (a refused
+// renewal, or its end passed), else its lease's note (this machine can't renew it), else its limit. Signed out, its
+// row offers Sign in again in place of its usage and chevron, and the line needn't say it too. A login in its last 3
+// days says when it signs out in orange (`warn`); before that, the date goes after its plan (`ends`).
 function useAccountProblem(
   signin: SignIn,
   usage: Usage | undefined,
   now: number
 ) {
-  const lease = useZero((s) => s.accounts?.lease?.[signin.id]);
-  const signedOut = useZero(
-    (s) => !!s.accounts?.signedOut?.includes(signin.id)
-  );
+  const listed = useZero((s) => s.accounts);
   if (signin.pending) {
-    return { problem: null, offerAgain: false };
+    return {
+      problem: null,
+      warn: null,
+      ends: null,
+      offerAgain: false,
+      canAgain: false,
+    };
   }
-  const offerAgain = signedOut && signin.kind === "codexHome";
-  const said = offerAgain ? "Signed out" : lease;
-  return { problem: said ?? atLimitLine(usage, now), offerAgain };
+  const end = listed ? loginEnd(listed, signin, now) : null;
+  const ended = end?.state === "ended";
+  return {
+    problem: ended
+      ? end.line
+      : (listed?.lease?.[signin.id] ?? atLimitLine(usage, now)),
+    warn: end?.state === "soon" ? end.line : null,
+    ends: end?.state === "ok" ? end.line : null,
+    offerAgain: ended && mends(signin, listed),
+    canAgain: mends(signin, listed),
+  };
 }
 
 // An account row's end: Sign in again when it is signed out, else its usage (none while it signs in).
@@ -675,7 +733,18 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
-  const { problem, offerAgain } = useAccountProblem(signin, usage, now);
+  const { problem, warn, ends, offerAgain, canAgain } = useAccountProblem(
+    signin,
+    usage,
+    now
+  );
+  const said = problem ?? warn;
+  let tone = "truncate";
+  if (problem) {
+    tone = "text-red text-pretty";
+  } else if (warn) {
+    tone = "text-orange text-pretty";
+  }
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -708,12 +777,12 @@ function AccountLine({
               Make default
             </DropdownMenuItem>
           )}
-          {signin.kind === "codexHome" && (
+          {canAgain ? (
             <DropdownMenuItem onClick={again}>
               <Icon name="arrow-rotate-clockwise" />
               Sign in again
             </DropdownMenuItem>
-          )}
+          ) : null}
           <DropdownMenuSeparator />
         </>
       )}
@@ -743,10 +812,9 @@ function AccountLine({
               </span>
               <span
                 // A problem wraps: cut, a phone (no hover title) couldn't read it.
-                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${problem ? "text-red text-pretty" : "truncate"}`}
+                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${tone}`}
                 title={
-                  problem ??
-                  (machines?.length ? machines.join(", ") : undefined)
+                  said ?? (machines?.length ? machines.join(", ") : undefined)
                 }
               >
                 {signin.pending ? (
@@ -755,8 +823,8 @@ function AccountLine({
                     Signing in…
                   </>
                 ) : (
-                  (problem ??
-                  [detail(signin), machinesLine(machines)]
+                  (said ??
+                  [detail(signin), ends, machinesLine(machines)]
                     .filter(Boolean)
                     .join(" · "))
                 )}
@@ -1442,8 +1510,8 @@ interface Started {
   page: string | null;
 }
 
-// An account's sign-in made again (a plan changed since, a token gone stale): ChatGPT's page in the tab opened on the
-// click; once in, the new sign-in takes the old one's place, its tasks and name.
+// An account's sign-in made again (a plan changed since, a login signed out): Claude Code's /login, or ChatGPT's page in
+// the tab opened on the click; once in, the new sign-in takes the old one's place, its tasks and name.
 function AgainCard({
   again,
   finalFocus,
@@ -1466,7 +1534,7 @@ function AgainCard({
         className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
       >
         <SignInFlow
-          flow="chatgpt"
+          flow={again.signin.cli === "claude" ? "login" : "chatgpt"}
           onClose={onClose}
           replaces={again.signin.id}
           tab={again.tab}
@@ -1608,7 +1676,7 @@ function SignInFlow({
     const name = named();
     const begin = () => {
       if (flow === "login") {
-        return zero.claudeSignIn(name);
+        return zero.claudeSignIn(name, replaces);
       }
       if (flow === "chatgpt") {
         return zero.codexSignIn(name, replaces);

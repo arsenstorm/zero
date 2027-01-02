@@ -419,7 +419,15 @@ const settings = {
     "Accounts",
     "Accounts",
     "Each agent's accounts and models.",
-    [...accountWords, "claude", "codex"],
+    [
+      ...accountWords,
+      "claude",
+      "codex",
+      "signed out",
+      "sign in again",
+      "expired",
+      "expires",
+    ],
   ],
   models: [
     "/settings/agents",

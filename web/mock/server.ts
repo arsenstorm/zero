@@ -3375,6 +3375,9 @@ const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
 // Logins whose renewal their CLI refused (`mockSignedOut`): signed out, with lease.rs `RENEWAL_REFUSED` on their rows.
 const signedOut = new Set<string>();
+// When each login signs out for good (signins.rs `endsAt`, seconds): Claude's about 30 days after its sign-in. The
+// work login 20 days off; a check moves one (mockEndsAt).
+const endsAt: Record<string, number> = { "c-work": secs(now()) + 20 * 86_400 };
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
 // The address Codex's browser sign-in ends on (codexSignInCallback).
@@ -3432,6 +3435,10 @@ function endSignIn(
     old.plan = as.plan ?? old.plan;
     accounts.splice(at, 1);
     replaced[id] = old.id;
+    signedOut.delete(old.id);
+    if (old.kind === "claudeHome") {
+      endsAt[old.id] = secs(now()) + 30 * 86_400;
+    }
   } else if (as) {
     accounts[at] = { ...accounts[at], ...as, pending: false };
   } else {
@@ -4367,6 +4374,16 @@ export const ops: Record<
       signedOut.delete(id);
     } else {
       signedOut.add(id);
+    }
+    signins();
+    return {};
+  },
+  mockEndsAt: (_ws, r) => {
+    const id = String(r.id ?? "c-work");
+    if (typeof r.at === "number") {
+      endsAt[id] = r.at;
+    } else {
+      delete endsAt[id];
     }
     signins();
     return {};
@@ -6374,6 +6391,7 @@ export const ops: Record<
         [...signedOut].map((id) => [id, "Signed out. Sign in to it again."])
       ),
       signedOut: [...signedOut].sort(),
+      endsAt,
       ...(old ? {} : { found }),
     };
   },
@@ -6396,6 +6414,10 @@ export const ops: Record<
       "claudeHome",
       String(fieldsOf(r, "signin").label ?? "").trim() || "Claude"
     );
+    const { replaces } = fieldsOf(r, "signin");
+    if (typeof replaces === "string") {
+      replacing[id] = replaces;
+    }
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?login=true" };
   },

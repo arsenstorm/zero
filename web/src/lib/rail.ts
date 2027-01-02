@@ -31,6 +31,8 @@ export interface Accounts {
   /** Each account, whether a task at another's limit may carry on as it (d34a50f6). An older zerod leaves it out. */
   atLimit?: Record<string, boolean>;
   defaults: Partial<Record<string, string>>;
+  /** Each login, when it signs out for good (Unix seconds): no renewal passes it. An older zerod leaves it out. */
+  endsAt?: Record<string, number>;
   failed: Record<string, { cli: string; reason: string; at: number }>;
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
   found?: Partial<Record<string, boolean>>;
@@ -78,7 +80,52 @@ export const accountsOf = (
   keychain: answer?.keychain,
   lease: answer?.lease,
   signedOut: answer?.signedOut,
+  endsAt: answer?.endsAt,
 });
+
+// A login's end (a Claude /login, a Codex ChatGPT sign-in; a key or a setup-token has none): "ended" once zerod says it's
+// signed out or its `endsAt` has passed, "soon" in its last 3 days, else "ok"; its line gives the date in the user's
+// own words ("Signs out on 30 Jan"). Null for a sign-in under way, or an end zerod doesn't know.
+export const SOON = 3 * 86_400;
+const logins = new Set(["claudeHome", "codexHome"]);
+export function loginEnd(
+  accounts: Accounts,
+  signin: SignIn,
+  now: number,
+  locale?: string
+): { state: "ok" | "soon" | "ended"; line: string } | null {
+  if (signin.pending || !logins.has(signin.kind)) {
+    return null;
+  }
+  const at = accounts.endsAt?.[signin.id];
+  const day = (to: number) => {
+    const date = new Date(to * 1000);
+    return date.toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+      ...(date.getFullYear() === new Date(now * 1000).getFullYear()
+        ? {}
+        : { year: "numeric" }),
+    });
+  };
+  if (accounts.signedOut?.includes(signin.id) || (at && at <= now)) {
+    return {
+      state: "ended",
+      line: at && at <= now ? `Signed out on ${day(at)}` : "Signed out",
+    };
+  }
+  if (!at) {
+    return null;
+  }
+  return {
+    state: at - now <= SOON ? "soon" : "ok",
+    line: `Signs out on ${day(at)}`,
+  };
+}
+
+// The logins signed out: said over the accounts and by the rail's dot until each is signed in again.
+export const signedOutLogins = (accounts: Accounts, now: number) =>
+  accounts.signins.filter((s) => loginEnd(accounts, s, now)?.state === "ended");
 
 // Where an account is, under its name: nothing when only here, else the linked machines that have it too.
 export function machinesLine(names: string[] | undefined) {

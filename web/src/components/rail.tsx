@@ -22,6 +22,7 @@ import {
   movedTo,
   needsYouIn,
   shown,
+  signedOutLogins,
   type Usage,
   windowUsed,
 } from "../lib/rail";
@@ -67,6 +68,7 @@ export function Rail() {
   // Every machine's leads: another machine's task needing the user dots its workspace here (lib/network.ts).
   const { leads: rows } = useLeads();
   const asks = useInboxCount() > 0;
+  const signedOut = useSignedOut();
   // A tile's right-click: Open, and Edit workspace… as Settings has it; a refusal said in a dialog, as the rail has no
   // line for it.
   const [failed, setFailed] = useState<string | null>(null);
@@ -312,6 +314,7 @@ export function Rail() {
             fill={marked === "settings" ? "glyph" : "outline"}
             name="gear"
           />
+          {signedOut ? <Dot /> : null}
         </SidebarMenuButton>
       </SidebarFooter>
       {bar && (
@@ -439,14 +442,27 @@ const railSample: Workspace[] = Array.from({ length: 12 }, (_, i) => i + 1).map(
   (n) => ({ id: `sample-${n}`, name: "A workspace" })
 );
 
-// Something waits on the user: a blue dot cut out of the rail, as the Dock's badges.
-function Dot({ className = "top-1 right-1" }: { className?: string }) {
+// Something waits on the user: a blue dot cut out of the rail (`edge`, the colour it's cut from), as the Dock's badges.
+export function Dot({
+  className = "top-1 right-1",
+  edge = "border-shell",
+}: {
+  className?: string;
+  edge?: string;
+}) {
   return (
     <span
       aria-hidden
-      className={`border-shell bg-state-blue absolute size-3 rounded-full border-2 bg-clip-padding ${className}`}
+      className={`${edge} bg-state-blue absolute size-3 rounded-full border-2 bg-clip-padding ${className}`}
     />
   );
+}
+
+// Whether a login is signed out: the rail's Settings and Settings' Agents take the dot until it's signed in again.
+export function useSignedOut() {
+  const accounts = useZero((s) => s.accounts);
+  const now = useNow();
+  return !!accounts && signedOutLogins(accounts, now).length > 0;
 }
 
 // Where the bar sits: beside the marked item's middle; none while that workspace is scrolled out of the column. It slides

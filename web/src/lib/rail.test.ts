@@ -8,6 +8,7 @@ import {
   fullest,
   level,
   limited,
+  loginEnd,
   machinesLine,
   makesWay,
   middle,
@@ -15,6 +16,7 @@ import {
   needsYouIn,
   resets,
   shown,
+  signedOutLogins,
   stale,
   type Usage,
   used,
@@ -233,4 +235,54 @@ test("machinesLine: nothing when only here; here and the linked machines that ha
     "Also on Studio and M1"
   );
   expect(machinesLine(["a", "b", "c", "d"])).toBe("Also on 3 other machines");
+});
+
+// Noon UTC, so the day is the same in every time zone a check runs in.
+const jan = (day: number) => Date.UTC(2027, 0, day, 12) / 1000;
+const login = {
+  id: "c1",
+  cli: "claude",
+  kind: "claudeHome",
+  label: "a@b",
+} as const;
+
+test("a login's end: its date, its last 3 days, and once past or refused, signed out", () => {
+  const ends = (endsAt?: number, signedOut?: string[]) =>
+    accountsOf({
+      signins: [login],
+      endsAt: endsAt ? { c1: endsAt } : undefined,
+      signedOut,
+    });
+  expect(loginEnd(ends(jan(30)), login, jan(2), "en-GB")).toEqual({
+    state: "ok",
+    line: "Signs out on 30 Jan",
+  });
+  expect(loginEnd(ends(jan(30)), login, jan(27) - 1, "en-GB")?.state).toBe(
+    "ok"
+  );
+  expect(loginEnd(ends(jan(30)), login, jan(27), "en-GB")?.state).toBe("soon");
+  expect(loginEnd(ends(jan(1)), login, jan(2), "en-GB")).toEqual({
+    state: "ended",
+    line: "Signed out on 1 Jan",
+  });
+  expect(loginEnd(ends(undefined, ["c1"]), login, jan(2), "en-GB")).toEqual({
+    state: "ended",
+    line: "Signed out",
+  });
+  // Another year's date says its year; an end zerod doesn't know, a key, and a sign-in under way say nothing.
+  expect(
+    loginEnd(ends(Date.UTC(2028, 0, 30, 12) / 1000), login, jan(2), "en-GB")
+      ?.line
+  ).toBe("Signs out on 30 Jan 2028");
+  expect(loginEnd(ends(), login, jan(2))).toBeNull();
+  expect(
+    loginEnd(ends(jan(1)), { ...login, kind: "apiKey" }, jan(2))
+  ).toBeNull();
+  expect(
+    loginEnd(ends(jan(1)), { ...login, pending: true }, jan(2))
+  ).toBeNull();
+  expect(signedOutLogins(ends(jan(1)), jan(2)).map((s) => s.id)).toEqual([
+    "c1",
+  ]);
+  expect(signedOutLogins(ends(jan(30)), jan(2))).toEqual([]);
 });

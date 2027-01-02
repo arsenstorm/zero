@@ -3821,9 +3821,10 @@ class Zero {
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zerod: none of these answers carries it.
   // `label` names the account as it starts; none, zerod calls it Claude or Codex. claudeSignIn is Claude Code's
-  // /login, run on zerod's machine (the login stays there); claudeToken its year-long setup-token.
-  claudeSignIn = async (label?: string) =>
-    (await this.call("claudeSignIn", { signin: { label } })) as {
+  // /login, run on zerod's machine (the login stays there), `replaces` a login signed in again as Codex's;
+  // claudeToken its year-long setup-token.
+  claudeSignIn = async (label?: string, replaces?: string) =>
+    (await this.call("claudeSignIn", { signin: { label, replaces } })) as {
       id: string;
       page: string | null;
     };

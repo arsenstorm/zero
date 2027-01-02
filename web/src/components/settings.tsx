@@ -68,6 +68,7 @@ import { EmptyState } from "./empty-state";
 import { GitSection } from "./git-settings";
 import { NotificationsSection } from "./notification-settings";
 import { PhoneBar } from "./phone-bar";
+import { Dot, useSignedOut } from "./rail";
 import { SideColumn } from "./side-column";
 import { LinkLine } from "./sidebar";
 import { Anchor } from "./ui/anchor";
@@ -248,12 +249,14 @@ function PageItem({
   line,
   icon,
   on,
+  dot,
 }: {
   to: string;
   title: string;
   line: string;
   icon: IconName;
   on: boolean;
+  dot?: boolean;
 }) {
   return (
     <SidebarMenuItem>
@@ -264,7 +267,12 @@ function PageItem({
         render={<Link to={to} />}
         tooltip={title}
       >
-        <PageIcon icon={icon} />
+        <span className="relative flex">
+          <PageIcon icon={icon} />
+          {dot ? (
+            <Dot className="-top-1 -right-1" edge="border-sidebar" />
+          ) : null}
+        </span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{title}</span>
           {line ? (
@@ -285,6 +293,8 @@ export function SettingsSidebar() {
   const query = useSettingsQuery();
   const openOnPress = useOpenOnPress();
   const account = useAccountLine();
+  // A login signed out: Agents takes the rail's dot, where it's signed in again.
+  const signedOut = useSignedOut();
   const on = (to: string) => !query.trim() && path === to;
   return (
     <SideColumn label="Settings">
@@ -324,7 +334,12 @@ export function SettingsSidebar() {
           {g.title ? <SidebarGroupLabel>{g.title}</SidebarGroupLabel> : null}
           <SidebarMenu onPointerDown={openOnPress}>
             {g.pages.map((p) => (
-              <PageItem key={p.to} on={on(p.to)} {...p} />
+              <PageItem
+                dot={signedOut && p.to === "/settings/agents"}
+                key={p.to}
+                on={on(p.to)}
+                {...p}
+              />
             ))}
           </SidebarMenu>
         </SidebarGroup>
@@ -428,9 +443,11 @@ function PageLink({
 export function Said({
   error,
   retry,
+  action = "Try again",
 }: {
   error?: string | null;
   retry?: () => void;
+  action?: string;
 }) {
   if (!error) {
     return null;
@@ -452,7 +469,7 @@ export function Said({
         onClick={retry}
         type="button"
       >
-        Try again
+        {action}
       </button>
     </div>
   );
