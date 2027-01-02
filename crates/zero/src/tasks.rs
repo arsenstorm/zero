@@ -256,7 +256,11 @@ pub fn archive() -> ! {
         let task = row["task"].as_str().unwrap_or("?");
         let why = row["why"].as_str().unwrap_or("not archived");
         match row["archived"] == true {
-            true => println!("zero: archived {task}"),
+            // With a word on it: its machine is away, and it goes when it's back.
+            true => match row["why"].as_str() {
+                Some(note) => println!("zero: archived {task}: {note}"),
+                None => println!("zero: archived {task}"),
+            },
             false => {
                 refused |= !why.ends_with("turn ends");
                 println!("zero: {task}: {why}")

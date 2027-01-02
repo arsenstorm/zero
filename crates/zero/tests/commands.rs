@@ -893,6 +893,20 @@ fn archive_says_why_a_task_stays_and_exits_1() {
     assert_eq!((ran.stdout.as_str(), ran.code), ("zero: archived a1\nzero: b2: it is blocked\n", Some(1)), "{}", ran.stderr);
 }
 
+/// `zero archive` of a task whose machine is away: archived, with zerod's word that it goes when that machine is back.
+#[test]
+fn archive_of_a_task_on_an_away_machine_says_it_goes_when_its_back() {
+    let rows = json!([{"task": "a1@b1", "archived": true, "why": "Box is away: archived when it's back"}]);
+    let zero = daemon("archive-held", json!({"archiveTasks": rows}), json!({}));
+    let ran = zero.run(&["archive", "a1@b1"], &AGENT, "");
+    assert_eq!(
+        (ran.stdout.as_str(), ran.code),
+        ("zero: archived a1@b1: Box is away: archived when it's back\n", Some(0)),
+        "{}",
+        ran.stderr
+    );
+}
+
 #[test]
 fn integrations_and_watches_go_through_zerod() {
     let zero = daemon(
