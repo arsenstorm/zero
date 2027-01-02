@@ -3433,7 +3433,15 @@ function endSignIn(
   const into = replacing[id];
   const old = accounts.find((a) => a.id === into);
   delete replacing[id];
-  if (as && old) {
+  // zerod's: a login signed in again as another email is refused, the old one left signed out.
+  if (as?.label && old?.kind === "claudeHome" && as.label !== old.label) {
+    accounts.splice(at, 1);
+    failed[id] = {
+      cli: "claude",
+      reason: `this signed in as ${as.label}, not ${old.label}: add it as a new account instead`,
+      at: secs(now()),
+    };
+  } else if (as && old) {
     old.plan = as.plan ?? old.plan;
     accounts.splice(at, 1);
     replaced[id] = old.id;
@@ -6416,8 +6424,14 @@ export const ops: Record<
       String(fieldsOf(r, "signin").label ?? "").trim() || "Claude"
     );
     const { replaces } = fieldsOf(r, "signin");
-    if (typeof replaces === "string") {
+    const target = accounts.find((a) => a.id === replaces);
+    if (typeof replaces === "string" && target) {
       replacing[id] = replaces;
+      // Claude Code signs in as the same email, unless the code typed is "other-code" (signInCode).
+      const pending = accounts.find((a) => a.id === id);
+      if (pending) {
+        pending.label = target.label;
+      }
     }
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?login=true" };
@@ -6456,6 +6470,8 @@ export const ops: Record<
       let signedIn: Partial<Account> | undefined;
       if (typed === "good-code") {
         signedIn = login && a ? loggedIn(a) : {};
+      } else if (typed === "other-code" && login) {
+        signedIn = { label: "other@login.example", plan: "max" };
       }
       endSignIn(id, signedIn, reason);
     }, 400);

@@ -176,6 +176,12 @@ export function Accounts() {
     signin: SignIn;
     tab: Window | null;
   } | null>(null);
+  // Why zerod refused a sign-in again (another email signed in), by account: said on its row until the next try.
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const againFailed = useCallback(
+    (id: string, said: string) => setRefused((was) => ({ ...was, [id]: said })),
+    []
+  );
   useEffect(() => {
     if (status !== "ready") {
       return;
@@ -214,6 +220,7 @@ export function Accounts() {
   // Code's /login shows its page as a link instead. From the notice over the list, focus goes back to Add account.
   const startAgain = useCallback((signin: SignIn, el: HTMLElement | null) => {
     opener.current = el ?? add.current;
+    setRefused(({ [signin.id]: _, ...rest }) => rest);
     setAgain({
       signin,
       tab: signin.cli === "codex" ? window.open("", "_blank") : null,
@@ -251,7 +258,12 @@ export function Accounts() {
         : null}
       {adding ? <AddCard finalFocus={opener} onClose={closeAdd} /> : null}
       {again ? (
-        <AgainCard again={again} finalFocus={opener} onClose={stopAgain} />
+        <AgainCard
+          again={again}
+          finalFocus={opener}
+          onClose={stopAgain}
+          onFailed={againFailed}
+        />
       ) : null}
       {error ? (
         <p className="text-red text-sm" role="alert">
@@ -294,6 +306,7 @@ export function Accounts() {
                         machines={listed.machines?.[signin.id]}
                         makeDefault={makeDefault}
                         now={now}
+                        refused={refused[signin.id]}
                         remove={startRemove}
                         rename={startRename}
                         signInAgain={startAgain}
@@ -720,12 +733,14 @@ function AccountLine({
   rename,
   remove,
   signInAgain,
+  refused,
 }: {
   signin: SignIn;
   isDefault: boolean;
   machines?: string[];
   usage?: Usage;
   now: number;
+  refused?: string;
   makeDefault: (signin: SignIn) => void;
   rename: (signin: SignIn, from: HTMLElement | null) => void;
   remove: (signin: SignIn, from: HTMLElement | null) => void;
@@ -733,11 +748,10 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
-  const { problem, warn, ends, offerAgain, canAgain } = useAccountProblem(
-    signin,
-    usage,
-    now
-  );
+  const found = useAccountProblem(signin, usage, now);
+  const { warn, ends, offerAgain, canAgain } = found;
+  // Still signed out after a sign-in again zerod refused: why, in place of when it signed out.
+  const problem = (offerAgain && refused) || found.problem;
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -1513,11 +1527,17 @@ function AgainCard({
   again,
   finalFocus,
   onClose,
+  onFailed,
 }: {
   again: { signin: SignIn; tab: Window | null };
   finalFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onFailed: (id: string, said: string) => void;
 }) {
+  const failed = useCallback(
+    (said: string) => onFailed(again.signin.id, said),
+    [onFailed, again.signin.id]
+  );
   return (
     <Sheet
       finalFocus={finalFocus}
@@ -1533,6 +1553,7 @@ function AgainCard({
         <SignInFlow
           flow={again.signin.cli === "claude" ? "login" : "chatgpt"}
           onClose={onClose}
+          onFailed={failed}
           replaces={again.signin.id}
           tab={again.tab}
         />
@@ -1612,14 +1633,29 @@ function useEnded(id?: string) {
   };
 }
 
+// Why a sign-in failed, for the account's row (a sign-in again): zerod's words alone, without the sheet's Try again.
+function useFailedSaid(
+  ended: { problem: string | null; gone: boolean; reason?: string },
+  onFailed?: (said: string) => void
+) {
+  const reason = ended.problem ?? (ended.gone ? ended.reason : null);
+  useEffect(() => {
+    if (reason) {
+      onFailed?.(`${capital(reason)}${reason.endsWith(".") ? "" : "."}`);
+    }
+  }, [reason, onFailed]);
+}
+
 function SignInFlow({
   flow,
   onClose,
+  onFailed,
   tab: opened,
   replaces,
 }: {
   flow: Flow;
   onClose: () => void;
+  onFailed?: (said: string) => void;
   tab?: Window | null;
   replaces?: string;
 }) {
@@ -1643,6 +1679,7 @@ function SignInFlow({
   const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
   const { listed, done, gone, reason } = useEnded(started?.id);
   const failed = problem ?? (gone ? endedWords(reason) : null);
+  useFailedSaid({ problem, gone, reason }, onFailed);
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
   // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
