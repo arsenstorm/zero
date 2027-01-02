@@ -275,8 +275,12 @@ impl Daemon {
         }
         self.say_again(&session, &conversation, None, false);
         let said = report(&conversation, Attention::Failed);
+        // Once per sign-out, past a signed-out hold of the lead's own (`told_signed_out`).
+        if !self.told_signed_out.lock().unwrap().insert(id.to_string()) {
+            return;
+        }
         if let Some(lead) = conversation.parent.as_ref() {
-            self.tell(lead, crate::model::from_line(id, &said));
+            self.tell_as(lead, crate::model::from_line(id, &said), true);
         } else if conversation.reports_to.is_some()
             && let Some(report) = self.reports_elsewhere.get()
         {
@@ -323,6 +327,7 @@ impl Daemon {
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });
                 session.change(Change::Failed { failure: None });
             }
+            daemon.told_signed_out.lock().unwrap().remove(&id);
             daemon.tell(&id, crate::model::from_line("zero", &why));
         });
         true
@@ -529,8 +534,9 @@ impl Daemon {
                 .or_else(|| self.signins.default_for(conversation.provider).map(|s| s.id))
                 .unwrap_or_else(|| crate::signins::name(conversation.provider));
             self.signins.record_turn(&account, crate::now());
-            // And its account works: what was held for its tasks as signed out goes.
+            // And its account works: what was held for its tasks as signed out goes, and a sign-out later is news again.
             self.sign_in_heard(&conversation, true);
+            self.told_signed_out.lock().unwrap().remove(id);
         }
         // While zerod restarts, a turn ending is the pause for it: the new zerod carries it on, so its lead hears nothing.
         let restarting = self.restarting.load(Ordering::Relaxed);
@@ -653,17 +659,25 @@ impl Daemon {
             // restart's resume): no news for its lead.
             // Unless the turn failed (at a limit still there, say) on its lead's own words: it tried, and hears it didn't
             // go, the same news or not.
+            // Its account signed out: its lead hears it once per sign-out, whatever each retry says, past a signed-out
+            // hold of its own (on the same account, say: seen 2027-01-02, eight workers' reports held for six hours).
+            let sign_out = now == Attention::Failed && signed_out(&conversation);
+            let first_sign_out = sign_out && self.told_signed_out.lock().unwrap().insert(id.to_string());
             let tried = matches!(now, Attention::Limited | Attention::Failed)
                 && this_turn(&conversation)
                     .first()
                     .is_some_and(|i| matches!(&i.kind, ItemKind::User { text, .. } if text.contains(&crate::model::from_line(lead, ""))));
-            if elsewhere {
+            if sign_out && !first_sign_out {
+                // Said already for this sign-out.
+            } else if elsewhere {
                 // ponytail: the last report in memory; a restart may give the same one once more.
                 let same = self.reported_elsewhere.lock().unwrap().get(id).is_some_and(|last| same_report(last, &said));
-                if let Some(report) = self.reports_elsewhere.get().filter(|_| tried || !same) {
+                if let Some(report) = self.reports_elsewhere.get().filter(|_| first_sign_out || tried || !same) {
                     self.reported_elsewhere.lock().unwrap().insert(id.to_string(), said.trim().to_string());
                     report(&conversation, &said, false)
                 }
+            } else if first_sign_out {
+                self.tell_as(lead, crate::model::from_line(&conversation.id, &said), true);
             } else if tried || !self.last_report(lead, id).is_some_and(|last| same_report(&last, &said)) {
                 self.tell(lead, crate::model::from_line(&conversation.id, &said));
             }

@@ -182,6 +182,9 @@ pub struct Daemon {
     /// What's known of each account (`account`) from its tasks' last turns: found signed out (true), when Zero's words
     /// to any task on it wait; or working (false), when none waits, whatever its own last failure says.
     signed_out: Mutex<HashMap<String, bool>>,
+    /// Workers whose lead was told their account signed out: told once per sign-out, until a turn of theirs works or they
+    /// go on as another account.
+    told_signed_out: Mutex<std::collections::HashSet<String>>,
     /// Whether turns must end on Zero's ending (zerod turns it on; tests of other things run agents without one).
     endings: std::sync::atomic::AtomicBool,
     /// The turns a restart has paused, shown as paused until the new zerod carries them on.
@@ -575,6 +578,7 @@ impl Daemon {
             fake: Default::default(),
             no_sandbox: Default::default(),
             signed_out: Mutex::default(),
+            told_signed_out: Mutex::default(),
             endings: Default::default(),
             workspaces: crate::workspaces::Workspaces::open_with(home, shared.clone()),
             mcp_servers: crate::mcp_servers::McpServers::open_with(home, shared.clone()),

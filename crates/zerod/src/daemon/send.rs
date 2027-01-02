@@ -778,8 +778,8 @@ impl Daemon {
         self.tell_as(id, words, false)
     }
 
-    /// `tell`, `urgent` words passing a blocking ask's hold.
-    fn tell_as(&self, id: &str, words: String, urgent: bool) {
+    /// `tell`, `urgent` words passing a blocking ask's hold (and, from a task, a signed-out one).
+    pub(super) fn tell_as(&self, id: &str, words: String, urgent: bool) {
         let queued = new_id();
         self.pending.lock().unwrap().entry(id.into()).or_default().push(Queued {
             id: queued.clone(),
@@ -1030,7 +1030,22 @@ impl Daemon {
     /// of Zero's (an event, a watch, a schedule, a report) would fail the same way, so only the user's words go (signed
     /// in again, say) until a turn works on the account.
     pub(super) fn held_signed_out(&self, conversation: &Conversation) -> bool {
+        // A sign-in no longer Zero's (removed, or added again under a new id): its start picks a current account
+        // (`start_as`), so nothing holds it for the old one, whose turns can never work again.
+        if conversation.signin.as_deref().is_some_and(|id| self.signins.get(id).is_none()) {
+            return false;
+        }
         self.signed_out.lock().unwrap().get(&account(conversation)).copied().unwrap_or_else(|| signed_out(conversation))
+    }
+
+    /// Account `id` of `cli` signed in again (Settings' Sign in again): what was held for its tasks goes, as when a turn
+    /// on it works.
+    pub fn account_signed_in(&self, cli: crate::model::Provider, id: &str) {
+        let key = format!("{cli:?}:{id}");
+        if self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
+            return;
+        }
+        self.account_back(&key);
     }
 
     /// A turn ended: its account found signed out; or working again (`worked`: the turn ran to an answer of the
@@ -1048,6 +1063,11 @@ impl Daemon {
         if !worked || conversation.failure.is_some() || self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
             return;
         }
+        self.account_back(&key);
+    }
+
+    /// Account `key` works again: its tasks' held words go.
+    fn account_back(&self, key: &str) {
         // zerod ending or becoming a new build: nothing is woken for it (the next zerod finds what waits).
         if self.restarting.load(Ordering::Relaxed) {
             return;
@@ -1234,7 +1254,9 @@ impl Holding {
             return Some("has its queue held since the user stopped it: it goes on when they write to it".into());
         }
         from?;
-        if let Some(why) = self.everyone {
+        // A task's urgent words pass a signed-out hold (a worker's account signed out, said to its lead on that same
+        // account): the lead wakes as another account, or holds with the signed-out notice the user sees.
+        if let Some(why) = self.everyone.filter(|_| !urgent || from == Some("zero")) {
             return Some(why.into());
         }
         if let Some(why) = &self.limit {

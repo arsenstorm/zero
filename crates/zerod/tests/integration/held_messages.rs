@@ -530,3 +530,38 @@ async fn a_lead_unpausing_its_parked_worker_resumes_it_for_its_words_or_says_why
     assert!(t.daemon.unpause(std::slice::from_ref(&t.fixer)).await.contains(&t.fixer), "its words may go now");
     eventually("its lead's words reach it", || said(&t).contains("lead: go on")).await;
 }
+
+/// Seen 2027-01-02: the user removed a signed-out login and added it again (a new id); a worker still named the old one
+/// and was held "signed out" for good, as only a turn on that removed account could lift it. A task on a sign-in that's
+/// gone isn't held for it (its start picks a current account), and an account signed in again lifts its tasks' hold.
+#[tokio::test]
+async fn a_task_on_a_removed_or_signed_in_again_account_isnt_held_as_signed_out() {
+    let t = team("held-removed-signin").await;
+    let account = |label: &str| zerod::signins::SignIn {
+        id: String::new(),
+        cli: Provider::Claude,
+        kind: zerod::signins::Kind::Token,
+        label: label.into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    let (gone, again) =
+        (t.daemon.signins.save(account("gone@example.com")).unwrap().id, t.daemon.signins.save(account("again@example.com")).unwrap().id);
+    for (worker, signin) in [(&t.fixer, &gone), (&t.verifier, &again)] {
+        let session = t.daemon.session(worker).unwrap();
+        session.stop();
+        eventually("the worker offline", || !session.is_attached()).await;
+        session.change(Change::SignedIn { signin: Some(signin.clone()) });
+        session.change(Change::Failed { failure: Some(zerod::model::Failure::of("Not logged in · Please run /login")) });
+        let held = t.daemon.notify_from(worker, &t.lead, "lead: one").unwrap().unwrap_or_default();
+        assert!(held.contains("signed out"), "held while its account is signed out: {held}");
+    }
+    t.daemon.signins.delete(&gone).unwrap();
+    let held = t.daemon.notify_from(&t.fixer, &t.lead, "lead: two").unwrap().unwrap_or_default();
+    assert!(!held.contains("signed out"), "not held for a sign-in that's gone: {held}");
+    t.daemon.account_signed_in(Provider::Claude, &again);
+    let held = t.daemon.notify_from(&t.verifier, &t.lead, "lead: two").unwrap().unwrap_or_default();
+    assert!(!held.contains("signed out"), "nor once its account is signed in again: {held}");
+}

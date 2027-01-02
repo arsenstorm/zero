@@ -1972,3 +1972,37 @@ async fn a_worker_at_work_on_its_leads_words_isnt_finished() {
     });
     assert!(!w.daemon.finished(&worker), "at work on its lead's words");
 }
+
+/// Seen 2027-01-02: a lead and its eight workers ran on one account, which reached its end; the workers' reports waited
+/// behind the lead's own signed-out hold for six hours. A worker's sign-out reaches its lead, on that same account too
+/// (it wakes as another account, or holds with the notice the user sees), once per sign-out: not again at each retry.
+#[tokio::test]
+async fn a_workers_sign_out_reaches_its_lead_on_the_same_account_once() {
+    let w = world("leads-signout-once");
+    let dot = w.home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    w.daemon.signins.set_claude_dir(dot);
+    claude_account(&w, "a@example.com");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    let led = lead_runtime(&w).await;
+    led.said("user", 1).await;
+    led.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Idle).await;
+    let worker = w.daemon.spawn(&lead, Provider::Claude, "fix it", named("Fix", None)).unwrap();
+    let fixing = nth_runtime(&w, 1).await;
+    fixing.said("user", 1).await;
+    let refused = |text: &str| json!({"type": "result", "subtype": "success", "is_error": true, "result": text});
+    fixing.say(refused("Failed to authenticate. API Error: 401 OAuth access token has expired."));
+    let told = led.said("user", 2).await;
+    let text = told[1]["message"]["content"].as_str().unwrap();
+    assert!(text.contains("Worker Fix failed: Claude Code couldn't sign in"), "{text}");
+    led.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Idle).await;
+    // The user tries it again; it's refused again, in other words: no second report.
+    w.daemon.send(&worker, zerod::session::Message::text("try again"), Default::default()).await.unwrap();
+    fixing.said("user", 2).await;
+    fixing.say(refused("Failed to authenticate. API Error: 401 OAuth access token is invalid."));
+    until(&w.daemon, &worker, |c| c.failure.as_ref().is_some_and(|f| f.message.contains("invalid"))).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(users(&led), 2, "told once: {:?}", led.all());
+}

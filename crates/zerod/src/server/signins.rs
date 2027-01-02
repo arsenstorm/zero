@@ -611,6 +611,10 @@ fn signed_in(
         (Ok(account), Some(_)) if again.is_some() => {
             let (old, named) = again.unwrap_or_default();
             let again = daemon.signins.signed_in_again(id, &old, named, account.plan);
+            // Its tasks held as signed out hear what waited for them now.
+            if let Ok(signin) = &again {
+                daemon.account_signed_in(signin.cli, &old);
+            }
             if let Err(error) = again {
                 eprintln!("zerod: sign-in again: {error}");
                 match daemon.signins.get(&old).map(|s| s.cli) {
