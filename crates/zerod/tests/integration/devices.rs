@@ -693,6 +693,42 @@ async fn a_device_saved_at_watch_sees_command_lines_and_run_output_as_any_other(
     assert!(watch.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
 }
 
+/// A worker here whose lead is on another machine (`zero spawn --on`) is under that lead in a page's summary of it, as
+/// in its `list`: a summary without its `parent` took the row from under its lead, out of the sidebar, until the next
+/// `list`.
+#[tokio::test]
+async fn a_pages_summary_of_a_worker_keeps_its_lead_elsewhere() {
+    let (socket, _, _, daemon) = serve_at(temp_dir("devices-summary-lead")).await;
+    add(&socket, "cGFnZQ==", "work").await;
+    let mut page = Client::device(&socket, "cGFnZQ==").await;
+    page.call(json!({"op": "subscribe", "summaries": true})).await.unwrap();
+    let cwd = socket.parent().unwrap().to_str().unwrap().to_string();
+    let lead = "01a2a3638c6c0001@3021aa8f";
+    let options = zerod::daemon::Options { cwd: Some(cwd), reports_to: Some(lead.into()), ..Default::default() };
+    let id = daemon.start(zerod::model::Provider::Claude, "hi", options).unwrap();
+    daemon.session(&id).unwrap().change(zerod::model::Change::Item {
+        item: zerod::model::Item {
+            at: None,
+            id: "said".into(),
+            turn: None,
+            kind: zerod::model::ItemKind::Agent { text: "word".into(), final_answer: false },
+            status: zerod::model::ItemStatus::Done,
+        },
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let listed = page.call(json!({"op": "list", "macs": true})).await.unwrap();
+    let row = listed.as_array().unwrap().iter().find(|r| r["id"] == id.as_str()).unwrap().clone();
+    assert_eq!(row["parent"], lead, "listed under its lead: {row}");
+    let summaries: Vec<Value> = page
+        .seen
+        .iter()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|m| m["event"] == "summary" && m["conversation"]["id"] == id.as_str())
+        .collect();
+    assert!(!summaries.is_empty(), "its summary: {:?}", page.seen);
+    assert!(summaries.iter().all(|s| s["conversation"]["parent"] == lead), "each summary under its lead: {summaries:?}");
+}
+
 /// A page that asks for `summaries` hears of a task it never opened by its summary alone (its row: name, status), and
 /// only when that changes: never the task's whole conversation and then every word it streams, for good. A task it
 /// opens (`recent`) it follows as before, change by change; and one it leaves (`leave`) is a summary again.

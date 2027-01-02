@@ -831,8 +831,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // Which makes it lazy too: with every task's snapshot up front each would be known, and followed anyway.
             let lazy = request.lazy.unwrap_or(false) || quiet.is_some();
             let events = zerod.daemon.subscribe();
-            held.subscription =
-                Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
+            held.subscription = Some(tokio::spawn(subscribe(zerod.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
             let macs = request.macs == Some(true);
             if macs {
                 open.lock().unwrap().clear();
@@ -1271,17 +1270,23 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
 // Listening (`events`) starts before the snapshots and the next request, so no change falls between; ones already in a
 // snapshot are skipped.
 async fn subscribe(
-    daemon: Arc<Daemon>, mut events: broadcast::Receiver<crate::model::Event>, out: mpsc::UnboundedSender<Value>, lazy: bool,
-    summaries: bool, known: Arc<Mutex<HashMap<String, u64>>>, quiet: Option<Arc<Mutex<std::collections::HashSet<String>>>>,
+    zerod: Zerod, mut events: broadcast::Receiver<crate::model::Event>, out: mpsc::UnboundedSender<Value>, lazy: bool, summaries: bool,
+    known: Arc<Mutex<HashMap<String, u64>>>, quiet: Option<Arc<Mutex<std::collections::HashSet<String>>>>,
 ) {
     // Told by its summary alone: any task not known yet, for a Mac's link; for a page that asked (`quiet`), one it
     // never opened.
     let summarized_only = |session: &str| summaries || quiet.as_ref().is_some_and(|opened| !opened.lock().unwrap().contains(session));
     // A Mac's link (`summaries`): a task it didn't open goes as its summary, and only when that changed (not its seq),
     // so a reply streaming on this Mac isn't sent word by word to a Mac that shows only the task's row.
+    let daemon = &zerod.daemon;
     let mut summarized: HashMap<String, Value> = HashMap::new();
     let mut summary = |session: &crate::session::Session| {
-        let summary = super::sessions::summary(&session.summary());
+        let mut summary = super::sessions::summary(&session.summary());
+        // A page's row of a worker here whose lead is elsewhere: under it, as its `list` has it. A Mac's link gets it
+        // as it is, and names the lead there.
+        if !summaries {
+            crate::federation::under_lead(&zerod, &mut summary)
+        }
         let mut seen = summary.clone();
         seen.as_object_mut().map(|s| s.remove("seq"));
         if summarized.get(&session.id()) == Some(&seen) {
