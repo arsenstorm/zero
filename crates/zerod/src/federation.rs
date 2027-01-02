@@ -343,6 +343,38 @@ struct Mirror {
     /// When its link last came up (`linked`).
     #[serde(skip)]
     linked_at: Option<std::time::Instant>,
+    /// Archives taken here while it was away, in order, each the request it sends once it's back (`give_archives`).
+    /// Kept with its summaries; until then those tasks and their workers show here as archived (`hidden`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archiving: Vec<Archiving>,
+    /// Its tasks whose archive it refused once back: why, on the task until it's archived again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    refused: BTreeMap<String, String>,
+}
+
+/// An archive waiting for its machine: the task, when it was asked, the request to send (the user's `archive`, or an
+/// agent's `peerAgent` `archiveDone`, judged there) and the agent that asked, told if it's refused.
+#[derive(Clone, Serialize, Deserialize)]
+struct Archiving {
+    session: String,
+    at: i64,
+    request: Value,
+    #[serde(default)]
+    by: Option<String>,
+}
+
+/// Whether `id` waits to be archived on its away machine, itself or under a lead that does: out of every list here.
+fn hidden(mirror: &Mirror, id: &str) -> bool {
+    let mut at = Some(id);
+    // ponytail: a lead chain longer than 16 isn't followed; leads are a few deep.
+    for _ in 0..16 {
+        let Some(id) = at else { return false };
+        if mirror.archiving.iter().any(|a| a.session == id) {
+            return true;
+        }
+        at = mirror.sessions.get(id).and_then(|e| e.conversation.parent.as_deref());
+    }
+    false
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -393,7 +425,8 @@ fn keep(zerod: &Zerod, device: &str, mirror: &mut Mirror) {
         return;
     }
     let sessions = mirror.sessions.iter().map(|(id, entry)| (id.clone(), summary_entry(entry))).collect();
-    let kept = Mirror { key: mirror.key.clone(), sessions, ..Mirror::default() };
+    let (archiving, refused) = (mirror.archiving.clone(), mirror.refused.clone());
+    let kept = Mirror { key: mirror.key.clone(), sessions, archiving, refused, ..Mirror::default() };
     let dir = zerod.daemon.home().join("peers").join(device);
     let (file, written) = (dir.join("sessions.json"), dir.join("sessions.json.new"));
     if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&written, serde_json::to_vec(&kept).unwrap_or_default()).is_ok() {
@@ -899,8 +932,14 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
             request[field] = json!(id);
         }
     }
+    // An archive of its that waits here, taken back.
+    if op == "unarchive"
+        && let Some(back) = unheld(zerod, device, request["session"].as_str().unwrap_or(""))
+    {
+        return Ok(back);
+    }
     // Paired but away: words and answers wait here, in order, and go once it's back (`give_held`); the rest fails now.
-    if HELD.contains(&op) && with(zerod, |macs| macs.get(device).is_some_and(|m| !m.online && !m.older)) {
+    if HELD.contains(&op) && away(zerod, device) {
         let original = request.clone();
         let device = device.to_string();
         kept_in(zerod.daemon.home(), "held.json", |kept| {
@@ -928,6 +967,13 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
         request.remove("macs");
     }
     request["cap"] = json!(cap);
+    // An archive too, as it would go, the task out of every list here at once (`hold_archive`).
+    if op == "archive" && away(zerod, device) {
+        let session = request["session"].as_str().unwrap_or("").to_string();
+        if let Some(held) = hold_archive(zerod, device, &session, request.clone(), None) {
+            return Ok(held);
+        }
+    }
     carry_files(zerod, device, &mut request).await?;
     let (op, id) = (request["op"].as_str().unwrap_or("").to_string(), request["session"].as_str().unwrap_or("").to_string());
     if op == "recent" {
@@ -968,8 +1014,13 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
 /// What waits for an away Mac (`forward`): words to its tasks and answers to their asks. Control fails at once.
 const HELD: &[&str] = &["send", "answer", "decide", "choose", "answerAsk", "reply"];
 
-/// What was held for the Mac `device` while it was away (`forward`): given now, in order. One refused (its ask closed,
-/// answered first elsewhere) is only logged.
+/// Paired, but its link is down (and not to an older zerod): what's for it waits here.
+fn away(zerod: &Zerod, device: &str) -> bool {
+    with(zerod, |macs| macs.get(device).is_some_and(|m| !m.online && !m.older))
+}
+
+/// What was held for the Mac `device` while it was away (`forward`): given now, in order, then the archives that wait
+/// for it (`give_archives`). A word refused (its ask closed, answered first elsewhere) is only logged.
 fn give_held(zerod: &Zerod, device: &str) {
     let mut held = vec![];
     let taken = kept_in(zerod.daemon.home(), "held.json", |kept| {
@@ -977,7 +1028,8 @@ fn give_held(zerod: &Zerod, device: &str) {
             held = requests
         }
     });
-    if taken.is_err() || held.is_empty() {
+    let archiving = with(zerod, |macs| macs.get(device).is_some_and(|m| !m.archiving.is_empty()));
+    if (taken.is_err() || held.is_empty()) && !archiving {
         return;
     }
     let (zerod, device) = (zerod.clone(), device.to_string());
@@ -988,7 +1040,107 @@ fn give_held(zerod: &Zerod, device: &str) {
                 eprintln!("zerod: a word held for {} not taken: {why}", name(&zerod, &device));
             }
         }
+        give_archives(&zerod, &device).await
     });
+}
+
+/// `session`'s archive, asked while its machine `device` is away: kept (once) until it's back, and the task and its
+/// workers out of every list here now, as archived. None: no task of its by that id.
+fn hold_archive(zerod: &Zerod, device: &str, session: &str, request: Value, by: Option<&str>) -> Option<Value> {
+    let ids = with(zerod, |macs| {
+        let mirror = macs.get_mut(device).filter(|m| m.sessions.contains_key(session))?;
+        if !mirror.archiving.iter().any(|a| a.session == session) {
+            let by = by.map(String::from);
+            mirror.archiving.push(Archiving { session: session.into(), at: crate::now_ms(), request, by });
+            mirror.refused.remove(session);
+            mirror.changed = true;
+            keep(zerod, device, mirror);
+        }
+        Some(mirror.sessions.keys().cloned().collect::<Vec<_>>())
+    })?;
+    shown_again(zerod, device, ids);
+    Some(json!({"held": true, "text": format!("{} is away: archived when it's back", name(zerod, device))}))
+}
+
+/// The user's Unarchive of a task whose archive waits for its away machine: out of the queue, listed again, as
+/// `unarchive` answers (the tasks back). None: none waits (or it's back, and sending them): made there.
+fn unheld(zerod: &Zerod, device: &str, session: &str) -> Option<Value> {
+    let ids = with(zerod, |macs| {
+        let mirror = macs.get_mut(device).filter(|m| !m.online)?;
+        let at = mirror.archiving.iter().position(|a| a.session == session)?;
+        mirror.archiving.remove(at);
+        mirror.changed = true;
+        keep(zerod, device, mirror);
+        Some(mirror.sessions.keys().cloned().collect::<Vec<_>>())
+    })?;
+    shown_again(zerod, device, ids);
+    Some(json!([format!("{session}@{device}")]))
+}
+
+/// Its tasks told again, as one may have gone from the lists or come back (a client drops a summary it has already).
+fn shown_again(zerod: &Zerod, device: &str, ids: Vec<String>) {
+    for id in ids {
+        tell(zerod, Mirrored::Session { device: device.into(), id, change: None })
+    }
+    tell(zerod, Mirrored::Board);
+    tell(zerod, Mirrored::Asks);
+}
+
+/// The archives that waited for `device`, sent now it's back, one at a time and in order, each settled by its own
+/// answer: taken, the task is gone; refused, it's listed again with why, and the agent that asked is told. Away again
+/// before one answers, it and the rest wait for the next time.
+async fn give_archives(zerod: &Zerod, device: &str) {
+    while let Some(next) = with(zerod, |macs| macs.get(device).filter(|m| m.online).and_then(|m| m.archiving.first().cloned())) {
+        let answer = ask_within(zerod, device, next.request.clone(), AGENT_WAIT).await;
+        if answer.is_err() && away(zerod, device) {
+            return;
+        }
+        let session = next.session.clone();
+        let ids = with(zerod, |macs| {
+            let mirror = macs.get_mut(device)?;
+            mirror.archiving.retain(|a| a.session != session);
+            match &answer {
+                // Gone as its archived change would take it, whichever comes first.
+                Ok(_) => {
+                    if let Some(entry) = mirror.sessions.remove(&session) {
+                        mirror.archived.insert(session.clone(), entry.conversation.seq);
+                    }
+                }
+                Err(why) => drop(mirror.refused.insert(session.clone(), why.clone())),
+            }
+            mirror.changed = true;
+            keep(zerod, device, mirror);
+            Some(mirror.sessions.keys().cloned().chain([session.clone()]).collect::<Vec<_>>())
+        })
+        .unwrap_or_default();
+        shown_again(zerod, device, ids);
+        if let (Err(why), Some(by)) = (&answer, &next.by) {
+            let text = format!("{} is back and kept {session}@{device}, which you archived while it was away: {why}", name(zerod, device));
+            if let Err(error) = zerod.daemon.notify_and_start(by, "zero", &text).await {
+                eprintln!("zerod: {by} not told its archive of {session}@{device} was refused: {error}");
+            }
+        }
+    }
+}
+
+/// The archives waiting for away machines, as `archived` lists them: their ids suffixed, with their machine.
+pub fn archiving(zerod: &Zerod) -> Vec<Value> {
+    with(zerod, |macs| {
+        let mut rows = vec![];
+        for (device, mirror) in macs.iter() {
+            for waiting in &mirror.archiving {
+                let conversation = mirror.sessions.get(&waiting.session).map(|e| &e.conversation);
+                let task = conversation.and_then(|c| c.label.clone().or(c.title.clone())).unwrap_or_else(|| waiting.session.clone());
+                let workers =
+                    mirror.sessions.values().filter(|e| e.conversation.parent.as_deref() == Some(waiting.session.as_str())).count();
+                let mut row = json!({"id": format!("{}@{device}", waiting.session), "task": task, "at": waiting.at,
+                    "workspace": conversation.and_then(|c| c.workspace.clone()), "workers": workers, "parent": null, "held": true});
+                mark(zerod, &mut row, &mirror.key);
+                rows.push(row)
+            }
+        }
+        rows
+    })
 }
 
 /// The other tasks a request names (a pause's, a lead, one to introduce), as `device` knows them. Each must be one of
@@ -1118,6 +1270,9 @@ fn summary(zerod: &Zerod, mirror: &Mirror, device: &str, entry: &Entry) -> Value
     let summary = summary_entry(entry);
     let mut shown = json!(summary.conversation);
     shown["attention"] = summary.attention;
+    if let Some(why) = mirror.refused.get(&entry.conversation.id) {
+        shown["archiveRefused"] = json!(why);
+    }
     offline(zerod, mirror, &mut shown);
     suffix_conversation(zerod, &mut shown, device, &mirror.key);
     shown
@@ -1249,7 +1404,8 @@ pub fn list(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
         let mut list = vec![];
         for (device, mirror) in macs.iter() {
-            list.extend(mirror.sessions.values().map(|entry| summary(zerod, mirror, device, entry)))
+            let shown = mirror.sessions.iter().filter(|(id, _)| !hidden(mirror, id));
+            list.extend(shown.map(|(_, entry)| summary(zerod, mirror, device, entry)))
         }
         list
     })
@@ -1260,7 +1416,7 @@ pub fn board(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
         let mut rows = vec![];
         for (device, mirror) in macs.iter() {
-            for row in &mirror.board {
+            for row in mirror.board.iter().filter(|row| !hidden(mirror, row["session"].as_str().unwrap_or(""))) {
                 let mut row = row.clone();
                 suffix(&mut row["session"], device);
                 for member in row["team"].as_array_mut().into_iter().flatten() {
@@ -1279,7 +1435,8 @@ pub fn asks(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
         let mut asks = vec![];
         for (device, mirror) in macs.iter() {
-            asks.extend(mirror.asks.iter().map(|ask| {
+            let open = mirror.asks.iter().filter(|ask| !hidden(mirror, ask["agent"]["session"].as_str().unwrap_or("")));
+            asks.extend(open.map(|ask| {
                 let mut ask = suffixed_ask(zerod, ask.clone(), device, &mirror.key);
                 // Its Mac away: shown as it was, an answer held for it (`forward`).
                 if !mirror.online {
@@ -1296,7 +1453,7 @@ pub fn asks(zerod: &Zerod) -> Vec<Value> {
 fn shown(zerod: &Zerod, device: &str, id: &str, whole: bool) -> Option<(Value, u64)> {
     with(zerod, |macs| {
         let mirror = macs.get(device)?;
-        let entry = mirror.sessions.get(id)?;
+        let entry = mirror.sessions.get(id).filter(|_| !hidden(mirror, id))?;
         let seq = entry.conversation.seq;
         if !whole {
             return Some((json!({"event": "session", "conversation": summary(zerod, mirror, device, entry), "earlier": 0}), seq));
@@ -1937,6 +2094,12 @@ pub async fn close_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Valu
 pub async fn archive_done_elsewhere(zerod: &Zerod, task: &str, id: &str) -> Result<Value, String> {
     let (bare, device) = split(id).ok_or_else(|| format!("No task {id}"))?;
     let request = json!({"op": "peerAgent", "args": {"op": "archiveDone", "task": task, "session": bare}});
+    // Its machine away: judged there once it's back (`give_archives`), out of the lists here now.
+    if away(zerod, device)
+        && let Some(held) = hold_archive(zerod, device, bare, request.clone(), Some(task))
+    {
+        return Ok(held);
+    }
     ask_within(zerod, device, request, AGENT_WAIT).await
 }
 

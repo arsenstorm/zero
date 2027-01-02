@@ -1362,3 +1362,97 @@ async fn an_agent_archives_a_done_task_on_another_machine_and_its_worker_there()
     assert!(row(&open)["why"].as_str().unwrap_or("").contains("isn't done"), "{rows}");
     assert!(b.zerod.daemon.get(&open).is_some(), "B's open task stays");
 }
+
+/// Until A lists `id` with `status`, or (None) no longer lists it.
+async fn until_a_lists(a: &Mac, id: &str, status: Option<&str>) -> Value {
+    within(async {
+        loop {
+            let list = call(&a.socket, json!({"op": "list", "macs": true})).await.unwrap();
+            let row = list.as_array().unwrap().iter().find(|s| s["id"] == id).cloned();
+            if row.as_ref().map(|r| r["status"].as_str()) == status.map(Some) {
+                return row.unwrap_or_default();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+    })
+    .await
+}
+
+/// A's link out to B pulled (`links[0]`, as `linked_pair` makes them): B's tasks offline on A.
+async fn b_offline_on_a(a: &Mac, links: &mut Vec<tokio::task::JoinHandle<()>>, theirs: &str) {
+    links.remove(0).abort();
+    until_a_lists(a, theirs, Some("offline")).await;
+}
+
+/// The user's Archive on a task of an offline machine: out of the list at once, its worker with it, in the Archived
+/// list with Unarchive, kept in a queue that lasts a restart and goes once the machine is back, in order. Unarchived
+/// before then, it's back and nothing goes.
+#[tokio::test]
+async fn the_users_archive_on_an_offline_machines_task_waits_there_and_goes_when_its_back() {
+    let (a, b, mut links) = within(linked_pair("xoff-arch")).await;
+    let (lead, kept) = (within(named(&b, "Lead")).await, within(named(&b, "Kept")).await);
+    let worker = within(b.task()).await;
+    b.zerod.daemon.set_parent(&worker, Some(&lead), None).unwrap();
+    let at = |id: &str| format!("{id}@{}", b.short());
+    until_a_lists(&a, &at(&worker), Some("idle")).await;
+    b_offline_on_a(&a, &mut links, &at(&lead)).await;
+    let mut client = crate::federation::Client::connect(&a.socket).await;
+    client.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+
+    let held = within(call(&a.socket, json!({"op": "archive", "session": at(&lead)}))).await.expect("taken while away");
+    assert_eq!(held["held"], true, "{held}");
+    client.until(&at(&lead), |e| e["change"]["type"] == "archived").await;
+    until_a_lists(&a, &at(&lead), None).await;
+    until_a_lists(&a, &at(&worker), None).await;
+    let archived = call(&a.socket, json!({"op": "archived"})).await.unwrap();
+    let row = archived.as_array().unwrap().iter().find(|r| r["id"] == at(&lead)).cloned().unwrap_or_default();
+    assert_eq!((row["held"].as_bool(), row["task"].as_str()), (Some(true), Some("Lead")), "{archived}");
+    assert!(row["deviceName"].as_str().is_some(), "said whose: {row}");
+    let kept_there = std::fs::read_to_string(a.zerod.daemon.home().join("peers").join(b.short()).join("sessions.json")).unwrap();
+    assert!(kept_there.contains("archiving"), "kept in zerod's folder, for after a restart: {kept_there}");
+
+    // Unarchived before it's back: listed again, out of the Archived list, and never sent.
+    within(call(&a.socket, json!({"op": "archive", "session": at(&kept)}))).await.unwrap();
+    until_a_lists(&a, &at(&kept), None).await;
+    let back = within(call(&a.socket, json!({"op": "unarchive", "session": at(&kept)}))).await.expect("taken out of the queue");
+    assert_eq!(back, json!([at(&kept)]));
+    until_a_lists(&a, &at(&kept), Some("offline")).await;
+    let archived = call(&a.socket, json!({"op": "archived"})).await.unwrap();
+    assert!(!archived.to_string().contains(&kept), "{archived}");
+
+    links.insert(0, plug(&a, &b));
+    until(|| b.zerod.daemon.is_archived(&lead) && b.zerod.daemon.is_archived(&worker)).await;
+    assert!(!b.zerod.daemon.is_archived(&kept), "unarchived before it went: never sent");
+    until_a_lists(&a, &at(&kept), Some("idle")).await;
+    assert!(call(&a.socket, json!({"op": "list", "macs": true})).await.unwrap().as_array().unwrap().iter().all(|s| s["id"] != at(&lead)));
+    let kept_file = a.zerod.daemon.home().join("peers").join(b.short()).join("sessions.json");
+    until(|| !std::fs::read_to_string(&kept_file).unwrap().contains("archiving")).await;
+}
+
+/// An agent's `zero archive` of a task on an offline machine: taken here, out of the list at once, and judged there
+/// once it's back. One done goes; one that isn't is listed again with the reason, and the agent is told.
+#[tokio::test]
+async fn an_agents_archive_on_an_offline_machine_is_judged_there_once_its_back() {
+    let (a, b, mut links) = within(linked_pair("xoff-agent")).await;
+    let lead = within(a.task()).await;
+    let (done, open) = (within(b.task()).await, within(b.task()).await);
+    b.zerod.inbox.mark(&zerod::ask::AgentIdentity { reference: Some(done.clone()), ..Default::default() }, "done");
+    let at = |id: &str| format!("{id}@{}", b.short());
+    until_a_lists(&a, &at(&open), Some("idle")).await;
+    b_offline_on_a(&a, &mut links, &at(&open)).await;
+    let (socket, inside) = agents(&a).await;
+    *inside.lock().unwrap() = lead.clone();
+
+    let rows = within(call(&socket, json!({"op": "archiveTasks", "sessions": [at(&done), at(&open)]}))).await.expect("answered");
+    assert!(rows.as_array().unwrap().iter().all(|r| r["archived"] == true), "{rows}");
+    assert!(rows[0]["why"].as_str().unwrap_or("").contains("when it's back"), "said it waits: {rows}");
+    until_a_lists(&a, &at(&done), None).await;
+    until_a_lists(&a, &at(&open), None).await;
+
+    links.insert(0, plug(&a, &b));
+    until(|| b.zerod.daemon.is_archived(&done)).await;
+    let refused = until_a_lists(&a, &at(&open), Some("idle")).await;
+    assert!(refused["archiveRefused"].as_str().unwrap_or("").contains("isn't done"), "{refused}");
+    assert!(b.zerod.daemon.get(&open).is_some(), "B's open task stays");
+    until_said(&a, &lead, "isn't done").await;
+}

@@ -140,7 +140,13 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             let _ = zerod.notices.send("later");
             Ok(json!({"session": session}))
         }
-        "archived" => Ok(json!(daemon.archived(request.limit.unwrap_or(1000)))),
+        // With the archives that wait for an away machine (`held`), newest first.
+        "archived" => {
+            let mut rows = daemon.archived(request.limit.unwrap_or(1000));
+            rows.extend(crate::federation::archiving(zerod));
+            rows.sort_by_key(|row| std::cmp::Reverse(row["at"].as_i64()));
+            Ok(json!(rows))
+        }
         // What a task left running, stopped: the things named in args.things, else all of it.
         "stopLeft" => {
             let things: Option<Vec<String>> = request.args.as_ref().and_then(|a| serde_json::from_value(a["things"].clone()).ok());
@@ -660,31 +666,31 @@ async fn archive_tasks(zerod: &Zerod, request: &Request) -> Result<Value, String
             out.push(said(false, Some("archived once this turn ends")));
             continue;
         }
-        let answer = match (mine, crate::federation::split(&reference).filter(|(_, at)| *at != own)) {
-            (Some(worker), _) if daemon.is_archived(&worker) => Ok(()),
-            (Some(worker), _) => daemon.archive(&worker).await,
+        let answer: Result<Option<String>, String> = match (mine, crate::federation::split(&reference).filter(|(_, at)| *at != own)) {
+            (Some(worker), _) if daemon.is_archived(&worker) => Ok(None),
+            (Some(worker), _) => daemon.archive(&worker).await.map(|_| None),
             (None, Some(_)) => archive_elsewhere(zerod, &caller, &reference).await,
             (None, None) => {
                 let id = crate::federation::split(&reference).map_or(reference.as_str(), |(bare, _)| bare);
                 // Its worker on another machine by name, as `zero close` finds it.
                 let there = crate::federation::worker_elsewhere(zerod, &caller, &reference);
                 if let Some(worker) = there {
-                    crate::federation::close_elsewhere(zerod, &caller, &worker).await.map(|_| ())
+                    crate::federation::close_elsewhere(zerod, &caller, &worker).await.map(|_| None)
                 } else if daemon.under(id, &caller) {
                     Err("it is your lead: archiving it would take you with it".into())
                 } else if daemon.is_archived(id) {
-                    Ok(())
+                    Ok(None)
                 } else if let Some(why) = zerod.not_done(&rows, id) {
                     Err(why)
                 } else {
-                    daemon.archive(id).await
+                    daemon.archive(id).await.map(|_| None)
                 }
             }
         };
         match answer {
-            Ok(()) => {
+            Ok(note) => {
                 eprintln!("zerod: {caller} archived {reference}");
-                out.push(said(true, None))
+                out.push(said(true, note.as_deref()))
             }
             Err(why) => out.push(said(false, Some(&why))),
         }
@@ -693,12 +699,17 @@ async fn archive_tasks(zerod: &Zerod, request: &Request) -> Result<Value, String
 }
 
 /// Another machine's task (`id@machine`): the caller's lead there is refused; any other is that machine's to archive,
-/// the caller's worker at once, as `zero close`, another task only if it's done there.
-async fn archive_elsewhere(zerod: &Zerod, caller: &str, reference: &str) -> Result<(), String> {
+/// the caller's worker at once, as `zero close`, another task only if it's done there. That machine away, it's judged
+/// there once it's back: said so.
+async fn archive_elsewhere(zerod: &Zerod, caller: &str, reference: &str) -> Result<Option<String>, String> {
     if zerod.daemon.get(caller).and_then(|c| c.reports_to).as_deref() == Some(reference) {
         return Err("it is your lead: archiving it would take you with it".into());
     }
-    crate::federation::archive_done_elsewhere(zerod, caller, reference).await.map(|_| ())
+    let answer = crate::federation::archive_done_elsewhere(zerod, caller, reference).await?;
+    Ok(answer["held"].as_bool().filter(|held| *held).map(|_| {
+        let text = answer["text"].as_str().unwrap_or("its machine is away");
+        format!("{text}, if that machine takes it then")
+    }))
 }
 
 /// The caller's own task, put away once the turn it asked in ends. Words given it since (a next turn), or words

@@ -188,7 +188,7 @@ impl Client {
     }
 
     /// The events about `session` until `check` holds of one, for up to ten seconds: all of them, in order.
-    async fn until(&mut self, session: &str, check: impl Fn(&Value) -> bool) -> Vec<Value> {
+    pub(crate) async fn until(&mut self, session: &str, check: impl Fn(&Value) -> bool) -> Vec<Value> {
         let mut seen = vec![];
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         loop {
