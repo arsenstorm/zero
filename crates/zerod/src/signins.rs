@@ -52,6 +52,8 @@ struct Items {
     refused: std::collections::HashSet<String>,
     /// A read under way: one at a time, as a question waits on the user.
     reading: bool,
+    /// Items found missing (or not read), and when (Unix seconds): not looked for again within a minute (`read_item`).
+    missing: std::collections::HashMap<String, i64>,
 }
 
 /// Writes a value to the Keychain (service, account, value; none removes it); a stand-in in tests.
@@ -149,6 +151,9 @@ struct Kept {
     /// later generation (signed in again) isn't ended. Only that clears it, so no linked Mac's word flips it back.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     ended: std::collections::BTreeMap<String, u64>,
+    /// Claude logins the user was told would end soon (`end_warnings`), by id, with the end they were told of: once each.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    warned: std::collections::BTreeMap<String, i64>,
 }
 
 /// A rotating login's lease (lease.rs): who may refresh it, since which epoch, and the latest generation of its tokens
@@ -972,6 +977,25 @@ impl SignIns {
         Some(item)
     }
 
+    /// Claude Code's item of `folder` read now (`claude_items`). A miss (or a read refused) is kept a minute: an item
+    /// Claude Code never made on this Mac isn't looked for at each gift (seen 2027-01-02: several times a second). Only
+    /// Claude Code started there makes one, and its start (`environment`) has it looked for again (2026-12-25).
+    fn read_item(&self, folder: &Path) -> Option<String> {
+        let (now, service) = (crate::now(), claude_keychain(Some(folder)));
+        let service = service.as_str();
+        if self.items.lock().unwrap().missing.get(service).is_some_and(|at| now - at < 60) {
+            return None;
+        }
+        let reader = self.claude_items.lock().unwrap().clone();
+        let read = reader(service, &claude_user()).ok().flatten();
+        let mut items = self.items.lock().unwrap();
+        match &read {
+            Some(_) => items.missing.remove(service),
+            None => items.missing.insert(service.into(), now),
+        };
+        read
+    }
+
     /// Whether Claude Code keeps `id`'s login in its folder's Keychain item here: on a Mac, but for a copy in a build
     /// without the Keychain, which Claude Code reads from its file until its folder has an item (`found_claude_item`).
     fn claude_in_keychain(&self, id: &str) -> bool {
@@ -985,10 +1009,7 @@ impl SignIns {
         if !cfg!(target_os = "macos") || !self.values_in_file || !self.is_copy(id) || self.kept.lock().unwrap().keychained.contains(id) {
             return;
         }
-        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
-        let reader = self.claude_items.lock().unwrap().clone();
-        // ponytail: the item read at each look until it's there; the time of the last look kept if the reads ever cost.
-        if !matches!(reader(&service, &claude_user()), Ok(Some(_))) {
+        if self.read_item(&self.home.join("claude-homes").join(id)).is_none() {
             return;
         }
         let mut kept = self.kept.lock().unwrap();
@@ -1124,7 +1145,10 @@ impl SignIns {
             let write = self.claude_write.lock().unwrap().clone().ok_or("This zerod writes no Claude Code item")?;
             let text = item.to_string();
             write(&service, &user, Some(&text))?;
-            self.items.lock().unwrap().read.insert(service, (Some(text), true, crate::now()));
+            let mut items = self.items.lock().unwrap();
+            items.missing.remove(&service);
+            items.read.insert(service, (Some(text), true, crate::now()));
+            drop(items);
             if self.values_in_file && self.is_copy(id) {
                 let mut kept = self.kept.lock().unwrap();
                 if kept.keychained.insert(id.into()) {
@@ -1557,6 +1581,29 @@ impl SignIns {
         whole.or_else(|| self.claude_item_of(id).and_then(|item| date(&item["claudeAiOauth"])))
     }
 
+    /// The Claude logins made on this machine (a copy's is its holder's to say) that end within three days of `now`
+    /// (Unix ms) and the user wasn't told of yet: each with its label and end, once, kept as told.
+    pub fn end_warnings(&self, now: i64) -> Vec<(String, i64)> {
+        let due: Vec<(SignIn, i64)> = self
+            .list()
+            .into_iter()
+            .filter(|s| !self.is_copy(&s.id))
+            .filter_map(|s| Some((s.clone(), self.login_ends(&s.id)?)))
+            .filter(|(_, end)| *end > now && *end - now <= 3 * 86_400_000)
+            .collect();
+        let mut kept = self.kept.lock().unwrap();
+        let mut told = vec![];
+        for (signin, end) in due {
+            if kept.warned.insert(signin.id, end) != Some(end) {
+                told.push((signin.label, end));
+            }
+        }
+        if !told.is_empty() {
+            let _ = self.persist(&kept);
+        }
+        told
+    }
+
     fn all_ended(&self) -> Vec<String> {
         self.list().into_iter().map(|s| s.id).filter(|id| self.ended(id)).collect()
     }
@@ -1753,10 +1800,9 @@ impl SignIns {
         if !self.claude_in_keychain(id) {
             return self.claude_login(id);
         }
-        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
-        let reader = self.claude_items.lock().unwrap().clone();
-        let text = reader(&service, &claude_user()).ok()??;
-        self.items.lock().unwrap().read.insert(service, (Some(text.clone()), true, crate::now()));
+        let folder = self.home.join("claude-homes").join(id);
+        let text = self.read_item(&folder)?;
+        self.items.lock().unwrap().read.insert(claude_keychain(Some(&folder)), (Some(text.clone()), true, crate::now()));
         Some(serde_json::from_str::<serde_json::Value>(&text).ok()?["claudeAiOauth"].clone()).filter(usable)
     }
 
@@ -2370,7 +2416,10 @@ impl SignIns {
             }
             (Provider::Codex, _) => vec![("CODEX_HOME".into(), self.folder(Provider::Codex, &signin.id)?.to_string_lossy().into())],
             (Provider::Claude, Kind::ClaudeHome) => {
-                vec![("CLAUDE_CONFIG_DIR".into(), self.folder(Provider::Claude, &signin.id)?.to_string_lossy().into())]
+                let folder = self.folder(Provider::Claude, &signin.id)?;
+                // Claude Code started there may make its item: looked for again at the next need (`read_item`).
+                self.items.lock().unwrap().missing.remove(&claude_keychain(Some(&folder)));
+                vec![("CLAUDE_CONFIG_DIR".into(), folder.to_string_lossy().into())]
             }
             (cli, kind) => return Err(format!("{} doesn't sign in with {kind:?}", cli.title())),
         })

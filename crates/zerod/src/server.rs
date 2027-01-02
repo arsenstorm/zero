@@ -897,6 +897,34 @@ pub fn mcp_sign_ins(daemon: &Arc<Daemon>, integrations: &Arc<crate::integrations
     });
 }
 
+/// The user told once, in the inbox, when a Claude login made here ends within three days (signins.rs `end_warnings`):
+/// Claude logins end about 30 days after their sign-in, and only a new one mends them. Looked at every ten minutes.
+pub fn warn_login_ends(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
+    let (daemon, inbox) = (Arc::downgrade(daemon), Arc::downgrade(inbox));
+    tokio::spawn(async move {
+        loop {
+            let (Some(daemon), Some(inbox)) = (daemon.upgrade(), inbox.upgrade()) else { return };
+            for (label, end) in daemon.signins.end_warnings(crate::now_ms()) {
+                let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+                let mut note = crate::ask::Ask::new(crate::ask::AskKind::Note, &format!("{label} signs out on {}", day(end)), agent, 0);
+                note.body = "Claude logins end about 30 days after you sign in. Sign in to it again in Settings › Agents before \
+                             then: its tasks stay on it."
+                    .into();
+                inbox.create(note, false);
+            }
+            drop((daemon, inbox));
+            tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        }
+    });
+}
+
+/// A day as "30 Jan" (UTC), from Unix ms.
+fn day(ms: i64) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (_, month, day) = crate::ask::civil(ms.div_euclid(86_400_000));
+    format!("{day} {}", MONTHS[(month - 1) as usize])
+}
+
 /// A task whose model is used up on every account, with another model free: the user is asked whether it carries on
 /// as that one (its history kept) or waits for the reset, once per limit; their choice carries it on.
 pub fn offer_models(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
@@ -1449,3 +1477,11 @@ fn configure(zerod: &Zerod, given: Settings) -> Result<Value, String> {
 
 /// How many of a session's latest items a snapshot carries.
 pub const RECENT: usize = 40;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_day_reads_as_the_user_reads_one() {
+        assert_eq!(super::day(1_801_336_380_000), "30 Jan");
+    }
+}

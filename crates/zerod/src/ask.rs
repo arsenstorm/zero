@@ -418,7 +418,7 @@ impl<'de> Deserialize<'de> for Time {
 }
 
 /// Days since 1970-01-01 → (year, month, day), and back (Howard Hinnant's algorithms).
-fn civil(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;

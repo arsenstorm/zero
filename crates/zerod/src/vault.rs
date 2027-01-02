@@ -253,10 +253,20 @@ pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, crate
         Ok(out) => security_answer(out.status.code(), &out.stdout),
         Err(_) => security_answer(None, b""),
     };
-    // A read that brought no login leaves one line: the item's name and security's status, never a value.
+    // A read that brought no login leaves one line: the item's name and security's status, never a value. Once per
+    // cause for each item, not at every try.
+    static SAID: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> = std::sync::Mutex::new(None);
+    let mut said = SAID.lock().unwrap();
+    let said = said.get_or_insert_with(Default::default);
     if let Ok(None) | Err(_) = read {
         let status = ran.as_ref().ok().and_then(|out| out.status.code());
-        eprintln!("zerod: Keychain item {service:?} not read: security exited {status:?} ({read:?})");
+        let cause = format!("security exited {status:?} ({read:?})");
+        if said.get(service) != Some(&cause) {
+            eprintln!("zerod: Keychain item {service:?} not read: {cause}");
+            said.insert(service.into(), cause);
+        }
+    } else {
+        said.remove(service);
     }
     read
 }

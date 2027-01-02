@@ -951,6 +951,25 @@ async fn a_claude_logins_end_date_is_known_on_every_machine() {
     assert_eq!(b.signins.login_ends(&id), end, "from the whole login kept there");
 }
 
+/// Zero tells the user once, three days before, that a Claude login made on this machine ends: never for one with
+/// longer to go, never twice for the same end, and never from a machine that has only a copy of it.
+#[tokio::test(start_paused = true)]
+async fn a_claude_login_ending_within_three_days_is_warned_of_once_where_it_was_made() {
+    let (a, b) = (machine("lease-warn-a"), machine("lease-warn-b"));
+    let mut soon = login("at-1", "rt-1", 480);
+    soon["refreshTokenExpiresAt"] = json!(zerod::now_ms() + 2 * 86_400_000);
+    let (ending, later) = (made(&a, &soon), made(&a, &login("at-2", "rt-2", 480)));
+    let end = soon["refreshTokenExpiresAt"].as_i64().unwrap();
+    assert_eq!(a.signins.end_warnings(zerod::now_ms()), [("me@example.com".to_string(), end)], "the one ending soon alone");
+    assert!(a.signins.end_warnings(zerod::now_ms()).is_empty(), "once");
+    for id in [&ending, &later] {
+        a.signins.harvest(id);
+    }
+    give(&a, &b);
+    assert!(b.signins.end_warnings(zerod::now_ms()).is_empty(), "never from a copy");
+    assert!(restarted(&a, "lease-warn-a").signins.end_warnings(zerod::now_ms()).is_empty(), "kept as told");
+}
+
 /// A refresh the Keychain wouldn't keep (locked, refused) is never stripped from the folder for an older login: the
 /// newest is what the machine keeps and gives on, until a write takes.
 #[tokio::test(start_paused = true)]
@@ -1136,7 +1155,8 @@ async fn a_copys_folder_with_a_claude_code_item_of_its_own_gets_the_holders_rene
     give(&a, &b);
     let key =
         format!("{}|{}", zerod::signins::claude_keychain(Some(&b.home.join("claude-homes").join(&id))), zerod::signins::claude_user());
-    // Claude Code in B's folder saves its item, the login it read and a server's sign-in of its own.
+    // Claude Code starts in B's folder and saves its item, the login it read and a server's sign-in of its own.
+    b.signins.environment(&b.signins.get(&id).unwrap()).unwrap();
     let server = json!({"accessToken": "mcp-1", "refreshToken": "mcp-r", "expiresAt": zerod::now_ms() + 3_600_000});
     let theirs = json!({"claudeAiOauth": folder(&b, &id), "mcpOAuth": {"linear|ab12": server}});
     b.values.lock().unwrap().insert(key.clone(), theirs.to_string());
@@ -1166,6 +1186,8 @@ async fn a_claude_code_item_older_than_its_copy_gets_the_current_login_at_the_ne
     round(&a, &witness).await;
     give(&a, &b);
     assert_eq!(folder(&b, &id)["accessToken"], "at-2", "the copy is current");
+    // Claude Code starts in B's folder, and its item holds what it read before the renewal.
+    b.signins.environment(&b.signins.get(&id).unwrap()).unwrap();
     b.values.lock().unwrap().insert(key.clone(), stale.to_string());
     round(&a, &witness).await;
     give(&a, &b);

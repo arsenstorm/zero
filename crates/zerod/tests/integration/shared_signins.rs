@@ -682,6 +682,32 @@ async fn an_mcp_sign_in_ending_soon_has_its_held_item_read_again() {
 }
 
 /// A new /login in a held folder: its item is read again at the next link round, not only in its last 15 minutes.
+/// Seen 2027-01-02: a Mac without the Keychain looked for the Claude Code item of a copy whose Claude Code never ran
+/// there several times a second, a log line each time. A missing item is looked for again a minute on at most, or once
+/// Claude Code starts there (which alone makes one).
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_copys_missing_claude_code_item_is_looked_for_once_a_minute_at_most() {
+    let (a, _) = machine("shared-missing-item").await;
+    let signins = &a.zerod.daemon.signins;
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(None)
+    }));
+    for n in 0..5 {
+        signins.take_shared("holder", &given_login("copied", "you@example.com", &format!("at-{n}"), 1));
+    }
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) <= 1, "looked for {} times", asked.load(std::sync::atomic::Ordering::SeqCst));
+    if cfg!(feature = "standalone") {
+        let before = asked.load(std::sync::atomic::Ordering::SeqCst);
+        signins.environment(&signins.get("copied").unwrap()).unwrap();
+        signins.take_shared("holder", &given_login("copied", "you@example.com", "at-started", 1));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), before + 1, "looked for once Claude Code starts there");
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_new_login_in_a_held_folder_is_read_at_the_next_round() {
