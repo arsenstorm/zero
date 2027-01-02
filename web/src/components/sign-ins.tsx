@@ -17,7 +17,6 @@ import { capital, guessName } from "../lib/models";
 import {
   accountsOf,
   atLimitLine,
-  type Accounts as Listed,
   loginEnd,
   machinesLine,
   signedOutLogins,
@@ -130,10 +129,10 @@ function detail(signin: SignIn) {
 }
 
 // Which logins Sign in again mends in place: Codex's, and Claude's where zerod takes `replaces` for them (the zerod that
-// says when logins end).
-const mends = (signin: SignIn, listed: Listed | null | undefined) =>
+// says when logins end: `endsAt` given, if null; an older one would add a second account instead).
+const mends = (signin: SignIn) =>
   signin.kind === "codexHome" ||
-  (signin.kind === "claudeHome" && !!listed?.endsAt);
+  (signin.kind === "claudeHome" && signin.endsAt !== undefined);
 
 // A login signed out, said over the accounts with its Sign in again where zerod can mend it in place: its tasks
 // can't start until it is.
@@ -244,7 +243,7 @@ export function Accounts() {
       {accounts
         ? signedOutLogins(accounts, now).map((s) => (
             <SignedOut
-              again={mends(s, accounts) ? startAgain : undefined}
+              again={mends(s) ? startAgain : undefined}
               key={s.id}
               signin={s}
             />
@@ -676,12 +675,12 @@ function useAccountProblem(
   return {
     // With no Sign in again beside it, the line says what to do.
     problem: ended
-      ? `${end.line}${mends(signin, listed) ? "" : ": sign in again"}`
+      ? `${end.line}${mends(signin) ? "" : ": sign in again"}`
       : (listed?.lease?.[signin.id] ?? atLimitLine(usage, now)),
     warn: end?.state === "soon" ? end.line : null,
     ends: end?.state === "ok" ? end.line : null,
-    offerAgain: ended && mends(signin, listed),
-    canAgain: mends(signin, listed),
+    offerAgain: ended && mends(signin),
+    canAgain: mends(signin),
   };
 }
 

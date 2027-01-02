@@ -550,6 +550,8 @@ export interface Project {
 // An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
 export interface SignIn {
   cli: Provider;
+  /** When a login signs out for good (Unix seconds), null when zerod doesn't know. An older zerod leaves it out. */
+  endsAt?: number | null;
   id: string;
   kind: string;
   label: string;

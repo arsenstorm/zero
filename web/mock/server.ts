@@ -3375,7 +3375,8 @@ const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
 // Logins whose renewal their CLI refused (`mockSignedOut`): signed out, with lease.rs `RENEWAL_REFUSED` on their rows.
 const signedOut = new Set<string>();
-// When each login signs out for good (signins.rs `endsAt`, seconds): Claude's about 30 days after its sign-in. On the
+// When each login signs out for good (signins.rs SignIn `endsAt`, seconds; null unknown): Claude's about 30 days after
+// its sign-in. On the
 // page's own clock, not the mock's (its epoch is fixed), as the page compares it with Date.now(): none until a check
 // or the user sets one (mockEndsAt {id, in: seconds from now}; no `in` takes it away).
 const endsAt: Record<string, number> = {};
@@ -6375,7 +6376,7 @@ export const ops: Record<
         ])
     );
     return {
-      signins: accounts,
+      signins: accounts.map((a) => ({ ...a, endsAt: endsAt[a.id] ?? null })),
       machines,
       keychain: true,
       defaults,
@@ -6392,7 +6393,6 @@ export const ops: Record<
         [...signedOut].map((id) => [id, "Signed out. Sign in to it again."])
       ),
       signedOut: [...signedOut].sort(),
-      endsAt,
       ...(old ? {} : { found }),
     };
   },

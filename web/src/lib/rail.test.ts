@@ -247,42 +247,36 @@ const login = {
 } as const;
 
 test("a login's end: its date, its last 3 days, and once past or refused, signed out", () => {
-  const ends = (endsAt?: number, signedOut?: string[]) =>
-    accountsOf({
-      signins: [login],
-      endsAt: endsAt ? { c1: endsAt } : undefined,
-      signedOut,
-    });
-  expect(loginEnd(ends(jan(30)), login, jan(2), "en-GB")).toEqual({
+  const at = (endsAt?: number | null) => ({ ...login, endsAt });
+  const out = (signedOut?: string[]) =>
+    accountsOf({ signins: [login], signedOut });
+  expect(loginEnd(out(), at(jan(30)), jan(2), "en-GB")).toEqual({
     state: "ok",
     line: "Signs out on 30 Jan",
   });
-  expect(loginEnd(ends(jan(30)), login, jan(27) - 1, "en-GB")?.state).toBe(
-    "ok"
-  );
-  expect(loginEnd(ends(jan(30)), login, jan(27), "en-GB")?.state).toBe("soon");
-  expect(loginEnd(ends(jan(1)), login, jan(2), "en-GB")).toEqual({
+  expect(loginEnd(out(), at(jan(30)), jan(27) - 1, "en-GB")?.state).toBe("ok");
+  expect(loginEnd(out(), at(jan(30)), jan(27), "en-GB")?.state).toBe("soon");
+  expect(loginEnd(out(), at(jan(1)), jan(2), "en-GB")).toEqual({
     state: "ended",
     line: "Signed out on 1 Jan",
   });
-  expect(loginEnd(ends(undefined, ["c1"]), login, jan(2), "en-GB")).toEqual({
+  expect(loginEnd(out(["c1"]), at(null), jan(2), "en-GB")).toEqual({
     state: "ended",
     line: "Signed out",
   });
   // Another year's date says its year; an end zerod doesn't know, a key, and a sign-in under way say nothing.
   expect(
-    loginEnd(ends(Date.UTC(2028, 0, 30, 12) / 1000), login, jan(2), "en-GB")
-      ?.line
+    loginEnd(out(), at(Date.UTC(2028, 0, 30, 12) / 1000), jan(2), "en-GB")?.line
   ).toBe("Signs out on 30 Jan 2028");
-  expect(loginEnd(ends(), login, jan(2))).toBeNull();
+  expect(loginEnd(out(), at(null), jan(2))).toBeNull();
+  expect(loginEnd(out(), { ...at(jan(1)), kind: "apiKey" }, jan(2))).toBeNull();
+  expect(loginEnd(out(), { ...at(jan(1)), pending: true }, jan(2))).toBeNull();
   expect(
-    loginEnd(ends(jan(1)), { ...login, kind: "apiKey" }, jan(2))
-  ).toBeNull();
+    signedOutLogins(accountsOf({ signins: [at(jan(1))] }), jan(2)).map(
+      (s) => s.id
+    )
+  ).toEqual(["c1"]);
   expect(
-    loginEnd(ends(jan(1)), { ...login, pending: true }, jan(2))
-  ).toBeNull();
-  expect(signedOutLogins(ends(jan(1)), jan(2)).map((s) => s.id)).toEqual([
-    "c1",
-  ]);
-  expect(signedOutLogins(ends(jan(30)), jan(2))).toEqual([]);
+    signedOutLogins(accountsOf({ signins: [at(jan(30))] }), jan(2))
+  ).toEqual([]);
 });

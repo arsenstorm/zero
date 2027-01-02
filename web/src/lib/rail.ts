@@ -31,8 +31,6 @@ export interface Accounts {
   /** Each account, whether a task at another's limit may carry on as it (d34a50f6). An older zerod leaves it out. */
   atLimit?: Record<string, boolean>;
   defaults: Partial<Record<string, string>>;
-  /** Each login, when it signs out for good (Unix seconds): no renewal passes it. An older zerod leaves it out. */
-  endsAt?: Record<string, number>;
   failed: Record<string, { cli: string; reason: string; at: number }>;
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
   found?: Partial<Record<string, boolean>>;
@@ -80,11 +78,10 @@ export const accountsOf = (
   keychain: answer?.keychain,
   lease: answer?.lease,
   signedOut: answer?.signedOut,
-  endsAt: answer?.endsAt,
 });
 
 // A login's end (a Claude /login, a Codex ChatGPT sign-in; a key or a setup-token has none): "ended" once zerod says it's
-// signed out or its `endsAt` has passed, "soon" in its last 3 days, else "ok"; its line gives the date in the user's
+// signed out or its `endsAt` (SignIn's) has passed, "soon" in its last 3 days, else "ok"; its line gives the date in the user's
 // own words ("Signs out on 30 Jan"). Null for a sign-in under way, or an end zerod doesn't know.
 export const SOON = 3 * 86_400;
 const logins = new Set(["claudeHome", "codexHome"]);
@@ -97,7 +94,7 @@ export function loginEnd(
   if (signin.pending || !logins.has(signin.kind)) {
     return null;
   }
-  const at = accounts.endsAt?.[signin.id];
+  const at = signin.endsAt;
   const day = (to: number) => {
     const date = new Date(to * 1000);
     return date.toLocaleDateString(locale, {
