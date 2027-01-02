@@ -387,6 +387,10 @@ export interface Ask {
 // own, and what it last heard while archived.
 export interface Archived {
   at: number;
+  // A linked machine's task archived while that machine is away: zerod keeps the archive and sends it once it's back.
+  device?: string;
+  deviceName?: string;
+  held?: boolean;
   id: string;
   parent?: string | null;
   quiet?: string | null;

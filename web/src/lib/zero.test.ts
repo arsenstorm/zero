@@ -2437,3 +2437,49 @@ test("on another machine after its own went away, the page says which it is on, 
   expect(onAnotherLine({ ...at, awayFrom: undefined })).toBeNull();
   expect(onAnotherLine({ ...at, status: "offline" })).toBeNull();
 });
+
+test("a task of an away machine, archived: gone with its worker, held until it's back, unarchived from the list", async () => {
+  const task = (id: string, parent?: string) => ({
+    id,
+    parent,
+    provider: "claude",
+    cwd: "/",
+    device: "key",
+    deviceName: "Box",
+    status: "offline",
+  });
+  truth({
+    conversations: {},
+    rows: [],
+    tasks: [task("l1@b1"), task("w1@b1", "l1@b1"), task("k1@b1")],
+  });
+  const sent = made();
+  const archived = zero.archive("l1@b1");
+  expect(zero.state.tasks.map((t) => t.id)).toEqual(["k1@b1"]);
+  sent[0].resolve({ held: true, text: "Box is away: archived when it's back" });
+  await archived;
+  await tick();
+  expect(zero.state.tasks.map((t) => t.id)).toEqual(["k1@b1"]);
+  // zerod's word that they went (seq 0: a linked machine's, never opened here) changes nothing more.
+  for (const session of ["l1@b1", "w1@b1"]) {
+    (zero as unknown as { event: (m: unknown) => void }).event({
+      event: "change",
+      session,
+      seq: 0,
+      change: { type: "archived" },
+    });
+  }
+  expect(zero.state.tasks.map((t) => t.id)).toEqual(["k1@b1"]);
+  truth({
+    archived: [{ id: "l1@b1", task: "Lead", at: 1, workers: 1, held: true }],
+  });
+  const back = zero.unarchive("l1@b1");
+  expect(zero.state.archived).toEqual([]);
+  await tick();
+  sent[1].resolve(["l1@b1"]);
+  await back;
+  expect(sent[1]).toMatchObject({
+    op: "unarchive",
+    fields: { session: "l1@b1" },
+  });
+});
