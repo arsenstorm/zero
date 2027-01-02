@@ -655,7 +655,7 @@ function AgentTile({
 // What's wrong with an account, said in red in place of its plan and where it is: a login signed out (a refused
 // renewal, or its end passed), else its lease's note (this machine can't renew it), else its limit. Signed out, its
 // row offers Sign in again in place of its usage and chevron, and the line needn't say it too. A login in its last 3
-// days says when it signs out in orange (`warn`); before that, the date goes after its plan (`ends`).
+// days says when it signs out in an orange pill (`warn`); before that, the date goes after its plan (`ends`).
 function useAccountProblem(
   signin: SignIn,
   usage: Usage | undefined,
@@ -674,8 +674,9 @@ function useAccountProblem(
   const end = listed ? loginEnd(listed, signin, now) : null;
   const ended = end?.state === "ended";
   return {
+    // With no Sign in again beside it, the line says what to do.
     problem: ended
-      ? end.line
+      ? `${end.line}${mends(signin, listed) ? "" : ": sign in again"}`
       : (listed?.lease?.[signin.id] ?? atLimitLine(usage, now)),
     warn: end?.state === "soon" ? end.line : null,
     ends: end?.state === "ok" ? end.line : null,
@@ -738,13 +739,6 @@ function AccountLine({
     usage,
     now
   );
-  const said = problem ?? warn;
-  let tone = "truncate";
-  if (problem) {
-    tone = "text-red text-pretty";
-  } else if (warn) {
-    tone = "text-orange text-pretty";
-  }
   const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
@@ -812,9 +806,10 @@ function AccountLine({
               </span>
               <span
                 // A problem wraps: cut, a phone (no hover title) couldn't read it.
-                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${tone}`}
+                className={`${rowDetail} flex items-center gap-1.5 leading-5 ${problem ? "text-red text-pretty" : "truncate"}`}
                 title={
-                  said ?? (machines?.length ? machines.join(", ") : undefined)
+                  problem ??
+                  (machines?.length ? machines.join(", ") : undefined)
                 }
               >
                 {signin.pending ? (
@@ -823,13 +818,16 @@ function AccountLine({
                     Signing in…
                   </>
                 ) : (
-                  (said ??
+                  (problem ??
                   [detail(signin), ends, machinesLine(machines)]
                     .filter(Boolean)
                     .join(" · "))
                 )}
               </span>
             </span>
+            {warn ? (
+              <span className={`${tag} text-orange shrink-0`}>{warn}</span>
+            ) : null}
             {isDefault && !signin.pending && (
               <span
                 className={`${tag} text-muted shrink-0`}

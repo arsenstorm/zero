@@ -3375,9 +3375,10 @@ const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
 // Logins whose renewal their CLI refused (`mockSignedOut`): signed out, with lease.rs `RENEWAL_REFUSED` on their rows.
 const signedOut = new Set<string>();
-// When each login signs out for good (signins.rs `endsAt`, seconds): Claude's about 30 days after its sign-in. The
-// work login 20 days off; a check moves one (mockEndsAt).
-const endsAt: Record<string, number> = { "c-work": secs(now()) + 20 * 86_400 };
+// When each login signs out for good (signins.rs `endsAt`, seconds): Claude's about 30 days after its sign-in. On the
+// page's own clock, not the mock's (its epoch is fixed), as the page compares it with Date.now(): none until a check
+// or the user sets one (mockEndsAt {id, in: seconds from now}; no `in` takes it away).
+const endsAt: Record<string, number> = {};
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
 // The address Codex's browser sign-in ends on (codexSignInCallback).
@@ -3437,7 +3438,7 @@ function endSignIn(
     replaced[id] = old.id;
     signedOut.delete(old.id);
     if (old.kind === "claudeHome") {
-      endsAt[old.id] = secs(now()) + 30 * 86_400;
+      endsAt[old.id] = secs(Date.now()) + 30 * 86_400;
     }
   } else if (as) {
     accounts[at] = { ...accounts[at], ...as, pending: false };
@@ -4380,8 +4381,8 @@ export const ops: Record<
   },
   mockEndsAt: (_ws, r) => {
     const id = String(r.id ?? "c-work");
-    if (typeof r.at === "number") {
-      endsAt[id] = r.at;
+    if (typeof r.in === "number") {
+      endsAt[id] = secs(Date.now()) + r.in;
     } else {
       delete endsAt[id];
     }
